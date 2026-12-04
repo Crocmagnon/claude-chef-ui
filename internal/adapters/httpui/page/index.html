@@ -308,6 +308,8 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 #conn[data-state="live"]::before { background: var(--done); }
 #conn[data-state="retry"]::before { background: var(--you); }
 #board-error { margin: 14px 14px 0; }
+/* Vide, le bandeau reste dans le DOM visible : sa région annoncée doit exister avant le message. */
+#board-error.empty { margin: 0; padding: 0; background: none; }
 #board { flex: 1; min-height: 0; padding-bottom: 1.5rem; overflow-y: auto; }
 /* Flux coupé : le dernier tableau reste affiché, visiblement passé. */
 #board.stale { opacity: .6; }
@@ -622,7 +624,7 @@ h2 + .grp { margin-top: 0; }
 </aside>
 <main>
   <section id="board-view" class="glass view">
-    <div id="board-error" class="error" role="status"></div>
+    <div id="board-error" class="error empty"><span id="board-error-msg" role="status"></span><span id="board-error-age"></span></div>
     <div id="board">
       <header class="hero">
         <div class="hero-top"><h1 id="board-title">Tableau</h1><span id="board-checked"></span></div>
@@ -1321,12 +1323,10 @@ function boardShapeError(b) {
 }
 
 function renderBoardProblem() {
-  const parts = [];
-  if (boardProblem) {
-    parts.push(document.createTextNode(boardProblem));
-    if (board && boardAt) parts.push(document.createTextNode(" · "), agoSpan("dernier tableau reçu ", boardAt));
-  }
-  $("board-error").replaceChildren(...parts);
+  // Seul le message est une région annoncée : l'âge, qui change chaque minute, reste hors d'elle.
+  $("board-error-msg").textContent = boardProblem;
+  $("board-error-age").replaceChildren(...(boardProblem && board && boardAt ? [agoSpan(" · dernier tableau reçu ", boardAt)] : []));
+  $("board-error").classList.toggle("empty", !boardProblem);
   $("board").classList.toggle("stale", Boolean(boardProblem && board));
 }
 

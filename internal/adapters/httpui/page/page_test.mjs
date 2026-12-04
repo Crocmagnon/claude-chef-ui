@@ -92,6 +92,18 @@ function ser(n) {
     (n.style.textAlign ? ` style="text-align: ${n.style.textAlign}"` : "");
   return n.tagName === "br" ? "<br>" : `<${n.tagName}${attrs}>${kids}</${n.tagName}>`;
 }
+// Bandeau du tableau : le message (seul annoncé) puis l'âge du dernier tableau.
+function banner(p) {
+  return p.byId["board-error-msg"].textContent + p.byId["board-error-age"].textContent;
+}
+
+test("tableau : seul le message du bandeau est annoncé, pas l'âge qui change chaque minute", () => {
+  const box = html.match(/<div id="board-error"[^>]*>([\s\S]*?)<\/div>/);
+  assert.doesNotMatch(box[0].split(">")[0], /role=|aria-live/);
+  assert.match(box[1], /<span id="board-error-msg" role="status"><\/span>/);
+  assert.match(box[1], /<span id="board-error-age"><\/span>/);
+});
+
 const md = (text) => ser(page([ok("[]")]).get("renderMarkdown")(text));
 
 const ok = (body) => ({ status: 200, body });
@@ -800,7 +812,7 @@ test("tableau : le flux donne le nombre de points ouverts dans la pastille", asy
   assert.equal(p.byId["board-badge"].hidden, false);
   assert.equal(p.byId["board-badge"].textContent, "2");
   p.board.on.error({ data: JSON.stringify({ error: "base absente" }) });
-  assert.match(p.byId["board-error"].textContent, /base absente/);
+  assert.match(banner(p), /base absente/);
 });
 
 test("tableau : un événement qui ne change pas les cartes ne les reconstruit pas (focus gardé)", async () => {
@@ -1027,14 +1039,14 @@ test("tableau : un board puis un error, bandeau visible, points gardés, âge co
   // readAt est vieux de plusieurs heures : l'âge vient de la réception, pas de readAt.
   p.get("boardAt = new Date(Date.now() - 5 * 60000).toISOString()");
   p.board.on.error({ data: JSON.stringify({ error: "base absente" }) });
-  const banner = p.byId["board-error"].textContent;
-  assert.match(banner, /Tableau indisponible : base absente/);
-  assert.match(banner, /dernier tableau reçu il y a 5 min/);
+  assert.equal(p.byId["board-error-msg"].textContent, "Tableau indisponible : base absente");
+  assert.match(banner(p), /Tableau indisponible : base absente · dernier tableau reçu il y a 5 min/);
+  assert.equal(p.byId["board-error"].classes.has("empty"), false);
   assert.equal(descendants(p.byId["board-body"], "pt").length, 2);
   assert.equal(p.byId.board.classes.has("stale"), true);
   // Un nouveau board efface le bandeau.
   p.board.on.board({ data: JSON.stringify(sampleBoard()) });
-  assert.equal(p.byId["board-error"].textContent, "");
+  assert.equal(banner(p), "");
   assert.equal(p.byId.board.classes.has("stale"), false);
 });
 
@@ -1044,7 +1056,7 @@ test("tableau : un flux coupé affiche le bandeau et rouvre le flux", () => {
   let closed = false;
   first.close = () => { closed = true; };
   first.on.error({});
-  assert.match(p.byId["board-error"].textContent, /coupé.*dernier tableau reçu à l'instant/);
+  assert.match(banner(p), /coupé.*dernier tableau reçu à l'instant/);
   assert.equal(descendants(p.byId["board-body"], "pt").length, 2);
   assert.equal(closed, true);
   const boards = () => p.sources.filter((s) => s.url === "/api/board/stream");
@@ -1057,7 +1069,7 @@ test("tableau : un flux coupé affiche le bandeau et rouvre le flux", () => {
   first.on.board({ data: JSON.stringify({ ...sampleBoard(), points: [] }) });
   assert.equal(descendants(p.byId["board-body"], "pt").length, 2);
   boards()[1].on.board({ data: JSON.stringify(sampleBoard()) });
-  assert.equal(p.byId["board-error"].textContent, "");
+  assert.equal(banner(p), "");
 });
 
 test("tableau : des dates absentes ou illisibles n'affichent rien et ne cassent pas le rendu", () => {
@@ -1094,7 +1106,7 @@ test("tableau : un envoi identique (readAt mis à part) ne reconstruit rien", ()
   // Après une erreur, le même tableau efface le bandeau sans reconstruire.
   p.board.on.error({ data: JSON.stringify({ error: "base absente" }) });
   send(sampleBoard());
-  assert.equal(p.byId["board-error"].textContent, "");
+  assert.equal(banner(p), "");
   assert.equal(p.byId["board-body"].children[0], grid);
   assert.equal(descendants(p.byId["board-body"], "pt")[0], pt);
   // Un tableau changé est rendu.
@@ -1138,8 +1150,8 @@ test("tableau : un tableau hors contrat est refusé, le précédent reste, le ba
     [null, /tableau/],
   ]) {
     assert.doesNotThrow(() => send(bad));
-    assert.match(p.byId["board-error"].textContent, /Tableau indisponible : forme inattendue/);
-    assert.match(p.byId["board-error"].textContent, why);
+    assert.match(banner(p), /Tableau indisponible : forme inattendue/);
+    assert.match(banner(p), why);
     assert.equal(p.byId["board-body"].children[0], grid);
     assert.equal(p.get("board.points.length"), 2);
     assert.doesNotThrow(() => p.get("renderList")());
@@ -1148,7 +1160,7 @@ test("tableau : un tableau hors contrat est refusé, le précédent reste, le ba
   const q = page([ok("[]")]);
   q.board.on.board({ data: JSON.stringify({ ...sampleBoard(), later: 3 }) });
   assert.equal(q.get("board"), null);
-  assert.match(q.byId["board-error"].textContent, /later/);
+  assert.match(banner(q), /later/);
 });
 
 test("tableau : un point déplié le reste au tableau suivant", () => {
