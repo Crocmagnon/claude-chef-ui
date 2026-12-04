@@ -915,8 +915,8 @@ Après la 2.7, par petites PR (la priorité de Gabriel est la page fonctionnelle
 migré ; ces points attendent jusque-là) :
 
 - **En premier** : le mot du chef n'est daté qu'à l'heure (`le chef, HH:MM`) ; un vieux mot a l'air
-  d'être du jour. Ajouter le jour quand ce n'est pas aujourd'hui (anti-objectif « une page qui ment » :
-  un tableau périmé sans que son âge se voie).
+  d'être du jour. Ajouter le jour quand ce n'est pas aujourd'hui (anti-objectif « une page qui
+  ment » : un tableau périmé sans que son âge se voie).
 - **2.0d** (demandes de Gabriel du 04/12) : messages entre sessions repliés sur un résumé d'une
   ligne ; notes du harnais retirées ou rendues discrètes.
 - Tableaux Markdown : plafonner colonnes × lignes dans `renderTable` (18 Kio de texte peuvent
