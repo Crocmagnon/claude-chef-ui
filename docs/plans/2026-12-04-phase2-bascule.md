@@ -1027,50 +1027,58 @@ migré ; ces points attendent jusque-là) :
 
 ## Handoff
 
-Passation de la session `phase2-build` (04/12, soir), qui a construit les tâches 2.0a à 2.8.
-La suite reprend dans le même worktree (`.claude/worktrees/phase2-build`, repartir de
-`origin/main`), sous le même nom de session (`phase2-build`, ligne `sessions/phase2-build`).
+Deuxième passation de la session `phase2-build` (04/12, nuit ; id précédent `ad095f04`). La
+suite reprend dans le même worktree (`.claude/worktrees/phase2-build`, repartir de `origin/main`),
+sous le même nom (`phase2-build`, ligne `sessions/phase2-build`), avec un nouvel id à poser sur
+la ligne.
 
-**But** : finir la phase 2 par petites PR, dans l'ordre de « Retouches après la 2.7 ».
+**But** : finir la phase 2 par petites PR. Vision de Gabriel (règle du chef
+`rules/vision-chef-ui`) : « j'ai besoin de visibilité, c'est le maître mot » ; elle tranche les
+choix de conception et l'ordre.
 
-**Façon de travailler** (inchangée) :
+**Façon de travailler** (inchangée) : une branche et une PR en brouillon par retouche (sous-agent
+implémenteur pour les grosses, moi pour les petites), relecture indépendante, corrections en
+commits séparés, CI verte, PR prête, puis `SendMessage` au chef avec URL, tête et verdict : il
+relit à son tour et fusionne (squash) ; il fait fusionner par Gabriel ce que son mode auto refuse.
+Ligne `chef-board session set phase2-build …` dans le même tour que chaque message au chef.
+Points pour Gabriel : `chef-board point open phase2-build-<sujet> …`, fermés par moi une fois
+répondus. Limites de ressources : `.superpowers/sdd/2026-12-04-phase2-bascule/resource-limits.md`
+dans chaque brief, **un seul gros processus par scope** `systemd-run` (deux node tués par
+l'OOM vers 18:58, Paris, origine non établie).
 
-- Développement piloté par sous-agents : une branche et une PR en brouillon par retouche,
-  relecture indépendante, corrections en commits séparés. CI verte, PR prête, puis
-  `SendMessage` au chef avec la tête et le verdict : c'est lui qui fusionne en squash.
-- Après chaque fusion qui touche le serveur :
-  - prendre `resources/chef-ui-local` ;
-  - `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui ./cmd/chef-board`,
-    `systemctl --user restart claude-chef-ui`, puis `version=` dans `journalctl --user -u claude-chef-ui` ;
-  - écrire la version dans la note de la ressource (`chef-board resource set chef-ui-local
-    --note "…déployé : <sha> …"`), puis une ligne pour Gabriel, vérifiée sur la page déployée.
-- La ligne `sessions/phase2-build` passe par `chef-board session set phase2-build …`, mise à
-  jour dans le même tour que chaque message au chef.
-- L'artifact est gelé depuis 18:40:25 : ne plus y écrire.
-- Consigne du chef sur les limites de ressources (mémoire), dans chaque brief de sous-agent :
-  `.superpowers/sdd/2026-12-04-phase2-bascule/resource-limits.md`.
-- `.superpowers/` est ignoré par git et n'existe que dans ce worktree : ne pas le supprimer sans
-  copier le dossier SDD.
+**Redéploiement** : Gabriel a donné son accord directement à `phase2-build` le 04/12 pour toute
+la suite de la phase 2 ; une nouvelle session le lui redemande dans sa propre session (un accord
+relayé ne compte pas). Procédure (section « Découpage ») : prendre `resources/chef-ui-local`,
+`go install` des deux binaires, **`chef-board list chef >/dev/null`** (migration v2 dès #39),
+`systemctl --user restart claude-chef-ui`, `version=` dans le journal, vérifier la page servie par
+`curl -s --unix-socket /run/user/1000/claude-chef-ui/ui.sock http://x/` (le port HTTPS demande
+une authentification), note de la ressource, libérer, ligne pour Gabriel au chef. Déployé à la
+passation : `b2c8bd8` (#36).
 
 **Fils ouverts** :
 
-- #33 (date du mot du chef, `retouche-date-mot-chef`) : relue par la session `review-33`, le chef
-  fusionne (vérifier avec `gh pr view 33`). Ensuite, redéployer.
-- Point `trial` `phase2-build-bascule-page` ouvert (Gabriel regarde la page) : la suite le reprend.
-  Gabriel a déjà relevé deux choses : ressources à replier et « Plus tard » sans groupes. Le
-  `project` des entrées « plus tard » revient au chef : le lui rappeler si
-  `chef-board list later --json` en montre encore sans.
-- Prochaine PR : « Ressources repliées », puis la 2.0d (brief prêt dans
-  `.superpowers/sdd/2026-12-04-phase2-bascule/task-2.0d-brief.md`), puis les mineurs (liste
-  dans « Retouches après la 2.7 »).
-- 2.8, étape 6 : supprimer l'artifact une semaine après, sur le oui de Gabriel.
-- Hors périmètre, à signaler au chef, pas à traiter ici : la règle de fusion de
-  `settings.json.tmpl` (dotfiles) cite encore rtk.
+- Prêtes, chez le chef (relecture `review-batch`, fusion au fil des verdicts, #39 en dernier) :
+  #40 (« Plus tard » : seulement les échéances atteintes, décision de Gabriel), #38 (2.0d,
+  messages entre sessions repliés), #39 (2.10a, projets : domaine, base v2, CLI, API), #41
+  (« Ressources exclusives » comme l'artifact, correction de Gabriel sur #35). Toutes touchent
+  `CHANGELOG.md` : rebaser les suivantes après chaque fusion si GitHub signale un conflit, puis
+  redéployer.
+- dotfiles#16 (`chef-board list chef` avant le redémarrage) : fusionnée par Gabriel ; ne pas
+  lancer `chezmoi apply`, il s'appliquera au prochain apply de Gabriel, au prochain tag.
+- Après la fusion de #39 et son déploiement : dire au chef que la CLI `project` est en place (il
+  met à jour `chef.md` par PR dotfiles et remplit le projet vue web), puis la 2.10b (page,
+  section « Tâche 2.10 », étape 2).
+- Ensuite les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
+  résumé de son rapport (`<session>/subagents/agent-<id>.meta.json`, champ `description`, 854
+  rapports sur 866 ; touche au suivi des fichiers de l'adaptateur `transcripts`), proposée au chef
+  pour après la 2.10.
+- 2.8, étape 6 : supprimer l'artifact gelé une semaine après, sur le oui de Gabriel.
+- Ménage à proposer à Gabriel (suppression, son oui d'abord) : les worktrees de sous-agents des
+  PR déjà fusionnées sous `.claude/worktrees/agent-*` (`git worktree list`).
 
-**Ne pas refaire** :
+**Ne pas refaire** : le relevé des notes du harnais et le passage sur les vrais transcripts de la
+2.0d (comptes dans #38) ; la lecture du rendu de l'artifact gelé (décrit dans #41) ; l'enquête
+sur l'OOM de 18:58.
 
-- l'import et le rattrapage d'après le gel (faits, rien à rejouer) ;
-- l'application de dotfiles#15 (faite, `v0.3.0` en service) ;
-- le tag `v0.3.0` (posé).
-
-Le journal SDD (`.superpowers/sdd/2026-12-04-phase2-bascule/progress.md`) a l'historique complet.
+Le journal SDD (`.superpowers/sdd/2026-12-04-phase2-bascule/progress.md`, ce worktree seulement)
+a l'historique complet.
