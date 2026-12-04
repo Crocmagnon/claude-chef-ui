@@ -690,7 +690,7 @@ messages de Gabriel. Effectifs relevés sur les transcripts locaux le 04/12 :
 
 | Ligne `user` dont le texte commence par | Effectif | Événement |
 |---|---|---|
-| `<task-notification>` (fin d'une tâche ou d'un sous-agent en arrière-plan, `origin.kind: "task-notification"`) | 129 | `tool`, texte de `<summary>` ; la même notification existe aussi en `attachment` `queued_command` (`origin.kind: "task-notification"`, 772 localement), rendue de même |
+| `<task-notification>` (fin d'une tâche ou d'un sous-agent en arrière-plan, `origin.kind: "task-notification"`) | 129 | `tool`, texte de `<summary>` ; la même notification existe aussi en `attachment` `queued_command` (`origin.kind: "task-notification"`, 925 localement le 04/12), rendue de même |
 | `<bash-input>` (commande `!`) | 39 | `command`, `! <commande>` |
 | `<bash-stdout>` avec `<bash-stderr>` (sortie d'une commande `!`) | 39 | `tool`, sortie et erreurs jointes, vides omises |
 | `<command-name>` avec `<command-args>` et `<command-message>` (commande `/`) | 21 | `command`, `<command-name> <command-args>` |
@@ -737,7 +737,7 @@ long).
 - #15 (`0c26da0`, relue par le chef : approuvée avec nits) : kind `command` pour `!` et `/` (rendu en `<pre>`
   sans markdown), retrait OSC, échappements à deux caractères et ESC isolés, et **bug** des fins
   de sous-agents : Claude Code les écrit surtout en `attachment` `queued_command` d'origine
-  `task-notification` (772 en local contre 129 lignes `user`), que la vue masquait.
+  `task-notification` (925 en local le 04/12 contre 129 lignes `user`), que la vue masquait.
 
 **Fusion des PR.** La règle n'a pas changé : le chef fusionne les PR de code de ce dépôt (règle
 `web-view-merge`). Mais le mode auto refuse au chef une fusion faite de lui-même sous cette règle, depuis que rtk

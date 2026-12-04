@@ -15,11 +15,13 @@ const (
 )
 
 var (
-	ansiOSC = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
+	// Un OSC non terminé, ou coupé par un autre ESC, s'arrête là, comme dans un terminal.
+	ansiOSC = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?`)
 	ansiCSI = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
-	// Désignations de jeu de caractères (tput sgr0 : ESC ( B) puis échappements à deux caractères
-	// (Fp et Fe : ESC =, ESC 7, ST orphelin ESC \…) ; CSI et OSC sont déjà retirés.
-	ansiTwo = regexp.MustCompile(`\x1b(?:[()*+][0-9A-Za-z]|[0-9=>@-Z\\-_])`)
+	// Séquences nF (intermédiaires puis finale : tput sgr0 donne ESC ( B), puis Fp et Fe (ESC =,
+	// ESC 7, ST orphelin ESC \…) ; CSI et OSC sont déjà retirés. Fs (ESC suivi d'une minuscule)
+	// est exclu : un ESC isolé devant du texte ne mange pas la lettre qui suit.
+	ansiTwo = regexp.MustCompile(`\x1b(?:[ -/]+[0-~]|[0-_])`)
 	ansiESC = regexp.MustCompile(`\x1b`)
 )
 
@@ -257,6 +259,9 @@ func parseQueuedPrompt(raw rawLine, offset int64) (sessions.Event, bool) {
 	}
 	text := strings.Join(parts, "\n")
 	if a.Origin.Kind == "task-notification" {
+		if !strings.HasPrefix(text, "<task-notification>") {
+			return sessions.Event{}, false
+		}
 		kind, t, tagged := parseTagged(text)
 		if !tagged || kind == "" {
 			return sessions.Event{}, false
