@@ -126,17 +126,19 @@ func (a *Agents) warnSkipped(skipped []skip) {
 }
 
 func (a *Agents) runCommand(ctx context.Context) ([]sessions.Session, []skip, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, a.bin, "agents", "--json", "--all")
 	cmd.WaitDelay = waitDelay
-	stdout := &cappedBuffer{max: maxStdout}
+	stdout := &cappedBuffer{max: maxStdout, onExceed: cancel}
 	stderr := &limitedBuffer{max: maxStderr}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
-		if stdout.exceeded {
+		switch {
+		case stdout.exceeded:
 			err = errStdoutTooLarge
-		}
-		if ctx.Err() != nil {
+		case ctx.Err() != nil:
 			err = fmt.Errorf("%w après %s", ctx.Err(), a.timeout)
 		}
 		ce := &commandError{bin: a.bin, err: err, stderr: strings.TrimSpace(stderr.String()), exitCode: -1}
@@ -213,16 +215,21 @@ func parse(data []byte) ([]sessions.Session, []skip, error) {
 
 var errStdoutTooLarge = errors.New("sortie trop volumineuse")
 
-// cappedBuffer échoue au lieu de grossir sans limite : la commande est alors interrompue.
+// cappedBuffer échoue au lieu de grossir sans limite et appelle onExceed au dépassement, pour
+// que l'appelant tue la commande même si elle ignore SIGPIPE.
 type cappedBuffer struct {
 	buf      bytes.Buffer
 	max      int
 	exceeded bool
+	onExceed func()
 }
 
 func (b *cappedBuffer) Write(p []byte) (int, error) {
 	if b.buf.Len()+len(p) > b.max {
 		b.exceeded = true
+		if b.onExceed != nil {
+			b.onExceed()
+		}
 		return 0, errStdoutTooLarge
 	}
 	return b.buf.Write(p)
