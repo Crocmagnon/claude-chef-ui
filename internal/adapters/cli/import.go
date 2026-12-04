@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -35,29 +36,62 @@ var paris = sync.OnceValue(func() *time.Location {
 	return loc
 })
 
-type exportEntry struct {
-	ID   string                     `json:"id"`
-	Data map[string]json.RawMessage `json:"data"`
-}
+const exportShape = `forme attendue : {"<collection>": [{"id": …, "data": {…}}…]}`
 
 // ReadExport convertit l'export de la page artifact, {"<collection>": [{"id", "data"}…]}, en
-// tableau. L'erreur ne dit qu'un export illisible ; les entrées invalides vont dans le rapport.
+// tableau. L'erreur dit un export illisible ou ambigu (clé en double, données après l'objet) ;
+// les entrées invalides vont dans le rapport.
 func ReadExport(r io.Reader) (board.Snapshot, ImportReport, error) {
-	var export map[string][]exportEntry
-	if err := json.NewDecoder(r).Decode(&export); err != nil {
-		return board.Snapshot{}, ImportReport{}, fmt.Errorf(`export illisible : %w (forme attendue : {"<collection>": [{"id": …, "data": {…}}…]})`, err)
+	refuse := func(format string, a ...any) (board.Snapshot, ImportReport, error) {
+		return board.Snapshot{}, ImportReport{}, fmt.Errorf(format, a...)
+	}
+	dec := json.NewDecoder(r)
+	export, dup, err := readObject(dec)
+	if err != nil {
+		return refuse("export illisible : %v (%s)", err, exportShape)
+	}
+	if dup != "" {
+		return refuse("clé en double : %s", dup)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return refuse("export illisible : données après l'objet")
 	}
 	var snap board.Snapshot
 	rep := ImportReport{Counts: map[string]int{}}
-	for coll, entries := range export {
+	for coll, list := range export {
+		var entries []json.RawMessage
+		if err := json.Unmarshal(list, &entries); err != nil {
+			return refuse("export illisible : %s : liste d'entrées attendue (%s)", coll, exportShape)
+		}
 		rep.Counts[coll] = len(entries)
 		ids := map[string]bool{}
-		for _, raw := range entries {
-			e := &entry{path: coll + "/" + raw.ID, data: raw.Data, seen: map[string]bool{}, rep: &rep}
-			if ids[raw.ID] {
+		for i, rawEntry := range entries {
+			env, dup, err := readObject(json.NewDecoder(bytes.NewReader(rawEntry)))
+			if err != nil {
+				return refuse("export illisible : %s, entrée %d : %v (%s)", coll, i+1, err, exportShape)
+			}
+			var id string
+			if v, ok := env["id"]; ok && json.Unmarshal(v, &id) != nil {
+				return refuse("export illisible : %s, entrée %d : id texte attendu, lu %s", coll, i+1, v)
+			}
+			path := coll + "/" + id
+			if dup != "" {
+				return refuse("clé en double : %s.%s", path, dup)
+			}
+			var data map[string]json.RawMessage
+			if v, ok := env["data"]; ok && string(v) != "null" {
+				if data, dup, err = readObject(json.NewDecoder(bytes.NewReader(v))); err != nil {
+					return refuse("export illisible : %s.data : %v", path, err)
+				}
+				if dup != "" {
+					return refuse("clé en double : %s.%s", path, dup)
+				}
+			}
+			e := &entry{path: path, data: data, seen: map[string]bool{}, rep: &rep}
+			if ids[id] {
 				e.fail("identifiant en double")
 			}
-			ids[raw.ID] = true
+			ids[id] = true
 			switch coll {
 			case "points":
 				e.add(func() { snap.Points = append(snap.Points, e.point()) })
@@ -74,7 +108,7 @@ func ReadExport(r io.Reader) (board.Snapshot, ImportReport, error) {
 			case "rules":
 				e.add(func() { snap.Rules = append(snap.Rules, e.rule()) })
 			case "meta":
-				if raw.ID != "chef" {
+				if id != "chef" {
 					rep.Unknown = append(rep.Unknown, e.path)
 					continue
 				}
@@ -88,6 +122,38 @@ func ReadExport(r io.Reader) (board.Snapshot, ImportReport, error) {
 		slices.Sort(l)
 	}
 	return snap, rep, nil
+}
+
+// readObject lit un objet JSON clé par clé, parce qu'un décodage en map garderait sans le dire la
+// dernière valeur d'une clé en double ; dup nomme la première.
+func readObject(dec *json.Decoder) (m map[string]json.RawMessage, dup string, err error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, "", err
+	}
+	if tok != json.Delim('{') {
+		return nil, "", fmt.Errorf("objet attendu, lu %v", tok)
+	}
+	m = map[string]json.RawMessage{}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil, "", err
+		}
+		key, _ := tok.(string) // dans un objet, le décodeur ne rend que des clés texte
+		var v json.RawMessage
+		if err := dec.Decode(&v); err != nil {
+			return nil, "", err
+		}
+		if _, seen := m[key]; seen && dup == "" {
+			dup = key
+		}
+		m[key] = v
+	}
+	if _, err := dec.Token(); err != nil {
+		return nil, "", err
+	}
+	return m, dup, nil
 }
 
 // entry lit les champs d'une entrée de l'export et note ses erreurs.
