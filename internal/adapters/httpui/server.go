@@ -48,6 +48,7 @@ type server struct {
 	boards      *broadcaster
 }
 
+// Deps sont les sources que New sert ; seul Board est facultatif.
 type Deps struct {
 	Lister      sessions.Lister
 	Transcripts sessions.Transcripts
