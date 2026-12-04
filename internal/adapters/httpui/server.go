@@ -164,9 +164,12 @@ func (s *server) sessions(w http.ResponseWriter, r *http.Request) {
 			Subagents:  s.runningSubagents(r.Context(), x, failed),
 		})
 	}
-	s.mu.Lock()
-	s.subagentsFailed = failed
-	s.mu.Unlock()
+	// Un client parti n'a rien appris de l'état des sous-agents : l'état précédent reste.
+	if r.Context().Err() == nil {
+		s.mu.Lock()
+		s.subagentsFailed = failed
+		s.mu.Unlock()
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -180,11 +183,14 @@ func (s *server) runningSubagents(ctx context.Context, x sessions.Session, faile
 	}
 	list, err := s.subagents.Running(ctx, x.ID)
 	if err != nil {
+		if ctx.Err() != nil {
+			return out
+		}
 		failed[x.ID] = true
 		s.mu.Lock()
 		known := s.subagentsFailed[x.ID]
 		s.mu.Unlock()
-		if !known && ctx.Err() == nil {
+		if !known {
 			slog.Warn("sous-agents illisibles", "session", x.ID, "erreur", err)
 		}
 		return out

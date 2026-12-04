@@ -134,10 +134,13 @@ type fakeSubagents struct {
 	calls []sessions.SessionID
 }
 
-func (f *fakeSubagents) Running(_ context.Context, id sessions.SessionID) ([]sessions.Subagent, error) {
+func (f *fakeSubagents) Running(ctx context.Context, id sessions.SessionID) ([]sessions.Subagent, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, id)
 	f.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return f.running[id], f.err
 }
 
@@ -202,6 +205,26 @@ func TestSessionsIncludeSubagents(t *testing.T) {
 	}
 	if n := strings.Count(buf.String(), "disque illisible"); n != 1 {
 		t.Errorf("%d avertissements sur deux appels en échec, attendu 1 :\n%s", n, buf.String())
+	}
+}
+
+func TestSessionsSubagentsClientGoneDoesNotHideNextError(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	l := &fakeLister{sessions: []sessions.Session{{ID: validID, Status: "busy"}}}
+	h := New(t.Context(), Deps{Lister: l, Transcripts: &fakeTranscripts{}, Subagents: &fakeSubagents{err: errors.New("disque illisible")}, Backlog: 300})
+
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	req := httptest.NewRequestWithContext(gone, http.MethodGet, "/api/sessions", nil)
+	req.Host = "localhost:8743"
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	sessionsByID(t, h)
+
+	if n := strings.Count(buf.String(), "disque illisible"); n != 1 {
+		t.Errorf("%d avertissements, attendu 1 (l'erreur qui suit un client parti) :\n%s", n, buf.String())
 	}
 }
 
