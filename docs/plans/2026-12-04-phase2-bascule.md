@@ -1205,6 +1205,14 @@ migré ; ces points attendent jusque-là) :
   favicon pour la page, chacun dans sa PR. Frictions : #47 (base v3, `chef-board friction
   add|rm|import`, repli « Frictions » sur la page) ; après son déploiement, `chef-board friction
   import FRICTIONS.md --as chef`, puis supprimer le fichier.
+  Étapes : #51, puis `project step set` (#53) ; favicon : #54 ; publiés en `v0.5.0` (#55,
+  dotfiles#24).
+- **Demandes de Gabriel du 04/12 dans la nuit** (relayées par le chef, décidées, ne pas les
+  redemander), en tête des petits défauts :
+  - Sur mobile, les sessions sont repliées par défaut ; le bouton qui les ouvre affiche le nombre
+    de sessions non terminées (`later/vue-web-mobile-sessions`).
+  - Afficher dans la page les rappels du chef : le champ `reminders` du chef, servi par
+    `/api/board` mais jamais affiché (`later/vue-web-rappels`).
 - Tableaux Markdown : plafonner colonnes × lignes dans `renderTable` (18 Kio de texte peuvent
   donner 9 M nœuds) ; cellules en trop ; renommer le test de `page_test.mjs` dont le nom trompe.
 - `summarize` : masquer `Authorization` et `Bearer` dans le détail d'un appel Bash.
@@ -1238,7 +1246,11 @@ migré ; ces points attendent jusque-là) :
   numéro de ligne.
 - `checkRequiredLine` (`service.go:653`) accepte un texte fait seulement d'espaces (`--text " "`,
   `\v`, espace insécable), comme `ParseTitle` : à corriger partout ou nulle part (relecture de
-  #47).
+  #47). `project step set --title " "` l'accepte aussi (relecture de #53).
+- `chef-board project step … -h` n'affiche pas d'aide (relecture de #53).
+- `gofmt -l` signale `internal/adapters/cli/parse_test.go` (pas de fin de ligne finale) et un
+  alignement dans `internal/domain/board/service_test.go` (#51) : `golangci-lint` ne lance pas
+  `gofmt` ; l'ajouter aux formateurs de `.golangci.yml` (relecture de #53).
 - Repli « Frictions » à 400 px : le jour et l'auteur restent à gauche et le texte n'a que la
   moitié de la largeur (43 frictions font environ 10 000 px) ; les passer au-dessus du texte sur
   écran étroit (relecture de #47).
@@ -1312,10 +1324,9 @@ exemple après dotfiles#19) réinstalle l'ancienne version par-dessus le build l
 les sessions, chef compris ; le serveur, lui, tombe à son prochain redémarrage. Réparation :
 `go install` des deux binaires depuis `main` (procédure ci-dessous), puis redémarrage. Donc, après
 un tel déploiement : PR de version (CHANGELOG), tag annoté sur le commit de fusion, PR dotfiles qui
-monte la version (Gabriel fusionne), puis `chezmoi apply`. **État à la passation : piège actif.**
-`v0.4.0` (#50, épinglée par dotfiles#21) lit la base v3, mais la base est en **v4** depuis le
-déploiement de #51 (`029b530`) : **aucun `chezmoi apply` complet** avant que la `v0.5.0` soit
-taguée et épinglée (fils 2 et 3). Noté aussi dans la note de `resources/chef-ui-local`.
+monte la version (Gabriel fusionne), puis `chezmoi apply`. **Piège levé le 04/12 à 23 h 30** :
+`v0.5.0` (#55, tag sur `773337e`) épinglée par dotfiles#24 et installée par `chezmoi apply`
+complet ; elle lit la base v4. Il revient au prochain déploiement local qui change le schéma.
 Procédure (avec socket, jusqu'au serveur sans Caddy, Tâche 2.12, qui la change) : prendre
 `resources/chef-ui-local` ;
 `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui ./cmd/chef-board` ;
@@ -1323,52 +1334,34 @@ Procédure (avec socket, jusqu'au serveur sans Caddy, Tâche 2.12, qui la change
 autre `chef-board` entre les deux** (un serveur ancien face à une base migrée répond 502, et
 l'inverse aussi) ; `version=` dans `journalctl --user -u claude-chef-ui` ; page servie par
 `curl -s --unix-socket /run/user/1000/claude-chef-ui/ui.sock http://x/` et `/api/board` ; note de la
-ressource (`déployé : <sha> (…)`), libérer (`--holder ""`), ligne pour Gabriel au chef. Déployé à la
-passation : `029b530` (#51, base v4 ; `version=v0.4.1-0.20261204215902-029b5306084a`).
+ressource (`déployé : <sha> (…)`), libérer (`--holder ""`), ligne pour Gabriel au chef. En
+service : `v0.5.0` par `chezmoi apply` (base v4).
 
 **Fils ouverts**, dans l'ordre (suite fixée avec le chef ; ensuite, ordre de Gabriel du 04/12 au
 soir) :
 
-1. **Renommer une étape** : `chef-board project step set <projet> <étape> --title …`, qui garde
-   le rang et l'état (demande du chef, relecture de #51 : `step rm` puis `step add` remet l'étape
-   en dernier, il ne peut pas corriger les libellés migrés). À la passation, un implémenteur
-   (sous-agent de `edb9152b`, worktree `.claude/worktrees/agent-a2281c3e267191679`, branche
-   `project-step-set`) la prépare et ouvre une PR en brouillon : la retrouver
-   (`gh pr list --head project-step-set`), lire son rapport dans la PR, la faire relire
-   indépendamment, puis au chef. Après fusion : redéployer, prévenir le chef (il ajuste les
-   libellés migrés).
-2. **`v0.5.0`** : PR de version une fois le fil 1 fusionné. CHANGELOG : #51 a mis son entrée (étapes
-   des projets, base v4) par erreur sous `## v0.4.0 - 2026-12-04`, que le tag `v0.4.0` ne contient
-   pas ; la déplacer, avec l'entrée de `project step set` (sous un `## Unreleased` créé par le fil
-   1), dans un nouveau `## v0.5.0 - <date>`, et laisser à `v0.4.0` ses seules entrées d'origine
-   (`git show v0.4.0:CHANGELOG.md`). Le fil 1 entre ainsi dans la version épinglée. Tag annoté sur
-   le commit de fusion (accord du chef), vérifier que `proxy.golang.org` le résout.
-3. **PR dotfiles de version** : `claudeChefUi.version` à `v0.5.0` (comme dotfiles#21, worktree par
-   `git wt-add` dans `~/.local/share/chezmoi-wt/`), point `pr` pour Gabriel ; après sa fusion,
-   `chezmoi status` (seul le script claude-chef-ui doit être en attente), puis `chezmoi apply`
-   complet ; vérifier `version=v0.5.0`, `go version -m ~/.local/bin/chef-board`, `/api/board`, 401
-   sur `https://localhost:8743`. Le piège est alors levé.
-4. **PR dotfiles `chef.md`** (demande du chef) : `project step add|set|done|undo|rm`, retrait de
-   `--progress`, `--done-text` et `--left`. **Ne toucher qu'à ces passages** : le chef a une PR
-   ouverte sur le même fichier (dotfiles#22, section Workers) ; vérifier si elle est fusionnée et
-   repartir de `origin/main`. Gabriel fusionne.
-5. **Favicon** pour la page (`later/vue-web-favicon`), une PR.
-6. Puis les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
-   résumé de son rapport (`<session>/subagents/agent-<id>.meta.json`, champ `description`),
-   proposée au chef.
-7. **Écrire depuis la page** (`later/vue-web-ecrire-depuis-page`).
-8. **Terminal des sessions dans la page** (phase 3).
-9. **Serveur sans Caddy** (Tâche 2.12, `later/vue-web-sans-caddy`) : une PR de code, puis la PR
+1. ~~Renommer une étape~~ (#53, `project step set`), ~~`v0.5.0`~~ (#55, tag sur `773337e`),
+   ~~PR dotfiles de version~~ (dotfiles#24, `chezmoi apply` fait), ~~PR dotfiles `chef.md`~~
+   (dotfiles#23), ~~favicon~~ (#54) : faits le 04/12 dans la nuit (session `bbfa3ab9`).
+2. Puis les petits défauts de « Retouches après la 2.7 » (dont les deux demandes de Gabriel du
+   04/12 dans la nuit, en tête), plus : description d'un sous-agent comme résumé de son rapport
+   (`<session>/subagents/agent-<id>.meta.json`, champ `description`), proposée au chef.
+3. **Écrire depuis la page** (`later/vue-web-ecrire-depuis-page`).
+4. **Terminal des sessions dans la page** (phase 3).
+5. **Serveur sans Caddy** (Tâche 2.12, `later/vue-web-sans-caddy`) : une PR de code, puis la PR
    dotfiles (Gabriel fusionne).
-10. **Bureau** (2.9, à partir du 07/12, section « Tâche 2.9 ») : sur la décision et la date de
-    Gabriel ; attend le serveur sans Caddy pour le port NATé (pas pour un tunnel SSH).
-11. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
-    sous `.claude/worktrees/agent-*` (16 à la passation, `git worktree list`), sauf celui du
-    fil 1 tant que sa PR est ouverte ; `.claude/worktrees/review-47` est au chef.
+6. **Bureau** (2.9, à partir du 07/12, section « Tâche 2.9 ») : sur la décision et la date de
+   Gabriel ; attend le serveur sans Caddy pour le port NATé (pas pour un tunnel SSH).
+7. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
+   sous `.claude/worktrees/agent-*` (`git worktree list`), dont celui de #53
+   (`agent-a2281c3e267191679`, fusionnée) ; `.claude/worktrees/review-47` est au chef.
 
 Fait pendant la session `edb9152b` (04/12, soir) : #44, #46, #48, #49 (plans), #47 (frictions,
 43 importées `--as chef`), #50 et dotfiles#21 (`v0.4.0`, `chezmoi apply` fait), #51 (étapes des
 projets, déployée, base v4, `vue-web` 8/15).
+Fait pendant la session `bbfa3ab9` (04/12, nuit) : #53 (`project step set`), #54 (favicon),
+#55 et dotfiles#24 (`v0.5.0`, `chezmoi apply` complet, piège levé), dotfiles#23 (`chef.md`) ;
+accord permanent de déploiement redonné par Gabriel dans cette session.
 
 **Pinailles laissées de côté** (relectures du 04/12, à ne pas rouvrir sans raison) : nom d'un
 message entre sessions coupé à 45 % même avec de la place (#38) ; espace insécable dans une URL du
