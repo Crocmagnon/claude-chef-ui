@@ -89,6 +89,12 @@ func TestParseLineCases(t *testing.T) {
 		{"summary avec ANSI", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:51Z"), Text: "résumé"}},
 		{"commande ! avec ANSI", sessions.Event{Kind: "command", At: at("2026-01-02T10:00:52Z"), Text: "! echo x"}},
 		{"commande / avec ANSI et OSC", sessions.Event{Kind: "command", At: at("2026-01-02T10:00:53Z"), Text: "/cmd arg"}},
+		{"notification en file", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:54Z"), Text: "Agent d'exemple terminé"}},
+		{"notification en file, blocs", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:55Z"), Text: "Tâche en blocs"}},
+		{"notification en file sans summary", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:56Z"), Text: "— tâche terminée —"}},
+		{"notification en file sans fermeture", sessions.Event{}},
+		{"notification en file d'un pair", sessions.Event{}},
+		{"notification en file avec ANSI", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:59Z"), Text: "résumé en file"}},
 	}
 	if len(lines) != len(tests) {
 		t.Fatalf("fixture : %d lignes, %d cas", len(lines), len(tests))

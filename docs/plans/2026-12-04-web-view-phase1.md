@@ -295,7 +295,8 @@ Règles de `parseLine`, d'après les transcripts réels (2.1.336) :
 |---|---|
 | `type` ≠ `user`/`assistant`/`attachment` (`system`, `api-request*`, `mode`, `custom-title`, `continued-in`…) | aucun |
 | `attachment` `queued_command` d'origine `human` (message tapé pendant un tour, sans ligne `user`) | `user`, texte de `prompt` (chaîne ou blocs `text` non vides) ; sans texte : aucun ; `prompt` illisible ou `null` : `unknown` |
-| autre `attachment` (`queued_command` d'origine `peer` ou `task-notification`, fichiers…) | aucun |
+| `attachment` `queued_command` d'origine `task-notification` (forme courante d'une fin de tâche ou de sous-agent) | texte de `prompt` (chaîne ou blocs `text`) traité comme la ligne `user` `<task-notification>` : `tool`, résumé ou `— tâche terminée —` ; texte qui n'est pas une notification fermée : aucun ; pas de dédoublonnage (un agent repris renvoie la notification) |
+| autre `attachment` (`queued_command` d'origine `peer`, fichiers…) | aucun |
 | `user` avec `isMeta: true` ou `isVisibleInTranscriptOnly: true` | aucun |
 | `user` avec `isCompactSummary: true` | `tool`, texte `— conversation compactée —` |
 | `user` dont le texte commence par `<task-notification>` (fermée) | `tool`, texte de `<summary>` rogné, séquences d'échappement retirées (cherché avant `<note>`/`<result>`) ; sans `<summary>` ou vide : `— tâche terminée —` |

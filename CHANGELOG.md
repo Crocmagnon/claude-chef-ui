@@ -3,10 +3,10 @@
 ## Unreleased
 
 - Le transcript rend les lignes à balises du terminal au lieu du XML brut : fin de tâche ou de
-  sous-agent en arrière-plan (son résumé), commandes `!` et leur sortie, commandes `/` avec leurs
-  arguments, sortie des commandes locales. Les commandes sont affichées en texte brut,
-  comme un message de l'utilisateur, sans mise en forme markdown. Les séquences d'échappement
-  (couleurs, hyperliens) sont retirées des textes affichés.
+  sous-agent en arrière-plan (son résumé, y compris sous la forme de pièce jointe en file),
+  commandes `!` et leur sortie, commandes `/` avec leurs arguments, sortie des commandes locales.
+  Les commandes sont affichées en texte brut, comme un message de l'utilisateur, sans mise en forme
+  markdown. Les séquences d'échappement (couleurs, hyperliens) sont retirées des textes affichés.
 
 ## v0.2.0 - 2026-12-04
 

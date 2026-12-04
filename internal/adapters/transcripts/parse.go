@@ -230,11 +230,11 @@ func decodeContent(content json.RawMessage) ([]block, bool) {
 	return blocks, true
 }
 
-// parseQueuedPrompt rend un message que l'utilisateur a tapé pendant un tour : Claude Code
-// l'enregistre comme pièce jointe queued_command, sans ligne user.
+// parseQueuedPrompt rend un message que l'utilisateur a tapé pendant un tour, ou une notification de
+// tâche terminée : Claude Code les enregistre comme pièce jointe queued_command, sans ligne user.
 func parseQueuedPrompt(raw rawLine, offset int64) (sessions.Event, bool) {
 	var a queuedCommand
-	if json.Unmarshal(raw.Attachment, &a) != nil || a.Type != "queued_command" || a.Origin.Kind != "human" {
+	if json.Unmarshal(raw.Attachment, &a) != nil || a.Type != "queued_command" || (a.Origin.Kind != "human" && a.Origin.Kind != "task-notification") {
 		return sessions.Event{}, false
 	}
 	at, _ := time.Parse(time.RFC3339, raw.Timestamp)
@@ -251,5 +251,13 @@ func parseQueuedPrompt(raw rawLine, offset int64) (sessions.Event, bool) {
 	if len(parts) == 0 {
 		return sessions.Event{}, false
 	}
-	return sessions.Event{Kind: "user", At: at, Text: strings.Join(parts, "\n"), Offset: offset}, true
+	text := strings.Join(parts, "\n")
+	if a.Origin.Kind == "task-notification" {
+		kind, t, tagged := parseTagged(text)
+		if !tagged || kind == "" {
+			return sessions.Event{}, false
+		}
+		return sessions.Event{Kind: kind, At: at, Text: t, Offset: offset}, true
+	}
+	return sessions.Event{Kind: "user", At: at, Text: text, Offset: offset}, true
 }
