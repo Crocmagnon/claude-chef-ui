@@ -1174,6 +1174,31 @@ test("tableau : un tableau hors contrat est refusé, le précédent reste, le ba
   assert.match(banner(q), /later/);
 });
 
+test("tableau : un champ de type inattendu qui casse le rendu remet le tableau précédent et le dit", () => {
+  const p = page([ok("[]")]);
+  const send = (b) => p.board.on.board({ data: JSON.stringify(b) });
+  send(sampleBoard());
+  const bad = sampleBoard();
+  bad.points[0].context = 42;
+  bad.points[0].title = "Nouveau titre";
+  p.get("boardAt = new Date(Date.now() - 5 * 60000).toISOString()");
+  assert.doesNotThrow(() => send(bad));
+  assert.match(banner(p), /^Tableau illisible : .* · dernier tableau reçu il y a 5 min$/);
+  assert.equal(p.get("board.points[0].title"), "Quelle couleur ?");
+  const body = p.byId["board-body"].textContent;
+  assert.match(body, /Quelle couleur/);
+  assert.doesNotMatch(body, /Nouveau titre/);
+  // Le même tableau correct, renvoyé, efface le bandeau.
+  send(sampleBoard());
+  assert.equal(banner(p), "");
+  // Sans tableau précédent : rien d'affiché à moitié.
+  const q = page([ok("[]")]);
+  q.board.on.board({ data: JSON.stringify(bad) });
+  assert.equal(q.get("board"), null);
+  assert.match(banner(q), /^Tableau illisible : /);
+  assert.doesNotMatch(q.byId["board-body"].textContent, /Nouveau titre/);
+});
+
 test("tableau : un point déplié le reste au tableau suivant", () => {
   const p = page([ok("[]")]);
   const send = (b) => p.board.on.board({ data: JSON.stringify(b) });

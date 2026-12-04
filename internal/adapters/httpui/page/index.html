@@ -1353,14 +1353,31 @@ function openBoard() {
       renderBoardProblem();
       return;
     }
+    const previousAt = boardAt;
     boardAt = new Date().toISOString();
     boardProblem = "";
     const key = boardKeyOf(b);
     if (key !== boardKey) {
-      board = b;
-      boardKey = key;
-      renderList();
-      renderBoard();
+      const before = { board, boardKey, boardAt: previousAt };
+      try {
+        board = b;
+        boardKey = key;
+        renderList();
+        renderBoard();
+      } catch (err) {
+        // Un champ d'un type inattendu passe la validation de forme mais casse le rendu : le
+        // tableau précédent revient, entier, avec le bandeau.
+        ({ board, boardKey, boardAt } = before);
+        boardProblem = "Tableau illisible : " + err.message;
+        renderList();
+        if (board) {
+          renderBoard();
+        } else {
+          $("board-title").textContent = "Tableau";
+          for (const id of ["board-checked", "board-word"]) $(id).replaceChildren();
+          $("board-body").replaceChildren(el("p", "placeholder", "Chargement du tableau…"));
+        }
+      }
     }
     renderBoardProblem();
   });
