@@ -967,8 +967,8 @@ qui n'a que des projets passe pour vide et un import l'écrase).
     `collections` (`list`, `get`), les messages, le compte de l'import ; usage et README ;
   - tests Go d'abord (domaine, base temporaire, migration, bout en bout de la CLI) ; CHANGELOG.
 - [x] **Étape 2 (PR 2.10b, `phase-2-10b-projects-page`, #43) :** fusionnée le 04/12. Bloc
-  « Projets » en tête de la colonne de droite, au-dessus des ressources. Une carte par projet, triée par `updatedAt`
-  décroissant : titre, dépôt en petit, pastille de phase, barre d'avancement (`<progress>` avec
+  « Projets » en tête de la colonne de droite, au-dessus des ressources. Une carte par projet,
+  triée par `updatedAt` décroissant : titre, dépôt en petit, pastille de phase, barre d'avancement (`<progress>` avec
   `aria-label` et « 3/7 » en texte à côté, rien si `total = 0`), prochaine étape visible ; « fait »
   et « reste » dans un dépli (mémorisé dans `boardOpen`, clé `project:<id>`), rendus avec
   `linkify`. Aucun projet : pas de bloc, choix délibéré (un bloc vide n'apprend rien, à la
