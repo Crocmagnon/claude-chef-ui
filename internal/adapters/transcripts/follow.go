@@ -48,7 +48,7 @@ func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.
 
 	from := opt.From
 	if from > info.Size() {
-		if err := emit(sessions.Event{Kind: "reset"}); err != nil {
+		if err := emit(sessions.Event{Kind: sessions.KindReset}); err != nil {
 			return err
 		}
 		from = 0
@@ -90,7 +90,7 @@ func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.
 				}
 				reopenWarned = false
 				slog.Warn("transcript tronqué ou remplacé, relecture depuis le début", "session", id, "raison", reason)
-				if err := emit(sessions.Event{Kind: "reset"}); err != nil {
+				if err := emit(sessions.Event{Kind: sessions.KindReset}); err != nil {
 					_ = nf.Close()
 					return err
 				}
@@ -180,7 +180,7 @@ func (t *tail) lines(ctx context.Context, fn func(ev sessions.Event) error) erro
 		if !ok {
 			continue
 		}
-		if ev.Kind == "unknown" {
+		if ev.Kind == sessions.KindUnknown {
 			t.warnUnknown(line)
 		}
 		if err := fn(ev); err != nil {
@@ -223,7 +223,7 @@ func (t *tail) backlog(ctx context.Context, n int, emit func(sessions.Event) err
 		return err
 	}
 	if total > len(ring) {
-		if err := emit(sessions.Event{Kind: "truncated", Skipped: total - len(ring)}); err != nil {
+		if err := emit(sessions.Event{Kind: sessions.KindTruncated, Skipped: total - len(ring)}); err != nil {
 			return err
 		}
 	}

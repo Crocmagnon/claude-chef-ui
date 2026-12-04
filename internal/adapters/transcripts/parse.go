@@ -14,26 +14,18 @@ const (
 	taskDoneText  = "— tâche terminée —"
 )
 
-var (
-	// Un OSC non terminé, ou coupé par un autre ESC, s'arrête là, comme dans un terminal.
-	ansiOSC = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?`)
-	ansiCSI = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
-	// Séquences nF (intermédiaires puis finale : tput sgr0 donne ESC ( B), puis Fp et Fe (ESC =,
-	// ESC 7, ST orphelin ESC \…) ; CSI et OSC sont déjà retirés. Fs (ESC suivi d'une minuscule)
-	// est exclu : un ESC isolé devant une minuscule ne la mange pas. Devant une espace ou une
-	// ponctuation de 0x20 à 0x2F, il forme une séquence nF et mange le caractère suivant, comme
-	// dans un terminal.
-	ansiTwo = regexp.MustCompile(`\x1b(?:[ -/]+[0-~]|[0-_])`)
-	ansiESC = regexp.MustCompile(`\x1b`)
-)
+// ansiEscape reconnaît en une passe, de gauche à droite, chaque séquence d'échappement :
+//   - OSC (hyperliens…) ; non terminé, ou coupé par un ESC ou un saut de ligne, il s'arrête là ;
+//   - CSI (couleurs…) ;
+//   - nF (intermédiaires puis finale : tput sgr0 donne ESC ( B), Fp et Fe (ESC =, ESC 7, ST
+//     orphelin ESC \…). Un ESC devant une espace ou une ponctuation de 0x20 à 0x2F forme une
+//     séquence nF et mange le caractère suivant, comme dans un terminal ; Fs (ESC suivi d'un
+//     caractère de 0x60 à 0x7E, dont les minuscules) est exclu : ce caractère reste ;
+//   - tout autre ESC, isolé, seul (un CSI malformé perd ESC [ par la branche Fe).
+var ansiEscape = regexp.MustCompile(`\x1b(?:\][^\x07\x1b\n]*(?:\x07|\x1b\\)?|\[[0-?]*[ -/]*[@-~]|[ -/]+[0-~]|[0-_])?`)
 
-// stripEscapes retire les séquences OSC (hyperliens…), CSI (couleurs…), nF, Fp et Fe, puis tout ESC
-// restant (isolé ou malformé).
 func stripEscapes(s string) string {
-	s = ansiOSC.ReplaceAllString(s, "")
-	s = ansiCSI.ReplaceAllString(s, "")
-	s = ansiTwo.ReplaceAllString(s, "")
-	return ansiESC.ReplaceAllString(s, "")
+	return ansiEscape.ReplaceAllString(s, "")
 }
 
 type rawLine struct {
@@ -69,7 +61,7 @@ type block struct {
 func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
 	var raw rawLine
 	if err := json.Unmarshal(line, &raw); err != nil {
-		return sessions.Event{Kind: "unknown", Offset: offset}, true
+		return sessions.Event{Kind: sessions.KindUnknown, Offset: offset}, true
 	}
 	if raw.Type == "attachment" {
 		return parseQueuedPrompt(raw, offset)
@@ -82,12 +74,12 @@ func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
 	}
 	at, _ := time.Parse(time.RFC3339, raw.Timestamp)
 	if raw.Type == "user" && raw.IsCompactSummary {
-		return sessions.Event{Kind: "tool", At: at, Text: compactedText, Offset: offset}, true
+		return sessions.Event{Kind: sessions.KindTool, At: at, Text: compactedText, Offset: offset}, true
 	}
 
 	blocks, ok := decodeContent(raw.Message.Content)
 	if !ok {
-		return sessions.Event{Kind: "unknown", At: at, Offset: offset}, true
+		return sessions.Event{Kind: sessions.KindUnknown, At: at, Offset: offset}, true
 	}
 
 	var parts []string
@@ -116,10 +108,12 @@ func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
 		}
 	}
 	switch {
+	case hasText && raw.Type == "assistant":
+		return sessions.Event{Kind: sessions.KindAssistant, At: at, Text: text, Offset: offset}, true
 	case hasText:
-		return sessions.Event{Kind: sessions.EventKind(raw.Type), At: at, Text: text, Offset: offset}, true
+		return sessions.Event{Kind: sessions.KindUser, At: at, Text: text, Offset: offset}, true
 	case hasTool:
-		return sessions.Event{Kind: "tool", At: at, Text: text, Offset: offset}, true
+		return sessions.Event{Kind: sessions.KindTool, At: at, Text: text, Offset: offset}, true
 	}
 	return sessions.Event{}, false
 }
@@ -152,7 +146,7 @@ func parseTagged(text string) (kind sessions.EventKind, out string, tagged bool)
 		}
 		_, after, found := strings.Cut(head, "<summary>")
 		if !found {
-			return "tool", taskDoneText, true
+			return sessions.KindTool, taskDoneText, true
 		}
 		summary, _, closed := strings.Cut(after, "</summary>")
 		if !closed {
@@ -161,13 +155,13 @@ func parseTagged(text string) (kind sessions.EventKind, out string, tagged bool)
 		if summary = clean(summary); summary == "" {
 			summary = taskDoneText
 		}
-		return "tool", summary, true
+		return sessions.KindTool, summary, true
 	case strings.HasPrefix(text, "<bash-input>"):
 		cmd, ok := wrapped(text, "<bash-input>", "</bash-input>")
 		if !ok {
 			return "", "", false
 		}
-		return "command", "! " + stripEscapes(cmd), true
+		return sessions.KindCommand, "! " + clean(cmd), true
 	case strings.HasPrefix(text, "<bash-stdout>"):
 		body, ok := wrapped(text, "<bash-stdout>", "</bash-stderr>")
 		if !ok {
@@ -186,7 +180,7 @@ func parseTagged(text string) (kind sessions.EventKind, out string, tagged bool)
 		if len(parts) == 0 {
 			return "", "", true
 		}
-		return "tool", strings.Join(parts, "\n"), true
+		return sessions.KindTool, strings.Join(parts, "\n"), true
 	case strings.HasPrefix(text, "<command-name>"):
 		body, ok := wrapped(text, "<command-name>", "</command-args>")
 		if !ok {
@@ -200,7 +194,7 @@ func parseTagged(text string) (kind sessions.EventKind, out string, tagged bool)
 		if !ok {
 			return "", "", false
 		}
-		return "command", clean(name + " " + args), true
+		return sessions.KindCommand, clean(name + " " + args), true
 	case strings.HasPrefix(text, "<local-command-stdout>"):
 		stdout, ok := wrapped(text, "<local-command-stdout>", "</local-command-stdout>")
 		if !ok {
@@ -209,7 +203,7 @@ func parseTagged(text string) (kind sessions.EventKind, out string, tagged bool)
 		if stdout = clean(stdout); stdout == "" {
 			return "", "", true
 		}
-		return "tool", stdout, true
+		return sessions.KindTool, stdout, true
 	}
 	return "", "", false
 }
@@ -248,7 +242,7 @@ func parseQueuedPrompt(raw rawLine, offset int64) (sessions.Event, bool) {
 	at, _ := time.Parse(time.RFC3339, raw.Timestamp)
 	blocks, ok := decodeContent(a.Prompt)
 	if !ok {
-		return sessions.Event{Kind: "unknown", At: at, Offset: offset}, true
+		return sessions.Event{Kind: sessions.KindUnknown, At: at, Offset: offset}, true
 	}
 	var parts []string
 	for _, b := range blocks {
@@ -270,5 +264,5 @@ func parseQueuedPrompt(raw rawLine, offset int64) (sessions.Event, bool) {
 		}
 		return sessions.Event{Kind: kind, At: at, Text: t, Offset: offset}, true
 	}
-	return sessions.Event{Kind: "user", At: at, Text: text, Offset: offset}, true
+	return sessions.Event{Kind: sessions.KindUser, At: at, Text: text, Offset: offset}, true
 }

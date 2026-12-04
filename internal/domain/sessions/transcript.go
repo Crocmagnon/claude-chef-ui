@@ -6,7 +6,17 @@ import (
 	"time"
 )
 
-type EventKind string // "user" | "assistant" | "command" (commande ! ou /, texte brut) | "tool" | "unknown" | "truncated" | "reset"
+type EventKind string
+
+const (
+	KindUser      EventKind = "user"
+	KindAssistant EventKind = "assistant"
+	KindCommand   EventKind = "command" // commande ! ou /, texte brut
+	KindTool      EventKind = "tool"
+	KindUnknown   EventKind = "unknown"
+	KindTruncated EventKind = "truncated"
+	KindReset     EventKind = "reset"
+)
 
 type Event struct {
 	Kind    EventKind
