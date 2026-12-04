@@ -917,6 +917,13 @@ migré ; ces points attendent jusque-là) :
 - Sous-agents en cours dans l'en-tête du transcript (comme la maquette v2).
 - Heures du transcript en heure de Paris par `parisTime` (`timeOf` et l'étiquette d'un message
   dans `showEvent`, aujourd'hui `toLocaleTimeString`, au fuseau du navigateur).
+- Contraste AA : `--faint` est à 3,8 et les pastilles claires à 4,1–4,3, pour du texte de 12 px.
+- L'âge à côté de `now` vient de `updatedAt`, qui n'est posé que quand l'état de la ligne change :
+  il peut dater un `now` plus récent.
+- La carte doit appeler `repoAndWorktree` au lieu de recomposer « dépôt · worktree » elle-même.
+- L'`aria-controls` de `#side-toggle` pointe vers son propre ancêtre (`#side`).
+- La pastille du tableau (`#board-badge`) n'a pas d'intitulé accessible.
+- `#title-cwd` est entièrement en mono (la carte, elle, met le dépôt en sans-serif).
 
 ## Après la phase 2
 
