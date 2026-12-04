@@ -918,10 +918,7 @@ bascule ») :
 Après la 2.7, par petites PR (la priorité de Gabriel est la page fonctionnelle avec le tableau
 migré ; ces points attendent jusque-là) :
 
-- **En premier** : le mot du chef n'est daté qu'à l'heure (`le chef, HH:MM`) ; un vieux mot a l'air
-  d'être du jour. Ajouter le jour quand ce n'est pas aujourd'hui (anti-objectif « une page qui
-  ment » : un tableau périmé sans que son âge se voie).
-- ~~Date du mot du chef~~ : #33.
+- ~~**En premier** : date du mot du chef~~ : #33.
 - **Ressources repliées** (Gabriel, 04/12 après la bascule) : « Ressources » devient un repli
   « Ressources (N) », comme consignes et notes.
 - **« Plus tard » non groupé** (Gabriel, 04/12) : ce sont les données, pas la page. Aucune des 20
@@ -963,8 +960,8 @@ migré ; ces points attendent jusque-là) :
 ## Handoff
 
 Passation de la session `phase2-build` (04/12, soir), qui a construit les tâches 2.0a à 2.8.
-La suite reprend dans le même worktree
-(`.claude/worktrees/phase2-build`, repartir de `origin/main`), sous le même nom de ligne.
+La suite reprend dans le même worktree (`.claude/worktrees/phase2-build`, repartir de
+`origin/main`), sous le même nom de session (`phase2-build`, ligne `sessions/phase2-build`).
 
 **But** : finir la phase 2 par petites PR, dans l'ordre de « Retouches après la 2.7 ».
 
@@ -982,19 +979,25 @@ La suite reprend dans le même worktree
 - La ligne `sessions/phase2-build` passe par `chef-board session set phase2-build …`, mise à
   jour dans le même tour que chaque message au chef.
 - L'artifact est gelé depuis 18:40:25 : ne plus y écrire.
-- Consigne mémoire du chef dans chaque brief de sous-agent : `.superpowers/sdd/2026-12-04-phase2-bascule/resource-limits.md`.
+- Consigne du chef sur les limites de ressources (mémoire), dans chaque brief de sous-agent :
+  `.superpowers/sdd/2026-12-04-phase2-bascule/resource-limits.md`.
+- `.superpowers/` est ignoré par git et n'existe que dans ce worktree : ne pas le supprimer sans
+  copier le dossier SDD.
 
 **Fils ouverts** :
 
 - #33 (date du mot du chef, `retouche-date-mot-chef`) : relue par la session `review-33`, le chef
-  fusionne. Ensuite, redéployer.
+  fusionne (vérifier avec `gh pr view 33`). Ensuite, redéployer.
 - Point `trial` `phase2-build-bascule-page` ouvert (Gabriel regarde la page) : la suite le reprend.
-  Gabriel a déjà relevé deux choses : ressources à replier et « Plus tard » sans groupes.
+  Gabriel a déjà relevé deux choses : ressources à replier et « Plus tard » sans groupes. Le
+  `project` des entrées « plus tard » revient au chef : le lui rappeler si
+  `chef-board list later --json` en montre encore sans.
 - Prochaine PR : « Ressources repliées », puis la 2.0d (brief prêt dans
-  `.superpowers/sdd/2026-12-04-phase2-bascule/task-2.0d-brief.md`), puis les mineurs.
+  `.superpowers/sdd/2026-12-04-phase2-bascule/task-2.0d-brief.md`), puis les mineurs (liste
+  dans « Retouches après la 2.7 »).
 - 2.8, étape 6 : supprimer l'artifact une semaine après, sur le oui de Gabriel.
-- Hors périmètre, à signaler : la règle de fusion de `settings.json.tmpl` (dotfiles) cite
-  encore rtk.
+- Hors périmètre, à signaler au chef, pas à traiter ici : la règle de fusion de
+  `settings.json.tmpl` (dotfiles) cite encore rtk.
 
 **Ne pas refaire** :
 
