@@ -41,6 +41,10 @@ type Tx interface {
 	PutRule(Rule) error
 	DeleteRule(ID) (bool, error)
 
+	Project(ID) (Project, bool, error)
+	PutProject(Project) error
+	DeleteProject(ID) (bool, error)
+
 	// Chef rend la valeur zéro tant que rien n'a été écrit.
 	Chef() (ChefMeta, error)
 	PutChef(ChefMeta) error

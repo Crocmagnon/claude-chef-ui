@@ -138,3 +138,41 @@ func TestParseImportMissingFileInFrench(t *testing.T) {
 		t.Fatalf("erreur : %v", err)
 	}
 }
+
+func TestParseProjectSet(t *testing.T) {
+	c, err := cli.Parse([]string{"project", "set", "vue-web", "--title", "Vue web", "--repo", "claude-chef-ui",
+		"--phase", "Phase 2", "--progress", "3/7", "--done-text", "2.0 à 2.8", "--left", "-", "--next", "2.10b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"title": "Vue web", "repo": "claude-chef-ui", "phase": "Phase 2",
+		"done-text": "2.0 à 2.8", "left": "-", "next": "2.10b"}
+	if c.Object != "project" || c.Verb != "set" || c.ID != "vue-web" || !maps.Equal(c.Values, want) ||
+		c.Stdin != "left" {
+		t.Errorf("commande : %+v", c)
+	}
+	if c.Progress == nil || *c.Progress != (cli.Progress{Done: 3, Total: 7}) {
+		t.Errorf("avancement : %v", c.Progress)
+	}
+	if c, err := cli.Parse([]string{"project", "set", "p", "--phase", "x"}); err != nil || c.Progress != nil {
+		t.Errorf("sans --progress : %+v, %v", c, err)
+	}
+	for _, v := range []string{"3", "3/", "/7", "a/7", "3/7/9", "3 / 7"} {
+		_, err := cli.Parse([]string{"project", "set", "p", "--progress", v})
+		if err == nil || !strings.Contains(err.Error(), "<fait>/<total>") {
+			t.Errorf("--progress %q : erreur %v", v, err)
+		}
+	}
+	if _, err := cli.Parse([]string{"project", "set", "p", "--progress", "-"}); err == nil ||
+		!strings.Contains(err.Error(), "entrée standard") {
+		t.Errorf("--progress - : erreur %v", err)
+	}
+	if c, err := cli.Parse([]string{"project", "rm", "p"}); err != nil || c.ID != "p" {
+		t.Errorf("project rm : %+v, %v", c, err)
+	}
+	for _, args := range [][]string{{"list", "projects"}, {"get", "projects", "p"}} {
+		if _, err := cli.Parse(args); err != nil {
+			t.Errorf("%v : %v", args, err)
+		}
+	}
+}

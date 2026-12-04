@@ -90,6 +90,20 @@ CREATE TABLE chef (
 	updated_at TEXT NOT NULL
 ) STRICT;
 `,
+	`
+CREATE TABLE projects (
+	id TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	repo TEXT NOT NULL,
+	phase TEXT NOT NULL,
+	progress_done INTEGER NOT NULL,
+	progress_total INTEGER NOT NULL,
+	done_text TEXT NOT NULL,
+	left_text TEXT NOT NULL,
+	next TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+) STRICT;
+`,
 }
 
 // schemaVersion est la version que ce binaire connaît.
@@ -179,7 +193,7 @@ type table[V any] struct {
 }
 
 // tableNames : les tables du tableau, schema_version exclue.
-var tableNames = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "chef"}
+var tableNames = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects", "chef"}
 
 var pointsT = table[board.Point]{
 	name: "points",
@@ -275,6 +289,22 @@ var rulesT = table[board.Rule]{
 	scan: func(scan func(...any) error) (r board.Rule, err error) {
 		err = scan(&r.ID, &r.Title, &r.Text, &r.Given, textTime{&r.UpdatedAt})
 		return r, err
+	},
+}
+
+var projectsT = table[board.Project]{
+	name: "projects",
+	cols: []string{"id", "title", "repo", "phase", "progress_done", "progress_total", "done_text",
+		"left_text", "next", "updated_at"},
+	order: "id",
+	values: func(p board.Project) []any {
+		return []any{p.ID, p.Title, p.Repo, p.Phase, p.ProgressDone, p.ProgressTotal, p.DoneText, p.Left,
+			p.Next, ts(p.UpdatedAt)}
+	},
+	scan: func(scan func(...any) error) (p board.Project, err error) {
+		err = scan(&p.ID, &p.Title, &p.Repo, &p.Phase, &p.ProgressDone, &p.ProgressTotal, &p.DoneText,
+			&p.Left, &p.Next, textTime{&p.UpdatedAt})
+		return p, err
 	},
 }
 

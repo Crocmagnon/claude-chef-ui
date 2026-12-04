@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Nouvelle collection `projects` au tableau : un projet en cours a un titre, un dépôt, une phase,
+  un avancement (fait/total), ce qui est fait, ce qu'il reste et sa prochaine étape.
+  `chef-board project set <id> [--title …] [--repo …] [--phase …] [--progress <fait>/<total>]
+  [--done-text …] [--left …] [--next …]` le crée ou le fusionne, `chef-board project rm <id>` le
+  retire ; `list projects` et `get projects <id>` le lisent, et `/api/board` comme le flux portent
+  `projects`. La base passe en version 2 au premier appel de `chef-board` : le serveur refuse de la
+  lire tant qu'il n'est pas à jour, et un serveur à jour attend cette migration. La page ne les
+  montre pas encore.
 - Le mot du chef porte son jour quand il n'est pas d'aujourd'hui : « le chef, hier 09:05 », puis
   « le chef, mer. 02/12 09:05 ».
 - Les ressources du tableau sont repliées, « Ressources (N) », comme les consignes et les notes,

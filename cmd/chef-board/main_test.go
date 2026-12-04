@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -171,6 +172,47 @@ func TestListDoneToday(t *testing.T) {
 	}
 }
 
+func TestProjectLifecycle(t *testing.T) {
+	b := newBoard(t)
+	b.fails("titre requis", "project", "set", "vue-web", "--phase", "Phase 2")
+	b.stdin = "la page\npuis l'essai\n"
+	b.ok("project", "set", "vue-web", "--title", "Vue web", "--repo", "claude-chef-ui", "--phase", "Phase 2",
+		"--progress", "3/7", "--left", "-")
+	b.stdin = ""
+	b.now = t0.Add(time.Minute)
+	if out := b.ok("project", "set", "vue-web", "--next", "2.10b", "--done-text", "2.0 à 2.8"); out != "project vue-web : à jour\n" {
+		t.Errorf("confirmation : %q", out)
+	}
+	want := map[string]any{"id": "vue-web", "title": "Vue web", "repo": "claude-chef-ui", "phase": "Phase 2",
+		"progressDone": 3.0, "progressTotal": 7.0, "doneText": "2.0 à 2.8", "left": "la page\npuis l'essai",
+		"next": "2.10b", "updatedAt": "2026-12-04T09:01:00Z"}
+	if p := b.get("projects", "vue-web"); !reflect.DeepEqual(p, want) {
+		t.Errorf("projet : %v\nattendu %v", p, want)
+	}
+	if out := b.ok("list", "projects"); out != "vue-web · Vue web · Phase 2 · 3/7 · 2.10b\n" {
+		t.Errorf("list projects : %q", out)
+	}
+
+	b.fails("avancement invalide", "project", "set", "vue-web", "--progress", "8/7")
+	b.fails("plusieurs lignes", "project", "set", "vue-web", "--next", "a\nb")
+	b.ok("project", "set", "vue-web", "--progress", "0/0")
+	p := b.get("projects", "vue-web")
+	if _, ok := p["progressTotal"]; ok || p["phase"] != "Phase 2" {
+		t.Errorf("après --progress 0/0 : %v", p)
+	}
+	if out := b.ok("list", "projects"); out != "vue-web · Vue web · Phase 2 · 2.10b\n" {
+		t.Errorf("list projects sans avancement : %q", out)
+	}
+
+	if out := b.ok("project", "rm", "vue-web"); out != "project vue-web : supprimé\n" {
+		t.Errorf("confirmation : %q", out)
+	}
+	if l := b.list("projects"); len(l) != 0 {
+		t.Errorf("projets après rm : %v", l)
+	}
+	b.fails("introuvable", "project", "rm", "vue-web")
+}
+
 func TestDbFlagAndEnv(t *testing.T) {
 	b := newBoard(t)
 	fromEnv := dbPath(t, "env.db")
@@ -190,12 +232,14 @@ func TestDbFlagAndEnv(t *testing.T) {
 	}
 }
 
-// fieldNames : ceux de chef.md, plus id, project et updatedAt.
+// fieldNames : ceux de chef.md, plus id, project, updatedAt et les champs des projets, ceux de
+// /api/board.
 var fieldNames = []string{
 	"id", "author", "session", "sessionId", "kind", "title", "context", "where", "priority", "open",
 	"createdAt", "closedAt", "outcome", "name", "repo", "worktree", "pr", "state", "label", "now",
 	"updatedAt", "holder", "queue", "note", "text", "when", "due", "project", "at", "given", "word",
-	"wordAt", "checkedAt", "chefSessionId", "reminders",
+	"wordAt", "checkedAt", "chefSessionId", "reminders", "phase", "progressDone", "progressTotal",
+	"doneText", "left", "next",
 }
 
 func TestJSONFieldNames(t *testing.T) {
@@ -212,8 +256,10 @@ func TestJSONFieldNames(t *testing.T) {
 	b.ok("done", "add", "d", "--title", "T", "--text", "X", "--at", "2026-12-04")
 	b.ok("rule", "set", "r", "--title", "T", "--text", "X", "--given", "G")
 	b.ok("chef", "set", "--word", "Mot", "--checked", "--session-id", "0123abcd", "--reminders", "R")
+	b.ok("project", "set", "pj", "--title", "T", "--repo", "R", "--phase", "P", "--progress", "1/2",
+		"--done-text", "D", "--left", "L", "--next", "N")
 	for coll, id := range map[string]string{"points": "p", "sessions": "s", "resources": "res", "later": "l",
-		"notes": "n", "done": "d", "rules": "r", "chef": ""} {
+		"notes": "n", "done": "d", "rules": "r", "projects": "pj", "chef": ""} {
 		m := b.get(coll, id)
 		if len(m) < 3 {
 			t.Errorf("%s : trop peu de champs : %v", coll, m)

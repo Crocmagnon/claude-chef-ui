@@ -13,7 +13,8 @@ import (
 // Command est une ligne de commande lue et vérifiée dans sa forme ; les valeurs, elles, sont
 // validées par le domaine.
 type Command struct {
-	// Object : point, session, resource, later, note, done, rule, chef, list, get ou import.
+	// Object : point, session, resource, later, note, done, rule, project, chef, list, get ou
+	// import.
 	Object, Verb string
 	ID           string
 	// Collection de list et get.
@@ -27,10 +28,15 @@ type Command struct {
 	// ("--word ''") y est, une option absente n'y est pas.
 	Values map[string]string
 	Queue  *[]string
+	// Progress de project set, si --progress est donnée.
+	Progress *Progress
 	// Stdin nomme l'option dont la valeur ("-") se lit sur l'entrée standard.
 	Stdin                      string
 	JSON, Open, Today, Checked bool
 }
+
+// Progress est l'avancement d'un projet : Done faits sur Total.
+type Progress struct{ Done, Total int }
 
 type spec struct {
 	usage string
@@ -43,12 +49,12 @@ type spec struct {
 
 // stdinTexts : les options de texte libre, seules à pouvoir se lire sur l'entrée standard.
 var stdinTexts = []string{"title", "context", "where", "outcome", "label", "now", "note", "text", "when",
-	"given", "word", "reminders"}
+	"given", "word", "reminders", "phase", "done-text", "left", "next"}
 
 // argNames : le nom des arguments sans option dans les messages.
 var argNames = map[string]string{"collection": "collection", "priority": "priorité", "file": "fichier"}
 
-var collections = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "chef"}
+var collections = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects", "chef"}
 
 var specs = map[string]spec{
 	"point open": {
@@ -112,6 +118,12 @@ var specs = map[string]spec{
 		values: []string{"title", "text", "given"},
 	},
 	"rule rm": {usage: "rule rm <id>", args: []string{"id"}},
+	"project set": {
+		usage:  "project set <id> [--title …] [--repo …] [--phase …] [--progress <fait>/<total>] [--done-text …] [--left …] [--next …]",
+		args:   []string{"id"},
+		values: []string{"title", "repo", "phase", "progress", "done-text", "left", "next"},
+	},
+	"project rm": {usage: "project rm <id>", args: []string{"id"}},
 	"chef set": {
 		usage:  "chef set [--word …] [--checked] [--session-id …] [--reminders …]",
 		values: []string{"word", "session-id", "reminders"},
@@ -239,6 +251,14 @@ func Parse(args []string) (Command, error) {
 		c.Queue = &queue
 		delete(c.Values, "queue")
 	}
+	if p, ok := c.Values["progress"]; ok {
+		progress, err := parseProgress(p)
+		if err != nil {
+			return fail("%v", err)
+		}
+		c.Progress = &progress
+		delete(c.Values, "progress")
+	}
 
 	need := sp.args
 	if key == "get" && len(positional) > 0 && positional[0] == "chef" {
@@ -285,6 +305,17 @@ func Parse(args []string) (Command, error) {
 		return fail("--today ne vaut que pour list done")
 	}
 	return c, nil
+}
+
+// parseProgress lit "<fait>/<total>" ; le domaine vérifie 0 ≤ fait ≤ total.
+func parseProgress(s string) (Progress, error) {
+	done, total, ok := strings.Cut(s, "/")
+	d, errD := strconv.Atoi(done)
+	t, errT := strconv.Atoi(total)
+	if !ok || errD != nil || errT != nil {
+		return Progress{}, fmt.Errorf("--progress invalide : %q (<fait>/<total>, par exemple 3/7 ; 0/0 l'efface)", s)
+	}
+	return Progress{Done: d, Total: t}, nil
 }
 
 // splitList coupe "a, b,,c" en ["a" "b" "c"] ; "" donne une liste vide.

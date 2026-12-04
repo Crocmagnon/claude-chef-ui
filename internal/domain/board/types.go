@@ -102,6 +102,16 @@ func ParseTitle(s string) (Title, error) {
 	return Title(s), nil
 }
 
+// Line tient sur une ligne, comme Title, mais peut être vide.
+type Line string
+
+func ParseLine(s string) (Line, error) {
+	if strings.ContainsAny(s, "\n\r") {
+		return "", fmt.Errorf("texte sur plusieurs lignes : %q (une seule ligne attendue)", s)
+	}
+	return Line(s), nil
+}
+
 // Due est une date sans heure, "AAAA-MM-JJ", ou vide.
 type Due string
 
@@ -182,6 +192,18 @@ type Rule struct {
 	UpdatedAt   time.Time
 }
 
+// Project est un projet en cours ; ProgressTotal 0 : pas d'avancement.
+type Project struct {
+	ID                          ID
+	Title                       Title
+	Repo                        string
+	Phase                       Line
+	ProgressDone, ProgressTotal int
+	DoneText, Left              string
+	Next                        Line
+	UpdatedAt                   time.Time
+}
+
 type ChefMeta struct {
 	Word              string
 	WordAt, CheckedAt time.Time
@@ -199,5 +221,6 @@ type Snapshot struct {
 	Notes     []Note
 	Done      []DoneItem
 	Rules     []Rule
+	Projects  []Project
 	Chef      ChefMeta
 }

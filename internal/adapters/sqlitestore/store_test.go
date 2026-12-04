@@ -2,6 +2,7 @@ package sqlitestore
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -194,13 +195,15 @@ func TestOpenExistingRefusesOlderAndNewer(t *testing.T) {
 	_ = s.Close()
 }
 
-func TestRoundTripAllCollections(t *testing.T) {
+// v1Snapshot remplit chaque table de la version 1 du schéma.
+func v1Snapshot(t *testing.T) board.Snapshot {
+	t.Helper()
 	paris, err := time.LoadLocation("Europe/Paris")
 	if err != nil {
 		t.Fatal(err)
 	}
 	at := func(h int) time.Time { return time.Date(2026, 12, 4, h, 30, 15, 123456789, paris) }
-	want := board.Snapshot{
+	return board.Snapshot{
 		Points: []board.Point{
 			{ID: "worker-a-port", Author: "worker-a", Session: "worker-a", SessionID: "1a2b3c4d",
 				Kind: "question", Title: "Quel port ?", Context: "Deux choix\nsur deux lignes",
@@ -224,18 +227,35 @@ func TestRoundTripAllCollections(t *testing.T) {
 		Chef: board.ChefMeta{Word: "Bonne nuit", WordAt: at(20), CheckedAt: at(21),
 			ChefSessionID: "5e6f7a8b", Reminders: "rien", UpdatedAt: at(21)},
 	}
+}
+
+// putV1 écrit les lignes des tables de la version 1.
+func putV1(tx board.Tx, snap board.Snapshot) error {
+	return errors.Join(
+		tx.PutPoint(snap.Points[0]), tx.PutPoint(snap.Points[1]),
+		tx.PutSession(snap.Sessions[0]), tx.PutResource(snap.Resources[0]),
+		tx.PutLater(snap.Later[0]), tx.PutNote(snap.Notes[0]), tx.PutDone(snap.Done[0]),
+		tx.PutRule(snap.Rules[0]), tx.PutChef(snap.Chef),
+	)
+}
+
+func TestRoundTripAllCollections(t *testing.T) {
+	want := v1Snapshot(t)
+	want.Projects = []board.Project{
+		{ID: "vue-web", Title: "Vue web", Repo: "claude-chef-ui", Phase: "Phase 2", ProgressDone: 3,
+			ProgressTotal: 7, DoneText: "2.0 à 2.8", Left: "la page\npuis l'essai", Next: "2.10b",
+			UpdatedAt: time.Date(2026, 12, 4, 21, 0, 0, 1, time.UTC)},
+		{ID: "autre", Title: "Sans avancement"},
+	}
 	s := open(t, tempPath(t))
-	err = s.Update(context.Background(), func(tx board.Tx) error {
-		return errors.Join(
-			tx.PutPoint(want.Points[0]), tx.PutPoint(want.Points[1]),
-			tx.PutSession(want.Sessions[0]), tx.PutResource(want.Resources[0]),
-			tx.PutLater(want.Later[0]), tx.PutNote(want.Notes[0]), tx.PutDone(want.Done[0]),
-			tx.PutRule(want.Rules[0]), tx.PutChef(want.Chef),
-		)
+	err := s.Update(context.Background(), func(tx board.Tx) error {
+		return errors.Join(putV1(tx, want), tx.PutProject(want.Projects[0]), tx.PutProject(want.Projects[1]))
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Les projets sont lus par identifiant.
+	want.Projects[0], want.Projects[1] = want.Projects[1], want.Projects[0]
 	got, err := s.Read(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -278,9 +298,88 @@ func toUTC(s *board.Snapshot) {
 	for i := range s.Rules {
 		u(&s.Rules[i].UpdatedAt)
 	}
+	for i := range s.Projects {
+		u(&s.Projects[i].UpdatedAt)
+	}
 	u(&s.Chef.WordAt)
 	u(&s.Chef.CheckedAt)
 	u(&s.Chef.UpdatedAt)
+}
+
+// Une base v1 remplie passe en v2 à l'ouverture sans rien perdre, et gagne la table des projets.
+func TestMigrateV1ToV2KeepsRows(t *testing.T) {
+	path := tempPath(t)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	v1, err := connect(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := v1Snapshot(t)
+	err = v1.inTx(context.Background(), func(tx *sql.Tx) error {
+		for _, q := range []string{
+			`CREATE TABLE schema_version (version INTEGER NOT NULL) STRICT`,
+			`INSERT INTO schema_version (version) VALUES (1)`,
+			migrations[0],
+		} {
+			if _, err := tx.Exec(q); err != nil {
+				return err
+			}
+		}
+		return putV1(txn{context.Background(), tx}, want)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v1.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s := open(t, path)
+	var v int
+	if err := s.db.QueryRow(`SELECT version FROM schema_version`).Scan(&v); err != nil || v != 2 {
+		t.Fatalf("version %d, %v ; want 2", v, err)
+	}
+	got, err := s.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	toUTC(&want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("relu après migration :\n%+v\nwant :\n%+v", got, want)
+	}
+	err = s.Update(context.Background(), func(tx board.Tx) error {
+		return tx.PutProject(board.Project{ID: "p", Title: "Après migration"})
+	})
+	if err != nil {
+		t.Fatalf("écriture d'un projet après migration : %v", err)
+	}
+}
+
+func TestEmptyCountsProjects(t *testing.T) {
+	s := open(t, tempPath(t))
+	err := s.Update(context.Background(), func(tx board.Tx) error {
+		if err := tx.PutProject(board.Project{ID: "p", Title: "Seul"}); err != nil {
+			return err
+		}
+		if empty, err := tx.Empty(); err != nil || empty {
+			return fmt.Errorf("un seul projet : empty=%v, %w", empty, err)
+		}
+		if found, err := tx.DeleteProject("p"); err != nil || !found {
+			return fmt.Errorf("suppression : found=%v, %w", found, err)
+		}
+		if _, found, err := tx.Project("p"); err != nil || found {
+			return fmt.Errorf("projet supprimé : found=%v, %w", found, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestTxGetAndDelete(t *testing.T) {
@@ -410,6 +509,7 @@ func TestPurge(t *testing.T) {
 			tx.PutPoint(board.Point{ID: "ouvert", Kind: "pr", Title: "T", Open: true, CreatedAt: days(60)}),
 			tx.PutDone(board.DoneItem{ID: "fait-31", Title: "T", At: days(31)}),
 			tx.PutDone(board.DoneItem{ID: "fait-29", Title: "T", At: days(29)}),
+			tx.PutProject(board.Project{ID: "vieux-projet", Title: "T", UpdatedAt: days(400)}),
 		)
 	})
 	if err != nil {
@@ -433,7 +533,10 @@ func TestPurge(t *testing.T) {
 	for _, d := range snap.Done {
 		ids = append(ids, d.ID)
 	}
-	if want := []board.ID{"ouvert", "ferme-29", "fait-29"}; !reflect.DeepEqual(ids, want) {
+	for _, p := range snap.Projects {
+		ids = append(ids, p.ID)
+	}
+	if want := []board.ID{"ouvert", "ferme-29", "fait-29", "vieux-projet"}; !reflect.DeepEqual(ids, want) {
 		t.Errorf("restent %v, want %v", ids, want)
 	}
 }
