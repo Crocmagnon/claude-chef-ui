@@ -29,3 +29,4 @@
 {"type":"attachment","timestamp":"2026-01-02T10:00:25Z","attachment":{"type":"queued_command","commandMode":"prompt","origin":{"kind":"human"}}}
 {"type":"user","timestamp":"2026-01-02T10:00:26Z","attachment":"inattendu","message":{"role":"user","content":"attachment d'un autre format"}}
 {"type":"user","timestamp":"2026-01-02T10:00:27Z","thinkingDisplay":"updates","message":{"role":"user","content":[{"type":"thinking","thinking":"pas un message assistant"}]}}
+{"type":"attachment","timestamp":"2026-01-02T10:00:28Z","attachment":"x"}

@@ -72,7 +72,7 @@ func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
 			hasText = true
 			parts = append(parts, b.Text)
 		// En mode "updates", le terminal affiche le texte des blocs thinking comme un message.
-		case b.Type == "thinking" && b.Thinking != "" && raw.ThinkingDisplay == "updates" && raw.Type == "assistant":
+		case b.Type == "thinking" && raw.Type == "assistant" && b.Thinking != "" && raw.ThinkingDisplay == "updates":
 			hasText = true
 			parts = append(parts, b.Thinking)
 		case b.Type == "tool_use" && raw.Type == "assistant":
