@@ -40,8 +40,8 @@ quel** : `docs/plans/2026-12-04-web-view-phase0/main.go`, au même endroit.
   `go 1.27` dans `go.mod`.
 - Gabarit Go de Gabriel : `cmd/claude-chef-ui/` (configuration, câblage), `internal/domain/` (types
   et ports, n'importe aucun adaptateur), `internal/adapters/` (`claudecli`, `transcripts`,
-  `httpui`, `usagefile` ; ils ne s'importent pas entre eux). Les ports ne prennent et ne rendent que des types
-  du domaine ou des valeurs simples.
+  `httpui`, `usagefile` ; ils ne s'importent pas entre eux). Les ports ne prennent et ne rendent
+  que des types du domaine ou des valeurs simples.
 - **Aucune dépendance hors bibliothèque standard** en phase 1 (`coder/websocket` et `creack/pty`
   arrivent en phase 2).
 - **Aucune ressource externe dans la page** (pas de CDN, pas de police distante) : tout est

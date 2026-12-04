@@ -116,8 +116,10 @@ func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
 		}
 	}
 	switch {
+	case hasText && raw.Type == "assistant":
+		return sessions.Event{Kind: sessions.KindAssistant, At: at, Text: text, Offset: offset}, true
 	case hasText:
-		return sessions.Event{Kind: sessions.EventKind(raw.Type), At: at, Text: text, Offset: offset}, true
+		return sessions.Event{Kind: sessions.KindUser, At: at, Text: text, Offset: offset}, true
 	case hasTool:
 		return sessions.Event{Kind: sessions.KindTool, At: at, Text: text, Offset: offset}, true
 	}
