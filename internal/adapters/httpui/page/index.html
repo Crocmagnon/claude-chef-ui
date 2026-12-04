@@ -448,6 +448,9 @@ function findClose(t, from, d) {
 }
 
 function inline(parent, t) {
+  // Délimiteurs déjà cherchés sans succès : les fermants possibles ne font que diminuer, inutile de
+  // relire toute la ligne pour chaque ouvrant.
+  const none = {};
   let buf = "";
   const flush = () => {
     if (buf) parent.append(document.createTextNode(buf));
@@ -479,7 +482,8 @@ function inline(parent, t) {
       const d = c === "*" && t[i + 1] === "*" ? "**" : c;
       const start = i + d.length;
       const opens = start < t.length && !/\s/.test(t[start]) && (c === "*" || i === 0 || !WORD.test(t[i - 1]));
-      const j = opens ? findClose(t, start, d) : -1;
+      const j = opens && !none[d] ? findClose(t, start, d) : -1;
+      if (opens && j < 0) none[d] = true;
       if (j >= 0) {
         flush();
         const e = el(d === "**" ? "strong" : "em");

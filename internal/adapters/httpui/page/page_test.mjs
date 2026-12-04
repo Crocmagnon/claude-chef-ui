@@ -145,6 +145,13 @@ for (const [name, [input, want]] of Object.entries(cases)) {
   test("markdown : " + name, () => assert.equal(md(input), want));
 }
 
+test("markdown : des délimiteurs sans fermeture restent linéaires", () => {
+  const render = page([ok("[]")]).get("renderMarkdown");
+  const t0 = performance.now();
+  render("*a _b **c ".repeat(20000));
+  assert.ok(performance.now() - t0 < 1000, "rendu trop lent : " + (performance.now() - t0) + " ms");
+});
+
 test("markdown : seuls user et assistant sont rendus", () => {
   const p = page([ok("[]")], "#" + ID);
   const send = (ev) => p.sources[0].onmessage({ lastEventId: "", data: JSON.stringify(ev) });
