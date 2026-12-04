@@ -14,8 +14,8 @@ par chezmoi.
 transcripts `.jsonl` ; il sert une page sans build (embarquée par `embed`) et une API (JSON pour la
 liste, SSE pour le transcript) sur un socket Unix en mode 600. Caddy, lancé par le même utilisateur,
 s'y branche et porte TLS et authentification. Rien ne répond aux sessions dans cette phase : le
-terminal `claude attach` est la phase 2, les données du chef la phase 3 ; le tableau de bord reste
-l'artifact.
+terminal `claude attach` est la phase 2, les données du chef la phase 3 (passée avant la 2, voir
+« Après la phase 1 ») ; le tableau de bord reste l'artifact.
 
 **Technique :** Go 1.27 (bibliothèque standard seulement), HTML/CSS/JS sans dépendance, Caddy 2.11
 (paquet Arch, déjà installé par arch-config), systemd utilisateur, chezmoi.
@@ -68,7 +68,8 @@ quel** : `docs/plans/2026-12-04-web-view-phase0/main.go`, au même endroit.
   jamais distribuée : ni fichier, ni `@font-face`, ni lien) ; la mise en page ne dépend pas de ses
   métriques, car le Firefox de Gabriel peut la masquer (protection contre l'empreinte).
 - Commandes de vérification : `mise run lint` (`go vet` + `golangci-lint`) et `mise run test`
-  (`go test -race ./...`, `CGO_ENABLED=1`, sans `-count=1`).
+  (`go test -race ./...`, `CGO_ENABLED=1`, sans `-count=1` ; lance d'abord `mise run test-js`,
+  le test node de la page).
 - Chaque changement visible ajoute une entrée à `CHANGELOG.md` ; versions par tag `vX.Y.Z`.
 - Faits mesurés : le jsonl s'écrit environ 0,2 s après chaque bloc (phase 0) ; `claude agents
   --json --all` (Claude Code 2.1.336) rend une liste d'objets `id` (8 caractères), `sessionId`,
@@ -106,8 +107,8 @@ Entrées que les tests nominaux ne couvrent pas et qui mordraient Gabriel, par p
 
 Une tâche = une PR dans `claude-chef-ui` (la 1.5 et une partie de la 1.6 : une PR dans le dépôt
 chezmoi), relisible seule. Ordre : 1.1, puis 1.2 et 1.3 **en parallèle** (fichiers disjoints ;
-seul `CHANGELOG.md` peut entrer en conflit, à rebaser), puis 1.4, puis 1.5. La 1.6 est
-optionnelle et peut attendre la phase 2.
+seul `CHANGELOG.md` peut entrer en conflit, à rebaser), puis 1.4, puis 1.5, puis 1.7, puis 1.6 ;
+la 1.7 et la 1.6 sortent ensemble en `v0.2.0`.
 
 | Tâche | Livre | Vérifié par |
 |---|---|---|
@@ -116,7 +117,8 @@ optionnelle et peut attendre la phase 2.
 | 1.3 | Adaptateur `transcripts` (trouver, lire, suivre) | tests sur fichiers temporaires |
 | 1.4 | Serveur HTTP, page, binaire, tag `v0.1.0` | tests `httptest`, essai local à la main |
 | 1.5 | Déploiement chezmoi (binaire, Caddy, unités) | essai réel par Gabriel sur `https://localhost:8743` |
-| 1.6 | Option : quotas 5 h et hebdo (pas Fable : aucune source) | tests sur fixture, comparaison avec `/usage` |
+| 1.7 | Markdown dans le transcript, commentaire SSE initial | tests node et `httptest`, essai Firefox par Gabriel |
+| 1.6 | Quotas 5 h et hebdo (pas Fable : aucune source), tag `v0.2.0` | tests sur fixture, comparaison avec `/usage` |
 
 ### Tâche 1.1 : dépôt, outillage, domaine
 
@@ -364,7 +366,7 @@ Routes (toutes avec les en-têtes de sécurité et le contrôle d'`Origin` des c
 |---|---|
 | `GET /` | la page (`text/html; charset=utf-8`) |
 | `GET /api/sessions` | `200` JSON : `[{"sessionId","shortId","name","cwd","kind","state","status","waitingFor","startedAt","live"}]` triée par `Sort` (`startedAt` en RFC 3339) ; `502` + `{"error": "..."}` si `List` échoue |
-| `GET /api/sessions/{id}/transcript[?from=N]` | `400` si `id` invalide ou si `from`/`Last-Event-ID` n'est pas un entier ≥ 0. Sinon `200 text/event-stream`, en-têtes écrits et vidés **avant** d'appeler `Follow` ; chaque événement : `id: <Offset>` (omis quand `Offset` vaut 0) puis `data: {"kind","at","text","skipped"}` ; commentaire `: ping` toutes les 15 s. Sur `ErrNoTranscript` : un événement `{"kind":"missing"}` puis fin du flux |
+| `GET /api/sessions/{id}/transcript[?from=N]` | `400` si `id` invalide ou si `from`/`Last-Event-ID` n'est pas un entier ≥ 0. Sinon `200 text/event-stream`, en-têtes écrits et vidés **avant** d'appeler `Follow` ; chaque événement : `id: <Offset>` (omis quand `Offset` vaut 0) puis `data: {"kind","at","text","skipped"}` ; commentaire `: ouvert` dès les en-têtes vidés (1.7), puis `: ping` toutes les 15 s. Sur `ErrNoTranscript` : un événement `{"kind":"missing"}` puis fin du flux |
 
 Reprise : `from` en paramètre l'emporte sur l'en-tête `Last-Event-ID` ; sans les deux, `From` = 0.
 `Backlog` vaut toujours `backlog`.
@@ -382,8 +384,9 @@ La page (un seul fichier, CSS et JS en ligne) :
   évidence, `cwd` avec `$HOME` remplacé par `~`, âge ; les sessions dont `live` est faux
   repliées sous « Terminées » ; en cas d'erreur, le message en tête et l'ancienne liste gardée ;
 - à droite, le transcript de la session choisie par `EventSource` ; défilement automatique
-  seulement si l'utilisateur est déjà en bas ; `truncated` s'affiche « N messages plus anciens
-  non affichés », `unknown` « (format inconnu) », `reset` vide l'affichage, `missing`
+  seulement si l'utilisateur est déjà en bas ; `truncated` s'affiche « N messages non affichés »
+  (« N messages manqués pendant la coupure » après une reprise, depuis #6), `unknown`
+  « (format inconnu) », `reset` vide l'affichage, `missing`
   « Pas encore de transcript. » puis nouvel essai toutes les 5 s ;
 - reconnexion : sur `onerror` avec `readyState === EventSource.CLOSED`, ou sur fin de flux, la
   page ferme le flux et en ouvre un nouveau 2 s plus tard avec `?from=<dernier id reçu>` (sans
@@ -513,10 +516,11 @@ conformité : hors de cette phase.
     `curl` les reçoit en 6 ms en direct comme à travers Caddy (HTTP/1.1 et HTTP/2). Cause exacte non
     établie ; correctif prévu à la tâche 1.7 (commentaire SSE initial).
 
-### Tâche 1.6 (option, repoussable) : quotas d'usage
+### Tâche 1.6 : quotas d'usage
 
-Demande de Gabriel (04/12), en bonus : afficher le quota de session, le quota hebdomadaire et le
-quota Fable. Rien des tâches 1.1 à 1.5 n'en dépend ; elle peut passer après la phase 2.
+Demande de Gabriel (04/12) : afficher le quota de session, le quota hebdomadaire et le
+quota Fable. Rien des tâches 1.1 à 1.5 n'en dépend ; elle passe après la 1.7 et sort avec elle
+en `v0.2.0`.
 
 **Ce qu'on peut lire de façon fiable** (doc officielle, vérifiée le 04/12 par un agent
 `claude-code-guide`) :
@@ -565,43 +569,80 @@ convient puisque le quota est celui du compte.
 
 ### Tâche 1.7 : markdown dans le transcript, et suites de l'essai
 
-Demandes de Gabriel pendant l'essai réel (04/12), avant la 1.6 (même fichier de page). Une PR.
+Demandes de Gabriel pendant l'essai réel (04/12), avant la 1.6 (même fichier de page). Une PR,
+branche `phase-1-7-markdown`.
 
-- **Markdown.** Seuls les messages `user` et `assistant` passent par le rendu ; les autres lignes
-  (outils, notes, `missing`, `reset`, `truncated`) restent en texte brut. Une fonction pure
-  `renderMarkdown(text)` du script de `index.html` rend un `DocumentFragment` construit avec
-  `createElement` et `textContent` seulement, jamais `innerHTML` : `TestPageHasNoUnsafeSinks`
-  reste vrai. Grammaire retenue, rien de plus :
-  - blocs : titres `#` à `######` (tous rendus comme un même titre gras, à peine plus grand que le
-    texte), blocs de code entre ` ``` ` (un bloc non fermé court jusqu'à la fin du message, et rien
-    n'est interprété dedans), listes `-`, `*`, `+` et `1.` sur un seul niveau (un élément indenté
-    reste un élément du même niveau), citations `>`, paragraphes séparés par une ligne vide ;
-  - en ligne : `**gras**`, `*italique*` et `_italique_`, `` `code` ``, échappement par `\` ;
-    un `*` ou un `_` sans fermeture reste tel quel ;
-  - un lien `[texte](url)` s'affiche `texte (url)`, en texte non cliquable ; tableaux, images,
+**Markdown.** Seuls les messages `user` et `assistant` passent par le rendu ; les autres lignes
+(outils, notes, `missing`, `reset`, `truncated`) restent en texte brut, inchangées. Une fonction
+pure `renderMarkdown(text)` du script de `index.html` rend un `DocumentFragment` construit avec
+`createElement`, `createTextNode`, `textContent` et `setAttribute` seulement, jamais `innerHTML` :
+`TestPageHasNoUnsafeSinks` reste vrai. Grammaire retenue, rien de plus :
+
+- **Blocs.**
+  - Paragraphes séparés par une ligne vide ; dans un paragraphe, un saut de ligne simple devient
+    un `<br>` (les messages s'écrivent souvent ligne à ligne).
+  - Titres `#` à `######` suivis d'un espace : tous rendus comme un même titre gras, à peine plus
+    grand que le texte.
+  - Blocs de code ouverts par ` ``` ` en début de ligne et fermés par la même clôture ; la chaîne
+    d'information (` ```go `) est ignorée, sans coloration ; un bloc non fermé court jusqu'à la fin
+    du message ; rien n'est interprété dedans. `~~~` n'est pas reconnu (texte brut).
+  - Listes `-`, `*`, `+` (suivis d'un espace) et ordonnées `N.` (N entier quelconque) sur un seul
+    niveau : un élément indenté reste un élément du même niveau ; une liste ordonnée garde son
+    numéro de départ (`start`), les suivants se numérotent à la suite.
+  - Citations : des lignes `>` consécutives forment une seule citation ; son contenu (sans `>` ni
+    l'espace qui suit) est rendu en paragraphes, sans blocs imbriqués.
+  - Le texte en ligne est interprété dans les paragraphes, titres, éléments de liste et citations.
+- **En ligne.**
+  - `` `code` `` (rien n'est interprété dedans), `**gras**`, `*italique*` et `_italique_` ;
+    `__gras__` n'est pas reconnu.
+  - Bornes : `*` et `**` ouvrants sont suivis d'un non-espace, fermants précédés d'un non-espace
+    (`*.go et *.md` reste tel quel) ; `_` n'ouvre ni ne ferme jamais à l'intérieur d'un mot
+    (`snake_case_name`, `a_b_c.go` restent tels quels) ; un délimiteur sans fermeture reste tel
+    quel.
+  - `\` devant une ponctuation ASCII l'affiche telle quelle ; devant un autre caractère, `\` reste.
+  - Un lien `[texte](url)` s'affiche `texte (url)`, en texte non cliquable ; tableaux, images,
     règles horizontales et HTML brut restent en texte brut.
-  Code en ligne et blocs en `"Codelia", monospace`. Le `white-space: pre-wrap` actuel des messages
-  ne s'applique plus qu'aux blocs de code. Pas d'optimisation des longs messages : chaque message
-  est rendu une fois, à son arrivée. Tests dans `page/page_test.mjs` (faux DOM existant) : chaque
-  construction, du HTML brut affiché comme texte, un bloc de code non fermé, un `*` isolé.
-- **Commentaire SSE initial.** Dans `server.go`, juste après le `Flush` des en-têtes et avant
-  `pingEvery` et `Follow`, le flux écrit `: ouvert` puis une ligne vide, par `stream` (sous son
-  verrou) et avec un `Flush`. Test : un faux `Follow` qui bloque jusqu'à un signal ; le client lit
-  le commentaire avant que le test ne libère `Follow`. C'est une hypothèse sur la cause du délai
-  « reconnexion… » (voir l'essai de la 1.5), pas un correctif prouvé : Gabriel vérifie sous Firefox.
-- **Nits de la relecture de #6**, dans `page_test.mjs` : le faux nœud gagne `setAttribute` ; les
-  scénarios de « Aucune session est visible » vérifient en plus que `list-error` est vide et, pour
-  « sessions puis [] », que la liste a eu un enfant après la première réponse. Dans `index.html`,
-  `NO_OFFSET` sort du commentaire qui décrit `hasContent` et `placeholder`. Dans `CHANGELOG.md`,
-  sous `## Unreleased`, une entrée pour le correctif de `lastId` après `reset` ou `truncated` (bug
-  de la v0.1.0, corrigé par #6), à côté de l'entrée du markdown.
-- **Sortie.** Pas de tag pour la 1.7 seule : elle part dans `v0.2.0` avec la 1.6.
+- **Style.** Code en ligne et blocs en `"Codelia", monospace`. `.ev .text` garde `white-space:
+  pre-wrap` pour les autres événements ; le conteneur d'un message rendu prend une classe qui
+  repasse en `white-space: normal`, et ses blocs de code gardent `pre-wrap`. Pas d'optimisation
+  des longs messages : chaque message est rendu une fois, à son arrivée.
+
+**Commentaire SSE initial.** Dans `server.go`, juste après le `Flush` des en-têtes et avant
+`pingEvery` et `Follow`, le flux écrit `: ouvert` puis une ligne vide, par `stream` (sous son
+verrou) et avec un `Flush`. C'est une hypothèse sur la cause du délai « reconnexion… » (voir
+l'essai de la 1.5), pas un correctif prouvé : Gabriel vérifie sous Firefox.
+
+**Nits de la relecture de #6.** Dans `page_test.mjs`, le faux DOM s'étend : `createElement` garde
+le nom de balise (`tagName`), `createDocumentFragment`, `createTextNode` et `setAttribute`
+existent ; les scénarios du test « Aucune session est visible » vérifient en plus que `list-error`
+est vide et, pour « sessions puis [] », que la liste a eu un enfant après la première réponse.
+Dans `index.html`, `NO_OFFSET` sort du commentaire qui décrit `hasContent` et `placeholder`.
+
+**CHANGELOG**, sous `## Unreleased` : le markdown ; le commentaire SSE initial ; le correctif de
+`lastId` après `reset` ou `truncated` (bug de la v0.1.0, corrigé par #6, pas encore décrit).
+
+- [ ] **Étape 1 : tests qui échouent.** `page_test.mjs` : faux DOM étendu, puis un test par
+  construction de la grammaire, du HTML brut affiché comme texte, un bloc de code non fermé, un
+  `*` isolé, `*.go et *.md`, `snake_case_name`, `a_b_c.go`, un `\*`, une liste ordonnée qui
+  commence à 3, deux lignes `>` consécutives, et les nits ci-dessus. `server_test.go` : un faux
+  `Follow` qui bloque jusqu'à un signal ; le client lit `: ouvert` avant que le test ne libère
+  `Follow`. Lancer et montrer l'échec.
+- [ ] **Étape 2 :** implémenter (`renderMarkdown`, CSS, `server.go`, `NO_OFFSET`) ; CHANGELOG.
+- [ ] **Étape 3 :** `mise run lint` et `mise run test` verts.
+- [ ] **Étape 4 :** PR en brouillon, relecture indépendante, corrections en commits séparés, PR
+  prête ; le chef fusionne. Pas de tag : la 1.7 sort avec la 1.6 en `v0.2.0`.
+- [ ] **Étape 5 :** après le déploiement de `v0.2.0`, Gabriel vérifie sous Firefox le rendu
+  markdown d'un vrai transcript et que « reconnexion… » ne dure plus après un restart.
 
 ## Après la phase 1
 
+- Ordre (décision de Gabriel, 04/12) : la bascule du tableau de bord (données du chef, « phase 3 »)
+  passe avant le terminal (« phase 2 ») ; les mentions « phase 2 » de ce plan désignent le terminal.
 - Phase 2 : terminal `claude attach` (PTY, WebSocket, xterm.js embarqué), badge « t'attend ». Le
   thème de xterm.js suit le mode clair ou sombre de la page (jamais un terminal sombre dans une
-  page claire) et sa police est `"Codelia", monospace`, par son nom seulement.
+  page claire) et sa police est `"Codelia", monospace`, par son nom seulement. Ses essais incluent
+  le mode voix (`/voice`) à travers le terminal embarqué, à la maison puis au bureau ; non
+  bloquant, Gabriel peut revenir à un terminal.
 - Essai sur l'hôte du bureau avec Gabriel (à partir du 07/12) : `bind` sur l'adresse du port
   NATé, linger, et sa décision de conformité.
 - Ce plan, une fois copié dans `claude-chef-ui`, y est tenu à jour ; ici, un renvoi.
@@ -611,26 +652,34 @@ Demandes de Gabriel pendant l'essai réel (04/12), avant la 1.6 (même fichier d
 État au 04/12, écrit par la session d'implémentation envoyée par le chef.
 
 **Fait.** Tâches 1.1 à 1.5 : PR #1 à #6 fusionnées (squash, par le chef). `v0.1.0` est taguée sur
-`f5c006b` (#4) et déployée par le dépôt chezmoi de Gabriel (`Crocmagnon/dotfiles` : #8 pour
-le déploiement, #9 pour le restart). `main` contient en plus #5 et #6 (correctifs de relecture,
-sous `## Unreleased` du CHANGELOG), qui ne tournent pas encore : ils partiront avec `v0.2.0`. La
-vue tourne sur `https://localhost:8743` ; essai réel de Gabriel concluant (1.5, étape 5).
+`f5c006b` (#4, qui contient déjà #5) et déployée par le dépôt chezmoi de Gabriel
+(`Crocmagnon/dotfiles` : #8 pour le déploiement, #9 pour le restart). `main` contient en plus #6
+(correctifs de relecture, sous `## Unreleased` du CHANGELOG), qui ne tourne pas encore : elle
+partira avec `v0.2.0`. La vue tourne sur `https://localhost:8743` ; essai réel de Gabriel
+concluant (1.5, étape 5).
 
-**Pour démarrer.** Partir de `main` à jour, une branche par tâche (`task-1-7-markdown`, puis
-`task-1-6-usage`). Vérifier avec `mise run lint` et `mise run test` (Go et test node de la page).
+**Pour démarrer.** `git fetch`, puis partir de `origin/main` (le `main` local du clone principal
+est resté au commit initial), une branche par tâche (`phase-1-7-markdown`, puis `phase-1-6-usage`).
+Vérifier avec `mise run lint` et `mise run test` (Go et test node de la page).
 
 **Reste, dans l'ordre.**
 1. Tâche 1.7 (markdown, commentaire SSE initial, nits de #6) : une PR, sans tag.
-2. Tâche 1.6 (quotas) : PR de ce dépôt, tag `v0.2.0` après fusion, puis PR dotfiles (statusline,
-   et `claudeChefUi.version` à `v0.2.0`), `chezmoi apply` avec l'accord de Gabriel, puis
-   vérification par Gabriel contre `/usage`.
+2. Tâche 1.6 (quotas) : PR de ce dépôt, où `## Unreleased` devient `## v0.2.0` dans le CHANGELOG ;
+   tag `v0.2.0` après fusion ; puis PR dotfiles (statusline, et `claudeChefUi.version` à
+   `v0.2.0`), `chezmoi apply` avec l'accord de Gabriel ; puis vérifications par Gabriel : quotas
+   contre `/usage`, et sous Firefox le markdown et « reconnexion… » (1.7, étape 5).
 3. Relecture finale de toute la phase par un sous-agent relecteur indépendant, sur le modèle le
    plus capable, avec le diff depuis `d6b8e1b` (commit initial) : correction, simplicité, DRY,
    abstractions inutiles.
-4. Ménage, seulement sur un oui explicite de Gabriel, un à un : dans ce dépôt, les worktrees
-   `phase-1-2` et `phase-1-3` (branches inutilisées), tous les worktrees `agent-*` et le worktree
-   de la session d'implémentation ; dans le dépôt dotfiles, le worktree `claude-chef-ui` (#9
-   fusionnée).
+4. Ménage, seulement sur un oui explicite de Gabriel, un à un :
+   - worktrees de ce dépôt : `.claude/worktrees/phase-1-2` et `phase-1-3` (inutilisés), les cinq
+     `.claude/worktrees/agent-*`, et `.claude/worktrees/chef-ui` (branche `plan-handoff-phase1`) ;
+   - branches locales : `phase-1-1-domain`, `phase-1-2-claudecli`, `phase-1-3-transcripts`,
+     `worktree-chef-ui`, les cinq `worktree-agent-*`, et celles des PR fusionnées ;
+   - branches distantes fusionnées : `phase-1-2-adapter-claudecli`,
+     `phase-1-3-adapter-transcripts`, `phase-1-4-httpui`, `adapters-followups`,
+     `review-followups-2`, puis `plan-handoff-phase1` une fois #7 fusionnée ;
+   - dépôt dotfiles : le worktree `claude-chef-ui` (#9 fusionnée).
 
 **Décisions à ne pas rejouer.**
 - Une branche et une PR en brouillon par tâche ; corrections de relecture en commits séparés ; le
