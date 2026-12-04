@@ -1011,34 +1011,46 @@ les libellés du projet `vue-web` tels qu'ils sont dans la base (déjà réécri
   `ProgressTotal`, `DoneText` et `Left` disparaissent de `Project` et de `ProjectPatch` ; fait et
   total se calculent sur `Steps`. Opérations : ajouter une étape (à la fin), la cocher, la
   décocher, la retirer ; chacune met à jour `updatedAt` du projet ; projet ou étape inconnus :
-  erreur nommée. Import et `Snapshot` portent les étapes (validation : ids en double, titres
-  vides) ; `Empty()`/`tableNames` comptent `project_steps` ; la sonde de changement (`watch`) voit
-  les étapes ; messages de la CLI et compte de l'import à jour.
-- **Base** : migration v4, après la v3 des frictions (#47, à fusionner avant de commencer ;
-  nouvelle table `project_steps`, clé `(project_id, id)`, rang ;
-  les migrations publiées ne changent pas). Elle convertit les projets existants : chaque morceau
-  de `done_text` séparé par « ; » devient une étape faite, chaque morceau de `left_text` une étape
-  à faire, dans l'ordre (les faites d'abord dans le rang, puis les restantes), espaces autour et
-  point final retirés, morceaux vides ignorés (un texte vide donne zéro étape), ids `e1`, `e2`… ;
+  erreur nommée. `RemoveProject` retire aussi les étapes du projet, dans la même transaction
+  (`foreign_keys` n'est pas activé, `store.go:42` : sans ça, les étapes restent en base et
+  reviennent si l'id est recréé). `Service.Import` et `Snapshot` portent les étapes (validation :
+  ids en double, titres vides ; `ReadExport` ne lit pas les projets) ; `Empty()`/`tableNames`
+  comptent `project_steps` ; la sonde de changement (`watch`) voit les étapes ; messages de la CLI
+  et compte de l'import à jour.
+- **Base** : migration v4, après la v3 des frictions (#47, à fusionner avant de commencer),
+  écrite en SQL comme les précédentes (le mécanisme `[]string` des migrations ne change pas ; le
+  découpage se fait par une CTE récursive) : nouvelle table `project_steps`, clé
+  `(project_id, id)`, rang ; les migrations publiées ne changent pas. Elle convertit les projets
+  existants : fins de ligne (`\n`, `\r`, U+0085, U+2028, U+2029) remplacées par une espace, puis
+  chaque morceau de `done_text` séparé par « ; » devient une étape faite, chaque morceau de `left_text` une étape à faire, dans
+  l'ordre (les faites d'abord dans le rang, puis les restantes), espaces autour et point final
+  retirés, morceaux vides ignorés (un texte vide donne zéro étape), ids `e1`, `e2`… ;
   `progress_done` et `progress_total` sont jetés (le compteur se recalcule ; pour `vue-web`, 6
-  faites et 4 à faire, soit 6/10) ; puis elle retire les colonnes
-  `progress_done`, `progress_total`, `done_text`, `left_text`. Test : une base de la version
-  précédente avec le projet `vue-web` réel (libellés de la base) passe sans perte de libellé.
-  Après le déploiement, le chef ajuste les étapes par la CLI (un morceau peut en contenir deux,
-  comme « … dans la page. Puis écrire depuis la page »).
+  faites et 4 à faire, soit 6/10, essayé par le relecteur sur une base `:memory:` avec les vraies
+  chaînes) ; puis elle retire les colonnes `progress_done`, `progress_total`, `done_text`,
+  `left_text`. Test : une base de la version précédente avec le projet `vue-web` réel (libellés
+  et casse de la base, « base locale … », pas ceux du croquis) passe sans perte de libellé. Après
+  le déploiement, le chef ajuste les étapes par la CLI (un morceau peut en contenir deux, comme
+  « … dans la page. Puis écrire depuis la page »).
 - **CLI** : `chef-board project step add <projet> <étape> --title … [--done]`,
   `project step done <projet> <étape>`, `project step undo <projet> <étape>`,
-  `project step rm <projet> <étape>`. `project set` perd `--progress`, `--done-text` et `--left`
-  (refusés comme option inconnue). `get projects <id>` montre les étapes. Usage, README.
+  `project step rm <projet> <étape>`. `project set` refuse `--progress`, `--done-text` et
+  `--left` avec un message dédié (« --progress retirée : utilise project step … »). `list
+  projects` calcule fait/total sur les étapes ; `get projects <id>` montre les étapes ; `--json`
+  sort `steps` comme l'API, sans `progressDone`, `progressTotal`, `doneText` ni `left`. Usage,
+  README.
 - **API** : chaque projet porte `steps` (`[{id, title, done}]`, `[]` et jamais `null`, dans
   l'ordre du rang) ; plus de `progressDone`, `progressTotal`, `doneText`, `left`.
 - **Page** : la barre et « 6/10 » se calculent sur les étapes (rien si aucune étape) ; le dépli
-  montre les étapes faites (✓) puis celles qui restent (☐), chacune dans l'ordre du rang, texte
-  par `textContent` ; « Ensuite » reste visible. Tests node d'abord, captures clair et sombre à
-  1400 et 400 px.
+  montre les étapes faites (✓) puis celles qui restent (☐), chacune dans l'ordre du rang ; les
+  liens y restent cliquables (`linkified`, comme « fait » et « reste » aujourd'hui,
+  `index.html:1337`, au nom de la visibilité ; jamais de lien dans un `summary`) ; « Ensuite »
+  reste visible. Tests node d'abord, captures clair et sombre à 1400 et 400 px.
 - Tests Go d'abord (domaine, base temporaire, migration, bout en bout de la CLI, API) ; CHANGELOG.
 - Déploiement : même ordre que les migrations précédentes (`chef-board list chef` puis
-  redémarrage) ; accord direct de Gabriel.
+  redémarrage), sur l'accord permanent de Gabriel ; puis PR dotfiles qui met à jour `chef.md`
+  (`project step add|done|undo|rm`, plus de `--progress`, `--done-text` ni `--left`), comme pour
+  les frictions : sans elle, le chef appelle des options refusées.
 
 ## Retouches après la 2.7
 
@@ -1091,8 +1103,8 @@ migré ; ces points attendent jusque-là) :
 - `ParseTitle`/`ParseLine` ne refusent que `\n` et `\r` : U+0085, U+2028 et U+2029 passent dans
   un titre, un texte d'une ligne ou un auteur, et cassent la sortie « une ligne par entrée » de
   `list` (relecture de #47).
-- `chef-board project set --progress +3/+7` est accepté (signe plus) ; il devrait être refusé
-  (relecture de #39).
+- ~~`chef-board project set --progress +3/+7` est accepté (signe plus) ; il devrait être refusé
+  (relecture de #39).~~ Caduque : `--progress` disparaît avec les étapes des projets (Tâche 2.11).
 - L'import liste `projects` à la fois dans « Entrées par collection » et dans « Non versés »
   (relecture de #39).
 - Carte de projet (relecture de #43) : un titre d'un seul mot très long laisse le marqueur ▸
