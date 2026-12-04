@@ -303,6 +303,15 @@ func TestFrictionImportFromStdin(t *testing.T) {
 	}
 }
 
+func TestFrictionImportToleratesBOMAndTrailingSpaces(t *testing.T) {
+	b := newBoard(t)
+	b.ok("friction", "import", writeExport(t, "\uFEFF# Frictions\n- 2026-12-01 : espaces en fin  \n"), "--as", "chef")
+	l := b.list("frictions")
+	if len(l) != 1 || l[0]["text"] != "espaces en fin" {
+		t.Errorf("frictions : %v", l)
+	}
+}
+
 func TestFrictionImportRefusesBadLineWritingNothing(t *testing.T) {
 	b := newBoard(t)
 	b.fails("--as manquante", "friction", "import", writeExport(t, frictionsFile))

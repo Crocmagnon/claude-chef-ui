@@ -25,7 +25,10 @@ func ReadFrictions(r io.Reader, author string) ([]board.Friction, error) {
 	perDay := map[string]int{}
 	sc := bufio.NewScanner(r)
 	for n := 1; sc.Scan(); n++ {
-		line := strings.TrimSuffix(sc.Text(), "\r")
+		line := strings.TrimRight(sc.Text(), " \t\r")
+		if n == 1 {
+			line = strings.TrimPrefix(line, "\uFEFF")
+		}
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "# ") {
 			continue
 		}
