@@ -565,22 +565,37 @@ convient puisque le quota est celui du compte.
 
 ### Tâche 1.7 : markdown dans le transcript, et suites de l'essai
 
-Demandes de Gabriel pendant l'essai réel (04/12), avant la 1.6 (même fichier de page).
+Demandes de Gabriel pendant l'essai réel (04/12), avant la 1.6 (même fichier de page). Une PR.
 
-- **Markdown** : les textes `user` et `assistant` s'affichent en markdown simple (titres, gras,
-  italique, code en ligne, blocs de code, listes, citations ; liens affichés comme texte, sans
-  `href` cliquable). Rendu en DOM seulement (`createElement`, `textContent`), jamais `innerHTML` :
-  `TestPageHasNoUnsafeSinks` reste vrai. Code en `"Codelia", monospace`. Les cas couverts par le
-  test node de la page (`page/page_test.mjs`) : chaque construction, du HTML brut affiché comme
-  texte, un bloc de code non fermé.
-- **Commentaire SSE initial** : le serveur écrit `: ouvert` juste après les en-têtes, pour que le
-  navigateur ait un premier octet sans attendre un message ou le ping (voir l'essai de la 1.5).
-  Test : le client lit ce commentaire avant tout appel à `Follow`.
-- **Nits de la relecture de #6** : le faux nœud du test node gagne `setAttribute`, chaque scénario
-  vérifie que `list-error` est vide et, pour « sessions puis [] », que la liste a eu un enfant ;
-  entrée CHANGELOG pour le correctif de `lastId` après `reset`/`truncated` (bug de la v0.1.0) ;
-  `NO_OFFSET` déplacé hors du commentaire qui décrit `hasContent` et `placeholder`.
-- Sortie : avec la 1.6 en `v0.2.0`, ou seule en `v0.1.1` si la 1.6 attend.
+- **Markdown.** Seuls les messages `user` et `assistant` passent par le rendu ; les autres lignes
+  (outils, notes, `missing`, `reset`, `truncated`) restent en texte brut. Une fonction pure
+  `renderMarkdown(text)` du script de `index.html` rend un `DocumentFragment` construit avec
+  `createElement` et `textContent` seulement, jamais `innerHTML` : `TestPageHasNoUnsafeSinks`
+  reste vrai. Grammaire retenue, rien de plus :
+  - blocs : titres `#` à `######` (tous rendus comme un même titre gras, à peine plus grand que le
+    texte), blocs de code entre ` ``` ` (un bloc non fermé court jusqu'à la fin du message, et rien
+    n'est interprété dedans), listes `-`, `*`, `+` et `1.` sur un seul niveau (un élément indenté
+    reste un élément du même niveau), citations `>`, paragraphes séparés par une ligne vide ;
+  - en ligne : `**gras**`, `*italique*` et `_italique_`, `` `code` ``, échappement par `\` ;
+    un `*` ou un `_` sans fermeture reste tel quel ;
+  - un lien `[texte](url)` s'affiche `texte (url)`, en texte non cliquable ; tableaux, images,
+    règles horizontales et HTML brut restent en texte brut.
+  Code en ligne et blocs en `"Codelia", monospace`. Le `white-space: pre-wrap` actuel des messages
+  ne s'applique plus qu'aux blocs de code. Pas d'optimisation des longs messages : chaque message
+  est rendu une fois, à son arrivée. Tests dans `page/page_test.mjs` (faux DOM existant) : chaque
+  construction, du HTML brut affiché comme texte, un bloc de code non fermé, un `*` isolé.
+- **Commentaire SSE initial.** Dans `server.go`, juste après le `Flush` des en-têtes et avant
+  `pingEvery` et `Follow`, le flux écrit `: ouvert` puis une ligne vide, par `stream` (sous son
+  verrou) et avec un `Flush`. Test : un faux `Follow` qui bloque jusqu'à un signal ; le client lit
+  le commentaire avant que le test ne libère `Follow`. C'est une hypothèse sur la cause du délai
+  « reconnexion… » (voir l'essai de la 1.5), pas un correctif prouvé : Gabriel vérifie sous Firefox.
+- **Nits de la relecture de #6**, dans `page_test.mjs` : le faux nœud gagne `setAttribute` ; les
+  scénarios de « Aucune session est visible » vérifient en plus que `list-error` est vide et, pour
+  « sessions puis [] », que la liste a eu un enfant après la première réponse. Dans `index.html`,
+  `NO_OFFSET` sort du commentaire qui décrit `hasContent` et `placeholder`. Dans `CHANGELOG.md`,
+  sous `## Unreleased`, une entrée pour le correctif de `lastId` après `reset` ou `truncated` (bug
+  de la v0.1.0, corrigé par #6), à côté de l'entrée du markdown.
+- **Sortie.** Pas de tag pour la 1.7 seule : elle part dans `v0.2.0` avec la 1.6.
 
 ## Après la phase 1
 
@@ -593,20 +608,29 @@ Demandes de Gabriel pendant l'essai réel (04/12), avant la 1.6 (même fichier d
 
 ## Handoff
 
-État au 04/12 (session `chef-ui`, envoyée par le chef).
+État au 04/12, écrit par la session d'implémentation envoyée par le chef.
 
-**Fait.** Tâches 1.1 à 1.5 : PR #1 à #6 fusionnées (squash, par le chef), `v0.1.0` taguée sur
-`f5c006b` et déployée (dotfiles #8, puis #9 pour le restart). La vue tourne sur
-`https://localhost:8743` ; essai réel de Gabriel concluant (voir 1.5, étape 5).
+**Fait.** Tâches 1.1 à 1.5 : PR #1 à #6 fusionnées (squash, par le chef). `v0.1.0` est taguée sur
+`f5c006b` (#4) et déployée par le dépôt chezmoi de Gabriel (`Crocmagnon/dotfiles` : #8 pour
+le déploiement, #9 pour le restart). `main` contient en plus #5 et #6 (correctifs de relecture,
+sous `## Unreleased` du CHANGELOG), qui ne tournent pas encore : ils partiront avec `v0.2.0`. La
+vue tourne sur `https://localhost:8743` ; essai réel de Gabriel concluant (1.5, étape 5).
+
+**Pour démarrer.** Partir de `main` à jour, une branche par tâche (`task-1-7-markdown`, puis
+`task-1-6-usage`). Vérifier avec `mise run lint` et `mise run test` (Go et test node de la page).
 
 **Reste, dans l'ordre.**
-1. Tâche 1.7 (markdown, commentaire SSE initial, nits de #6) : une PR.
-2. Tâche 1.6 (quotas) : PR du dépôt, puis PR chezmoi (statusline, et `claudeChefUi.version` à la
-   version taguée), puis vérification par Gabriel contre `/usage`.
-3. Relecture finale de toute la phase par le modèle le plus capable, simplicité et DRY compris.
-4. Ménage, seulement sur un oui explicite de Gabriel, un à un : worktrees `phase-1-2`, `phase-1-3`
-   (branches inutilisées, sur `a81f14b`) et `agent-*` de ce dépôt ; worktree `claude-chef-ui` du
-   dépôt chezmoi (dotfiles #9 fusionnée).
+1. Tâche 1.7 (markdown, commentaire SSE initial, nits de #6) : une PR, sans tag.
+2. Tâche 1.6 (quotas) : PR de ce dépôt, tag `v0.2.0` après fusion, puis PR dotfiles (statusline,
+   et `claudeChefUi.version` à `v0.2.0`), `chezmoi apply` avec l'accord de Gabriel, puis
+   vérification par Gabriel contre `/usage`.
+3. Relecture finale de toute la phase par un sous-agent relecteur indépendant, sur le modèle le
+   plus capable, avec le diff depuis le commit initial : correction, simplicité, DRY, abstractions
+   inutiles.
+4. Ménage, seulement sur un oui explicite de Gabriel, un à un : dans ce dépôt, les worktrees
+   `phase-1-2` et `phase-1-3` (branches inutilisées), tous les worktrees `agent-*` et le worktree
+   de la session d'implémentation ; dans le dépôt dotfiles, le worktree `claude-chef-ui` (#9
+   fusionnée).
 
 **Décisions à ne pas rejouer.**
 - Une branche et une PR en brouillon par tâche ; corrections de relecture en commits séparés ; le
@@ -619,12 +643,11 @@ Demandes de Gabriel pendant l'essai réel (04/12), avant la 1.6 (même fichier d
 - Codelia : par son nom seulement (`"Codelia", monospace`), jamais de fichier, `@font-face` ni lien.
 - `chezmoi apply`, unités systemd et tout ce qui touche la machine hors dépôt : accord direct de
   Gabriel dans la session qui agit ; un accord relayé ne compte pas.
-- La 1.6 sort en `v0.2.0` avec le relèvement de version dans chezmoi.
 - Toute modification du JS de la page passe par un test node (`mise run test-js`) et une relecture.
 
-**Fils ouverts.** Cause exacte du délai « reconnexion… » sous Firefox non établie (voir 1.5) : si
-le commentaire initial de la 1.7 ne suffit pas, regarder ce que Firefox attend avant de livrer la
-réponse à `EventSource`.
+**Fils ouverts.** Cause exacte du délai « reconnexion… » sous Firefox non établie (1.5). Si le
+commentaire initial de la 1.7 ne suffit pas : comparer avec Chrome, puis essayer un vrai événement
+(`retry:` ou un `event:` vide) au lieu d'un commentaire.
 
-**Artefacts.** Registre SDD (décisions, briefs, rapports) dans le worktree de la session `chef-ui` :
-`.superpowers/sdd/2026-12-04-web-view-phase1/progress.md` (ignoré par git).
+Ce plan suffit pour reprendre : le registre local de la session d'implémentation (briefs, rapports
+des sous-agents) n'est pas versionné et partira au ménage.
