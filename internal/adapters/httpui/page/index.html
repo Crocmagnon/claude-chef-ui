@@ -157,7 +157,9 @@ const STATE = { done: "terminée", working: "en cours" };
 const KIND = { user: "Utilisateur", assistant: "Claude", tool: "Outil" };
 
 let sessions = [];
+let listText = null;
 let selected = location.hash.slice(1);
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // La page ne connaît pas $HOME : on raccourcit les dossiers personnels usuels.
 function shortCwd(cwd) {
@@ -188,7 +190,9 @@ function sessionItem(s) {
   const label = s.live ? (STATUS[s.status] || s.status) : (STATE[s.state] || s.state);
   meta.append(el("span", "status " + (s.live ? s.status : ""), label));
   meta.append(el("span", "cwd", shortCwd(s.cwd)));
-  meta.append(el("span", "age", age(s.startedAt)));
+  const a = el("span", "age", age(s.startedAt));
+  a.dataset.startedAt = s.startedAt;
+  meta.append(a);
   b.append(meta);
 
   if (s.waitingFor) b.append(el("span", "waiting-for", s.waitingFor));
@@ -206,15 +210,27 @@ function renderList() {
   updateTitle();
 }
 
+function updateAges() {
+  for (const a of document.querySelectorAll(".age")) a.textContent = age(a.dataset.startedAt);
+}
+
+// La liste n'est reconstruite que si elle a changé : la reconstruire perdrait un clic en cours
+// et le focus clavier.
 async function refreshList() {
   try {
     const r = await fetch("/api/sessions");
+    const text = await r.text();
     let body = null;
-    try { body = await r.json(); } catch (_) { /* corps non JSON (502 de Caddy) */ }
+    try { body = JSON.parse(text); } catch (_) { /* corps non JSON (502 de Caddy) */ }
     if (!r.ok) throw new Error((body && body.error) || "HTTP " + r.status);
-    sessions = body;
     $("list-error").textContent = "";
-    renderList();
+    if (text !== listText) {
+      listText = text;
+      sessions = body;
+      renderList();
+    } else {
+      updateAges();
+    }
   } catch (e) {
     $("list-error").textContent = "Liste indisponible : " + e.message;
   } finally {
@@ -317,6 +333,10 @@ function select() {
   view.replaceChildren();
   $("conn").textContent = "";
   renderList();
+  if (selected && !SESSION_ID.test(selected)) {
+    note("Session inconnue.");
+    return;
+  }
   openStream();
 }
 
