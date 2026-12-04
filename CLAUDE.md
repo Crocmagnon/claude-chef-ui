@@ -1,14 +1,20 @@
 # CLAUDE.md
 
-Serveur web local (Go, bibliothèque standard seulement en phase 1) qui liste les sessions Claude
-Code et streame leurs transcripts. Plan : `docs/plans/2026-12-04-web-view-phase1.md`.
+Serveur web local (Go) qui liste les sessions Claude Code, streame leurs transcripts et montre le
+tableau du chef. Plans : `docs/plans/2026-12-04-web-view-phase1.md` (fait), phase 2 en cours :
+`docs/plans/2026-12-04-phase2-bascule.md` (conception : `docs/plans/2026-12-04-phase2-bascule-design.md`).
+
+Seule dépendance hors bibliothèque standard : `modernc.org/sqlite` (pilote SQLite pur Go, sans
+CGO), pour la base du tableau.
 
 ## Organisation Go
 
-- `cmd/claude-chef-ui/` : configuration et câblage des adaptateurs.
+- `cmd/claude-chef-ui/` (serveur), `cmd/chef-board/` (CLI du tableau) : configuration et câblage
+  des adaptateurs.
 - `internal/domain/` : types et ports (interfaces), n'importe aucun adaptateur.
 - `internal/adapters/` : tout ce qui parle au monde extérieur (`claudecli`, `transcripts`,
-  `httpui`, `usagefile`). Les adaptateurs ne s'importent pas entre eux.
+  `httpui`, `usagefile`, `sqlitestore` pour la base du tableau, `cli` pour la CLI `chef-board`).
+  Les adaptateurs ne s'importent pas entre eux.
 - Les ports ne prennent et ne rendent que des types du domaine ou des valeurs simples.
 
 ## Commandes
