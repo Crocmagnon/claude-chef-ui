@@ -767,7 +767,7 @@ test("carte : nom, état, dépôt · worktree, now, PR, sous-agents", () => {
   const card = p.get("sessionCard")(c);
   assert.equal(card.className, "card run");
   const text = ser(card);
-  for (const want of ["w", "travaille", "r · ", "Teste", "PR #19", "Relecture", "format inconnu"]) assert.ok(text.includes(want), want + " dans " + text);
+  for (const want of ["w", "travaille", "r · ", "Teste", "PR\u00a0#19", "Relecture", "format inconnu"]) assert.ok(text.includes(want), want + " dans " + text);
   assert.equal(descendants(card, "sub").length, 2);
   // Comme la maquette : le dépôt en sans-serif, seul le worktree en mono.
   const [where] = descendants(card, "where");

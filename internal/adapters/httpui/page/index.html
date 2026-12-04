@@ -733,7 +733,8 @@ function ageSpan(iso) {
 
 function prLabel(pr) {
   const m = /\/pull\/(\d+)/.exec(pr);
-  return "PR " + (m ? "#" + m[1] : pr);
+  // Espace insécable : « PR » et son numéro ne se séparent pas en fin de ligne.
+  return "PR\u00a0" + (m ? "#" + m[1] : pr);
 }
 
 // Carte : nom et état ; dépôt · worktree ; now et son âge, PR, waitingFor ; sous-agents en cours.
