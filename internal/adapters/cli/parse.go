@@ -45,7 +45,10 @@ type spec struct {
 var stdinTexts = []string{"title", "context", "where", "outcome", "label", "now", "note", "text", "when",
 	"given", "word", "reminders"}
 
-var collections = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "chef"}
+// argNames : le nom des arguments sans option dans les messages.
+var argNames = map[string]string{"collection": "collection", "priority": "priorité", "file": "fichier"}
+
+var collections =[]string{"points", "sessions", "resources", "later", "notes", "done", "rules", "chef"}
 
 var specs = map[string]spec{
 	"point open": {
@@ -124,7 +127,7 @@ var specs = map[string]spec{
 		args:  []string{"collection", "id"},
 		bools: []string{"json"},
 	},
-	"import": {usage: "import <export.json>", args: []string{"file"}},
+	"import": {usage: "import <export.json | -> (- : l'entrée standard)", args: []string{"file"}},
 }
 
 // Usage liste les commandes.
@@ -254,7 +257,7 @@ func Parse(args []string) (Command, error) {
 			if name == "id" {
 				return fail("identifiant manquant")
 			}
-			return fail("argument <%s> manquant", name)
+			return fail("argument <%s> manquant", argNames[name])
 		}
 		v := positional[i]
 		switch name {

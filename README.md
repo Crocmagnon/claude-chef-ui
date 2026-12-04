@@ -45,8 +45,9 @@ chef-board list points --open --json
 Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|priority|edit`,
 `session set|rm`, `resource set|rm`, `later add|edit|rm`, `note set|rm`, `done add`,
 `rule set|rm`, `chef set`, puis `list <collection> [--open] [--today] [--json]`,
-`get <collection> <id> [--json]` et `import <export.json>`. Les collections : `points`,
-`sessions`, `resources`, `later`, `notes`, `done`, `rules`, `chef`.
+`get <collection> <id> [--json]` et `import <export.json>` (`import -` lit l'export sur
+l'entrée standard). Les collections : `points`, `sessions`, `resources`, `later`, `notes`,
+`done`, `rules`, `chef`.
 
 - Les options non données ne changent rien (fusion) ; les dates sont posées par la CLI.
 - Un texte libre donné `-` (`--context -`, `--text -`…) se lit sur l'entrée standard, un seul par
