@@ -136,6 +136,12 @@ var specs = map[string]spec{
 		required: []string{"title"},
 		bools:    []string{"done"},
 	},
+	"project step set": {
+		usage:    "project step set <projet> <étape> --title … (renommée, rang gardé)",
+		args:     []string{"id", "step"},
+		values:   []string{"title"},
+		required: []string{"title"},
+	},
 	"project step done": {usage: "project step done <projet> <étape> (cochée)", args: []string{"id", "step"}},
 	"project step undo": {usage: "project step undo <projet> <étape> (décochée)", args: []string{"id", "step"}},
 	"project step rm":   {usage: "project step rm <projet> <étape>", args: []string{"id", "step"}},
