@@ -149,7 +149,9 @@ func Parse(args []string) (Command, error) {
 	}
 	c := Command{Object: args[0], Values: map[string]string{}}
 	key, rest := c.Object, args[1:]
-	if _, ok := specs[key]; !ok {
+	// Seules list, get et import sont des commandes d'un mot : "point open" donné en un seul
+	// argument ne doit pas trouver sa clé.
+	if !slices.Contains([]string{"list", "get", "import"}, key) {
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
 			return Command{}, fmt.Errorf("commande inconnue ou incomplète : %q\n%s", c.Object, Usage())
 		}
