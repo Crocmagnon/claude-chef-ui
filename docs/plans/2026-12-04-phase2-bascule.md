@@ -927,42 +927,55 @@ porte le projet. Place dans la page, rendu de l'avancement et repli : laissés �
 choix ci-dessous.
 
 Ordre : après la 2.0d et la PR « Plus tard » replié (#36), avant les mineurs de « Retouches
-après la 2.7 ». Deux PR : le domaine, la base et la CLI d'abord (le chef met à jour `chef.md`
-dans dotfiles et remplit le projet vue web dès qu'elle est fusionnée et déployée), la page
-ensuite.
+après la 2.7 ». Deux PR : le domaine, la base et la CLI d'abord (le chef remplit le projet vue web
+dès qu'elle est fusionnée et déployée), la page ensuite.
 
 **Données.** Nouvelle collection `projects`, même modèle que les autres (une ligne par id,
 `set` qui fusionne les champs donnés, `rm`, `updatedAt` posé par le service) :
 
-| Champ | Type | Règle |
-|---|---|---|
-| `id` | `ID` | comme les autres collections |
-| `title` | `Title` | une ligne, non vide une fois posé |
-| `repo` | texte | dépôt (ex. `Crocmagnon/claude-chef-ui`), facultatif |
-| `phase` | texte | phase en cours, une ligne, facultatif |
-| `done`, `total` | entiers | avancement ; `0 ≤ done ≤ total` ; `total = 0` : pas d'avancement affiché |
-| `doneText` (JSON `doneText`) | texte | ce qui est fait, court |
-| `left` | texte | ce qu'il reste |
-| `next` | texte | prochaine étape, une ligne |
+| Go | SQL | JSON | Règle |
+|---|---|---|---|
+| `ID` | `id` | `id` | comme les autres collections |
+| `Title` | `title` | `title` | `Title` ; requis à la création, comme les notes (`SetNote`) |
+| `Repo` | `repo` | `repo` | texte libre, facultatif (comme `Repo` d'une session) |
+| `Phase` | `phase` | `phase` | une ligne (même refus des fins de ligne que `ParseTitle`), facultatif |
+| `ProgressDone`, `ProgressTotal` | `progress_done`, `progress_total` | `progressDone`, `progressTotal` | entiers ; `0 ≤ fait ≤ total`, vérifié après fusion ; `total = 0` : pas d'avancement |
+| `DoneText` | `done_text` | `doneText` | ce qui est fait, court |
+| `Left` | `left_text` | `left` | ce qu'il reste |
+| `Next` | `next` | `next` | prochaine étape, une ligne comme `Phase` |
 
-Pas d'import depuis l'artifact (gelé, il n'a pas de projets) : `chef-board import` refuse
-toujours une collection inconnue.
+Les noms `progressDone`/`progressTotal` évitent la confusion avec la collection `done`.
 
-- [ ] **Étape 1 (PR 2.10a, `phase-2-10a-projects`) :** domaine (`Project`, `ProjectPatch`,
-  validations, `SetProject`, `RemoveProject`, `Snapshot.Projects`), migration `sqlitestore`
-  (nouvelle table, jamais de modification d'une migration publiée), purge inchangée (un projet
-  ne se purge pas), `/api/board` et le flux portent `projects`. CLI : `chef-board project set
-  <id> [--title …] [--repo …] [--phase …] [--progress <fait>/<total>] [--done-text …] [--left …]
-  [--next …]`, `chef-board project rm <id>`, `list projects`, `get projects <id>`. Tests Go
-  d'abord (domaine, base temporaire, bout en bout de la CLI) ; CHANGELOG.
+Import : l'export de l'artifact gelé n'a pas de `projects` ; `ReadExport` continue de refuser une
+collection inconnue. Le domaine, lui, les gère comme les autres : `Snapshot.Projects` entre dans
+`Service.Import` (`putAll`, `validateSnapshot`) et dans `Empty()` (`tableNames`, sinon une base
+qui n'a que des projets passe pour vide et un import l'écrase).
+
+- [ ] **Étape 1 (PR 2.10a, `phase-2-10a-projects`) :**
+  - domaine : `Project`, `ProjectPatch`, validations, `SetProject`, `RemoveProject`,
+    `Snapshot.Projects`, `Tx` (`Project`, `PutProject`, `DeleteProject`), import ;
+  - `sqlitestore` : deuxième migration (nouvelle table, la première n'est jamais modifiée), avec
+    un test qui fait passer une base v1 remplie en v2 sans perte ; `tableNames` ; purge inchangée
+    (un projet ne se purge pas) ;
+  - `/api/board` et le flux portent `projects` (`projectJSON` dans `httpui/board.go`, `[]` et
+    jamais `null`), test dans `board_test.go` ;
+  - CLI : `chef-board project set <id> [--title …] [--repo …] [--phase …]
+    [--progress <fait>/<total>] [--done-text …] [--left …] [--next …]` et `chef-board project rm
+    <id>` ; `--progress` pose les deux entiers ensemble, `--progress 0/0` efface l'avancement ;
+    les textes acceptent `-` (entrée standard) comme les autres (`stdinTexts`) ; `projects` dans
+    `collections` (`list`, `get`), les messages, le compte de l'import ; usage et README ;
+  - tests Go d'abord (domaine, base temporaire, migration, bout en bout de la CLI) ; CHANGELOG.
 - [ ] **Étape 2 (PR 2.10b, `phase-2-10b-projects-page`) :** bloc « Projets » en tête de la
   colonne de droite, au-dessus des ressources. Une carte par projet, triée par `updatedAt`
   décroissant : titre, dépôt en petit, pastille de phase, barre d'avancement (`<progress>` avec
-  « 3/7 » en texte à côté, rien si `total = 0`), prochaine étape visible ; « fait » et « reste »
-  dans un dépli (mémorisé dans `boardOpen`, clé `project:<id>`), rendus avec `linkify`. Aucun
-  projet : pas de bloc. Tests node d'abord, captures clair/sombre à 1400 et 400 px.
-- [ ] **Étape 3 :** déployé, le chef remplit le projet vue web ; Gabriel regarde la page (point
-  `trial`).
+  `aria-label` et « 3/7 » en texte à côté, rien si `total = 0`), prochaine étape visible ; « fait »
+  et « reste » dans un dépli (mémorisé dans `boardOpen`, clé `project:<id>`), rendus avec
+  `linkify`. Aucun projet : pas de bloc, choix délibéré (un bloc vide n'apprend rien, à la
+  différence de « Rien ne t'attend »). Tests node d'abord, captures clair/sombre à 1400 et
+  400 px ; CHANGELOG.
+- [ ] **Étape 3 :** déployé, le chef remplit le projet vue web et propose à Gabriel la PR dotfiles
+  qui met à jour `chef.md` (relue par Gabriel) ; il ouvre un point `trial` pour que Gabriel
+  regarde la page.
 
 ## Retouches après la 2.7
 
@@ -1000,6 +1013,8 @@ migré ; ces points attendent jusque-là) :
 - `aria-expanded` manque sur « Voir les N autres » ; « Copié » n'est pas annoncé et ne revient
   jamais à « Copier ».
 - Singulier pour 0 (« 0 fait aujourd'hui »).
+- Le jour du mot du chef au-delà d'hier (« mar. 02/12 ») n'a pas l'année, comme « Jours
+  précédents » (relecture de #33).
 - Les compteurs du tableau comptent aussi les lignes hors de la vue agents.
 - `boardOpen` (replis ouverts) n'est jamais purgé.
 
