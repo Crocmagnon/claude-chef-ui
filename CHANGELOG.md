@@ -16,4 +16,5 @@
 - Serveur `claude-chef-ui -socket <chemin>` sur socket Unix (0600, dossier 0700) : page web
   embarquée (liste des sessions rafraîchie toutes les 3 s, transcript en direct par SSE avec
   reprise après coupure), API `/api/sessions` et `/api/sessions/{id}/transcript`, en-têtes de
-  sécurité et refus des autres origines.
+  sécurité et refus des autres origines. Couleurs Catppuccin (Latte en clair, Mocha en sombre,
+  selon le thème du système).
