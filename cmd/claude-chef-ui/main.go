@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"sync"
 	"syscall"
 	"time"
 
@@ -59,9 +60,15 @@ func run() error {
 	dbPath := sqlitestore.ResolvePath(*db, os.Getenv, home)
 	boardDB := sqlitestore.NewLazy(dbPath, time.Second)
 	defer func() { _ = boardDB.Close() }()
-	go purgeEvery(ctx, boardDB, time.Hour)
+	// Annulé aussi quand Serve échoue ; les différés arrêtent la purge et le suivi du tableau,
+	// attendent la purge, puis ferment la base.
+	boardCtx, stopBoard := context.WithCancel(ctx)
+	var purging sync.WaitGroup
+	defer purging.Wait()
+	defer stopBoard()
+	purging.Go(func() { purgeEvery(boardCtx, boardDB, time.Hour) })
 	srv := &http.Server{
-		Handler: httpui.New(ctx, httpui.Deps{
+		Handler: httpui.New(boardCtx, httpui.Deps{
 			Lister:      claudecli.New(claude, 2*time.Second, 10*time.Second),
 			Transcripts: transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond),
 			Usage:       usagefile.New(usagePath(home)),
