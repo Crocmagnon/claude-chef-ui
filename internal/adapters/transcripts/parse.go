@@ -166,10 +166,14 @@ func assistantEvents(blocks []block, showThinking bool, at time.Time) []sessions
 			}
 			text = append(text, b.Thinking)
 		case b.Type == "tool_use":
-			var msg struct{ To, Message string }
+			var msg struct{ To, Message, Summary string }
 			if b.Name == "SendMessage" && json.Unmarshal(b.Input, &msg) == nil && msg.Message != "" {
 				flush()
-				evs = append(evs, sessions.Event{Kind: sessions.KindPeerOut, At: at, Peer: msg.To, Text: msg.Message})
+				summary := oneLine(msg.Summary)
+				if summary == "" {
+					summary = oneLine(msg.Message)
+				}
+				evs = append(evs, sessions.Event{Kind: sessions.KindPeerOut, At: at, Peer: msg.To, Text: msg.Message, Summary: summary})
 				continue
 			}
 			if len(text) > 0 {
@@ -191,10 +195,13 @@ func peerIn(o origin, text string, at time.Time) []sessions.Event {
 	if o.Kind != "peer" {
 		return nil
 	}
-	body := strings.TrimSpace(o.Body)
-	if body == "" {
+	h := string(o.Handback)
+	handback := h != "" && h != "null" && h != "false"
+	body := o.Body
+	if strings.TrimSpace(body) == "" {
 		body = taggedBody(text)
 	}
+	body, notes := peerBody(body, handback)
 	if body == "" {
 		return nil
 	}
@@ -202,10 +209,9 @@ func peerIn(o origin, text string, at time.Time) []sessions.Event {
 	if peer == "" {
 		peer = o.From
 	}
-	h := string(o.Handback)
 	return []sessions.Event{{
-		Kind: sessions.KindPeerIn, At: at, Peer: peer, Text: body,
-		Handback: h != "" && h != "null" && h != "false",
+		Kind: sessions.KindPeerIn, At: at, Peer: peer, Text: body, Summary: oneLine(body),
+		Handback: handback, Notes: notes,
 	}}
 }
 

@@ -8,6 +8,13 @@
   au-dessus de « Plus tard ».
 - Chaque groupe de « Plus tard » est replié par défaut (« liseuses (4) ») et ne montre alors que
   ses entrées datées ; un clic sur le groupe le déplie.
+- Les messages entre sessions (« Message de … », « Message à … », « Rapport de … ») sont repliés
+  sur une ligne : le correspondant, l'heure et un résumé (le `summary` du `SendMessage` pour un
+  message envoyé, sinon la première ligne du texte). Dépliés, ils montrent le texte entier en
+  markdown ; « Voir tout » disparaît. Les notes que Claude Code ajoute à ces messages (cadre d'un
+  rapport de sous-agent, avertissement de motifs suspects en tête d'un rapport, note sur le contenu
+  d'artifact écrit par d'autres) sont retirées du texte et du résumé, sur leurs formes exactes, et
+  restent lisibles dans un repli discret « note du système ».
 
 ## v0.3.0 - 2026-12-04
 

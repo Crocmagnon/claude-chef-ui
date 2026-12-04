@@ -31,9 +31,13 @@ type Event struct {
 	// Octet qui suit la ligne ; 0 pour "truncated" et "reset", et pour les événements d'une ligne
 	// qui en donne plusieurs, sauf le dernier (pas d'id SSE).
 	Offset   int64
-	Peer     string     // peer-in : expéditeur ; peer-out : destinataire
-	Handback bool       // peer-in : retour d'un sous-agent
-	Tools    []ToolCall // tool : un par appel ; vide pour les autres (fin de tâche, sortie de !, contexte compacté)
+	Peer     string // peer-in : expéditeur ; peer-out : destinataire
+	Handback bool   // peer-in : retour d'un sous-agent
+	// peer-in, peer-out : une ligne qui résume le message, pour la vue repliée.
+	Summary string
+	// peer-in : notes du harnais retirées de Text, telles qu'écrites.
+	Notes []string
+	Tools []ToolCall // tool : un par appel ; vide pour les autres (fin de tâche, sortie de !, contexte compacté)
 }
 
 type FollowOptions struct {

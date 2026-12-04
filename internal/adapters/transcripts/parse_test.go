@@ -152,7 +152,7 @@ func TestParseSendMessageIsPeerOut(t *testing.T) {
 	line := `{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
 		`{"type":"tool_use","id":"t1","name":"SendMessage","input":{"to":"relecteur","message":"Peux-tu relire la PR ?\nMerci.","summary":"relecture"}}]}}`
 	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
-		{Kind: sessions.KindPeerOut, At: at0, Peer: "relecteur", Text: "Peux-tu relire la PR ?\nMerci.", Offset: 99},
+		{Kind: sessions.KindPeerOut, At: at0, Peer: "relecteur", Text: "Peux-tu relire la PR ?\nMerci.", Summary: "relecture", Offset: 99},
 	})
 }
 
@@ -173,7 +173,7 @@ func TestParseMixedToolsAndSendMessage(t *testing.T) {
 		`{"type":"tool_use","id":"t3","name":"Read","input":{"file_path":"/x"}}]}}`
 	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
 		{Kind: sessions.KindTool, At: at0, Tools: []sessions.ToolCall{{Name: "Bash", Summary: "Liste", Detail: "ls"}}},
-		{Kind: sessions.KindPeerOut, At: at0, Peer: "a1b2c3", Text: "fini"},
+		{Kind: sessions.KindPeerOut, At: at0, Peer: "a1b2c3", Text: "fini", Summary: "fini"},
 		{Kind: sessions.KindTool, At: at0, Tools: []sessions.ToolCall{{Name: "Read", Summary: "/x", Detail: "{\n  \"file_path\": \"/x\"\n}"}}, Offset: 99},
 	})
 }
@@ -198,14 +198,14 @@ func TestParsePeerInUserLine(t *testing.T) {
 		`"origin":{"kind":"peer","from":"uds:/tmp/exemple.sock","name":"chef"},` +
 		`"message":{"role":"user","content":"Une autre session t'écrit :\n<cross-session-message from=\"uds:/tmp/exemple.sock\" from-name=\"chef\">\nBonjour, **tu** avances ?\n</cross-session-message>"}}`
 	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
-		{Kind: sessions.KindPeerIn, At: at0, Peer: "chef", Text: "Bonjour, **tu** avances ?", Offset: 99},
+		{Kind: sessions.KindPeerIn, At: at0, Peer: "chef", Text: "Bonjour, **tu** avances ?", Summary: "Bonjour, **tu** avances ?", Offset: 99},
 	})
 
 	withBody := `{"type":"user","timestamp":"2026-01-02T10:00:00Z","isMeta":true,` +
 		`"origin":{"kind":"peer","from":"uds:/tmp/autre.sock","body":"texte du corps"},` +
 		`"message":{"role":"user","content":"Intro :\n<cross-session-message from=\"x\">\ntexte du corps\n</cross-session-message>"}}`
 	assertEvents(t, parseLine([]byte(withBody), 99), []sessions.Event{
-		{Kind: sessions.KindPeerIn, At: at0, Peer: "uds:/tmp/autre.sock", Text: "texte du corps", Offset: 99},
+		{Kind: sessions.KindPeerIn, At: at0, Peer: "uds:/tmp/autre.sock", Text: "texte du corps", Summary: "texte du corps", Offset: 99},
 	})
 }
 
@@ -214,7 +214,7 @@ func TestParsePeerInQueuedAttachment(t *testing.T) {
 		`"prompt":"<cross-session-message from=\"x\">\nla PR est prête\n</cross-session-message>","commandMode":"prompt",` +
 		`"origin":{"kind":"peer","from":"uds:/tmp/w.sock","name":"worker-1","body":"la PR est prête"}}}`
 	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
-		{Kind: sessions.KindPeerIn, At: at0, Peer: "worker-1", Text: "la PR est prête", Offset: 99},
+		{Kind: sessions.KindPeerIn, At: at0, Peer: "worker-1", Text: "la PR est prête", Summary: "la PR est prête", Offset: 99},
 	})
 }
 
@@ -223,14 +223,14 @@ func TestParsePeerInHandback(t *testing.T) {
 		`"origin":{"kind":"peer","from":"agent-0001","name":"relecture","body":"Rapport : rien à signaler.","handback":true},` +
 		`"message":{"role":"user","content":"Un sous-agent a terminé :\n<agent-message from=\"agent-0001\">\nRapport : rien à signaler.\n</agent-message>"}}`
 	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
-		{Kind: sessions.KindPeerIn, At: at0, Peer: "relecture", Handback: true, Text: "Rapport : rien à signaler.", Offset: 99},
+		{Kind: sessions.KindPeerIn, At: at0, Peer: "relecture", Handback: true, Text: "Rapport : rien à signaler.", Summary: "Rapport : rien à signaler.", Offset: 99},
 	})
 
 	queued := `{"type":"attachment","timestamp":"2026-01-02T10:00:00Z","attachment":{"type":"queued_command",` +
 		`"prompt":"<agent-message from=\"agent-0002\">\nfait\n</agent-message>",` +
 		`"origin":{"kind":"peer","from":"agent-0002","handback":true}}}`
 	assertEvents(t, parseLine([]byte(queued), 99), []sessions.Event{
-		{Kind: sessions.KindPeerIn, At: at0, Peer: "agent-0002", Handback: true, Text: "fait", Offset: 99},
+		{Kind: sessions.KindPeerIn, At: at0, Peer: "agent-0002", Handback: true, Text: "fait", Summary: "fait", Offset: 99},
 	})
 }
 

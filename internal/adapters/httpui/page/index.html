@@ -592,6 +592,31 @@ h2 + .grp { margin-top: 0; }
   cursor: pointer;
 }
 .more:hover { text-decoration: underline; }
+/* list-item plutôt que le flex de .label : garde le triangle et coupe la ligne par « … ». */
+.ev.peer > summary {
+  display: list-item;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ev.peer[open] > summary { margin-bottom: .4rem; }
+/* Déplié, le texte entier suit : le résumé ferait doublon. */
+.ev.peer[open] .peer-summary { display: none; }
+.ev.peer > summary .time, .peer-summary { margin-left: .6rem; }
+.peer-summary { font-weight: 400; color: var(--ink); }
+.sys-note { margin-top: .5rem; font-size: 12px; color: var(--faint); }
+.sys-note summary { cursor: pointer; font-style: italic; }
+.sys-note pre {
+  margin: .3rem 0 0;
+  padding: .4rem .6rem;
+  border-radius: 6px;
+  background: var(--code-bg);
+  font: 11.5px/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .note { margin: 0 0 1.1rem; font-size: 13px; font-style: italic; color: var(--faint); }
 
@@ -1894,44 +1919,39 @@ function showTools(ev) {
   }
 }
 
-const FOLD_LINES = 12;
-const FOLD_CHARS = 1200;
-const FOLD_SHOWN = 6;
-
-// Message entre sessions : au-delà de 12 lignes ou 1 200 caractères, les 6 premières lignes puis
-// « Voir tout ».
+// Message entre sessions : replié sur « titre · heure · résumé » ; déplié, le texte entier en
+// markdown, puis les notes du harnais retirées du texte. Le texte n'est rendu qu'à la première
+// ouverture.
 function showPeer(ev) {
   let title;
   if (ev.handback) title = ev.peer ? "Rapport de " + ev.peer : "Rapport d'un sous-agent";
   else if (ev.kind === "peer-in") title = ev.peer ? "Message de " + ev.peer : "Message d'une autre session";
   else title = "Message à " + (ev.peer || "une autre session");
-  const div = el("div", "ev peer " + ev.kind + (ev.handback ? " handback" : ""));
-  const label = el("div", "label");
-  label.append(el("span", "", title));
+  const d = el("details", "ev peer " + ev.kind + (ev.handback ? " handback" : ""));
+  const head = el("summary", "label");
+  head.append(el("span", "peer-title", title));
   const t = timeOf(ev);
-  if (t) label.append(t);
-  const body = el("div", "text md");
-  div.append(label, body);
-  const text = ev.text || "";
-  const lines = text.split("\n");
-  if (lines.length <= FOLD_LINES && text.length <= FOLD_CHARS) {
-    body.append(renderMarkdown(text));
-  } else {
-    let head = lines.slice(0, FOLD_SHOWN).join("\n");
-    const chars = Array.from(head);
-    if (chars.length > FOLD_CHARS) head = chars.slice(0, FOLD_CHARS).join("") + "…";
-    body.append(renderMarkdown(head));
-    const more = el("button", "more", "Voir tout");
-    more.type = "button";
-    more.addEventListener("click", () => {
-      grow(() => {
-        body.replaceChildren(renderMarkdown(text));
-        more.remove();
-      });
+  if (t) head.append(t);
+  if (ev.summary) head.append(el("span", "peer-summary", ev.summary));
+  d.append(head);
+  let shown = false;
+  d.addEventListener("toggle", () => {
+    if (!d.open || shown) return;
+    shown = true;
+    grow(() => {
+      const body = el("div", "text md");
+      body.append(renderMarkdown(ev.text || ""));
+      d.append(body);
+      const notes = ev.notes || [];
+      if (notes.length) {
+        const n = el("details", "sys-note");
+        n.append(el("summary", "", notes.length === 1 ? "note du système" : notes.length + " notes du système"));
+        n.append(el("pre", "", notes.join("\n\n")));
+        d.append(n);
+      }
     });
-    div.append(more);
-  }
-  append(div);
+  });
+  append(d);
 }
 
 function showEvent(ev) {
