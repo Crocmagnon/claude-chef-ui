@@ -943,6 +943,8 @@ let shown = null;
 
 function renderList() {
   joined = joinSessions(sessions, board ? board.sessions : [], board ? board.chef : {});
+  // Les compteurs dépendent aussi des faits du tableau, absents de la clé : avant la garde.
+  renderFigs();
   const key = JSON.stringify([selected, loaded, joined]);
   if (key === shown) {
     updateAges();
@@ -958,7 +960,6 @@ function renderList() {
   $("done-group").hidden = ended.length === 0;
   $("empty").hidden = !loaded || live.length + ended.length > 0 || chef !== null;
   updateTitle();
-  renderFigs();
 }
 
 function updateAges() {

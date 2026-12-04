@@ -1068,6 +1068,15 @@ test("tableau : un envoi identique (readAt mis à part) ne reconstruit rien", ()
   assert.match(p.byId["board-body"].textContent, /Autre couleur/);
 });
 
+test("tableau : les compteurs suivent même quand renderList ne reconstruit pas les cartes", () => {
+  const p = page([ok("[]")]);
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), done: [] }) });
+  assert.match(p.byId["board-figs"].textContent, /0 faits aujourd'hui/);
+  p.get("board.done.push({ id: 'n', title: 'neuf', at: new Date().toISOString() })");
+  p.get("renderList")();
+  assert.match(p.byId["board-figs"].textContent, /1 fait aujourd'hui/);
+});
+
 test("tableau : un point déplié le reste au tableau suivant", () => {
   const p = page([ok("[]")]);
   const send = (b) => p.board.on.board({ data: JSON.stringify(b) });
