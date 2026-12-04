@@ -13,8 +13,10 @@
   Si le flux se coupe ou que la base est indisponible, un bandeau le dit, le dernier tableau reste
   affiché, grisé, avec l'âge de sa réception, et le flux est rouvert.
 - `chef-board import` verse le champ `deployed` d'une ressource dans sa note (« déployé : <valeur> »
-  sur une nouvelle ligne) au lieu de le laisser dans les champs non versés ; le rapport le compte
-  parmi les champs tirés d'un autre champ.
+  sur une nouvelle ligne si la ressource a déjà une note) au lieu de le laisser dans les champs non
+  versés ; le rapport le compte parmi les champs tirés d'un autre champ. Un `deployed` qui n'est
+  pas un texte rend l'entrée invalide et bloque l'import (il partait avant dans les champs non
+  versés).
 - La page change de style : fond en dégradé doux (pêche, lilas, menthe ; teintes de nuit en
   sombre), panneaux en verre dépoli, police Inter ; le thème Catppuccin est retiré, transcript
   compris. La barre latérale commence par « Tableau » (pastille du nombre de points ouverts), puis
