@@ -98,6 +98,21 @@ func TestOpenRefusesOpenDir(t *testing.T) {
 	}
 }
 
+func TestOpenRefusesOpenFiles(t *testing.T) {
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		path := tempPath(t)
+		// Le Store reste ouvert : -wal et -shm existent.
+		putNote(t, open(t, path), "n1")
+		if err := os.Chmod(path+suffix, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Open(path)
+		if err == nil || !strings.Contains(err.Error(), "chmod 600 "+path+suffix) {
+			t.Errorf("%q : got %v, want un refus qui dit chmod 600", suffix, err)
+		}
+	}
+}
+
 func TestOpenRefusesNewerSchema(t *testing.T) {
 	path := tempPath(t)
 	setVersion(t, path, 99)

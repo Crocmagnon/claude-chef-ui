@@ -50,18 +50,20 @@ func connect(path string, mustExist bool) (*Store, error) {
 }
 
 // Open ouvre la base pour la CLI : crée le dossier (0700) et le fichier (0600) au besoin, puis
-// migre. Les fichiers -wal et -shm prennent les droits du fichier principal.
+// migre. Les fichiers -wal et -shm prennent les droits du fichier principal. Un dossier ou un
+// fichier existant plus ouvert est refusé.
 func Open(path string) (*Store, error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	fi, err := os.Stat(dir)
-	if err != nil {
+	if err := checkPrivate("dossier", dir, 0o700); err != nil {
 		return nil, err
 	}
-	if perm := fi.Mode().Perm(); perm&0o077 != 0 {
-		return nil, fmt.Errorf("dossier %s en %o, plus ouvert que 700 : chmod 700 %s", dir, perm, dir)
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		if err := checkPrivate("fichier", name, 0o600); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
 	}
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
@@ -79,6 +81,18 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// checkPrivate refuse name s'il donne des droits que limit ne donne pas.
+func checkPrivate(what, name string, limit fs.FileMode) error {
+	fi, err := os.Stat(name)
+	if err != nil {
+		return err
+	}
+	if perm := fi.Mode().Perm(); perm&^limit != 0 {
+		return fmt.Errorf("%s %s en %o, plus ouvert que %o : chmod %o %s", what, name, perm, limit, limit, name)
+	}
+	return nil
 }
 
 // OpenExisting ouvre la base pour le serveur, sans la créer ni la migrer.
