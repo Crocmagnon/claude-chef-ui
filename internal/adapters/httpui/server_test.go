@@ -570,3 +570,20 @@ func TestUsageReadError(t *testing.T) {
 		t.Errorf("erreur non journalisée : %q", buf.String())
 	}
 }
+
+func TestFavicon(t *testing.T) {
+	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
+	rec := get(t, h, "/favicon.svg", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "image/svg+xml" {
+		t.Errorf("Content-Type %q", ct)
+	}
+	if !strings.HasPrefix(rec.Body.String(), "<svg ") {
+		t.Errorf("pas un SVG : %.40q", rec.Body.String())
+	}
+	if page := get(t, h, "/", nil).Body.String(); !strings.Contains(page, `<link rel="icon" href="/favicon.svg" type="image/svg+xml">`) {
+		t.Error("la page ne déclare pas le favicon")
+	}
+}
