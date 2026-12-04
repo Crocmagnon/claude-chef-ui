@@ -603,8 +603,8 @@ pure `renderMarkdown(text)` du script de `index.html` rend un `DocumentFragment`
   - Listes `-`, `*`, `+` et ordonnées `N.` (N entier quelconque), le marqueur toujours suivi d'un
     espace (`3.14 est…` et `-x` restent du texte). Imbrication (retour de Gabriel sur le
     déploiement, 04/12) : un élément plus indenté que le précédent ouvre une liste dans celui-ci,
-    à n'importe quelle profondeur ; un élément moins indenté revient au niveau dont l'indentation
-    est la plus proche sans la dépasser ; ordonnées et non ordonnées se mêlent d'un niveau à
+    à n'importe quelle profondeur ; un élément moins indenté referme les niveaux plus indentés
+    que lui ; ordonnées et non ordonnées se mêlent d'un niveau à
     l'autre, et un changement de type au même niveau ouvre une nouvelle liste. Une liste ordonnée
     garde son numéro de départ (`start`), les suivants se numérotent à la suite. Une ligne faite de trois `-`, `*` ou `_` ou plus, séparés
     ou non par des espaces (`* * *`, `---`), n'est pas un élément : elle reste du texte. Une ligne
