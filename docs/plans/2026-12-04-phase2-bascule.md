@@ -158,7 +158,7 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 | 2.7 | Essai de l'import sur une copie, `v0.3.0`, PR dotfiles | essai local, relecture de Gabriel | faite (#31, #32, tag `v0.3.0`, dotfiles#15) |
 | 2.8 | Bascule à la maison | Gabriel regarde la page | étapes 1 à 5 faites ; 6 : artifact supprimé le 04/12, reste `dashboard.html` |
 | 2.9 | Bureau | essai avec Gabriel | |
-| 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | 2.10a fusionnée (#39), déployée ; 2.10b : #43 |
+| 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | 2.10a fusionnée (#39), déployée ; 2.10b fusionnée (#43), déploiement en attente d'accord |
 
 Après chaque tâche fusionnée qui touche le serveur : redéploiement local (règle
 `web-view-live-deploy`, accord du moment 1) : `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go
@@ -966,7 +966,7 @@ qui n'a que des projets passe pour vide et un import l'écrase).
     les textes acceptent `-` (entrée standard) comme les autres (`stdinTexts`) ; `projects` dans
     `collections` (`list`, `get`), les messages, le compte de l'import ; usage et README ;
   - tests Go d'abord (domaine, base temporaire, migration, bout en bout de la CLI) ; CHANGELOG.
-- [ ] **Étape 2 (PR 2.10b, `phase-2-10b-projects-page`, #43) :** bloc « Projets » en tête de la
+- [x] **Étape 2 (PR 2.10b, `phase-2-10b-projects-page`, #43) :** fusionnée le 04/12. bloc « Projets » en tête de la
   colonne de droite, au-dessus des ressources. Une carte par projet, triée par `updatedAt`
   décroissant : titre, dépôt en petit, pastille de phase, barre d'avancement (`<progress>` avec
   `aria-label` et « 3/7 » en texte à côté, rien si `total = 0`), prochaine étape visible ; « fait »
@@ -1029,6 +1029,11 @@ migré ; ces points attendent jusque-là) :
   (relecture de #39).
 - L'import liste `projects` à la fois dans « Entrées par collection » et dans « Non versés »
   (relecture de #39).
+- Carte de projet (relecture de #43) : un titre d'un seul mot très long laisse le marqueur ▸
+  seul sur sa ligne (`index.html:462`) ; une phase longue sans espace gonfle la pastille sur
+  6 lignes et décale la puce ● (`index.html:1307`, CSS l. 465) ; la pastille de phase reprend le
+  bleu `chip run` des sessions « travaille », source de confusion. Non vérifié par la relecture :
+  fuzz sous Firefox, clavier et lecteur d'écran sur le `summary`.
 
 ## Après la phase 2
 
@@ -1078,10 +1083,9 @@ passation : `92c379c` (#38 à #41).
 
 **Fils ouverts**, dans l'ordre :
 
-1. #43 (2.10b, bloc « Projets », tête `9d262b4`) et #44 (plan, avec cette passation) : prêtes,
-   ma relecture fusionnable ; en relecture chez le chef (`review-43`, `review-44`). Après la
-   fusion de #43 : point `approval` pour le déploiement, puis déployer, puis prévenir le chef
-   pour l'étape 3 de la 2.10.
+1. #43 (2.10b, bloc « Projets ») et #44 (plan, avec cette passation) : fusionnées le 04/12.
+   Point `approval` `phase2-build-deploy-4696c6b` ouvert pour le déploiement de `4696c6b` ; puis
+   déployer, puis prévenir le chef pour l'étape 3 de la 2.10.
 2. **Frictions** (demande de Gabriel du 04/12 au soir, `later/vue-web-frictions`, relayée par le
    chef ; design arrêté, ne pas le redemander), une PR, à la place de FRICTIONS.md : collection
    `frictions` (date, auteur, texte d'une ligne) dans le domaine et la base (migration v3 : même
