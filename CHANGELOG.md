@@ -8,8 +8,11 @@
   [--done-text …] [--left …] [--next …]` le crée ou le fusionne, `chef-board project rm <id>` le
   retire ; `list projects` et `get projects <id>` le lisent, et `/api/board` comme le flux portent
   `projects`. La base passe en version 2 au premier appel de `chef-board` : le serveur refuse de la
-  lire tant qu'il n'est pas à jour, et un serveur à jour attend cette migration. La page ne les
-  montre pas encore.
+  lire tant qu'il n'est pas à jour, et un serveur à jour attend cette migration.
+- Bloc « Projets » en tête de la colonne de droite du tableau, au-dessus des ressources : une
+  carte par projet, le plus récemment mis à jour d'abord, avec son titre, sa phase, son dépôt, une
+  barre d'avancement (« 3/7 ») et sa prochaine étape ; un clic déplie ce qui est fait et ce qu'il
+  reste. Sans projet, pas de bloc.
 - Le mot du chef porte son jour quand il n'est pas d'aujourd'hui : « le chef, hier 09:05 », puis
   « le chef, mer. 02/12 09:05 ».
 - « Ressources exclusives », au-dessus de « Plus tard », toujours visible et compact comme sur
