@@ -911,8 +911,10 @@ const FOLD_SHOWN = 6;
 // Message entre sessions : au-delà de 12 lignes ou 1 200 caractères, les 6 premières lignes puis
 // « Voir tout ».
 function showPeer(ev) {
-  const who = ev.peer || "une autre session";
-  const title = ev.handback ? "Rapport de " + (ev.peer || "sous-agent") : (ev.kind === "peer-in" ? "Message de " : "Message à ") + who;
+  let title;
+  if (ev.handback) title = ev.peer ? "Rapport de " + ev.peer : "Rapport d'un sous-agent";
+  else if (ev.kind === "peer-in") title = ev.peer ? "Message de " + ev.peer : "Message d'une autre session";
+  else title = "Message à " + (ev.peer || "une autre session");
   const div = el("div", "ev peer " + ev.kind + (ev.handback ? " handback" : ""));
   const label = el("div", "label");
   label.append(el("span", "", title));
