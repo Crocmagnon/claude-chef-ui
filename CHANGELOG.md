@@ -18,8 +18,8 @@
   tête d'un rapport, note sur le contenu d'artifact écrit par d'autres) sont retirées du texte et
   du résumé, sur leurs formes exactes, et restent lisibles dans un repli discret « note du
   système ».
-- Le markdown rend un bloc de code indenté (quatre espaces ou une tabulation), sauf juste après
-  une liste, où l'indentation continue souvent un élément.
+- Le markdown rend un bloc de code indenté (quatre espaces ou une tabulation), sauf après une
+  liste, où l'indentation continue souvent un élément.
 
 ## v0.3.0 - 2026-12-04
 

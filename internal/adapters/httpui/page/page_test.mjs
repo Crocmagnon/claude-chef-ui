@@ -186,6 +186,13 @@ const cases = {
     "a\n\n\tx **y**\n\n      z\n\nfin", "<p>a</p><pre>x **y**\n\n  z</pre><p>fin</p>"],
   "une ligne indentée n'interrompt pas un paragraphe": ["a\n    b", "<p>a<br>    b</p>"],
   "après une liste, une ligne indentée n'est pas du code": ["- a\n\n    suite", "<ul><li>a</li></ul><p>    suite</p>"],
+  "une liste indentée de 4 espaces après un paragraphe reste une liste": [
+    "Voici :\n    - a\n    - b", "<p>Voici :</p><ul><li>a</li><li>b</li></ul>"],
+  "une clôture indentée après la continuation d'une liste reste une clôture": [
+    "- a\n- b\n\n  texte\n\n    ```\n    x\n    ```", "<ul><li>a</li><li>b</li></ul><p>  texte</p><pre>x</pre>"],
+  "une ligne indentée plus loin après une liste n'est pas du code": [
+    "1. a\n   ```\n   x\n   ```\n    suite", '<ol start="1"><li>a</li></ol><pre>x</pre><p>    suite</p>'],
+  "une tabulation après moins de 4 espaces ouvre un bloc": ["  \tx", "<pre>x</pre>"],
   "* * * et - - - restent du texte": ["* * *\n- - -", "<p>* * *<br>- - -</p>"],
   ">= en début de ligne n'est pas une citation": [">= 3 items", "<p>>= 3 items</p>"],
   "une ligne > interrompt un paragraphe": ["a\n> b", "<p>a</p><blockquote><p>b</p></blockquote>"],

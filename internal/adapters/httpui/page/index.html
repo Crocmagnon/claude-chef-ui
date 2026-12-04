@@ -610,7 +610,7 @@ h2 + .grp { margin-top: 0; }
   text-overflow: ellipsis;
   vertical-align: bottom;
 }
-.ev.peer[open] .peer-title { display: inline; }
+.ev.peer[open] .peer-title { display: inline; overflow-wrap: anywhere; }
 /* Déplié, le texte entier suit : le résumé ferait doublon. */
 .ev.peer[open] .peer-summary { display: none; }
 .ev.peer > summary .time, .peer-summary { margin-left: .6rem; }
@@ -1540,8 +1540,8 @@ const FENCE_END = /^ *```\s*$/;
 const HEADING = /^#{1,6} +/;
 const ITEM = /^(\s*)(?:[-*+]|(\d+)\.) (.*)$/;
 const QUOTE = /^>(?: |$)/;
-// Bloc de code indenté : quatre espaces ou une tabulation, retirés de chaque ligne.
-const INDENTED = /^(?: {4}|\t)/;
+// Bloc de code indenté : quatre colonnes d'espaces ou de tabulation, retirées de chaque ligne.
+const INDENTED = /^(?: {4}| {0,3}\t)/;
 // Règle horizontale : reste du texte, ce n'est pas un élément de liste.
 const RULE = /^ *([-*_])(?: *\1){2,} *$/;
 const isItem = (l) => ITEM.test(l) && !RULE.test(l);
@@ -1778,16 +1778,13 @@ function renderMarkdown(text) {
   const out = document.createDocumentFragment();
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   let i = 0;
-  // Après une liste, une ligne indentée continue souvent un élément : elle n'ouvre pas de code.
+  // Après une liste, une ligne indentée continue souvent un élément : elle n'ouvre plus de code.
   let afterList = false;
   while (i < lines.length) {
     const line = lines[i];
-    const listBefore = afterList;
-    afterList = false;
     if (line.trim() === "") {
-      afterList = listBefore;
       i++;
-    } else if (INDENTED.test(line) && !listBefore) {
+    } else if (INDENTED.test(line) && !afterList && !isItem(line) && !FENCE.test(line)) {
       const code = [];
       for (; i < lines.length && (INDENTED.test(lines[i]) || lines[i].trim() === ""); i++) code.push(lines[i].replace(INDENTED, ""));
       while (code[code.length - 1].trim() === "") code.pop();
