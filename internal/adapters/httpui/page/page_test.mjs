@@ -754,6 +754,9 @@ test("carte : nom, état, dépôt · worktree, now, PR, sous-agents", () => {
   const [where] = descendants(card, "where");
   assert.equal(ser(where), "<span>r · <span>w</span></span>");
   assert.equal(descendants(where, "wt").length, 1);
+  // Un « · » dans un nom ne coupe pas le dépôt du worktree au mauvais endroit.
+  const dot = p.get("joinSessions")([], [{ name: "o", repo: "a · b", worktree: "c · d", state: "run" }], {}).live[0];
+  assert.equal(ser(descendants(p.get("sessionCard")(dot), "where")[0]), "<span>a · b · <span>c · d</span></span>");
 });
 
 test("tableau : le flux donne le nombre de points ouverts dans la pastille", async () => {

@@ -639,13 +639,19 @@ function stateOf(s, line) {
 
 const lastPart = (path) => (path || "").replace(/\/+$/, "").split("/").pop();
 
-// « dépôt · worktree » : derniers éléments du dossier et du worktree (celui de la ligne du tableau,
-// sinon celui du dossier s'il est sous .claude/worktrees).
-function repoAndWorktree(cwd, worktree) {
+// Dépôt et worktree : derniers éléments du dossier et du worktree (celui de la ligne du tableau,
+// sinon celui du dossier s'il est sous .claude/worktrees) ; wt vide s'il n'y en a pas.
+function repoParts(cwd, worktree) {
   const m = /^(.*)\/\.claude\/worktrees\/([^/]+)/.exec(cwd || "");
   const repo = lastPart(m ? m[1] : cwd);
   const wt = lastPart(worktree) || (m ? m[2] : "");
-  return wt && wt !== repo ? repo + " · " + wt : repo;
+  return { repo, wt: wt === repo ? "" : wt };
+}
+
+// « dépôt · worktree ».
+function repoAndWorktree(cwd, worktree) {
+  const { repo, wt } = repoParts(cwd, worktree);
+  return wt ? repo + " · " + wt : repo;
 }
 
 // Rattache les lignes du tableau aux sessions de claude agents (id court, sinon nom) et range les
@@ -679,17 +685,22 @@ function joinSessions(agents, lines, chef) {
     agents.find((a) => a.live && isChefId(a)) ||
     agents.find((a) => a.live && a.name === "chef") ||
     agents.find(isChefId);
-  const card = (a, l) => ({
-    name: a ? a.name || "(sans nom)" : l.name,
-    session: a,
-    line: l,
-    state: stateOf(a, l),
-    where: repoAndWorktree(a ? a.cwd : l.repo, l && l.worktree),
-    now: (l && l.now) || "",
-    nowAt: (l && l.updatedAt) || "",
-    pr: (l && l.pr) || "",
-    offView: !a,
-  });
+  const card = (a, l) => {
+    const { repo, wt } = repoParts(a ? a.cwd : l.repo, l && l.worktree);
+    return {
+      name: a ? a.name || "(sans nom)" : l.name,
+      session: a,
+      line: l,
+      state: stateOf(a, l),
+      repo,
+      wt,
+      where: wt ? repo + " · " + wt : repo,
+      now: (l && l.now) || "",
+      nowAt: (l && l.updatedAt) || "",
+      pr: (l && l.pr) || "",
+      offView: !a,
+    };
+  };
 
   const out = { chef: null, live: [], ended: [] };
   for (const a of agents) {
@@ -735,11 +746,10 @@ function sessionCard(c) {
   const l1 = el("span", "l1");
   l1.append(el("span", "n", c.name), chip(c.state));
   b.append(l1);
-  if (c.where) {
+  if (c.repo || c.wt) {
     const where = el("span", "where");
-    const [repo, wt] = c.where.split(" · ");
-    where.append(document.createTextNode(wt ? repo + " · " : repo));
-    if (wt) where.append(el("span", "wt", wt));
+    where.append(document.createTextNode(c.wt ? c.repo + " · " : c.repo));
+    if (c.wt) where.append(el("span", "wt", c.wt));
     b.append(where);
   }
 
