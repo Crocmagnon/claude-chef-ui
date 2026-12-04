@@ -158,7 +158,7 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 | 2.7 | Essai de l'import sur une copie, `v0.3.0`, PR dotfiles | essai local, relecture de Gabriel | faite (#31, #32, tag `v0.3.0`, dotfiles#15) |
 | 2.8 | Bascule à la maison | Gabriel regarde la page | étapes 1 à 5 faites ; 6 : artifact supprimé le 04/12, reste `dashboard.html` |
 | 2.9 | Bureau | essai avec Gabriel | |
-| 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | 2.10a fusionnée (#39), déployée ; 2.10b fusionnée (#43), déployée ; étape 3 chez le chef |
+| 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | 2.10a fusionnée (#39), déployée ; 2.10b fusionnée (#43), déployée ; faite |
 | 2.11 | Étapes des projets, compteur calculé | tests Go et node, captures, essai réel | après les frictions |
 
 Après chaque tâche fusionnée qui touche le serveur : redéploiement local (règle
@@ -975,7 +975,8 @@ qui n'a que des projets passe pour vide et un import l'écrase).
   rendus avec `linkify`. Aucun projet : pas de bloc, choix délibéré (un bloc vide n'apprend rien, à
   la différence de « Rien ne t'attend »). Tests node d'abord, captures clair/sombre à 1400 et
   400 px ; CHANGELOG.
-- [ ] **Étape 3 :** déployé, le chef remplit le projet vue web et propose à Gabriel la PR dotfiles
+- [x] **Étape 3 :** faite le 04/12 (dotfiles#17, essai conclu par la décision sur les étapes,
+  Tâche 2.11). Déployé, le chef remplit le projet vue web et propose à Gabriel la PR dotfiles
   qui met à jour `chef.md` (relue par Gabriel) ; il ouvre un point `trial` pour que Gabriel
   regarde la page.
 
@@ -1087,6 +1088,9 @@ migré ; ces points attendent jusque-là) :
   précédents » (relecture de #33).
 - Les compteurs du tableau comptent aussi les lignes hors de la vue agents.
 - `boardOpen` (replis ouverts) n'est jamais purgé.
+- `ParseTitle`/`ParseLine` ne refusent que `\n` et `\r` : U+0085, U+2028 et U+2029 passent dans
+  un titre, un texte d'une ligne ou un auteur, et cassent la sortie « une ligne par entrée » de
+  `list` (relecture de #47).
 - `chef-board project set --progress +3/+7` est accepté (signe plus) ; il devrait être refusé
   (relecture de #39).
 - L'import liste `projects` à la fois dans « Entrées par collection » et dans « Non versés »
@@ -1148,8 +1152,8 @@ passation : `92c379c` (#38 à #41).
 **Fils ouverts**, dans l'ordre :
 
 1. #43 (2.10b, bloc « Projets ») et #44 (plan, avec cette passation) : fusionnées le 04/12 ;
-   `4696c6b` déployé le 04/12 au soir (accord de Gabriel dans cette session) ; le chef a l'étape 3
-   de la 2.10.
+   `4696c6b` déployé le 04/12 au soir (accord de Gabriel dans cette session) ; étape 3 de la 2.10
+   faite.
 2. **Frictions** (demande de Gabriel du 04/12 au soir, `later/vue-web-frictions`, relayée par le
    chef ; design arrêté, ne pas le redemander), une PR, à la place de FRICTIONS.md : collection
    `frictions` (date, auteur, texte d'une ligne) dans le domaine et la base (migration v3 : même
@@ -1160,8 +1164,8 @@ passation : `92c379c` (#38 à #41).
    `- AAAA-MM-JJ : texte`, pas d'auteur ; 6 portent une précision entre parenthèses après la date,
    « (soir) » ×5 et « (23 h 45) » ×1, que l'import doit accepter) : l'import existant refuse une
    base non vide, donc probablement une commande dédiée ; c'est le chef qui lance l'import et
-   supprime le fichier après le déploiement, puis met à jour `chef.md` par PR dotfiles. #47,
-   en relecture.
+   supprime le fichier après le déploiement (auteur `chef`), puis met à jour `chef.md` par PR
+   dotfiles. #47, en relecture.
 3. **Étapes des projets** (Tâche 2.11, `later/vue-web-projets-etapes`), une PR après les
    frictions.
 4. **Favicon** pour la page (`later/vue-web-favicon`), une PR.
