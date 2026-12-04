@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
 )
 
 // fakeClaude écrit un script shell exécutable et rend son chemin.
@@ -123,5 +125,43 @@ func TestListCommandTimesOut(t *testing.T) {
 	}
 	if d := time.Since(start); d > time.Second {
 		t.Errorf("a pris %v, want < 1s", d)
+	}
+}
+
+func TestListConcurrentSort(t *testing.T) {
+	a := New(fakeClaude(t, `cat "`+fixturePath(t)+`"`), time.Minute, 5*time.Second)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got, err := a.List(context.Background())
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			sessions.Sort(got)
+		}()
+	}
+	wg.Wait()
+}
+
+func TestListCommandTimesOutWithGrandchild(t *testing.T) {
+	a := New(fakeClaude(t, "sleep 5 & wait"), time.Second, 100*time.Millisecond)
+	start := time.Now()
+	_, err := a.List(context.Background())
+	if err == nil {
+		t.Fatal("err = nil, want a timeout error")
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("a pris %v, want < 2s", d)
+	}
+}
+
+func TestListErrorWithoutStderrHasNoDanglingColon(t *testing.T) {
+	a := New(fakeClaude(t, "exit 3"), time.Second, 5*time.Second)
+	_, err := a.List(context.Background())
+	if err == nil || strings.HasSuffix(err.Error(), ":") || strings.HasSuffix(err.Error(), ": ") {
+		t.Fatalf("err = %v", err)
 	}
 }

@@ -5,9 +5,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -55,7 +57,7 @@ func (a *Agents) List(ctx context.Context) ([]sessions.Session, error) {
 	if a.hasCache && time.Since(a.cachedAt) < a.ttl {
 		s := a.cached
 		a.mu.Unlock()
-		return s, nil
+		return slices.Clone(s), nil
 	}
 	r := a.inflight
 	if r == nil {
@@ -69,7 +71,7 @@ func (a *Agents) List(ctx context.Context) ([]sessions.Session, error) {
 
 	select {
 	case <-r.done:
-		return r.sessions, r.err
+		return slices.Clone(r.sessions), r.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -85,7 +87,11 @@ func (a *Agents) execute(ctx context.Context, r *run) {
 	a.mu.Lock()
 	if err != nil {
 		if !a.failing {
-			slog.Warn("claude agents a échoué", "bin", a.bin, "duration", elapsed, "err", err)
+			attrs := []any{"bin", a.bin, "duration", elapsed, "err", err}
+			if ce := (*commandError)(nil); errors.As(err, &ce) {
+				attrs = append(attrs, "exit_code", ce.exitCode, "stderr", ce.stderr)
+			}
+			slog.Warn("claude agents a échoué", attrs...)
 		}
 		a.failing = true
 	} else {
@@ -113,11 +119,32 @@ func (a *Agents) runCommand(ctx context.Context) ([]sessions.Session, error) {
 		if ctx.Err() != nil {
 			err = fmt.Errorf("%w après %s", ctx.Err(), a.timeout)
 		}
-		msg := strings.TrimSpace(stderr.String())
-		return nil, fmt.Errorf("%s agents --json --all : %w : %s", a.bin, err, msg)
+		ce := &commandError{bin: a.bin, err: err, stderr: strings.TrimSpace(stderr.String()), exitCode: -1}
+		if ee := (*exec.ExitError)(nil); errors.As(err, &ee) {
+			ce.exitCode = ee.ExitCode()
+		}
+		return nil, ce
 	}
 	return parse(stdout.Bytes())
 }
+
+// commandError garde stderr et le code de sortie à part, pour le journal.
+type commandError struct {
+	bin      string
+	err      error
+	stderr   string
+	exitCode int // -1 : pas de code (délai dépassé, binaire introuvable)
+}
+
+func (e *commandError) Error() string {
+	msg := fmt.Sprintf("%s agents --json --all : %v", e.bin, e.err)
+	if e.stderr != "" {
+		msg += " : " + e.stderr
+	}
+	return msg
+}
+
+func (e *commandError) Unwrap() error { return e.err }
 
 // entry reprend les champs de `claude agents --json`.
 type entry struct {
