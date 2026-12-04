@@ -406,7 +406,7 @@ func importExport(ctx context.Context, file string, svc *board.Service, stdin io
 		return err
 	}
 	if len(rep.Invalid) > 0 {
-		if err := printReport(w, rep); err != nil {
+		if err := printReport(w, rep, nil); err != nil {
 			return err
 		}
 		return fmt.Errorf("import annulé, rien n'est écrit : corrige dans l'export ces %d entrées, puis relance\n  %s",
@@ -415,19 +415,38 @@ func importExport(ctx context.Context, file string, svc *board.Service, stdin io
 	if err := svc.Import(ctx, snap); err != nil {
 		return err
 	}
-	return printReport(w, rep)
+	// Les comptes relus de la base, à comparer à ceux de l'export.
+	written, err := svc.Snapshot(ctx)
+	if err != nil {
+		return fmt.Errorf("import écrit, mais relecture impossible : %w", err)
+	}
+	chef := 0
+	if written.Chef != (board.ChefMeta{}) {
+		chef = 1
+	}
+	return printReport(w, rep, map[string]int{
+		"points": len(written.Points), "sessions": len(written.Sessions), "resources": len(written.Resources),
+		"later": len(written.Later), "notes": len(written.Notes), "done": len(written.Done),
+		"rules": len(written.Rules), "meta": chef,
+	})
 }
 
-func printReport(w io.Writer, rep ImportReport) error {
+// printReport imprime le rapport ; inBase, s'il est donné, ajoute à chaque collection le compte
+// relu de la base.
+func printReport(w io.Writer, rep ImportReport, inBase map[string]int) error {
 	var b strings.Builder
-	b.WriteString("Entrées lues par collection :\n")
+	b.WriteString("Entrées par collection :\n")
 	colls := make([]string, 0, len(rep.Counts))
 	for k := range rep.Counts {
 		colls = append(colls, k)
 	}
 	slices.Sort(colls)
 	for _, k := range colls {
-		fmt.Fprintf(&b, "  %s : %d\n", k, rep.Counts[k])
+		fmt.Fprintf(&b, "  %s : %d dans l'export", k, rep.Counts[k])
+		if inBase != nil {
+			fmt.Fprintf(&b, ", %d dans la base", inBase[k])
+		}
+		b.WriteString("\n")
 	}
 	for _, l := range []struct {
 		title string
