@@ -1573,3 +1573,19 @@ test("bouton des sessions : nombre de sessions non terminées, chef compris", as
   await p.refresh();
   assert.equal(p.byId["side-toggle"].textContent, "Sessions (0)");
 });
+
+test("tableau : les rappels du chef s'affichent sous son mot, liens cliquables", () => {
+  const shown = (chef) => {
+    const p = page([ok("[]")]);
+    const b = sampleBoard();
+    b.chef = chef;
+    p.board.on.board({ data: JSON.stringify(b) });
+    return descendants(p.byId["board-word"], "reminders");
+  };
+  const [r] = shown({ word: "Mot", reminders: "Lundi 7/12 à 9 h 07 : relancer https://x.example/a" });
+  assert.equal(r.textContent, "Rappels du chefLundi 7/12 à 9 h 07 : relancer https://x.example/a");
+  assert.deepEqual(r.children.filter((c) => c.tagName === "a").map((a) => a.attrs.href), ["https://x.example/a"]);
+  assert.equal(shown({ reminders: "Seul" }).length, 1);
+  assert.equal(shown({ word: "Mot" }).length, 0);
+  assert.equal(shown({ word: "Mot", reminders: " \n " }).length, 0);
+});

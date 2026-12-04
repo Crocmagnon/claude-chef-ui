@@ -4,6 +4,8 @@
 
 - Sur écran étroit (mobile), les sessions sont repliées au chargement de la page, et le bouton qui
   les déplie affiche le nombre de sessions non terminées, chef compris : « Sessions (3) ».
+- Le tableau affiche les rappels du chef (`chef-board chef set --reminders …`) sous son mot,
+  liens cliquables ; rien quand il n'y en a pas.
 
 ## v0.5.0 - 2026-12-04
 
