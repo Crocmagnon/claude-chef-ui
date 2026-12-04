@@ -20,10 +20,11 @@ Le serveur lit aussi le tableau du chef dans une base SQLite, sans jamais la cr�
 l'empêche pas de démarrer : il la rouvre dès qu'elle devient lisible.
 
 - `GET /api/board` : le tableau en JSON (points ouverts, sessions, ressources, plus tard, notes,
-  faits, consignes, `chef`, `readAt`) ; 502 avec `{"error": …}` si la base est illisible.
+  faits, consignes, projets, `chef`, `readAt`) ; 502 avec `{"error": …}` si la base est illisible.
 - `GET /api/board/stream` : SSE, `event: board` (le tableau entier) ou `event: error` à
   l'ouverture puis à chaque changement (base sondée chaque seconde), `: ping` toutes les 15 s.
-- Purge au démarrage puis toutes les heures : points fermés et faits de plus de 30 jours.
+- Purge au démarrage puis toutes les heures : points fermés et faits de plus de 30 jours (les
+  projets ne se purgent pas).
 
 La police Inter (SIL OFL 1.1, licence servie sous `/fonts/LICENSE.txt`) est embarquée et servie
 sous `/fonts/inter.woff2`.
@@ -40,15 +41,16 @@ go install ./cmd/chef-board
 chef-board point open w-sujet --as w --kind question --title "Une ligne" --context "Quelques lignes"
 chef-board point close w-sujet --as w --outcome "Ce qui a été répondu"
 chef-board session set w --state run --label "travaille" --now "Une phrase"
+chef-board project set vue-web --title "Vue web" --phase "Phase 2" --progress 3/7 --next "2.10b"
 chef-board list points --open --json
 ```
 
 Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|priority|edit`,
 `session set|rm`, `resource set|rm`, `later add|edit|rm`, `note set|rm`, `done add`,
-`rule set|rm`, `chef set`, puis `list <collection> [--open] [--today] [--json]`,
+`rule set|rm`, `project set|rm`, `chef set`, puis `list <collection> [--open] [--today] [--json]`,
 `get <collection> <id> [--json]` et `import <export.json>` (`import -` lit l'export sur
 l'entrée standard). Les collections : `points`, `sessions`, `resources`, `later`, `notes`,
-`done`, `rules`, `chef`.
+`done`, `rules`, `projects`, `chef`.
 
 - Les options non données ne changent rien (fusion) ; les dates sont posées par la CLI.
 - Un texte libre donné `-` (`--context -`, `--text -`…) se lit sur l'entrée standard, un seul par
@@ -57,6 +59,10 @@ l'entrée standard). Les collections : `points`, `sessions`, `resources`, `later
   point pour une autre session, seulement avec `--as chef`.
 - `done add --at` prend une date RFC 3339 ou `AAAA-MM-JJ` (midi, heure de Paris) ; `list done
   --today` ne garde que le jour de Paris en cours.
+- `project set` crée (avec `--title`) ou fusionne un projet en cours : `--repo`, `--phase` et
+  `--next` (une ligne), `--progress <fait>/<total>` (les deux ensemble, `0 ≤ fait ≤ total` ;
+  `--progress 0/0` efface l'avancement), `--done-text` (ce qui est fait) et `--left` (ce qu'il
+  reste). Dans le JSON, l'avancement est `progressDone` et `progressTotal`.
 - La sortie texte donne une ligne par entrée, dates en heure de Paris ; la sortie JSON garde les
   noms de champs du tableau (`createdAt`, `sessionId`…), dates en RFC 3339 UTC, champs vides omis.
 - Toute erreur sort en code 1 avec un message qui dit quoi corriger.

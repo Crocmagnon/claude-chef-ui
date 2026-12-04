@@ -31,6 +31,19 @@ func TestParseTitleRejectsNewline(t *testing.T) {
 	}
 }
 
+func TestParseLineAcceptsEmptyRejectsNewline(t *testing.T) {
+	for _, in := range []string{"deux\nlignes", "retour\rchariot"} {
+		if _, err := board.ParseLine(in); err == nil {
+			t.Errorf("%q devrait être refusé", in)
+		}
+	}
+	for _, in := range []string{"", "Une ligne"} {
+		if _, err := board.ParseLine(in); err != nil {
+			t.Errorf("%q : erreur inattendue : %v", in, err)
+		}
+	}
+}
+
 func TestParsePriorityRange(t *testing.T) {
 	for _, in := range []int{0, 4, -1} {
 		if _, err := board.ParsePriority(in); err == nil {

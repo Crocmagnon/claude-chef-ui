@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ type memData struct {
 	notes     map[board.ID]board.Note
 	done      map[board.ID]board.DoneItem
 	rules     map[board.ID]board.Rule
+	projects  map[board.ID]board.Project
 	chef      *board.ChefMeta
 }
 
@@ -34,7 +36,7 @@ func newMem() *memStore {
 		points: map[board.ID]board.Point{}, sessions: map[board.ID]board.SessionLine{},
 		resources: map[board.ID]board.Resource{}, later: map[board.ID]board.LaterItem{},
 		notes: map[board.ID]board.Note{}, done: map[board.ID]board.DoneItem{},
-		rules: map[board.ID]board.Rule{},
+		rules: map[board.ID]board.Rule{}, projects: map[board.ID]board.Project{},
 	}}
 }
 
@@ -42,7 +44,7 @@ func (m *memStore) Read(context.Context) (board.Snapshot, error) {
 	s := board.Snapshot{
 		Points: values(m.d.points), Sessions: values(m.d.sessions),
 		Resources: values(m.d.resources), Later: values(m.d.later), Notes: values(m.d.notes),
-		Done: values(m.d.done), Rules: values(m.d.rules),
+		Done: values(m.d.done), Rules: values(m.d.rules), Projects: values(m.d.projects),
 	}
 	if m.d.chef != nil {
 		s.Chef = *m.d.chef
@@ -63,7 +65,7 @@ func (m *memStore) Update(_ context.Context, fn func(board.Tx) error) error {
 		points: maps.Clone(m.d.points), sessions: maps.Clone(m.d.sessions),
 		resources: maps.Clone(m.d.resources), later: maps.Clone(m.d.later),
 		notes: maps.Clone(m.d.notes), done: maps.Clone(m.d.done), rules: maps.Clone(m.d.rules),
-		chef: m.d.chef,
+		projects: maps.Clone(m.d.projects), chef: m.d.chef,
 	}
 	if err := fn(&memTx{&c}); err != nil {
 		return err
@@ -110,7 +112,12 @@ func (x *memTx) PutDone(v board.DoneItem) error                 { x.d.done[v.ID]
 func (x *memTx) Rule(id board.ID) (board.Rule, bool, error)     { return get(x.d.rules, id) }
 func (x *memTx) PutRule(v board.Rule) error                     { x.d.rules[v.ID] = v; return nil }
 func (x *memTx) DeleteRule(id board.ID) (bool, error)           { return del(x.d.rules, id) }
-func (x *memTx) PutChef(v board.ChefMeta) error                 { x.d.chef = &v; return nil }
+func (x *memTx) Project(id board.ID) (board.Project, bool, error) {
+	return get(x.d.projects, id)
+}
+func (x *memTx) PutProject(v board.Project) error        { x.d.projects[v.ID] = v; return nil }
+func (x *memTx) DeleteProject(id board.ID) (bool, error) { return del(x.d.projects, id) }
+func (x *memTx) PutChef(v board.ChefMeta) error          { x.d.chef = &v; return nil }
 func (x *memTx) Chef() (board.ChefMeta, error) {
 	if x.d.chef == nil {
 		return board.ChefMeta{}, nil
@@ -119,7 +126,7 @@ func (x *memTx) Chef() (board.ChefMeta, error) {
 }
 func (x *memTx) Empty() (bool, error) {
 	return len(x.d.points)+len(x.d.sessions)+len(x.d.resources)+len(x.d.later)+
-		len(x.d.notes)+len(x.d.done)+len(x.d.rules) == 0 && x.d.chef == nil, nil
+		len(x.d.notes)+len(x.d.done)+len(x.d.rules)+len(x.d.projects) == 0 && x.d.chef == nil, nil
 }
 
 // clock est l'horloge du service : elle n'avance que par tick.
@@ -381,6 +388,9 @@ func TestImportValidatesEntries(t *testing.T) {
 		"fait sans date":    {Done: []board.DoneItem{{ID: "d", Title: "T"}}},
 		"titre de consigne": {Rules: []board.Rule{{ID: "r", Title: "a\rb"}}},
 		"chefSessionId":     {Chef: board.ChefMeta{ChefSessionID: "PAS-HEXA"}},
+		"titre de projet":   {Projects: []board.Project{{ID: "pr"}}},
+		"phase de projet":   {Projects: []board.Project{{ID: "pr", Title: "T", Phase: "a\nb"}}},
+		"avancement":        {Projects: []board.Project{{ID: "pr", Title: "T", ProgressDone: 3, ProgressTotal: 2}}},
 	} {
 		snap.Notes = append(snap.Notes, board.Note{ID: "valide", Title: "Valide"})
 		if err := s.Import(ctx, snap); err == nil {
@@ -404,5 +414,96 @@ func TestSetSessionAndChefValidateSessionID(t *testing.T) {
 	}
 	if len(m.d.sessions) != 0 || m.d.chef != nil {
 		t.Errorf("écrit malgré le refus : %+v", m.d)
+	}
+}
+
+func TestSetProjectCreatesThenMerges(t *testing.T) {
+	s, m, c := newService(t)
+	ctx := context.Background()
+	phase := board.Line("Phase 2")
+	if err := s.SetProject(ctx, "vue-web", board.ProjectPatch{Phase: &phase}); err == nil ||
+		!strings.Contains(err.Error(), "titre requis") {
+		t.Fatalf("création sans titre : %v", err)
+	}
+	title, repo, done, total := board.Title("Vue web"), "claude-chef-ui", 3, 7
+	if err := s.SetProject(ctx, "vue-web", board.ProjectPatch{Title: &title, Repo: &repo, Phase: &phase,
+		ProgressDone: &done, ProgressTotal: &total}); err != nil {
+		t.Fatal(err)
+	}
+	c.tick()
+	next, left := board.Line("2.10b"), "la page\npuis l'essai"
+	if err := s.SetProject(ctx, "vue-web", board.ProjectPatch{Next: &next, Left: &left}); err != nil {
+		t.Fatal(err)
+	}
+	want := board.Project{ID: "vue-web", Title: title, Repo: repo, Phase: phase, ProgressDone: 3,
+		ProgressTotal: 7, Left: left, Next: next, UpdatedAt: c.now}
+	if got := m.d.projects["vue-web"]; got != want {
+		t.Errorf("projet = %+v\nwant %+v", got, want)
+	}
+	if err := s.RemoveProject(ctx, "vue-web"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveProject(ctx, "vue-web"); !errors.Is(err, board.ErrNotFound) {
+		t.Errorf("seconde suppression : got %v, want ErrNotFound", err)
+	}
+}
+
+func TestSetProjectChecksProgressAfterMerge(t *testing.T) {
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	title, done, total := board.Title("Vue web"), 3, 7
+	if err := s.SetProject(ctx, "p", board.ProjectPatch{Title: &title, ProgressDone: &done, ProgressTotal: &total}); err != nil {
+		t.Fatal(err)
+	}
+	two, eight, minus := 2, 8, -1
+	for name, p := range map[string]board.ProjectPatch{
+		"total sous fait": {ProgressTotal: &two},
+		"fait sur total":  {ProgressDone: &eight},
+		"fait négatif":    {ProgressDone: &minus},
+		"total négatif":   {ProgressDone: &minus, ProgressTotal: &minus},
+	} {
+		if err := s.SetProject(ctx, "p", p); err == nil {
+			t.Errorf("%s : accepté", name)
+		}
+	}
+	if got := m.d.projects["p"]; got.ProgressDone != 3 || got.ProgressTotal != 7 {
+		t.Errorf("écrit malgré le refus : %+v", got)
+	}
+	zero := 0
+	if err := s.SetProject(ctx, "p", board.ProjectPatch{ProgressDone: &zero, ProgressTotal: &zero}); err != nil {
+		t.Fatalf("0/0 efface l'avancement : %v", err)
+	}
+}
+
+func TestSetProjectRefusesMultilineLines(t *testing.T) {
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	title, bad := board.Title("T"), board.Line("a\rb")
+	for name, p := range map[string]board.ProjectPatch{
+		"phase": {Title: &title, Phase: &bad},
+		"next":  {Title: &title, Next: &bad},
+	} {
+		if err := s.SetProject(ctx, "p", p); err == nil {
+			t.Errorf("%s sur deux lignes : accepté", name)
+		}
+	}
+	if len(m.d.projects) != 0 {
+		t.Errorf("écrit malgré le refus : %+v", m.d.projects)
+	}
+}
+
+func TestImportProjectsAndEmpty(t *testing.T) {
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	p := board.Project{ID: "p", Title: "Vue web", ProgressDone: 1, ProgressTotal: 2, UpdatedAt: t0}
+	if err := s.Import(ctx, board.Snapshot{Projects: []board.Project{p}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.d.projects["p"]; got != p {
+		t.Fatalf("projet importé : %+v", got)
+	}
+	err := s.Import(ctx, board.Snapshot{Notes: []board.Note{{ID: "n", Title: "T"}}})
+	if !errors.Is(err, board.ErrNotEmpty) {
+		t.Fatalf("base avec un seul projet : got %v, want ErrNotEmpty", err)
 	}
 }

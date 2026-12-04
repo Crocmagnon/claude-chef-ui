@@ -166,7 +166,7 @@ func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// Read lit les huit tables dans une seule transaction. Avec _txlock=immediate, elle prend aussi
+// Read lit les neuf tables dans une seule transaction. Avec _txlock=immediate, elle prend aussi
 // le verrou d'écriture : elle est courte, et busy_timeout absorbe l'attente des autres.
 func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
 	var snap board.Snapshot
@@ -191,6 +191,9 @@ func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
 			return err
 		}
 		if snap.Rules, err = all(ctx, tx, rulesT); err != nil {
+			return err
+		}
+		if snap.Projects, err = all(ctx, tx, projectsT); err != nil {
 			return err
 		}
 		snap.Chef, _, err = get(ctx, tx, chefT, chefKey)
@@ -260,7 +263,12 @@ func (x txn) PutDone(v board.DoneItem) error                 { return put(x.ctx,
 func (x txn) Rule(id board.ID) (board.Rule, bool, error)     { return get(x.ctx, x.tx, rulesT, id) }
 func (x txn) PutRule(v board.Rule) error                     { return put(x.ctx, x.tx, rulesT, v) }
 func (x txn) DeleteRule(id board.ID) (bool, error)           { return del(x.ctx, x.tx, rulesT, id) }
-func (x txn) PutChef(v board.ChefMeta) error                 { return put(x.ctx, x.tx, chefT, v) }
+func (x txn) Project(id board.ID) (board.Project, bool, error) {
+	return get(x.ctx, x.tx, projectsT, id)
+}
+func (x txn) PutProject(v board.Project) error        { return put(x.ctx, x.tx, projectsT, v) }
+func (x txn) DeleteProject(id board.ID) (bool, error) { return del(x.ctx, x.tx, projectsT, id) }
+func (x txn) PutChef(v board.ChefMeta) error          { return put(x.ctx, x.tx, chefT, v) }
 
 func (x txn) Chef() (board.ChefMeta, error) {
 	c, _, err := get(x.ctx, x.tx, chefT, chefKey)

@@ -52,6 +52,14 @@ type (
 		Title       *Title
 		Text, Given *string
 	}
+	ProjectPatch struct {
+		Title                       *Title
+		Repo                        *string
+		Phase                       *Line
+		ProgressDone, ProgressTotal *int
+		DoneText, Left              *string
+		Next                        *Line
+	}
 	ChefPatch struct {
 		// Word "" efface le mot et sa date.
 		Word *string
@@ -333,6 +341,41 @@ func (s *Service) RemoveRule(ctx context.Context, id ID) error {
 	return s.remove(ctx, "consigne", id, Tx.DeleteRule)
 }
 
+// SetProject crée ou fusionne le projet ; la création exige un titre, et l'avancement est vérifié
+// après fusion.
+func (s *Service) SetProject(ctx context.Context, id ID, p ProjectPatch) error {
+	if err := checkID(string(id)); err != nil {
+		return err
+	}
+	return s.store.Update(ctx, func(tx Tx) error {
+		pr, found, err := tx.Project(id)
+		if err != nil {
+			return err
+		}
+		if !found && p.Title == nil {
+			return fmt.Errorf("projet %s : titre requis à la création", id)
+		}
+		pr.ID = id
+		set(&pr.Title, p.Title)
+		set(&pr.Repo, p.Repo)
+		set(&pr.Phase, p.Phase)
+		set(&pr.ProgressDone, p.ProgressDone)
+		set(&pr.ProgressTotal, p.ProgressTotal)
+		set(&pr.DoneText, p.DoneText)
+		set(&pr.Left, p.Left)
+		set(&pr.Next, p.Next)
+		if err := checkProject(pr); err != nil {
+			return fmt.Errorf("projet %s : %w", id, err)
+		}
+		pr.UpdatedAt = s.nowUTC()
+		return tx.PutProject(pr)
+	})
+}
+
+func (s *Service) RemoveProject(ctx context.Context, id ID) error {
+	return s.remove(ctx, "projet", id, Tx.DeleteProject)
+}
+
 func (s *Service) SetChef(ctx context.Context, p ChefPatch) error {
 	if err := checkOptionalShortID(p.SessionID); err != nil {
 		return err
@@ -386,6 +429,7 @@ func (s *Service) Import(ctx context.Context, snap Snapshot) error {
 			putAll(snap.Notes, tx.PutNote),
 			putAll(snap.Done, tx.PutDone),
 			putAll(snap.Rules, tx.PutRule),
+			putAll(snap.Projects, tx.PutProject),
 			putChef(snap.Chef, tx),
 		)
 	})
@@ -429,6 +473,9 @@ func validateSnapshot(snap Snapshot) error {
 	}
 	for _, r := range snap.Rules {
 		entry("consigne", r.ID, validate(checkID(string(r.ID)), checkTitle(r.Title)))
+	}
+	for _, p := range snap.Projects {
+		entry("projet", p.ID, checkProject(p))
 	}
 	entry("meta", Chef, checkShortID(snap.Chef.ChefSessionID))
 	return errors.Join(errs...)
@@ -521,6 +568,22 @@ func checkOptionalShortID(id *sessions.ShortID) error {
 		return nil
 	}
 	return checkShortID(*id)
+}
+
+func checkProject(p Project) error {
+	var progress error
+	if p.ProgressDone < 0 || p.ProgressDone > p.ProgressTotal {
+		progress = fmt.Errorf("avancement invalide : %d/%d (0 ≤ fait ≤ total)", p.ProgressDone, p.ProgressTotal)
+	}
+	return validate(checkID(string(p.ID)), checkTitle(p.Title), checkLine("phase", p.Phase),
+		checkLine("next", p.Next), progress)
+}
+
+func checkLine(field string, l Line) error {
+	if _, err := ParseLine(string(l)); err != nil {
+		return fmt.Errorf("%s : %w", field, err)
+	}
+	return nil
 }
 
 func checkDue(d Due) error {

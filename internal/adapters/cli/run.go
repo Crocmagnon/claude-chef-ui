@@ -49,7 +49,7 @@ var done = map[string]string{
 	"session set": "à jour", "session rm": "supprimée", "resource set": "à jour", "resource rm": "supprimée",
 	"later add": "ajouté", "later edit": "corrigé", "later rm": "supprimé", "note set": "à jour",
 	"note rm": "supprimée", "done add": "ajouté", "rule set": "à jour", "rule rm": "supprimée",
-	"chef set": "à jour",
+	"project set": "à jour", "project rm": "supprimé", "chef set": "à jour",
 }
 
 func write(ctx context.Context, c Command, svc *board.Service) error {
@@ -138,11 +138,28 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 		return svc.SetRule(ctx, id, board.RulePatch{Title: title(), Text: v("text"), Given: v("given")})
 	case "rule rm":
 		return svc.RemoveRule(ctx, id)
+	case "project set":
+		p := board.ProjectPatch{Title: title(), Repo: v("repo"), Phase: line(v("phase")),
+			DoneText: v("done-text"), Left: v("left"), Next: line(v("next"))}
+		if c.Progress != nil {
+			p.ProgressDone, p.ProgressTotal = &c.Progress.Done, &c.Progress.Total
+		}
+		return svc.SetProject(ctx, id, p)
+	case "project rm":
+		return svc.RemoveProject(ctx, id)
 	case "chef set":
 		return svc.SetChef(ctx, board.ChefPatch{Word: v("word"), Checked: c.Checked, SessionID: shortID,
 			Reminders: v("reminders")})
 	}
 	return fmt.Errorf("commande sans exécution : %s %s", c.Object, c.Verb)
+}
+
+func line(s *string) *board.Line {
+	if s == nil {
+		return nil
+	}
+	l := board.Line(*s)
+	return &l
 }
 
 func parseShortID(s *string) (*sessions.ShortID, error) {
@@ -218,6 +235,12 @@ func entries(snap board.Snapshot, coll string) []fields {
 			out = append(out, fields{{"id", string(r.ID)}, {"title", string(r.Title)}, {"text", r.Text},
 				{"given", r.Given}, {"updatedAt", r.UpdatedAt}})
 		}
+	case "projects":
+		for _, p := range snap.Projects {
+			out = append(out, fields{{"id", string(p.ID)}, {"title", string(p.Title)}, {"repo", p.Repo},
+				{"phase", string(p.Phase)}, {"progressDone", p.ProgressDone}, {"progressTotal", p.ProgressTotal},
+				{"doneText", p.DoneText}, {"left", p.Left}, {"next", string(p.Next)}, {"updatedAt", p.UpdatedAt}})
+		}
 	case "chef":
 		c := snap.Chef
 		if c != (board.ChefMeta{}) {
@@ -241,6 +264,7 @@ var summary = map[string][]string{
 	"notes":     {"id", "title"},
 	"done":      {"id", "at", "title"},
 	"rules":     {"id", "title", "given"},
+	"projects":  {"id", "title", "phase", "progress", "next"},
 	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId"},
 }
 
@@ -265,7 +289,11 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 	for _, fs := range all {
 		var parts []string
 		for _, name := range summary[c.Collection] {
-			if v := fs.lookup(name); !empty(name, v) {
+			v := fs.lookup(name)
+			if name == "progress" {
+				v = progress(fs)
+			}
+			if !empty(name, v) {
 				parts = append(parts, strings.ReplaceAll(text(name, v), "\n", " / "))
 			}
 		}
@@ -274,6 +302,16 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 		}
 	}
 	return nil
+}
+
+// progress rend "fait/total" d'un projet, "" sans avancement.
+func progress(fs fields) string {
+	total, _ := fs.lookup("progressTotal").(int)
+	if total == 0 {
+		return ""
+	}
+	done, _ := fs.lookup("progressDone").(int)
+	return fmt.Sprintf("%d/%d", done, total)
 }
 
 func get(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
@@ -427,7 +465,7 @@ func importExport(ctx context.Context, file string, svc *board.Service, stdin io
 	return printReport(w, rep, map[string]int{
 		"points": len(written.Points), "sessions": len(written.Sessions), "resources": len(written.Resources),
 		"later": len(written.Later), "notes": len(written.Notes), "done": len(written.Done),
-		"rules": len(written.Rules), "meta": chef,
+		"rules": len(written.Rules), "projects": len(written.Projects), "meta": chef,
 	})
 }
 

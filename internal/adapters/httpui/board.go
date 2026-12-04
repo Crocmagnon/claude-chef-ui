@@ -91,6 +91,20 @@ type ruleJSON struct {
 	UpdatedAt string `json:"updatedAt,omitempty"`
 }
 
+// projectJSON garde toujours les deux entiers d'avancement, 0 compris.
+type projectJSON struct {
+	ID            string `json:"id"`
+	Title         string `json:"title,omitempty"`
+	Repo          string `json:"repo,omitempty"`
+	Phase         string `json:"phase,omitempty"`
+	ProgressDone  int    `json:"progressDone"`
+	ProgressTotal int    `json:"progressTotal"`
+	DoneText      string `json:"doneText,omitempty"`
+	Left          string `json:"left,omitempty"`
+	Next          string `json:"next,omitempty"`
+	UpdatedAt     string `json:"updatedAt,omitempty"`
+}
+
 type chefJSON struct {
 	Word          string `json:"word,omitempty"`
 	WordAt        string `json:"wordAt,omitempty"`
@@ -109,6 +123,7 @@ type boardJSON struct {
 	Notes     []noteJSON        `json:"notes"`
 	Done      []doneJSON        `json:"done"`
 	Rules     []ruleJSON        `json:"rules"`
+	Projects  []projectJSON     `json:"projects"`
 	Chef      chefJSON          `json:"chef"`
 	ReadAt    string            `json:"readAt"`
 }
@@ -130,6 +145,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		Notes:     make([]noteJSON, 0, len(s.Notes)),
 		Done:      make([]doneJSON, 0, len(s.Done)),
 		Rules:     make([]ruleJSON, 0, len(s.Rules)),
+		Projects:  make([]projectJSON, 0, len(s.Projects)),
 		Chef: chefJSON{
 			Word: s.Chef.Word, WordAt: stamp(s.Chef.WordAt), CheckedAt: stamp(s.Chef.CheckedAt),
 			ChefSessionID: string(s.Chef.ChefSessionID), Reminders: s.Chef.Reminders,
@@ -179,6 +195,13 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 	for _, r := range s.Rules {
 		out.Rules = append(out.Rules, ruleJSON{
 			ID: string(r.ID), Title: string(r.Title), Text: r.Text, Given: r.Given, UpdatedAt: stamp(r.UpdatedAt),
+		})
+	}
+	for _, p := range s.Projects {
+		out.Projects = append(out.Projects, projectJSON{
+			ID: string(p.ID), Title: string(p.Title), Repo: p.Repo, Phase: string(p.Phase),
+			ProgressDone: p.ProgressDone, ProgressTotal: p.ProgressTotal, DoneText: p.DoneText, Left: p.Left,
+			Next: string(p.Next), UpdatedAt: stamp(p.UpdatedAt),
 		})
 	}
 	return out
