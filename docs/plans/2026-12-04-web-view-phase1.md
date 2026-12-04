@@ -553,7 +553,7 @@ convient puisque le quota est celui du compte.
   ResetsAt time.Time}`, `Snapshot{FiveHour, SevenDay *Window; WrittenAt time.Time}`, port
   `Reader{ Read(ctx) (Snapshot, error) }`, `ErrNoUsage`), `internal/adapters/usagefile/file.go`
   (`New(path string) *File`), route `GET /api/usage` dans `httpui` (`200` JSON, `204` sur
-  `ErrNoUsage`), bloc dans la page.
+  `ErrNoUsage`), bloc dans la page ; entrée `CHANGELOG.md`.
 
 - [ ] **Étape 1 : tests qui échouent** (`usagefile`) : `TestReadBothWindows` (fixture complète) ;
   `TestReadMissingWindow` (seulement `seven_day` → `FiveHour == nil`) ; `TestReadNoFile` →
@@ -562,9 +562,15 @@ convient puisque le quota est celui du compte.
 - [ ] **Étape 2 :** implémenter ; la page montre deux barres (« Session (5 h) », « Semaine »), l'heure
   de remise à zéro en heure de Paris, et « mis à jour il y a N min » ; au-delà de 30 min, la donnée
   est grisée.
-- [ ] **Étape 3 :** statusline : écriture du fichier ; vérifier après un message qu'il existe et
-  que `jq .rate_limits` le lit.
-- [ ] **Étape 4 :** vérification réelle par Gabriel : les pourcentages de la page égalent ceux de
+- [ ] **Étape 3 :** entrée CHANGELOG des quotas sous `## Unreleased` ; `mise run lint` et
+  `mise run test` verts ; PR en brouillon (branche `phase-1-6-usage`), relecture indépendante,
+  corrections en commits séparés, PR prête ; le chef fusionne.
+- [ ] **Étape 4 :** PR `v0.2.0` de ce dépôt : `## Unreleased` devient `## v0.2.0 - <date>` ; après
+  fusion, tag `v0.2.0` sur `main`.
+- [ ] **Étape 5 :** statusline (PR dotfiles, avec `claudeChefUi.version` à `v0.2.0`) : écriture du
+  fichier ; après `chezmoi apply` et un message, vérifier que le fichier existe et que
+  `jq .rate_limits` le lit.
+- [ ] **Étape 6 :** vérification réelle par Gabriel : les pourcentages de la page égalent ceux de
   `/usage` dans une session.
 
 ### Tâche 1.7 : markdown dans le transcript, et suites de l'essai
@@ -581,16 +587,22 @@ pure `renderMarkdown(text)` du script de `index.html` rend un `DocumentFragment`
 - **Blocs.**
   - Paragraphes séparés par une ligne vide ; dans un paragraphe, un saut de ligne simple devient
     un `<br>` (les messages s'écrivent souvent ligne à ligne).
+  - Un titre, une clôture ` ``` `, un élément de liste ou une ligne `>` interrompt un paragraphe
+    sans ligne vide : « Étapes :\n- a » donne un paragraphe puis une liste (forme fréquente chez
+    Claude).
   - Titres `#` à `######` suivis d'un espace : tous rendus comme un même titre gras, à peine plus
     grand que le texte.
   - Blocs de code ouverts par ` ``` ` en début de ligne et fermés par la même clôture ; la chaîne
     d'information (` ```go `) est ignorée, sans coloration ; un bloc non fermé court jusqu'à la fin
     du message ; rien n'est interprété dedans. `~~~` n'est pas reconnu (texte brut).
-  - Listes `-`, `*`, `+` (suivis d'un espace) et ordonnées `N.` (N entier quelconque) sur un seul
-    niveau : un élément indenté reste un élément du même niveau ; une liste ordonnée garde son
-    numéro de départ (`start`), les suivants se numérotent à la suite.
+  - Listes `-`, `*`, `+` et ordonnées `N.` (N entier quelconque), le marqueur toujours suivi d'un
+    espace (`3.14 est…` et `-x` restent du texte), sur un seul niveau : un élément indenté reste
+    un élément du même niveau ; une liste ordonnée garde son numéro de départ (`start`), les
+    suivants se numérotent à la suite. Une ligne sans marqueur qui suit un élément, sans ligne
+    vide, continue cet élément (un `<br>` la sépare) ; une ligne vide termine la liste.
   - Citations : des lignes `>` consécutives forment une seule citation ; son contenu (sans `>` ni
-    l'espace qui suit) est rendu en paragraphes, sans blocs imbriqués.
+    l'espace qui suit) est rendu en paragraphes, sans blocs imbriqués. Une ligne sans `>` termine
+    la citation.
   - Le texte en ligne est interprété dans les paragraphes, titres, éléments de liste et citations.
 - **En ligne.**
   - `` `code` `` (rien n'est interprété dedans), `**gras**`, `*italique*` et `_italique_` ;
@@ -603,8 +615,9 @@ pure `renderMarkdown(text)` du script de `index.html` rend un `DocumentFragment`
   - Un lien `[texte](url)` s'affiche `texte (url)`, en texte non cliquable ; tableaux, images,
     règles horizontales et HTML brut restent en texte brut.
 - **Style.** Code en ligne et blocs en `"Codelia", monospace`. `.ev .text` garde `white-space:
-  pre-wrap` pour les autres événements ; le conteneur d'un message rendu prend une classe qui
-  repasse en `white-space: normal`, et ses blocs de code gardent `pre-wrap`. Pas d'optimisation
+  pre-wrap` pour les autres événements ; le conteneur d'un message rendu prend en plus la classe
+  `md`, et la règle `.ev .text.md { white-space: normal; }`, placée après `.ev .text`, la bat ;
+  ses blocs de code gardent `pre-wrap`. Pas d'optimisation
   des longs messages : chaque message est rendu une fois, à son arrivée.
 
 **Commentaire SSE initial.** Dans `server.go`, juste après le `Flush` des en-têtes et avant
@@ -614,7 +627,8 @@ l'essai de la 1.5), pas un correctif prouvé : Gabriel vérifie sous Firefox.
 
 **Nits de la relecture de #6.** Dans `page_test.mjs`, le faux DOM s'étend : `createElement` garde
 le nom de balise (`tagName`), `createDocumentFragment`, `createTextNode` et `setAttribute`
-existent ; les scénarios du test « Aucune session est visible » vérifient en plus que `list-error`
+existent, et `textContent` se lit récursivement (texte construit par `createTextNode` et
+`append`) ; les scénarios du test « Aucune session est visible » vérifient en plus que `list-error`
 est vide et, pour « sessions puis [] », que la liste a eu un enfant après la première réponse.
 Dans `index.html`, `NO_OFFSET` sort du commentaire qui décrit `hasContent` et `placeholder`.
 
@@ -624,7 +638,9 @@ Dans `index.html`, `NO_OFFSET` sort du commentaire qui décrit `hasContent` et `
 - [ ] **Étape 1 : tests qui échouent.** `page_test.mjs` : faux DOM étendu, puis un test par
   construction de la grammaire, du HTML brut affiché comme texte, un bloc de code non fermé, un
   `*` isolé, `*.go et *.md`, `snake_case_name`, `a_b_c.go`, un `\*`, une liste ordonnée qui
-  commence à 3, deux lignes `>` consécutives, et les nits ci-dessus. `server_test.go` : un faux
+  commence à 3, `3.14 est…` (paragraphe), « Étapes :\n- a » (paragraphe puis liste), une ligne
+  sans marqueur après un élément (suite de l'élément), deux lignes `>` consécutives, et les nits
+  ci-dessus. `server_test.go` : un faux
   `Follow` qui bloque jusqu'à un signal ; le client lit `: ouvert` avant que le test ne libère
   `Follow`. Lancer et montrer l'échec.
 - [ ] **Étape 2 :** implémenter (`renderMarkdown`, CSS, `server.go`, `NO_OFFSET`) ; CHANGELOG.
@@ -645,7 +661,6 @@ Dans `index.html`, `NO_OFFSET` sort du commentaire qui décrit `hasContent` et `
   bloquant, Gabriel peut revenir à un terminal.
 - Essai sur l'hôte du bureau avec Gabriel (à partir du 07/12) : `bind` sur l'adresse du port
   NATé, linger, et sa décision de conformité.
-- Ce plan, une fois copié dans `claude-chef-ui`, y est tenu à jour ; ici, un renvoi.
 
 ## Handoff
 
@@ -663,23 +678,20 @@ est resté au commit initial), une branche par tâche (`phase-1-7-markdown`, pui
 Vérifier avec `mise run lint` et `mise run test` (Go et test node de la page).
 
 **Reste, dans l'ordre.**
+0. Fait par la session de reprise : messages tapés pendant un tour et points d'étape `thinking`
+   absents de la vue (bug de la v0.1.0), PR #8.
 1. Tâche 1.7 (markdown, commentaire SSE initial, nits de #6) : une PR, sans tag.
-2. Tâche 1.6 (quotas) : PR de ce dépôt, où `## Unreleased` devient `## v0.2.0` dans le CHANGELOG ;
-   tag `v0.2.0` après fusion ; puis PR dotfiles (statusline, et `claudeChefUi.version` à
+2. Tâche 1.6 (quotas) : PR de ce dépôt ; puis PR où `## Unreleased` devient `## v0.2.0` dans le
+   CHANGELOG, et tag `v0.2.0` après sa fusion ; puis PR dotfiles (statusline, et `claudeChefUi.version` à
    `v0.2.0`), `chezmoi apply` avec l'accord de Gabriel ; puis vérifications par Gabriel : quotas
    contre `/usage`, et sous Firefox le markdown et « reconnexion… » (1.7, étape 5).
 3. Relecture finale de toute la phase par un sous-agent relecteur indépendant, sur le modèle le
    plus capable, avec le diff depuis `d6b8e1b` (commit initial) : correction, simplicité, DRY,
    abstractions inutiles.
-4. Ménage, seulement sur un oui explicite de Gabriel, un à un :
-   - worktrees de ce dépôt : `.claude/worktrees/phase-1-2` et `phase-1-3` (inutilisés), les cinq
-     `.claude/worktrees/agent-*`, et `.claude/worktrees/chef-ui` (branche `plan-handoff-phase1`) ;
-   - branches locales : `phase-1-1-domain`, `phase-1-2-claudecli`, `phase-1-3-transcripts`,
-     `worktree-chef-ui`, les cinq `worktree-agent-*`, et celles des PR fusionnées ;
-   - branches distantes fusionnées : `phase-1-2-adapter-claudecli`,
-     `phase-1-3-adapter-transcripts`, `phase-1-4-httpui`, `adapters-followups`,
-     `review-followups-2`, puis `plan-handoff-phase1` une fois #7 fusionnée ;
-   - dépôt dotfiles : le worktree `claude-chef-ui` (#9 fusionnée).
+4. Ménage : fait le 04/12 avec l'accord direct de Gabriel (worktrees et branches fusionnées de ce
+   dépôt, locales et distantes, `refs/remotes/pr3`, worktree `claude-chef-ui` des dotfiles). Restent
+   le worktree `.claude/worktrees/chef-ui` et les branches des PR en cours, à retirer après la
+   relecture finale.
 
 **Décisions à ne pas rejouer.**
 - Une branche et une PR en brouillon par tâche ; corrections de relecture en commits séparés ; le
