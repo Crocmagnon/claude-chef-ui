@@ -210,7 +210,6 @@ header {
 .md ul, .md ol { padding-left: 1.6em; }
 .md blockquote { padding-left: .8em; border-left: 3px solid var(--surface1); color: var(--subtext1); }
 .md blockquote p { margin: .3em 0; }
-.md code, .md pre { font-family: var(--mono); }
 .md code { padding: .05em .3em; border-radius: 4px; background: var(--surface0); }
 .md pre {
   padding: .6rem .8rem;
@@ -419,15 +418,18 @@ function clearView() {
 // Markdown restreint des messages user et assistant : paragraphes, titres, blocs de code, listes
 // à un niveau, citations, code en ligne, gras, italique. Le reste reste du texte. Le résultat est
 // construit nœud par nœud : le texte n'est jamais interprété comme du HTML.
-const FENCE = /^```/;
-const FENCE_END = /^```\s*$/;
+const FENCE = /^ *```/;
+const FENCE_END = /^ *```\s*$/;
 const HEADING = /^#{1,6} +/;
 const ITEM = /^\s*(?:[-*+]|(\d+)\.) (.*)$/;
-const QUOTE = /^>/;
+const QUOTE = /^>(?: |$)/;
+// Règle horizontale : reste du texte, ce n'est pas un élément de liste.
+const RULE = /^ *([-*_])(?: *\1){2,} *$/;
+const isItem = (l) => ITEM.test(l) && !RULE.test(l);
 const PUNCT = /[!-/:-@[-`{-~]/;
 const WORD = /[\p{L}\p{N}_]/u;
 const LINK = /\[([^\]\n]*)\]\(([^)\s]*)\)/y;
-const isBlockStart = (l) => FENCE.test(l) || HEADING.test(l) || ITEM.test(l) || QUOTE.test(l);
+const isBlockStart = (l) => FENCE.test(l) || HEADING.test(l) || isItem(l) || QUOTE.test(l);
 
 // Cherche le délimiteur fermant d, à partir de from (le contenu n'est jamais vide), en sautant
 // échappements et code en ligne.
@@ -541,8 +543,10 @@ function renderMarkdown(text) {
     if (line.trim() === "") {
       i++;
     } else if (FENCE.test(line)) {
+      // Une clôture indentée (dans un élément de liste) retire son indentation à chaque ligne.
+      const indent = new RegExp("^ {0," + line.indexOf("`") + "}");
       const code = [];
-      for (i++; i < lines.length && !FENCE_END.test(lines[i]); i++) code.push(lines[i]);
+      for (i++; i < lines.length && !FENCE_END.test(lines[i]); i++) code.push(lines[i].replace(indent, ""));
       i++;
       out.append(el("pre", "", code.join("\n")));
     } else if (HEADING.test(line)) {
@@ -564,14 +568,14 @@ function renderMarkdown(text) {
       }
       if (para.length) quote.append(paragraph(para));
       out.append(quote);
-    } else if (ITEM.test(line)) {
+    } else if (isItem(line)) {
       const first = ITEM.exec(line);
       const ordered = first[1] !== undefined;
       const list = el(ordered ? "ol" : "ul");
       if (ordered) list.setAttribute("start", first[1]);
       let item = null;
       for (; i < lines.length && lines[i].trim() !== "" && !FENCE.test(lines[i]) && !HEADING.test(lines[i]) && !QUOTE.test(lines[i]); i++) {
-        const m = ITEM.exec(lines[i]);
+        const m = isItem(lines[i]) ? ITEM.exec(lines[i]) : null;
         if (m && (m[1] !== undefined) !== ordered) break;
         if (m) {
           item = el("li");

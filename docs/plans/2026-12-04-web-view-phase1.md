@@ -203,7 +203,7 @@ ne sont pas documentées en entier, un type fermé casserait à la première nou
     `"f7acde20 x"` échouent.
   - `TestSort` : entrées `done` (récente), `idle`, `busy`, `waiting`, `done` (ancienne) → ordre
     `waiting, busy, idle, done récente, done ancienne`.
-- [x] **Étape 4 :** `mise run test` → échec (symboles absents).
+- [ ] **Étape 4 :** `mise run test` → échec (symboles absents).
 - [x] **Étape 5 : implémenter** `ParseSessionID` (`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`),
   `ParseShortID` (`^([0-9a-f]{8})?$`) et `Sort` (`slices.SortStableFunc`).
 - [x] **Étape 6 :** `mise run lint` et `mise run test` → verts ; CI verte sur la PR.
@@ -597,13 +597,18 @@ pure `renderMarkdown(text)` du script de `index.html` rend un `DocumentFragment`
     grand que le texte.
   - Blocs de code ouverts par ` ``` ` en début de ligne et fermés par la même clôture ; la chaîne
     d'information (` ```go `) est ignorée, sans coloration ; un bloc non fermé court jusqu'à la fin
-    du message ; rien n'est interprété dedans. `~~~` n'est pas reconnu (texte brut).
+    du message ; rien n'est interprété dedans. `~~~` n'est pas reconnu (texte brut). Une clôture
+    peut être indentée (bloc de code dans un élément de liste, fréquent chez Claude) : elle termine
+    la liste, et chaque ligne du bloc perd au plus autant d'espaces que la clôture en a.
   - Listes `-`, `*`, `+` et ordonnées `N.` (N entier quelconque), le marqueur toujours suivi d'un
     espace (`3.14 est…` et `-x` restent du texte), sur un seul niveau : un élément indenté reste
     un élément du même niveau ; une liste ordonnée garde son numéro de départ (`start`), les
-    suivants se numérotent à la suite. Une ligne sans marqueur qui suit un élément, sans ligne
+    suivants se numérotent à la suite. Une ligne faite de trois `-`, `*` ou `_` ou plus, séparés
+    ou non par des espaces (`* * *`, `---`), n'est pas un élément : elle reste du texte. Une ligne
+    sans marqueur qui suit un élément, sans ligne
     vide, continue cet élément (un `<br>` la sépare) ; une ligne vide termine la liste.
-  - Citations : des lignes `>` consécutives forment une seule citation ; son contenu (sans `>` ni
+  - Citations : des lignes `>` (suivi d'un espace ou en fin de ligne : `>= 3` reste du texte)
+    consécutives forment une seule citation ; son contenu (sans `>` ni
     l'espace qui suit) est rendu en paragraphes, sans blocs imbriqués. Une ligne sans `>` termine
     la citation.
   - Le texte en ligne est interprété dans les paragraphes, titres, éléments de liste et citations.
@@ -613,7 +618,10 @@ pure `renderMarkdown(text)` du script de `index.html` rend un `DocumentFragment`
   - Bornes : `*` et `**` ouvrants sont suivis d'un non-espace, fermants précédés d'un non-espace
     (`*.go et *.md` reste tel quel) ; `_` n'ouvre ni ne ferme jamais à l'intérieur d'un mot
     (`snake_case_name`, `a_b_c.go` restent tels quels) ; un délimiteur sans fermeture reste tel
-    quel.
+    quel. Limite acceptée : `*` peut ouvrir et fermer dans un mot ou entre deux ponctuations
+    (`a*b*c`, `foo*.go et bar*.md`, `src/**/*.go et lib/**/*.ts` donnent de l'italique ou du gras),
+    comme les règles de bord de CommonMark dans plusieurs de ces cas ; à reprendre si l'essai
+    réel le montre gênant.
   - `\` devant une ponctuation ASCII l'affiche telle quelle ; devant un autre caractère, `\` reste.
   - Un lien `[texte](url)` s'affiche `texte (url)`, en texte non cliquable ; tableaux, images,
     règles horizontales et HTML brut restent en texte brut.

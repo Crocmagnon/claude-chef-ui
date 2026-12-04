@@ -134,6 +134,11 @@ const cases = {
   "un lien devient du texte": ["[doc](http://h/p) et ![i](u)", "<p>doc (http://h/p) et ![i](u)</p>"],
   "un [ sans lien dans le texte d'un lien": ["[a [b](c)", "<p>a [b (c)</p>"],
   "une image dans un lien": ["[![b](i)](l)", "<p>![b (i)](l)</p>"],
+  "un bloc de code indenté dans une liste": [
+    "1. étape\n   ```bash\n   ls *.go _x_\n     suite\n   ```\n2. fin",
+    "<ol start=\"1\"><li>étape</li></ol><pre>ls *.go _x_\n  suite</pre><ol start=\"2\"><li>fin</li></ol>"],
+  "* * * et - - - restent du texte": ["* * *\n- - -", "<p>* * *<br>- - -</p>"],
+  ">= en début de ligne n'est pas une citation": [">= 3 items", "<p>>= 3 items</p>"],
   "une ligne > interrompt un paragraphe": ["a\n> b", "<p>a</p><blockquote><p>b</p></blockquote>"],
   "CRLF": ["a\r\nb\r\n\r\nc", "<p>a<br>b</p><p>c</p>"],
   "chaîne vide": ["", ""],
