@@ -420,7 +420,12 @@ func validateSnapshot(snap Snapshot) error {
 		entry("note", n.ID, validate(checkID(string(n.ID)), checkTitle(n.Title)))
 	}
 	for _, d := range snap.Done {
-		entry("fait", d.ID, validate(checkID(string(d.ID)), checkTitle(d.Title)))
+		var at error
+		if d.At.IsZero() {
+			// Sans date, la ligne ne serait jamais « faite aujourd'hui » ni purgée.
+			at = errors.New("at absent")
+		}
+		entry("fait", d.ID, validate(checkID(string(d.ID)), checkTitle(d.Title), at))
 	}
 	for _, r := range snap.Rules {
 		entry("consigne", r.ID, validate(checkID(string(r.ID)), checkTitle(r.Title)))

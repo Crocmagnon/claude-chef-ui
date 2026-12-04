@@ -405,7 +405,7 @@ func (e *entry) note() board.Note {
 func (e *entry) done() board.DoneItem {
 	d := board.DoneItem{ID: e.id(), Text: e.str("text"), At: e.date("at"), UpdatedAt: e.date("updatedAt")}
 	d.Title = e.title(d.Text)
-	if _, present := e.raw("at"); !present {
+	if v, present := e.raw("at"); !present || string(v) == `""` {
 		e.fail("at absent")
 	}
 	return d
