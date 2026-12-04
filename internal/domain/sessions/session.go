@@ -1,0 +1,86 @@
+// Package sessions porte les types du domaine : sessions Claude Code, événements de transcript et
+// ports que les adaptateurs implémentent.
+package sessions
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"regexp"
+	"slices"
+	"time"
+)
+
+var (
+	sessionIDRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	shortIDRe   = regexp.MustCompile(`^([0-9a-f]{8})?$`)
+)
+
+// SessionID est un UUID en minuscules, 36 caractères.
+type SessionID string
+
+func ParseSessionID(s string) (SessionID, error) {
+	if !sessionIDRe.MatchString(s) {
+		return "", fmt.Errorf("identifiant de session invalide : %q", s)
+	}
+	return SessionID(s), nil
+}
+
+// ShortID est l'identifiant court de la vue agents : 8 caractères hexadécimaux minuscules, ou vide
+// pour une session interactive.
+type ShortID string
+
+func ParseShortID(s string) (ShortID, error) {
+	if !shortIDRe.MatchString(s) {
+		return "", fmt.Errorf("identifiant court invalide : %q", s)
+	}
+	return ShortID(s), nil
+}
+
+// Session décrit une session de la vue agents. Kind, State et Status sont lus tels quels : Claude
+// Code ne documente pas toutes les valeurs.
+type Session struct {
+	ID         SessionID
+	ShortID    ShortID
+	Name, Cwd  string
+	Kind       string // "background" | "interactive"
+	State      string // "working", "done"…
+	Status     string // "busy" | "waiting" | "idle" | ""
+	WaitingFor string
+	StartedAt  time.Time
+}
+
+// Live : la session tourne (Claude Code ne donne status qu'aux sessions vivantes).
+// Seule définition de « vivante » : Sort et la page (champ JSON "live") s'en servent.
+func (s Session) Live() bool { return s.Status != "" }
+
+func statusRank(s Session) int {
+	switch {
+	case !s.Live():
+		return 4
+	case s.Status == "waiting":
+		return 0
+	case s.Status == "busy":
+		return 1
+	case s.Status == "idle":
+		return 2
+	default:
+		return 3
+	}
+}
+
+// Sort ordonne pour la page : vivantes d'abord (waiting, puis busy, puis idle, puis tout autre
+// status), les autres ensuite ; à rang égal, StartedAt décroissant.
+func Sort(s []Session) {
+	slices.SortStableFunc(s, func(a, b Session) int {
+		if c := cmp.Compare(statusRank(a), statusRank(b)); c != 0 {
+			return c
+		}
+		return b.StartedAt.Compare(a.StartedAt)
+	})
+}
+
+// Lister liste les sessions connues de Claude Code.
+type Lister interface {
+	List(ctx context.Context) ([]Session, error)
+}
