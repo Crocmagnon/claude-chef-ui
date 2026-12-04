@@ -1090,9 +1090,9 @@ passation : `92c379c` (#38 à #41).
    viendra plus tard (`later/vue-web-ecrire-depuis-page`), rien à faire maintenant. Prévoir le moyen
    d'importer `~/Projects/github.com/Crocmagnon/chef-board/FRICTIONS.md` (au 04/12 : 41 lignes
    `- AAAA-MM-JJ : texte`, pas d'auteur ; 6 portent une précision entre parenthèses après la date,
-   « (soir) » ×5 et « (23 h 45) » ×1, que l'import doit accepter) : l'import existant refuse une base
-   non vide, donc probablement une commande dédiée ; c'est le chef qui lance l'import et supprime le
-   fichier après le déploiement, puis met à jour `chef.md` par PR dotfiles.
+   « (soir) » ×5 et « (23 h 45) » ×1, que l'import doit accepter) : l'import existant refuse une
+   base non vide, donc probablement une commande dédiée ; c'est le chef qui lance l'import et
+   supprime le fichier après le déploiement, puis met à jour `chef.md` par PR dotfiles.
 3. **Favicon** pour la page (`later/vue-web-favicon`), une PR.
 4. Puis les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
    résumé de son rapport (`<session>/subagents/agent-<id>.meta.json`, champ `description`),
