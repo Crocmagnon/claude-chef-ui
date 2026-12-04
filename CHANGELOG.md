@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Les tableaux Markdown des messages sont rendus (alignements, formatage dans les cellules ; un
+  tableau large défile horizontalement).
 - Chaque appel d'outil dit ce qu'il fait, comme le terminal (« → Bash · Lance les tests »,
   « → Read · chemin du fichier », « serveur · outil » et ses premiers arguments pour un outil MCP),
   et se déplie sur son détail (la commande entière, ou l'entrée JSON, tronquée au-delà de 4 Kio).
