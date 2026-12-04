@@ -20,13 +20,15 @@ var (
 	ansiCSI = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
 	// Séquences nF (intermédiaires puis finale : tput sgr0 donne ESC ( B), puis Fp et Fe (ESC =,
 	// ESC 7, ST orphelin ESC \…) ; CSI et OSC sont déjà retirés. Fs (ESC suivi d'une minuscule)
-	// est exclu : un ESC isolé devant du texte ne mange pas la lettre qui suit.
+	// est exclu : un ESC isolé devant une minuscule ne la mange pas. Devant une espace ou une
+	// ponctuation de 0x20 à 0x2F, il forme une séquence nF et mange le caractère suivant, comme
+	// dans un terminal.
 	ansiTwo = regexp.MustCompile(`\x1b(?:[ -/]+[0-~]|[0-_])`)
 	ansiESC = regexp.MustCompile(`\x1b`)
 )
 
-// stripEscapes retire les séquences OSC (hyperliens…) et CSI (couleurs…), puis tout ESC restant
-// (isolé ou malformé).
+// stripEscapes retire les séquences OSC (hyperliens…), CSI (couleurs…), nF, Fp et Fe, puis tout ESC
+// restant (isolé ou malformé).
 func stripEscapes(s string) string {
 	s = ansiOSC.ReplaceAllString(s, "")
 	s = ansiCSI.ReplaceAllString(s, "")
@@ -263,7 +265,7 @@ func parseQueuedPrompt(raw rawLine, offset int64) (sessions.Event, bool) {
 			return sessions.Event{}, false
 		}
 		kind, t, tagged := parseTagged(text)
-		if !tagged || kind == "" {
+		if !tagged {
 			return sessions.Event{}, false
 		}
 		return sessions.Event{Kind: kind, At: at, Text: t, Offset: offset}, true
