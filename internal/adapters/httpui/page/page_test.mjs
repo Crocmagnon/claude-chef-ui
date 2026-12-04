@@ -609,6 +609,11 @@ test("en-tête : le dossier se coupe n'importe où", () => {
   assert.match(html, /\n#title-cwd\s*\{[^}]*min-width:\s*0[^}]*overflow-wrap:\s*anywhere/);
 });
 
+// now, waitingFor et la PR sont du texte libre : une URL longue ne doit pas sortir de la carte.
+test("carte : la ligne now se coupe n'importe où", () => {
+  assert.match(html, /\n\.now\s*\{[^}]*overflow-wrap:\s*anywhere/);
+});
+
 test("tableau : le conteneur porte la classe table-wrap", () => {
   const out = page([ok("[]")]).get("renderMarkdown")("| a |\n|---|\n| 1 |");
   assert.equal(out.children[0].className, "table-wrap");
