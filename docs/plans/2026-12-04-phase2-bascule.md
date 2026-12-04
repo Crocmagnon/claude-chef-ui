@@ -110,16 +110,19 @@ Une tâche = une branche `phase-2-N-<sujet>` et une PR dans ce dépôt (la 2.7 a
 dotfiles), relisible seule. Ordre et parallélisme :
 
 ```
+2.0 (liens cliquables, indépendante, tôt)
 2.1 ──► 2.2 ──────────────┐
   └───► 2.3 ──┐           ├─► 2.7 ──► 2.8 (bascule)     2.9 (bureau, à partir du 07/12)
 2.4 ──────────┴─► 2.5 ──► 2.6 ┘
 ```
 
-La 2.4 peut partir en même temps que la 2.1 (fichiers disjoints) ; la 2.2 et la 2.3 en parallèle
+La 2.0 part tout de suite, seule ou à côté de la 2.1 (elle ne touche que la page). La 2.4 peut
+partir en même temps que la 2.1 (fichiers disjoints) ; la 2.2 et la 2.3 en parallèle
 après la 2.1 (seul `CHANGELOG.md` peut entrer en conflit, à rebaser).
 
 | Tâche | Livre | Vérifié par |
 |---|---|---|
+| 2.0 | URL brutes cliquables dans le transcript | tests node |
 | 2.1 | Domaine `board`, adaptateur `sqlitestore` (schéma, migrations, transactions, purge, sonde) | tests Go sur base temporaire |
 | 2.2 | CLI `chef-board` (commandes, import), essai du mode auto | tests de bout en bout, essai réel |
 | 2.3 | Serveur : `/api/board`, flux, purge, `-db`, police | tests `httptest` |
@@ -137,6 +140,38 @@ install ./cmd/claude-chef-ui ./cmd/chef-board`, `systemctl --user restart claude
 Tant que la bascule n'a pas eu lieu, la base locale ne contient que des données d'essai.
 
 ---
+
+### Tâche 2.0 : URL brutes cliquables
+
+Demande de Gabriel (04/12, relayée par le chef, décidée) : une URL donnée telle quelle dans un
+message (l'URL d'une PR donnée par le chef, par exemple) doit s'ouvrir d'un clic, sans la
+sélectionner. Petite tâche, sans dépendance, faite tôt ; la 2.6 réutilise la fonction.
+
+**Fichiers :** modifier `internal/adapters/httpui/page/index.html`, `page_test.mjs`,
+`CHANGELOG.md`.
+
+**Interfaces produites :** `linkify(parent, text)` ajoute à `parent` des nœuds texte et des
+`<a>` créés par `createElement` (jamais `innerHTML`) ; `href` posé seulement pour une URL
+`http://` ou `https://` ; `target="_blank"`, `rel="noopener noreferrer"`. Appelée par le rendu
+markdown pour tout texte hors code (blocs et code en ligne restent du texte), donc aussi pour la
+partie `(url)` d'un lien `[texte](url)`, qui reste affiché `texte (url)` ; et pour le texte
+brut des commandes `!` et `/`.
+
+Règles de découpe : une URL commence à `http://` ou `https://` et s'arrête au premier blanc, à
+`<`, `>` ou `"` ; la ponctuation finale `.` `,` `;` `:` `!` `?` et les guillemets français ou
+apostrophes finales restent hors du lien ; une `)` finale reste hors du lien sauf si l'URL
+contient une `(` non fermée (lien Wikipédia).
+
+- [ ] **Étape 1 : tests node** : `https://github.com/o/r/pull/20.` → lien sans le point, point
+  en texte ; `(voir https://ex.org/a)` → parenthèse hors du lien ;
+  `https://fr.wikipedia.org/wiki/Go_(langage)` → parenthèse gardée ; `javascript:alert(1)` et
+  `ftp://x` → texte ; URL dans du code en ligne → texte ; `<a>` créé avec `target` et `rel` ;
+  `TestPageHasNoUnsafeSinks` reste vert. Échec attendu.
+- [ ] **Étape 2 : implémenter** ; `mise run test-js` vert ; CHANGELOG (« les URL des messages
+  sont cliquables »).
+- [ ] **Étape 3 :** lint et tests ; PR en brouillon `phase-2-0-links`, relecture indépendante,
+  corrections en commits séparés, PR prête, rapport au chef ; redéploiement local après fusion,
+  avec une ligne à Gabriel (cliquer l'URL d'une PR dans un transcript).
 
 ### Tâche 2.1 : domaine `board` et adaptateur `sqlitestore`
 
@@ -516,7 +551,8 @@ Rendu (d'après la maquette v2 et la conception, « La page ») :
 
 Rendu (conception, « Le tableau ») : en-tête (titre, compteurs, mot du chef avec `parisTime` de
 `wordAt`) ; colonne gauche **T'attend** (chaque point dépliable : contexte complet, « où
-répondre », bouton Copier par `navigator.clipboard.writeText`) puis **Fait aujourd'hui** replié,
+répondre », bouton Copier par `navigator.clipboard.writeText` ; les URL du contexte et des
+textes passent par `linkify` de la 2.0) puis **Fait aujourd'hui** replié,
 5 plus récents puis « Voir les N autres » ; colonne droite **Plus tard** groupé (intertitre,
 compteur, filet ; 3 entrées puis « Voir les N autres » par groupe) puis **Ressources** ; repliés
 en bas : consignes, notes, jours précédents ; « sessions vues il y a N min » d'après
