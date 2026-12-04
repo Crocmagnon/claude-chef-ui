@@ -70,6 +70,10 @@ func set[T any](dst *T, v *T) {
 
 func (s *Service) nowUTC() time.Time { return s.now().UTC() }
 
+// Now rend l'heure de l'horloge du service, pour que les lectures datées (faits du jour) suivent
+// la même horloge que les écritures.
+func (s *Service) Now() time.Time { return s.nowUTC() }
+
 // OpenPoint ouvre le point p au nom de la session as. p.Session vide vaut as ; seul le chef ouvre
 // un point pour une autre session.
 func (s *Service) OpenPoint(ctx context.Context, as string, p Point) error {

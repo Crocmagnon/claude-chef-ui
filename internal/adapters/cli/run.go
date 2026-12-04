@@ -1,0 +1,447 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
+)
+
+// Execute exécute c : écrit par svc et confirme d'une ligne, ou lit et sort en texte ou en JSON.
+func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader, stdout io.Writer) error {
+	if c.Stdin != "" {
+		b, err := io.ReadAll(stdin)
+		if err != nil {
+			return fmt.Errorf("lecture de l'entrée standard : %w", err)
+		}
+		c.Values[c.Stdin] = strings.TrimRight(string(b), "\r\n")
+	}
+	switch c.Object {
+	case "list":
+		return list(ctx, c, svc, stdout)
+	case "get":
+		return get(ctx, c, svc, stdout)
+	case "import":
+		return importExport(ctx, c.File, svc, stdin, stdout)
+	}
+	if err := write(ctx, c, svc); err != nil {
+		return err
+	}
+	what := c.Object + " " + c.ID
+	if c.ID == "" {
+		what = c.Object
+	}
+	_, err := fmt.Fprintf(stdout, "%s : %s\n", what, done[c.Object+" "+c.Verb])
+	return err
+}
+
+var done = map[string]string{
+	"point open": "ouvert", "point close": "fermé", "point priority": "priorité posée", "point edit": "corrigé",
+	"session set": "à jour", "session rm": "supprimée", "resource set": "à jour", "resource rm": "supprimée",
+	"later add": "ajouté", "later edit": "corrigé", "later rm": "supprimé", "note set": "à jour",
+	"note rm": "supprimée", "done add": "ajouté", "rule set": "à jour", "rule rm": "supprimée",
+	"chef set": "à jour",
+}
+
+func write(ctx context.Context, c Command, svc *board.Service) error {
+	v := func(name string) *string {
+		if s, ok := c.Values[name]; ok {
+			return &s
+		}
+		return nil
+	}
+	title := func() *board.Title {
+		if s := v("title"); s != nil {
+			t := board.Title(*s)
+			return &t
+		}
+		return nil
+	}
+	shortID, err := parseShortID(v("session-id"))
+	if err != nil {
+		return err
+	}
+	id := board.ID(c.ID)
+	switch c.Object + " " + c.Verb {
+	case "point open":
+		p := board.Point{ID: id, Session: c.Values["session"], Kind: board.PointKind(c.Values["kind"]),
+			Title: board.Title(c.Values["title"]), Context: c.Values["context"], Where: c.Values["where"]}
+		if shortID != nil {
+			p.SessionID = *shortID
+		}
+		err := svc.OpenPoint(ctx, c.As, p)
+		if errors.Is(err, board.ErrExists) {
+			return fmt.Errorf("le point %s existe déjà : choisis un autre sujet (<session>-<sujet>)", id)
+		}
+		return err
+	case "point close":
+		return svc.ClosePoint(ctx, id, c.As, c.Values["outcome"])
+	case "point priority":
+		return svc.SetPriority(ctx, id, board.Priority(c.Priority))
+	case "point edit":
+		return svc.EditPoint(ctx, id, c.As, board.PointEdit{Title: title(), Context: v("context"), Where: v("where")})
+	case "session set":
+		var state *board.SessionState
+		if s := v("state"); s != nil {
+			st := board.SessionState(*s)
+			state = &st
+		}
+		return svc.SetSession(ctx, id, board.SessionPatch{SessionID: shortID, Repo: v("repo"),
+			Worktree: v("worktree"), PR: v("pr"), State: state, Label: v("label"), Now: v("now")})
+	case "session rm":
+		return svc.RemoveSession(ctx, id)
+	case "resource set":
+		return svc.SetResource(ctx, id, board.ResourcePatch{Name: v("name"), Holder: v("holder"),
+			Queue: c.Queue, Note: v("note")})
+	case "resource rm":
+		return svc.RemoveResource(ctx, id)
+	case "later add":
+		return svc.AddLater(ctx, board.LaterItem{ID: id, Kind: board.LaterKind(c.Values["kind"]),
+			Title: board.Title(c.Values["title"]), Text: c.Values["text"], When: c.Values["when"],
+			Due: board.Due(c.Values["due"]), Project: c.Values["project"]})
+	case "later edit":
+		p := board.LaterPatch{Title: title(), Text: v("text"), When: v("when"), Project: v("project")}
+		if s := v("kind"); s != nil {
+			k := board.LaterKind(*s)
+			p.Kind = &k
+		}
+		if s := v("due"); s != nil {
+			d := board.Due(*s)
+			p.Due = &d
+		}
+		return svc.EditLater(ctx, id, p)
+	case "later rm":
+		return svc.RemoveLater(ctx, id)
+	case "note set":
+		return svc.SetNote(ctx, id, board.NotePatch{Title: title(), Text: v("text")})
+	case "note rm":
+		return svc.RemoveNote(ctx, id)
+	case "done add":
+		d := board.DoneItem{ID: id, Title: board.Title(c.Values["title"]), Text: c.Values["text"]}
+		if s := v("at"); s != nil {
+			// Une date sans heure vaut midi à Paris : le fait reste dans ce jour-là.
+			if d.At, err = parseDate(*s, 12); err != nil {
+				return fmt.Errorf("--at : %w", err)
+			}
+		}
+		return svc.AddDone(ctx, d)
+	case "rule set":
+		return svc.SetRule(ctx, id, board.RulePatch{Title: title(), Text: v("text"), Given: v("given")})
+	case "rule rm":
+		return svc.RemoveRule(ctx, id)
+	case "chef set":
+		return svc.SetChef(ctx, board.ChefPatch{Word: v("word"), Checked: c.Checked, SessionID: shortID,
+			Reminders: v("reminders")})
+	}
+	return fmt.Errorf("commande sans exécution : %s %s", c.Object, c.Verb)
+}
+
+func parseShortID(s *string) (*sessions.ShortID, error) {
+	if s == nil {
+		return nil, nil
+	}
+	id, err := sessions.ParseShortID(*s)
+	if err != nil {
+		return nil, fmt.Errorf("--session-id : %w (l'id court de claude agents --json)", err)
+	}
+	return &id, nil
+}
+
+// field est un champ de la sortie : son nom JSON et sa valeur (string, bool, int, []string ou
+// time.Time).
+type field struct {
+	name string
+	v    any
+}
+
+type fields []field
+
+func (fs fields) lookup(name string) any {
+	for _, f := range fs {
+		if f.name == name {
+			return f.v
+		}
+	}
+	return nil
+}
+
+// entries rend les entrées de la collection, chacune avec son identifiant.
+func entries(snap board.Snapshot, coll string) []fields {
+	var out []fields
+	switch coll {
+	case "points":
+		for _, p := range snap.Points {
+			out = append(out, fields{{"id", string(p.ID)}, {"author", p.Author}, {"session", p.Session},
+				{"sessionId", string(p.SessionID)}, {"kind", string(p.Kind)}, {"title", string(p.Title)},
+				{"context", p.Context}, {"where", p.Where}, {"priority", int(p.Priority)}, {"open", p.Open},
+				{"createdAt", p.CreatedAt}, {"closedAt", p.ClosedAt}, {"outcome", p.Outcome},
+				{"updatedAt", p.UpdatedAt}})
+		}
+	case "sessions":
+		for _, s := range snap.Sessions {
+			out = append(out, fields{{"name", string(s.Name)}, {"sessionId", string(s.SessionID)},
+				{"repo", s.Repo}, {"worktree", s.Worktree}, {"pr", s.PR}, {"state", string(s.State)},
+				{"label", s.Label}, {"now", s.Now}, {"updatedAt", s.UpdatedAt}})
+		}
+	case "resources":
+		for _, r := range snap.Resources {
+			out = append(out, fields{{"id", string(r.ID)}, {"name", r.Name}, {"holder", r.Holder},
+				{"queue", r.Queue}, {"note", r.Note}, {"updatedAt", r.UpdatedAt}})
+		}
+	case "later":
+		for _, l := range snap.Later {
+			out = append(out, fields{{"id", string(l.ID)}, {"kind", string(l.Kind)}, {"title", string(l.Title)},
+				{"text", l.Text}, {"when", l.When}, {"due", string(l.Due)}, {"project", l.Project},
+				{"createdAt", l.CreatedAt}, {"updatedAt", l.UpdatedAt}})
+		}
+	case "notes":
+		for _, n := range snap.Notes {
+			out = append(out, fields{{"id", string(n.ID)}, {"title", string(n.Title)}, {"text", n.Text},
+				{"updatedAt", n.UpdatedAt}})
+		}
+	case "done":
+		for _, d := range snap.Done {
+			out = append(out, fields{{"id", string(d.ID)}, {"title", string(d.Title)}, {"text", d.Text},
+				{"at", d.At}, {"updatedAt", d.UpdatedAt}})
+		}
+	case "rules":
+		for _, r := range snap.Rules {
+			out = append(out, fields{{"id", string(r.ID)}, {"title", string(r.Title)}, {"text", r.Text},
+				{"given", r.Given}, {"updatedAt", r.UpdatedAt}})
+		}
+	case "chef":
+		c := snap.Chef
+		if c != (board.ChefMeta{}) {
+			out = append(out, chefFields(c))
+		}
+	}
+	return out
+}
+
+func chefFields(c board.ChefMeta) fields {
+	return fields{{"word", c.Word}, {"wordAt", c.WordAt}, {"checkedAt", c.CheckedAt},
+		{"chefSessionId", string(c.ChefSessionID)}, {"reminders", c.Reminders}, {"updatedAt", c.UpdatedAt}}
+}
+
+// summary : les champs de la ligne de list en texte, par collection.
+var summary = map[string][]string{
+	"points":    {"id", "open", "kind", "priority", "title", "session", "createdAt"},
+	"sessions":  {"name", "state", "label", "now", "pr", "updatedAt"},
+	"resources": {"id", "name", "holder", "queue", "note"},
+	"later":     {"id", "kind", "due", "title", "when", "project"},
+	"notes":     {"id", "title"},
+	"done":      {"id", "at", "title"},
+	"rules":     {"id", "title", "given"},
+	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId"},
+}
+
+func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
+	snap, err := svc.Snapshot(ctx)
+	if err != nil {
+		return err
+	}
+	all := entries(snap, c.Collection)
+	today := svc.Now().In(paris()).Format(time.DateOnly)
+	all = slices.DeleteFunc(all, func(fs fields) bool {
+		return (c.Open && fs.lookup("open") != true) ||
+			(c.Today && fs.lookup("at").(time.Time).In(paris()).Format(time.DateOnly) != today)
+	})
+	if c.JSON {
+		objs := make([]json.RawMessage, len(all))
+		for i, fs := range all {
+			objs[i] = fs.json()
+		}
+		return writeJSON(w, objs)
+	}
+	for _, fs := range all {
+		var parts []string
+		for _, name := range summary[c.Collection] {
+			if v := fs.lookup(name); !empty(name, v) {
+				parts = append(parts, strings.ReplaceAll(text(name, v), "\n", " / "))
+			}
+		}
+		if _, err := fmt.Fprintln(w, strings.Join(parts, " · ")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func get(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
+	snap, err := svc.Snapshot(ctx)
+	if err != nil {
+		return err
+	}
+	var found fields
+	if c.Collection == "chef" {
+		found = chefFields(snap.Chef)
+	} else {
+		for _, fs := range entries(snap, c.Collection) {
+			if fs[0].v == c.ID {
+				found = fs
+			}
+		}
+		if found == nil {
+			return fmt.Errorf("%s/%s introuvable (chef-board list %s donne les identifiants)", c.Collection, c.ID, c.Collection)
+		}
+	}
+	if c.JSON {
+		return writeJSON(w, found.json())
+	}
+	for _, f := range found {
+		if empty(f.name, f.v) {
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "%s : %s\n", f.name, strings.ReplaceAll(text(f.name, f.v), "\n", "\n  ")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// empty : un champ vide est omis ; open d'un point ne l'est jamais, faux veut dire fermé.
+func empty(name string, v any) bool {
+	switch v := v.(type) {
+	case string:
+		return v == ""
+	case int:
+		return v == 0
+	case []string:
+		return len(v) == 0
+	case time.Time:
+		return v.IsZero()
+	case bool:
+		return name != "open" && !v
+	}
+	return v == nil
+}
+
+// text met une valeur en forme pour la sortie texte, les dates en heure de Paris.
+func text(name string, v any) string {
+	switch v := v.(type) {
+	case time.Time:
+		return v.In(paris()).Format("2006-01-02 15:04")
+	case []string:
+		return strings.Join(v, ", ")
+	case int:
+		if name == "priority" {
+			return fmt.Sprintf("P%d", v)
+		}
+		return fmt.Sprint(v)
+	case bool:
+		if name == "open" {
+			return map[bool]string{true: "ouvert", false: "fermé"}[v]
+		}
+		return fmt.Sprint(v)
+	}
+	return fmt.Sprint(v)
+}
+
+// json rend l'objet JSON des champs non vides, dates en RFC 3339 UTC.
+func (fs fields) json() json.RawMessage {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for _, f := range fs {
+		if empty(f.name, f.v) {
+			continue
+		}
+		if b.Len() > 1 {
+			b.WriteByte(',')
+		}
+		v := f.v
+		if t, ok := v.(time.Time); ok {
+			v = t.UTC().Format(time.RFC3339)
+		}
+		b.Write(marshal(f.name))
+		b.WriteByte(':')
+		b.Write(marshal(v))
+	}
+	b.WriteByte('}')
+	return b.Bytes()
+}
+
+// marshal n'échappe pas <, > et & : la sortie est lue par des humains et des scripts, pas par un
+// navigateur.
+func marshal(v any) []byte {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v) // chaînes, booléens, entiers et []string s'encodent toujours
+	return bytes.TrimSuffix(b.Bytes(), []byte("\n"))
+}
+
+func writeJSON(w io.Writer, v any) error {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		return err
+	}
+	_, err := w.Write(b.Bytes())
+	return err
+}
+
+func importExport(ctx context.Context, file string, svc *board.Service, stdin io.Reader, w io.Writer) error {
+	r := stdin
+	if file != "-" {
+		f, err := os.Open(file)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = f.Close() }() // lu seulement
+		r = f
+	}
+	snap, rep, err := ReadExport(r)
+	if err != nil {
+		return err
+	}
+	if len(rep.Invalid) > 0 {
+		if err := printReport(w, rep); err != nil {
+			return err
+		}
+		return fmt.Errorf("import annulé, rien n'est écrit : corrige dans l'export ces %d entrées, puis relance\n  %s",
+			len(rep.Invalid), strings.Join(rep.Invalid, "\n  "))
+	}
+	if err := svc.Import(ctx, snap); err != nil {
+		return err
+	}
+	return printReport(w, rep)
+}
+
+func printReport(w io.Writer, rep ImportReport) error {
+	var b strings.Builder
+	b.WriteString("Entrées lues par collection :\n")
+	colls := make([]string, 0, len(rep.Counts))
+	for k := range rep.Counts {
+		colls = append(colls, k)
+	}
+	slices.Sort(colls)
+	for _, k := range colls {
+		fmt.Fprintf(&b, "  %s : %d\n", k, rep.Counts[k])
+	}
+	for _, l := range []struct {
+		title string
+		items []string
+	}{
+		{"Non versés (champs ou collections inconnus)", rep.Unknown},
+		{"Titres tirés de la première ligne du texte", rep.Derived},
+		{"Entrées invalides", rep.Invalid},
+	} {
+		fmt.Fprintf(&b, "%s : %d\n", l.title, len(l.items))
+		for _, it := range l.items {
+			b.WriteString("  " + it + "\n")
+		}
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}

@@ -27,6 +27,42 @@ l'empêche pas de démarrer : il la rouvre dès qu'elle devient lisible.
 La police Inter (SIL OFL 1.1, licence servie sous `/fonts/LICENSE.txt`) est embarquée et servie
 sous `/fonts/inter.woff2`.
 
+## Le tableau du chef : `chef-board`
+
+`chef-board` écrit et lit le tableau de bord de la session chef, rangé dans une base SQLite
+locale : `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/board.db` (dossier `0700`, fichier
+`0600`), ou le chemin de `CHEF_BOARD_DB`, ou celui de l'option `-db` (placée avant la commande,
+elle l'emporte). Seul `chef-board` crée et migre la base.
+
+```sh
+go install ./cmd/chef-board
+chef-board point open w-sujet --as w --kind question --title "Une ligne" --context "Quelques lignes"
+chef-board point close w-sujet --as w --outcome "Ce qui a été répondu"
+chef-board session set w --state run --label "travaille" --now "Une phrase"
+chef-board list points --open --json
+```
+
+Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|priority|edit`,
+`session set|rm`, `resource set|rm`, `later add|edit|rm`, `note set|rm`, `done add`,
+`rule set|rm`, `chef set`, puis `list <collection> [--open] [--today] [--json]`,
+`get <collection> <id> [--json]` et `import <export.json>`. Les collections : `points`,
+`sessions`, `resources`, `later`, `notes`, `done`, `rules`, `chef`.
+
+- Les options non données ne changent rien (fusion) ; les dates sont posées par la CLI.
+- Une valeur `-` se lit sur l'entrée standard (un seul champ par commande).
+- Seul l'auteur d'un point, ou `--as chef`, le corrige ou le ferme ; `--session <nom>` ouvre un
+  point pour une autre session, seulement avec `--as chef`.
+- `done add --at` prend une date RFC 3339 ou `AAAA-MM-JJ` (midi, heure de Paris) ; `list done
+  --today` ne garde que le jour de Paris en cours.
+- La sortie texte donne une ligne par entrée, dates en heure de Paris ; la sortie JSON garde les
+  noms de champs du tableau (`createdAt`, `sessionId`…), dates en RFC 3339 UTC, champs vides omis.
+- Toute erreur sort en code 1 avec un message qui dit quoi corriger.
+
+`import` verse une seule fois, dans une base vide, l'export de l'ancienne page artifact
+(`{"<collection>": [{"id", "data"}…]}`). Il imprime le compte par collection, les champs non
+versés, les titres tirés de la première ligne du texte, et les entrées invalides : s'il y en a
+une, rien n'est écrit.
+
 ## Développement
 
 `mise run lint` et `mise run test`. Le plan en cours :
