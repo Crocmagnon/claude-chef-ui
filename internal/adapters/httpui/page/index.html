@@ -650,8 +650,9 @@ function joinSessions(agents, lines, chef) {
     else unmatched.push(l);
   }
   const orphans = [];
+  // Par nom, une session vivante d'abord : une session arrêtée peut porter le même nom.
   for (const l of unmatched) {
-    const a = take((x) => x.name === l.name);
+    const a = take((x) => x.live && x.name === l.name) || take((x) => x.name === l.name);
     if (a) lineOf.set(a, l);
     else orphans.push(l);
   }

@@ -685,6 +685,16 @@ test("rattachement : chef, chefSessionId vivant, puis nom chef vivant, puis chef
   assert.equal(join([stale], [], { chefSessionId: "dddddddd" }).chef.name, "ancien");
 });
 
+test("rattachement : par nom, une session vivante l'emporte quel que soit l'ordre", () => {
+  const join = fns().get("joinSessions");
+  const old = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000008", name: "w", status: "", live: false });
+  const cur = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000009", name: "w" });
+  const got = join([old, cur], [{ name: "w", state: "hold", now: "attend" }], {});
+  assert.equal(got.live[0].session.sessionId, cur.sessionId);
+  assert.equal(got.live[0].now, "attend");
+  assert.equal(got.ended[0].line, null);
+});
+
 test("rattachement : une session arrêtée avec une ligne run va dans les terminées", () => {
   const join = fns().get("joinSessions");
   const got = join([agent({ name: "w", status: "", live: false })], [{ name: "w", state: "run" }], {});
