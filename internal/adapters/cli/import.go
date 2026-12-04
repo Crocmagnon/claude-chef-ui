@@ -50,8 +50,8 @@ func ReadExport(r io.Reader) (board.Snapshot, ImportReport, error) {
 	if err != nil {
 		return refuse("export illisible : %v (%s)", err, exportShape)
 	}
-	if dup != "" {
-		return refuse("clé en double : %s", dup)
+	if dup != nil {
+		return refuse("clé en double : %s", *dup)
 	}
 	if _, err := dec.Token(); err != io.EOF {
 		return refuse("export illisible : données après l'objet")
@@ -75,16 +75,16 @@ func ReadExport(r io.Reader) (board.Snapshot, ImportReport, error) {
 				return refuse("export illisible : %s, entrée %d : id texte attendu, lu %s", coll, i+1, v)
 			}
 			path := coll + "/" + id
-			if dup != "" {
-				return refuse("clé en double : %s.%s", path, dup)
+			if dup != nil {
+				return refuse("clé en double : %s.%s", path, *dup)
 			}
 			var data map[string]json.RawMessage
 			if v, ok := env["data"]; ok && string(v) != "null" {
 				if data, dup, err = readObject(json.NewDecoder(bytes.NewReader(v))); err != nil {
 					return refuse("export illisible : %s.data : %v", path, err)
 				}
-				if dup != "" {
-					return refuse("clé en double : %s.%s", path, dup)
+				if dup != nil {
+					return refuse("clé en double : %s.%s", path, *dup)
 				}
 			}
 			for k := range env {
@@ -130,33 +130,34 @@ func ReadExport(r io.Reader) (board.Snapshot, ImportReport, error) {
 }
 
 // readObject lit un objet JSON clé par clé, parce qu'un décodage en map garderait sans le dire la
-// dernière valeur d'une clé en double ; dup nomme la première.
-func readObject(dec *json.Decoder) (m map[string]json.RawMessage, dup string, err error) {
+// dernière valeur d'une clé en double ; dup nomme la première, nil sans doublon (la clé vide en
+// est une).
+func readObject(dec *json.Decoder) (m map[string]json.RawMessage, dup *string, err error) {
 	tok, err := dec.Token()
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
 	if tok != json.Delim('{') {
-		return nil, "", fmt.Errorf("objet attendu, lu %v", tok)
+		return nil, nil, fmt.Errorf("objet attendu, lu %v", tok)
 	}
 	m = map[string]json.RawMessage{}
 	for dec.More() {
 		tok, err := dec.Token()
 		if err != nil {
-			return nil, "", err
+			return nil, nil, err
 		}
 		key, _ := tok.(string) // dans un objet, le décodeur ne rend que des clés texte
 		var v json.RawMessage
 		if err := dec.Decode(&v); err != nil {
-			return nil, "", err
+			return nil, nil, err
 		}
-		if _, seen := m[key]; seen && dup == "" {
-			dup = key
+		if _, seen := m[key]; seen && dup == nil {
+			dup = &key
 		}
 		m[key] = v
 	}
 	if _, err := dec.Token(); err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
 	return m, dup, nil
 }

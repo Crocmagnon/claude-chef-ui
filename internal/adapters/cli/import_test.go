@@ -164,3 +164,15 @@ func TestImportReportsUnknownEnvelopeKeys(t *testing.T) {
 		t.Errorf("rapport : %+v", rep)
 	}
 }
+
+func TestImportRefusesDuplicateEmptyKey(t *testing.T) {
+	for name, export := range map[string]string{
+		"collection": `{"": [{}], "": []}`,
+		"enveloppe":  `{"notes": [{"id": "x", "": 1, "": 2, "data": {"title": "T"}}]}`,
+		"data":       `{"notes": [{"id": "x", "data": {"title": "T", "": 1, "": 2}}]}`,
+	} {
+		if _, _, err := cli.ReadExport(strings.NewReader(export)); err == nil || !strings.Contains(err.Error(), "clé en double") {
+			t.Errorf("%s : erreur %v", name, err)
+		}
+	}
+}
