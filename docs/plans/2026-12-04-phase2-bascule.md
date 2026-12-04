@@ -1085,8 +1085,8 @@ puis une PR dotfiles que Gabriel fusionne.
   dossier en 0700), puis réutilisé, pour que l'exception acceptée une fois par le navigateur tienne
   d'un redémarrage à l'autre ; validité de 825 jours au plus (durée prudente pour
   un certificat accepté à la main), régénéré s'il manque, est illisible ou expire dans moins de
-  30 jours (journalisé ; une nouvelle exception à accepter, à dire à Gabriel). Le certificat de Caddy
-  disparaît : Gabriel accepte une exception une fois, à dire dans la ligne pour lui au
+  30 jours (journalisé ; une nouvelle exception à accepter, à dire à Gabriel). Le certificat de
+  Caddy disparaît : Gabriel accepte une exception une fois, à dire dans la ligne pour lui au
   déploiement.
 - **Mot de passe** : basic auth, utilisateur `gabriel`, hash bcrypt pris dans l'environnement
   comme aujourd'hui pour Caddy (`CLAUDE_CHEF_UI_HASH`, format `$2…$`, coût 14) : **le mot de passe
