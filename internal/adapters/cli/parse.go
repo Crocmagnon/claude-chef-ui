@@ -48,7 +48,7 @@ var stdinTexts = []string{"title", "context", "where", "outcome", "label", "now"
 // argNames : le nom des arguments sans option dans les messages.
 var argNames = map[string]string{"collection": "collection", "priority": "priorité", "file": "fichier"}
 
-var collections =[]string{"points", "sessions", "resources", "later", "notes", "done", "rules", "chef"}
+var collections = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "chef"}
 
 var specs = map[string]spec{
 	"point open": {
