@@ -1017,21 +1017,21 @@ les libellés du projet `vue-web` tels qu'ils sont dans la base (déjà réécri
   ids en double, titres vides ; `ReadExport` ne lit pas les projets) ; `Empty()`/`tableNames`
   comptent `project_steps` ; la sonde de changement (`watch`) voit les étapes ; messages de la CLI
   et compte de l'import à jour.
-- **Base** : migration v4, après la v3 des frictions (#47, à fusionner avant de commencer),
-  écrite en SQL comme les précédentes (le mécanisme `[]string` des migrations ne change pas ; le
-  découpage se fait par une CTE récursive) : nouvelle table `project_steps`, clé
-  `(project_id, id)`, rang ; les migrations publiées ne changent pas. Elle convertit les projets
-  existants : fins de ligne (`\n`, `\r`, U+0085, U+2028, U+2029) remplacées par une espace, puis
-  chaque morceau de `done_text` séparé par « ; » devient une étape faite, chaque morceau de `left_text` une étape à faire, dans
+- **Base** : migration v4, après la v3 des frictions (#47, à fusionner avant de commencer), écrite
+  en SQL comme les précédentes (le mécanisme `[]string` des migrations ne change pas ; le découpage
+  se fait par une CTE récursive) : nouvelle table `project_steps`, clé `(project_id, id)`, rang ;
+  les migrations publiées ne changent pas. Elle convertit les projets existants : fins de ligne
+  (`\n`, `\r`, U+0085, U+2028, U+2029) remplacées par une espace, puis chaque morceau de `done_text`
+  séparé par « ; » devient une étape faite, chaque morceau de `left_text` une étape à faire, dans
   l'ordre (les faites d'abord dans le rang, puis les restantes), espaces autour et point final
   retirés, morceaux vides ignorés (un texte vide donne zéro étape), ids `e1`, `e2`… ;
   `progress_done` et `progress_total` sont jetés (le compteur se recalcule ; pour `vue-web`, 6
   faites et 4 à faire, soit 6/10, essayé par le relecteur sur une base `:memory:` avec les vraies
   chaînes) ; puis elle retire les colonnes `progress_done`, `progress_total`, `done_text`,
-  `left_text`. Test : une base de la version précédente avec le projet `vue-web` réel (libellés
-  et casse de la base, « base locale … », pas ceux du croquis) passe sans perte de libellé. Après
-  le déploiement, le chef ajuste les étapes par la CLI (un morceau peut en contenir deux, comme
-  « … dans la page. Puis écrire depuis la page »).
+  `left_text`. Test : une base de la version précédente avec le projet `vue-web` réel (libellés et
+  casse de la base, « base locale … », pas ceux du croquis) passe sans perte de libellé. Après le
+  déploiement, le chef ajuste les étapes par la CLI (un morceau peut en contenir deux, comme « …
+  dans la page. Puis écrire depuis la page »).
 - **CLI** : `chef-board project step add <projet> <étape> --title … [--done]`,
   `project step done <projet> <étape>`, `project step undo <projet> <étape>`,
   `project step rm <projet> <étape>`. `project set` refuse `--progress`, `--done-text` et
