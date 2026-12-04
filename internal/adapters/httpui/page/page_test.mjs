@@ -180,6 +180,19 @@ const cases = {
   "un bloc de code indenté dans une liste": [
     "1. étape\n   ```bash\n   ls *.go _x_\n     suite\n   ```\n2. fin",
     "<ol start=\"1\"><li>étape</li></ol><pre>ls *.go _x_\n  suite</pre><ol start=\"2\"><li>fin</li></ol>"],
+  "un bloc indenté de 4 espaces en tête est du code": [
+    "    go test ./...\n    ok  pkg 1.2s\n\nCe bloc…", "<pre>go test ./...\nok  pkg 1.2s</pre><p>Ce bloc…</p>"],
+  "un bloc indenté garde ses lignes vides internes et son indentation en plus": [
+    "a\n\n\tx **y**\n\n      z\n\nfin", "<p>a</p><pre>x **y**\n\n  z</pre><p>fin</p>"],
+  "une ligne indentée n'interrompt pas un paragraphe": ["a\n    b", "<p>a<br>    b</p>"],
+  "après une liste, une ligne indentée n'est pas du code": ["- a\n\n    suite", "<ul><li>a</li></ul><p>    suite</p>"],
+  "une liste indentée de 4 espaces après un paragraphe reste une liste": [
+    "Voici :\n    - a\n    - b", "<p>Voici :</p><ul><li>a</li><li>b</li></ul>"],
+  "une clôture indentée après la continuation d'une liste reste une clôture": [
+    "- a\n- b\n\n  texte\n\n    ```\n    x\n    ```", "<ul><li>a</li><li>b</li></ul><p>  texte</p><pre>x</pre>"],
+  "une ligne indentée plus loin après une liste n'est pas du code": [
+    "1. a\n   ```\n   x\n   ```\n    suite", '<ol start="1"><li>a</li></ol><pre>x</pre><p>    suite</p>'],
+  "une tabulation après moins de 4 espaces ouvre un bloc": ["  \tx", "<pre>x</pre>"],
   "* * * et - - - restent du texte": ["* * *\n- - -", "<p>* * *<br>- - -</p>"],
   ">= en début de ligne n'est pas une citation": [">= 3 items", "<p>>= 3 items</p>"],
   "une ligne > interrompt un paragraphe": ["a\n> b", "<p>a</p><blockquote><p>b</p></blockquote>"],
@@ -513,56 +526,96 @@ test("outils : un appel seul s'affiche sans groupe, dépliable sur son détail",
   assert.equal(c.children[1].textContent, "{\n  \"file_path\": \"/src/a.go\"\n}");
 });
 
-test("messages : un peer-in coupe le groupe et s'affiche avec son expéditeur", () => {
+// open déplie un bloc replié comme le ferait un clic.
+const open = (d) => { d.open = true; d.listeners.toggle?.(); };
+
+test("messages : un peer-in coupe le groupe et s'affiche replié sur son expéditeur, l'heure et le résumé", () => {
   const p = transcriptPage();
   p.send(tools(call("Bash")));
   p.send(tools(call("Bash")));
-  p.send({ kind: "peer-in", peer: "chef", text: "**go** https://x.org/a" });
+  p.send({ kind: "peer-in", at: "2026-12-04T10:00:00Z", peer: "chef", text: "**go** https://x.org/a\nsuite", summary: "**go** https://x.org/a" });
   p.send(tools(call("Read")));
   const [group, msg, single] = p.byId.transcript.children;
   assert.equal(p.byId.transcript.children.length, 3);
   assert.equal(groupHead(group), "2 outils : Bash ×2");
+  assert.equal(msg.tagName, "details");
   assert.equal(msg.className, "ev peer peer-in");
-  assert.equal(msg.children[0].children[0].textContent, "Message de chef");
-  assert.equal(ser(msg.children[1]),
-    '<div><p><strong>go</strong> <a href="https://x.org/a" target="_blank" rel="noopener noreferrer">https://x.org/a</a></p></div>');
-  assert.equal(descendants(single, "group").length, 0);
+  assert.equal(msg.open, false);
+  const head = msg.children[0];
+  assert.equal(head.tagName, "summary");
+  assert.deepEqual(head.children.map((n) => n.className), ["peer-title", "time", "peer-summary"]);
+  assert.equal(head.children[0].textContent, "Message de chef");
+  // Un nom long est coupé sur une ligne étroite : le survol le rend entier.
+  assert.equal(head.children[0].attrs.title, "Message de chef");
+  // Le résumé est du texte brut : pas de markdown ni de lien dans la ligne repliée.
+  assert.equal(ser(head.children[2]), "<span>**go** https://x.org/a</span>");
+  assert.equal(msg.children.length, 1);
   assert.equal(descendants(single, "call").length, 1);
+
+  open(msg);
+  assert.equal(ser(msg.children[1]),
+    '<div><p><strong>go</strong> <a href="https://x.org/a" target="_blank" rel="noopener noreferrer">https://x.org/a</a><br>suite</p></div>');
+  // Replier puis déplier ne rend pas le texte deux fois.
+  msg.open = false; msg.listeners.toggle();
+  open(msg);
+  assert.equal(msg.children.length, 2);
+});
+
+test("messages : un message qui s'ouvre sur une ligne indentée la montre en bloc de code une fois déplié", () => {
+  const p = transcriptPage();
+  p.send({ kind: "peer-in", peer: "chef", text: "    go test ./...\n    ok  pkg 1.2s\n\nCe bloc…", summary: "go test ./..." });
+  const [msg] = p.byId.transcript.children;
+  open(msg);
+  assert.equal(ser(msg.children[1]), "<div><pre>go test ./...\nok  pkg 1.2s</pre><p>Ce bloc…</p></div>");
 });
 
 test("messages : un retour de sous-agent s'affiche « Rapport de … »", () => {
   const p = transcriptPage();
-  p.send({ kind: "peer-in", peer: "relecture", handback: true, text: "rien à signaler" });
+  p.send({ kind: "peer-in", peer: "relecture", handback: true, text: "rien à signaler", summary: "rien à signaler" });
   const [msg] = p.byId.transcript.children;
   assert.equal(msg.className, "ev peer peer-in handback");
   assert.equal(msg.children[0].children[0].textContent, "Rapport de relecture");
+  assert.equal(descendants(msg, "peer-summary")[0].textContent, "rien à signaler");
 });
 
-test("messages : un peer-out long est replié avec « Voir tout »", () => {
+test("messages : un peer-out long se déplie en entier, sans « Voir tout »", () => {
   const p = transcriptPage();
   const lines = Array.from({ length: 20 }, (_, i) => "ligne " + (i + 1));
-  p.send({ kind: "peer-out", peer: "worker-1", text: lines.join("\n") });
+  p.send({ kind: "peer-out", peer: "worker-1", text: lines.join("\n\n"), summary: "à relire" });
   const [msg] = p.byId.transcript.children;
   assert.equal(msg.className, "ev peer peer-out");
   assert.equal(msg.children[0].children[0].textContent, "Message à worker-1");
-  const body = msg.children[1];
-  assert.match(body.textContent, /ligne 6$/);
-  const [more] = descendants(msg, "more");
-  assert.equal(more.textContent, "Voir tout");
-  more.listeners.click();
-  assert.match(body.textContent, /ligne 20$/);
+  assert.equal(descendants(msg, "peer-summary")[0].textContent, "à relire");
+  open(msg);
+  assert.match(msg.children[1].textContent, /^ligne 1ligne 2.*ligne 20$/);
   assert.equal(descendants(msg, "more").length, 0);
-
-  const q = transcriptPage();
-  q.send({ kind: "peer-out", peer: "chef", text: "court" });
-  assert.equal(descendants(q.byId.transcript.children[0], "more").length, 0);
 });
 
-test("messages : le repli ne coupe pas un emoji à cheval sur 1 200 caractères", () => {
+test("messages : les notes du système sont discrètes et dépliables", () => {
   const p = transcriptPage();
-  p.send({ kind: "peer-in", peer: "chef", text: "a".repeat(1199) + "😀" + "b".repeat(10) });
+  p.send({ kind: "peer-in", peer: "chef", text: "fait", summary: "fait", notes: ["<balise/>\nnote un", "note deux"] });
   const [msg] = p.byId.transcript.children;
-  assert.equal(msg.children[1].textContent, "a".repeat(1199) + "😀…");
+  assert.equal(descendants(msg, "sys-note").length, 0);
+  open(msg);
+  const [note] = descendants(msg, "sys-note");
+  assert.equal(note.tagName, "details");
+  assert.equal(note.open, false);
+  assert.equal(note.children[0].tagName, "summary");
+  assert.equal(note.children[0].textContent, "2 notes du système");
+  // Texte brut : la balise ne devient pas un élément.
+  assert.equal(ser(note.children[1]), "<pre>&lt;balise/>\nnote un\n\nnote deux</pre>");
+
+  const q = transcriptPage();
+  q.send({ kind: "peer-in", peer: "chef", text: "fait", summary: "fait", notes: ["note"] });
+  const [m] = q.byId.transcript.children;
+  open(m);
+  assert.equal(descendants(m, "sys-note")[0].children[0].textContent, "note du système");
+
+  const r = transcriptPage();
+  r.send({ kind: "peer-in", peer: "chef", text: "fait", summary: "fait" });
+  const [n] = r.byId.transcript.children;
+  open(n);
+  assert.equal(descendants(n, "sys-note").length, 0);
 });
 
 // Tableaux GFM.
