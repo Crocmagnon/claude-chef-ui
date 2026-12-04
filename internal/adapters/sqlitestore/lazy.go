@@ -95,7 +95,16 @@ func (l *Lazy) tick(ctx context.Context) bool {
 		}
 		return false
 	}
-	return c
+	if !c {
+		return false
+	}
+	// Une CLI plus récente migre en place (même inode) : la réouverture donne le bon message.
+	if v, err := readVersion(ctx, l.p.conn); err != nil || v != schemaVersion {
+		slog.Warn("version de la base changée : fermée, rouverte à la prochaine sonde",
+			"path", l.path, "version", v, "err", err)
+		l.closeLocked()
+	}
+	return true
 }
 
 // openLocked ouvre la base si elle ne l'est pas. Une erreur n'est journalisée que lorsqu'elle

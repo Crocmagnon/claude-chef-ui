@@ -102,3 +102,16 @@ func TestLazyRetriesOlderSchema(t *testing.T) {
 	putNote(t, cli, "migree")
 	eventually(t, l, ch, "base migrée", hasNote("migree"))
 }
+
+func TestLazySeesMigrationInPlace(t *testing.T) {
+	path := tempPath(t)
+	putNote(t, open(t, path), "n1")
+	l, ch := newLazy(t, path)
+	if _, err := l.Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	setVersion(t, path, 99)
+	eventually(t, l, ch, "base migrée par un binaire plus récent", func(_ board.Snapshot, err error) bool {
+		return errors.Is(err, board.ErrSchemaTooNew)
+	})
+}
