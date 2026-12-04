@@ -3,6 +3,7 @@ package board_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"testing"
 	"time"
@@ -169,6 +170,26 @@ func TestOpenPointDefaultWhere(t *testing.T) {
 	}
 	if w := m.d.points["worker-a-other"].Where; w != "" {
 		t.Errorf("sans SessionID, Where = %q, want vide", w)
+	}
+}
+
+func TestOpenPointValidatesPriorityAndSessionID(t *testing.T) {
+	s, _, _ := newService(t)
+	ctx := context.Background()
+	for _, p := range []board.Point{
+		{ID: "p-prio", Kind: "question", Title: "Q", Priority: 4},
+		{ID: "p-prio-neg", Kind: "question", Title: "Q", Priority: -1},
+		{ID: "p-sid", Kind: "question", Title: "Q", SessionID: "PAS-HEXA"},
+	} {
+		if err := s.OpenPoint(ctx, "worker-a", p); err == nil {
+			t.Errorf("%s : accepté, want refus", p.ID)
+		}
+	}
+	for i, prio := range []board.Priority{0, 3} {
+		p := board.Point{ID: board.ID(fmt.Sprintf("p-ok-%d", i)), Kind: "question", Title: "Q", Priority: prio}
+		if err := s.OpenPoint(ctx, "worker-a", p); err != nil {
+			t.Errorf("priorité %d : %v", prio, err)
+		}
 	}
 }
 

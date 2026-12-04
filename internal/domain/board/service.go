@@ -73,7 +73,8 @@ func (s *Service) nowUTC() time.Time { return s.now().UTC() }
 // OpenPoint ouvre le point p au nom de la session as. p.Session vide vaut as ; seul le chef ouvre
 // un point pour une autre session.
 func (s *Service) OpenPoint(ctx context.Context, as string, p Point) error {
-	if err := validate(checkID(string(p.ID)), checkID(as), checkKind(p.Kind), checkTitle(p.Title)); err != nil {
+	if err := validate(checkID(string(p.ID)), checkID(as), checkKind(p.Kind), checkTitle(p.Title),
+		checkOptionalPriority(p.Priority), checkShortID(p.SessionID)); err != nil {
 		return err
 	}
 	if p.Session == "" {
@@ -445,6 +446,20 @@ func checkOptionalTitle(t *Title) error {
 		return nil
 	}
 	return checkTitle(*t)
+}
+
+// checkOptionalPriority accepte aussi 0 : pas encore triée.
+func checkOptionalPriority(p Priority) error {
+	if p == 0 {
+		return nil
+	}
+	_, err := ParsePriority(int(p))
+	return err
+}
+
+func checkShortID(id sessions.ShortID) error {
+	_, err := sessions.ParseShortID(string(id))
+	return err
 }
 
 func checkDue(d Due) error {
