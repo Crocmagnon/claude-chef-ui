@@ -157,7 +157,7 @@ func (s *Service) SetPriority(ctx context.Context, id ID, prio Priority) error {
 // SetSession crée ou fusionne la ligne ; UpdatedAt dit depuis quand l'état tient : il ne bouge
 // qu'à la création et quand State change.
 func (s *Service) SetSession(ctx context.Context, name ID, p SessionPatch) error {
-	if err := checkID(string(name)); err != nil {
+	if err := validate(checkID(string(name)), checkOptionalShortID(p.SessionID)); err != nil {
 		return err
 	}
 	if p.State != nil {
@@ -334,6 +334,9 @@ func (s *Service) RemoveRule(ctx context.Context, id ID) error {
 }
 
 func (s *Service) SetChef(ctx context.Context, p ChefPatch) error {
+	if err := checkOptionalShortID(p.SessionID); err != nil {
+		return err
+	}
 	return s.store.Update(ctx, func(tx Tx) error {
 		c, err := tx.Chef()
 		if err != nil {
@@ -464,6 +467,13 @@ func checkOptionalPriority(p Priority) error {
 func checkShortID(id sessions.ShortID) error {
 	_, err := sessions.ParseShortID(string(id))
 	return err
+}
+
+func checkOptionalShortID(id *sessions.ShortID) error {
+	if id == nil {
+		return nil
+	}
+	return checkShortID(*id)
 }
 
 func checkDue(d Due) error {

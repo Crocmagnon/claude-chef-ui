@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
 )
 
 var t0 = time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
@@ -360,5 +361,20 @@ func TestImportRefusesNonEmpty(t *testing.T) {
 	}
 	if _, ok := m.d.notes["n2"]; ok {
 		t.Error("n2 écrite malgré le refus")
+	}
+}
+
+func TestSetSessionAndChefValidateSessionID(t *testing.T) {
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	bad := sessions.ShortID("PAS-HEXA")
+	if err := s.SetSession(ctx, "worker-a", board.SessionPatch{SessionID: &bad}); err == nil {
+		t.Error("SetSession : identifiant court invalide accepté")
+	}
+	if err := s.SetChef(ctx, board.ChefPatch{SessionID: &bad}); err == nil {
+		t.Error("SetChef : identifiant court invalide accepté")
+	}
+	if len(m.d.sessions) != 0 || m.d.chef != nil {
+		t.Errorf("écrit malgré le refus : %+v", m.d)
 	}
 }
