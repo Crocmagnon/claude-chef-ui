@@ -1,13 +1,6 @@
 # Changelog
 
-## Unreleased
-
-- `chef-board project step set <projet> <étape> --title …` renomme une étape sans changer son
-  rang ni son état fait ou à faire (`--title -` lit l'entrée standard) ; avant, il fallait la
-  retirer puis la rajouter, ce qui la remettait en dernier.
-- La page a un favicon (une toque blanche sur fond sombre), servi en `/favicon.svg`.
-
-## v0.4.0 - 2026-12-04
+## v0.5.0 - 2026-12-04
 
 - Un projet porte une liste d'étapes, chacune faite ou à faire, à la place de l'avancement saisi
   et des textes « fait » et « reste » : le compte fait/total se calcule sur les étapes.
@@ -22,6 +15,13 @@
   puis celles qui restent (☐), liens cliquables. La base passe en version 4 au premier appel de
   `chef-board` : chaque morceau des textes « fait » et « reste » séparé par « ; » devient une étape
   faite ou à faire (`e1`, `e2`…), dans l'ordre, sans perdre de libellé.
+- `chef-board project step set <projet> <étape> --title …` renomme une étape sans changer son
+  rang ni son état fait ou à faire (`--title -` lit l'entrée standard) ; avant, il fallait la
+  retirer puis la rajouter, ce qui la remettait en dernier.
+- La page a un favicon (une toque blanche sur fond sombre), servi en `/favicon.svg`.
+
+## v0.4.0 - 2026-12-04
+
 - Nouvelle collection `frictions` au tableau, à la place de `FRICTIONS.md` : une friction a un
   jour, un auteur et un texte d'une ligne, et ne se purge jamais. `chef-board friction add <id>
   --as <session> --text … [--at …]` la note, `chef-board friction rm <id>` la retire, et
