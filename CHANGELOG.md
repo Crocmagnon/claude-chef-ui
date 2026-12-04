@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Un projet porte une liste d'étapes, chacune faite ou à faire, à la place de l'avancement saisi
+  et des textes « fait » et « reste » : le compte fait/total se calcule sur les étapes.
+  `chef-board project step add <projet> <étape> --title … [--done]` ajoute une étape à la fin,
+  `project step done|undo <projet> <étape>` la coche ou la décoche, `project step rm <projet>
+  <étape>` la retire ; `project rm` retire aussi les étapes. `project set` refuse désormais
+  `--progress`, `--done-text` et `--left` en renvoyant vers `project step`. `list projects` compte
+  fait/total sur les étapes, `get projects <id>` les liste (✓ ou ☐, identifiant, titre), et le JSON
+  de la CLI comme `/api/board` portent `steps` (`[{id, title, done}]`, `[]` sans étape) au lieu de
+  `progressDone`, `progressTotal`, `doneText` et `left`. Sur la page, la barre et « 7/15 » se
+  calculent sur les étapes (rien sans étape) et le dépli d'un projet montre les étapes faites (✓)
+  puis celles qui restent (☐), liens cliquables. La base passe en version 4 au premier appel de
+  `chef-board` : chaque morceau des textes « fait » et « reste » séparé par « ; » devient une étape
+  faite ou à faire (`e1`, `e2`…), dans l'ordre, sans perdre de libellé.
 - Nouvelle collection `frictions` au tableau, à la place de `FRICTIONS.md` : une friction a un
   jour, un auteur et un texte d'une ligne, et ne se purge jamais. `chef-board friction add <id>
   --as <session> --text … [--at …]` la note, `chef-board friction rm <id>` la retire, et
