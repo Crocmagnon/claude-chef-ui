@@ -537,12 +537,15 @@ function urlAt(t, i) {
   URL_START.lastIndex = i;
   const m = URL_START.exec(t);
   if (!m) return "";
-  let u = m[0];
-  for (;;) {
-    const last = u[u.length - 1];
-    if (URL_TAIL.test(last) || (last === ")" && count(u, ")") > count(u, "("))) u = u.slice(0, -1);
-    else break;
+  const full = m[0];
+  let excess = count(full, ")") - count(full, "(");
+  let end = full.length;
+  for (; end > 0; end--) {
+    const last = full[end - 1];
+    if (last === ")" && excess > 0) excess--;
+    else if (!URL_TAIL.test(last)) break;
   }
+  const u = full.slice(0, end);
   return /^https?:\/\/./.test(u) ? u : "";
 }
 

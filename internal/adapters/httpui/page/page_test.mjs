@@ -395,3 +395,11 @@ test("command : une URL de la commande est un lien dans le pre", () => {
   assert.equal(ser(ev.children[1]),
     '<pre>! curl <a href="https://x.org/a" target="_blank" rel="noopener noreferrer">https://x.org/a</a>.</pre>');
 });
+
+test("markdown : une longue suite de ) finales reste linéaire", () => {
+  const tail = ")".repeat(20000);
+  const start = performance.now();
+  const out = md("http://a" + tail);
+  assert.ok(performance.now() - start < 1000);
+  assert.equal(out, '<p><a href="http://a" target="_blank" rel="noopener noreferrer">http://a</a>' + tail + "</p>");
+});
