@@ -457,9 +457,12 @@ h2 + .grp { margin-top: 0; }
   font-size: 12px;
   font-weight: 600;
 }
-.proj-head { display: grid; gap: 5px; padding: 8px 0; list-style: none; }
+.proj-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 8px 0; list-style: none; }
 summary.proj-head { cursor: pointer; }
 summary.proj-head::-webkit-details-marker { display: none; }
+summary.proj-head .proj-title::before { content: "▸ "; color: var(--faint); }
+details[open] > summary.proj-head .proj-title::before { content: "▾ "; }
+.proj-phase { white-space: normal; overflow-wrap: anywhere; }
 summary.proj-head:hover .proj-title { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
 .proj-top { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .proj-title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
@@ -1305,18 +1308,23 @@ function projectCard(pr) {
   if (pr.repo) top.append(el("span", "proj-repo", pr.repo));
   head.append(top);
   if (pr.progressTotal > 0) {
+    const done = pr.progressDone || 0;
     const bar = el("span", "proj-bar");
     const prog = el("progress");
-    prog.setAttribute("value", pr.progressDone);
+    prog.setAttribute("value", done);
     prog.setAttribute("max", pr.progressTotal);
-    prog.setAttribute("aria-label", "Avancement : " + pr.progressDone + " sur " + pr.progressTotal);
-    bar.append(prog, el("span", "proj-count", pr.progressDone + "/" + pr.progressTotal));
+    prog.setAttribute("aria-label", "Avancement : " + done + " sur " + pr.progressTotal);
+    const count = el("span", "proj-count", done + "/" + pr.progressTotal);
+    count.setAttribute("aria-hidden", "true");
+    bar.append(prog, count);
     head.append(bar);
   }
   if (pr.next) {
     const next = el("span", "proj-next");
     next.append(el("b", "", "Ensuite : "));
-    linkify(next, pr.next);
+    // Un lien dans un summary serait un contrôle dans un bouton : texte brut.
+    if (more) next.append(document.createTextNode(pr.next));
+    else linkify(next, pr.next);
     head.append(next);
   }
   if (!more) {

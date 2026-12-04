@@ -1232,6 +1232,8 @@ test("tableau : une carte de projet montre phase, dépôt, avancement et prochai
   assert.equal(prog.tagName, "progress");
   assert.deepEqual(plain(prog.attrs), { value: "3", max: "7", "aria-label": "Avancement : 3 sur 7" });
   assert.equal(bar.children[1].textContent, "3/7");
+  // L'aria-label du <progress> dit déjà l'avancement.
+  assert.equal(bar.children[1].attrs["aria-hidden"], "true");
   assert.equal(descendants(card, "proj-next")[0].textContent, "Ensuite : 2.10b : bloc Projets");
   // Fait et reste : dans le dépli, liens cliquables.
   const [body] = descendants(card, "proj-body");
@@ -1245,6 +1247,27 @@ test("tableau : une carte de projet montre phase, dépôt, avancement et prochai
   p.get("renderBoard")(NOW5);
   const [again] = descendants(descendants(p.byId["board-body"], "projects")[0], "proj");
   assert.equal(again.open, true);
+});
+
+test("tableau : la prochaine étape n'a de lien que hors d'un summary", () => {
+  const next = "voir https://x.org/pr/43";
+  const p = projectsPage([
+    { id: "a", title: "A", next, doneText: "fait", updatedAt: "2026-12-04T10:00:00Z" },
+    { id: "b", title: "B", next, updatedAt: "2026-12-04T09:00:00Z" },
+  ]);
+  const links = (n) => (n.children || []).flatMap((c) => [...(c.tagName === "a" ? [c] : []), ...links(c)]);
+  const [folded, simple] = descendants(p.byId["board-body"], "proj");
+  assert.equal(folded.children[0].tagName, "summary");
+  assert.equal(links(folded.children[0]).length, 0);
+  assert.equal(descendants(folded, "proj-next")[0].textContent, "Ensuite : " + next);
+  assert.equal(links(simple).length, 1);
+});
+
+test("tableau : un avancement sans « fait » compte 0", () => {
+  const p = projectsPage([{ id: "a", title: "A", progressTotal: 4, updatedAt: "2026-12-04T10:00:00Z" }]);
+  const [bar] = descendants(p.byId["board-body"], "proj-bar");
+  assert.equal(bar.children[0].attrs.value, "0");
+  assert.equal(bar.children[1].textContent, "0/4");
 });
 
 test("tableau : un projet sans avancement ni texte tient sur une carte simple", () => {
