@@ -184,16 +184,17 @@ func TestImportMergesDeployedIntoNote(t *testing.T) {
 		{"id": "c", "data": {"name": "Serveur C", "note": "Libre", "deployed": ""}},
 		{"id": "d", "data": {"name": "Serveur D", "note": "Libre"}},
 		{"id": "e", "data": {"name": "Serveur E", "note": "Libre", "deployed": " \t\n"}},
-		{"id": "f", "data": {"name": "Serveur F", "note": "Libre", "deployed": null}}
+		{"id": "f", "data": {"name": "Serveur F", "note": "Libre", "deployed": null}},
+		{"id": "g", "data": {"name": "Serveur G", "note": "  \n", "deployed": "v3"}}
 	]}`)
 	if len(rep.Invalid) != 0 {
 		t.Fatalf("invalides : %v", rep.Invalid)
 	}
-	if len(snap.Resources) != 6 {
+	if len(snap.Resources) != 7 {
 		t.Fatalf("ressources : %+v", snap.Resources)
 	}
 	for i, want := range []string{
-		"Port 8080\ndéployé : v1.2.3", "déployé : v2.0.0", "Libre", "Libre", "Libre", "Libre",
+		"Port 8080\ndéployé : v1.2.3", "déployé : v2.0.0", "Libre", "Libre", "Libre", "Libre", "déployé : v3",
 	} {
 		if got := snap.Resources[i].Note; got != want {
 			t.Errorf("note %d : %q, attendu %q", i, got, want)
@@ -202,7 +203,7 @@ func TestImportMergesDeployedIntoNote(t *testing.T) {
 	if len(rep.Unknown) != 0 {
 		t.Errorf("inconnus : %v", rep.Unknown)
 	}
-	if !slices.Equal(rep.Derived, []string{"resources/a.deployed", "resources/b.deployed"}) {
+	if !slices.Equal(rep.Derived, []string{"resources/a.deployed", "resources/b.deployed", "resources/g.deployed"}) {
 		t.Errorf("tirés : %v", rep.Derived)
 	}
 }

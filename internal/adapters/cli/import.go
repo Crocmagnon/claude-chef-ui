@@ -385,7 +385,7 @@ func (e *entry) resource() board.Resource {
 	// Le domaine n'a pas de champ « déployé » : sa valeur rejoint la note.
 	if deployed := e.str("deployed"); strings.TrimSpace(deployed) != "" {
 		line := "déployé : " + deployed
-		if r.Note != "" {
+		if strings.TrimSpace(r.Note) != "" {
 			line = r.Note + "\n" + line
 		}
 		r.Note = line
