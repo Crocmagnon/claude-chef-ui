@@ -123,6 +123,13 @@ func TestPeerInNotes(t *testing.T) {
 			wantText:  strings.Replace(exampleWarning, "exemple-un", "Exemple Un", 1) + "\n\nfait",
 			wantNotes: []string{handbackFrame},
 		},
+		{
+			name:      "rapport qui cite la note d'artifact de fin de message : elle reste",
+			body:      framed("Le harnais ajoute :\n\n" + peerArtifactNote),
+			handback:  true,
+			wantText:  "Le harnais ajoute :\n\n" + peerArtifactNote,
+			wantNotes: []string{handbackFrame},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

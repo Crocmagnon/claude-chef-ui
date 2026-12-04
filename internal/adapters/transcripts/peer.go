@@ -46,6 +46,7 @@ func peerBody(body string, handback bool) (string, []string) {
 				body = body[len(m[0]):]
 			}
 		}
+		return strings.TrimSpace(body), notes
 	}
 	trimmed := strings.TrimRightFunc(body, unicode.IsSpace)
 	if text, ok := strings.CutSuffix(trimmed, "\n\n"+peerArtifactNote); ok {
