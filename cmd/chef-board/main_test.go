@@ -270,6 +270,16 @@ func TestImportRefusesNonEmptyBase(t *testing.T) {
 	b.fails("pas vide", "import", writeExport(t, `{"notes": [{"id": "m", "data": {"title": "T"}}]}`))
 }
 
+func TestUnknownGlobalFlagInFrench(t *testing.T) {
+	b := newBoard(t)
+	b.db = ""
+	r := b.run("-base", "x", "list", "points")
+	if r.code != 1 || !strings.Contains(r.errOut, "option globale") || strings.Contains(r.errOut, "flag provided") ||
+		!strings.Contains(r.errOut, "usage") {
+		t.Errorf("code %d, stderr %q", r.code, r.errOut)
+	}
+}
+
 // dbPath place la base dans un dossier que chef-board crée en 0700 : celui de t.TempDir() est en
 // 0755, que Open refuse.
 func dbPath(t *testing.T, name string) string {

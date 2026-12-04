@@ -84,3 +84,27 @@ func TestParseWordEmptyClears(t *testing.T) {
 		t.Errorf("sans --word : %+v", c)
 	}
 }
+
+func TestParseStdinOnlyForText(t *testing.T) {
+	for _, args := range [][]string{
+		{"point", "close", "p", "--as", "-", "--outcome", "fait"},
+		{"session", "set", "w", "--state", "-"},
+		{"session", "set", "w", "--session-id", "-"},
+		{"later", "add", "l", "--kind", "idea", "--title", "T", "--due", "-"},
+		{"done", "add", "d", "--title", "T", "--at", "-"},
+	} {
+		if _, err := cli.Parse(args); err == nil || !strings.Contains(err.Error(), "entrée standard") {
+			t.Errorf("%v : erreur %v", args, err)
+		}
+	}
+	if _, err := cli.Parse([]string{"point", "edit", "p", "--as", "w", "--title", "-"}); err != nil {
+		t.Errorf("--title - : %v", err)
+	}
+}
+
+func TestParseRejectsJoinedCommand(t *testing.T) {
+	_, err := cli.Parse([]string{"point open", "p", "--as", "w", "--kind", "pr", "--title", "T", "--context", "C"})
+	if err == nil || !strings.Contains(err.Error(), "commande inconnue") {
+		t.Fatalf("erreur : %v", err)
+	}
+}

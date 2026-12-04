@@ -114,3 +114,53 @@ func TestImportValidatesIDsAndValues(t *testing.T) {
 		t.Errorf("session : %q", rep.Invalid[3])
 	}
 }
+
+func TestImportRefusesDuplicateCollection(t *testing.T) {
+	_, _, err := cli.ReadExport(strings.NewReader(`{"notes": [{"id": "a", "data": {"title": "A"}}],
+		"notes": [{"id": "b", "data": {"title": "B"}}]}`))
+	if err == nil || !strings.Contains(err.Error(), "clé en double : notes") {
+		t.Fatalf("erreur : %v", err)
+	}
+}
+
+func TestImportRefusesDuplicateField(t *testing.T) {
+	_, _, err := cli.ReadExport(strings.NewReader(`{"notes": [{"id": "x", "data": {"title": "A", "title": "B"}}]}`))
+	if err == nil || !strings.Contains(err.Error(), "clé en double : notes/x.title") {
+		t.Fatalf("erreur : %v", err)
+	}
+}
+
+func TestImportRefusesTrailingData(t *testing.T) {
+	_, _, err := cli.ReadExport(strings.NewReader(`{"notes": []} {"notes": [{"id": "x", "data": {"title": "A"}}]}`))
+	if err == nil || !strings.Contains(err.Error(), "export illisible : données après l'objet") {
+		t.Fatalf("erreur : %v", err)
+	}
+}
+
+func TestImportUnreadableAtIsNotAbsent(t *testing.T) {
+	_, rep := readExport(t, `{"done": [{"id": "d", "data": {"title": "T", "at": "hier"}},
+		{"id": "e", "data": {"title": "T"}}]}`)
+	if len(rep.Invalid) != 2 || !strings.Contains(rep.Invalid[0], "illisible") || strings.Contains(rep.Invalid[0], "absent") ||
+		!strings.Contains(rep.Invalid[1], "at absent") {
+		t.Errorf("invalides : %v", rep.Invalid)
+	}
+}
+
+func TestImportRejectsInconsistentPoints(t *testing.T) {
+	_, rep := readExport(t, `{"points": [
+		{"id": "a", "data": {"kind": "pr", "title": "A", "open": true, "closedAt": "2026-12-04T10:00:00Z"}},
+		{"id": "b", "data": {"kind": "pr", "title": "B", "open": false}},
+		{"id": "c", "data": {"kind": "pr", "title": "C", "open": false, "closedAt": "2026-12-04T10:00:00Z"}}
+	]}`)
+	if len(rep.Invalid) != 2 || !strings.HasPrefix(rep.Invalid[0], "points/a : ") ||
+		!strings.HasPrefix(rep.Invalid[1], "points/b : ") {
+		t.Errorf("invalides : %v", rep.Invalid)
+	}
+}
+
+func TestImportReportsUnknownEnvelopeKeys(t *testing.T) {
+	_, rep := readExport(t, `{"notes": [{"id": "x", "version": 3, "data": {"title": "T"}}]}`)
+	if !slices.Equal(rep.Unknown, []string{"notes/x.version"}) || len(rep.Invalid) != 0 {
+		t.Errorf("rapport : %+v", rep)
+	}
+}
