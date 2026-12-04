@@ -1197,6 +1197,9 @@ test("tableau : un champ de type inattendu qui casse le rendu remet le tableau p
   assert.equal(q.get("board"), null);
   assert.match(banner(q), /^Tableau illisible : /);
   assert.doesNotMatch(q.byId["board-body"].textContent, /Nouveau titre/);
+  // La pastille et les compteurs du tableau cassé ne restent pas affichés.
+  assert.equal(q.byId["board-badge"].hidden, true);
+  assert.equal(q.byId["board-figs"].textContent, "");
 });
 
 test("tableau : un point déplié le reste au tableau suivant", () => {

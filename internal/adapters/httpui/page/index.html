@@ -1370,9 +1370,9 @@ function openBoard() {
         ({ board, boardKey, boardAt } = before);
         boardProblem = "Tableau illisible : " + err.message;
         renderList();
-        if (board) {
-          renderBoard();
-        } else {
+        renderBoard();
+        if (!board) {
+          // Sans tableau, renderBoard remet seulement la pastille et les compteurs à zéro.
           $("board-title").textContent = "Tableau";
           for (const id of ["board-checked", "board-word"]) $(id).replaceChildren();
           $("board-body").replaceChildren(el("p", "placeholder", "Chargement du tableau…"));
