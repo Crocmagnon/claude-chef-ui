@@ -265,6 +265,7 @@ const KIND = { user: "Utilisateur", assistant: "Claude", tool: "Outil" };
 
 let sessions = [];
 let listText = null;
+let loaded = false;
 let selected = location.hash.slice(1);
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -316,7 +317,7 @@ function renderList() {
   $("done").replaceChildren(...done.map(sessionItem));
   $("done-summary").textContent = "Terminées (" + done.length + ")";
   $("done-group").hidden = done.length === 0;
-  $("empty").hidden = listText === null || sessions.length > 0;
+  $("empty").hidden = !loaded || sessions.length > 0;
   updateTitle();
 }
 
@@ -333,11 +334,13 @@ async function refreshList() {
     let body = null;
     try { body = JSON.parse(text); } catch (_) { /* corps non JSON (502 de Caddy) */ }
     if (!r.ok) throw new Error((body && body.error) || "HTTP " + r.status);
+    if (!Array.isArray(body)) throw new Error("réponse inattendue");
     $("list-error").textContent = "";
     if (text !== listText) {
-      listText = text;
       sessions = body;
+      loaded = true;
       renderList();
+      listText = text;
     } else {
       updateAges();
     }
@@ -383,22 +386,43 @@ function note(text) {
   append(el("p", "note", text));
 }
 
+// hasContent : le transcript affiche déjà des messages ; placeholder : la note « Pas encore ».
+const NO_OFFSET = new Set(["reset", "truncated", "missing"]);
+let hasContent = false;
+let placeholder = null;
+
+function clearView() {
+  view.replaceChildren();
+  hasContent = false;
+  placeholder = null;
+}
+
 function showEvent(ev) {
+  if (ev.kind === "reset") {
+    clearView();
+    lastId = null;
+    return;
+  }
+  if (ev.kind === "missing") {
+    clearView();
+    note("Pas encore de transcript.");
+    placeholder = view.lastChild;
+    return;
+  }
+  if (placeholder) {
+    placeholder.remove();
+    placeholder = null;
+  }
   switch (ev.kind) {
-    case "reset":
-      view.replaceChildren();
-      return;
     case "truncated":
-      note((ev.skipped || 0) + " messages plus anciens non affichés");
+      note((ev.skipped || 0) + (hasContent ? " messages manqués pendant la coupure" : " messages non affichés"));
       return;
     case "unknown":
+      hasContent = true;
       note("(format inconnu)");
       return;
-    case "missing":
-      view.replaceChildren();
-      note("Pas encore de transcript.");
-      return;
   }
+  hasContent = true;
   const div = el("div", "ev " + ev.kind);
   const label = el("div", "label");
   label.append(el("span", "", KIND[ev.kind] || ev.kind));
@@ -430,9 +454,11 @@ function openStream() {
   source = es;
   es.onopen = () => { setConn("en direct", "live"); };
   es.onmessage = (e) => {
-    if (e.lastEventId) lastId = e.lastEventId;
+    if (source !== es) return;
     let ev;
     try { ev = JSON.parse(e.data); } catch (_) { return; }
+    // Un événement sans id hérite de celui du précédent : seuls ceux du contenu en portent un vrai.
+    if (e.lastEventId && !NO_OFFSET.has(ev.kind)) lastId = e.lastEventId;
     showEvent(ev);
     if (ev.kind === "missing") scheduleOpen(5000, "en attente du transcript…");
   };
@@ -447,7 +473,7 @@ function select() {
   selected = location.hash.slice(1);
   closeStream();
   lastId = null;
-  view.replaceChildren();
+  clearView();
   setConn("");
   renderList();
   if (selected && !SESSION_ID.test(selected)) {

@@ -192,6 +192,21 @@ func TestListStdoutTooLarge(t *testing.T) {
 	}
 }
 
+func TestListStdoutTooLargeKillsChildIgnoringSIGPIPE(t *testing.T) {
+	old := maxStdout
+	maxStdout = 1000
+	t.Cleanup(func() { maxStdout = old })
+	a := New(fakeClaude(t, "trap '' PIPE\nwhile :; do printf xxxxxxxxxx; done"), time.Second, 10*time.Second)
+	start := time.Now()
+	_, err := a.List(context.Background())
+	if !errors.Is(err, errStdoutTooLarge) {
+		t.Fatalf("err = %v, want errStdoutTooLarge", err)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("la commande a tourné %s : elle aurait dû être tuée dès le dépassement", d)
+	}
+}
+
 // captureLogs remplace le logger par défaut le temps du test.
 func captureLogs(t *testing.T) *bytes.Buffer {
 	t.Helper()

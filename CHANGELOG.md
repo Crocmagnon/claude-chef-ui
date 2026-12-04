@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Suites de relecture : `claude agents` est tué dès que sa sortie dépasse la borne (même s'il ignore
+  SIGPIPE) et l'erreur n'est plus masquée par le délai ; une réouverture impossible du transcript
+  remplacé n'arrête plus le suivi ; l'origine est comparée sans tenir compte de la casse ; la page
+  signale une réponse de liste invalide et distingue les messages manqués après une coupure.
+
 ## v0.1.0 - 2026-12-04
 
 - Dépôt, outillage (mise, golangci-lint, CI) et types du domaine `sessions` (identifiants validés,

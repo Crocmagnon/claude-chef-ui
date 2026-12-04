@@ -133,6 +133,8 @@ func TestForeignOriginRefused(t *testing.T) {
 		"https://evil.example.localhost:8743": http.StatusForbidden,
 		"null":                                http.StatusForbidden,
 		"https://localhost:8743":              http.StatusOK,
+		"https://LOCALHOST:8743":              http.StatusOK,
+		"https://localhoſt:8743":              http.StatusForbidden,
 		"":                                    http.StatusOK,
 	} {
 		var header map[string]string
@@ -140,6 +142,23 @@ func TestForeignOriginRefused(t *testing.T) {
 			header = map[string]string{"Origin": origin}
 		}
 		if rec := get(t, h, "/api/sessions", header); rec.Code != want {
+			t.Errorf("Origin %q : code %d, attendu %d", origin, rec.Code, want)
+		}
+	}
+}
+
+func TestOriginComparisonIsASCIIOnly(t *testing.T) {
+	h := New(&fakeLister{}, &fakeTranscripts{}, 300)
+	for origin, want := range map[string]int{
+		"https://Kobo.lan:8743":      http.StatusOK,
+		"https://Kobo.lan:8743": http.StatusForbidden, // signe Kelvin, qui se replie en « k »
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/sessions", nil)
+		req.Host = "kobo.lan:8743"
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
 			t.Errorf("Origin %q : code %d, attendu %d", origin, rec.Code, want)
 		}
 	}
