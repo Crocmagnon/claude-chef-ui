@@ -1,0 +1,298 @@
+// Package sqlitestore garde le tableau du chef dans une base SQLite locale (mode WAL), écrite par
+// la CLI chef-board et lue par le serveur.
+package sqlitestore
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite" // pilote "sqlite"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+)
+
+// Store est une base ouverte. Plusieurs Store, dans un ou plusieurs processus, peuvent ouvrir le
+// même fichier : les écritures s'attendent (busy_timeout) au lieu d'échouer.
+type Store struct {
+	db *sql.DB
+}
+
+var _ board.Store = (*Store)(nil)
+
+// connect ouvre le pool. Les pragmas valent pour chaque connexion du pool ; _txlock=immediate
+// ouvre chaque transaction en BEGIN IMMEDIATE : une transaction qui lit puis écrit prend le
+// verrou d'écriture d'emblée, au lieu d'échouer en SQLITE_BUSY au moment d'écrire si une autre
+// connexion a écrit entre-temps. mode=rw : SQLite ne crée jamais le fichier.
+func connect(path string, mustExist bool) (*Store, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	q := "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"
+	if mustExist {
+		q += "&mode=rw"
+	}
+	// url.URL échappe dans le chemin ce que SQLite lirait comme un paramètre d'URI (?, #, %).
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: abs, RawQuery: q}).String())
+	if err != nil {
+		return nil, err
+	}
+	return &Store{db: db}, nil
+}
+
+// Open ouvre la base pour la CLI : crée le dossier (0700) et le fichier (0600) au besoin, puis
+// migre. Les fichiers -wal et -shm prennent les droits du fichier principal.
+func Open(path string) (*Store, error) {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	fi, err := os.Stat(dir)
+	if err != nil {
+		return nil, err
+	}
+	if perm := fi.Mode().Perm(); perm&0o077 != 0 {
+		return nil, fmt.Errorf("dossier %s en %o, plus ouvert que 700 : chmod 700 %s", dir, perm, dir)
+	}
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := f.Close(); err != nil {
+		return nil, err
+	}
+	s, err := connect(path, false)
+	if err != nil {
+		return nil, err
+	}
+	if err := migrate(context.Background(), s.db); err != nil {
+		_ = s.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// OpenExisting ouvre la base pour le serveur, sans la créer ni la migrer.
+func OpenExisting(path string) (*Store, error) {
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return nil, &messageError{
+			msg: fmt.Sprintf("base absente (%s) : elle naît au premier appel de chef-board", path),
+			err: err,
+		}
+	} else if err != nil {
+		return nil, err
+	}
+	s, err := connect(path, true)
+	if err != nil {
+		return nil, err
+	}
+	v, err := readVersion(context.Background(), s.db)
+	switch {
+	case err != nil:
+		err = fmt.Errorf("%s : %w", path, err)
+	case v < schemaVersion:
+		err = fmt.Errorf("base en version %d, ce serveur attend %d : elle migre au prochain appel de chef-board", v, schemaVersion)
+	case v > schemaVersion:
+		err = tooNew(v)
+	}
+	if err != nil {
+		_ = s.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+// Read lit les huit tables dans une seule transaction. Avec _txlock=immediate, elle prend aussi
+// le verrou d'écriture : elle est courte, et busy_timeout absorbe l'attente des autres.
+func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
+	var snap board.Snapshot
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if snap.Points, err = all(ctx, tx, pointsT); err != nil {
+			return err
+		}
+		if snap.Sessions, err = all(ctx, tx, sessionsT); err != nil {
+			return err
+		}
+		if snap.Resources, err = all(ctx, tx, resourcesT); err != nil {
+			return err
+		}
+		if snap.Later, err = all(ctx, tx, laterT); err != nil {
+			return err
+		}
+		if snap.Notes, err = all(ctx, tx, notesT); err != nil {
+			return err
+		}
+		if snap.Done, err = all(ctx, tx, doneT); err != nil {
+			return err
+		}
+		if snap.Rules, err = all(ctx, tx, rulesT); err != nil {
+			return err
+		}
+		snap.Chef, _, err = get(ctx, tx, chefT, chefKey)
+		return err
+	})
+	return snap, err
+}
+
+func (s *Store) Update(ctx context.Context, fn func(board.Tx) error) error {
+	return s.inTx(ctx, func(t *sql.Tx) error { return fn(txn{ctx, t}) })
+}
+
+// Purge supprime les points fermés avant before et les lignes faites avant before.
+func (s *Store) Purge(ctx context.Context, before time.Time) (points, done int, err error) {
+	b := ts(before)
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
+		r, err := tx.ExecContext(ctx, `DELETE FROM points WHERE open = 0 AND closed_at <> '' AND closed_at < ?`, b)
+		if err != nil {
+			return err
+		}
+		n, err := r.RowsAffected()
+		if err != nil {
+			return err
+		}
+		points = int(n)
+		if r, err = tx.ExecContext(ctx, `DELETE FROM done WHERE at <> '' AND at < ?`, b); err != nil {
+			return err
+		}
+		n, err = r.RowsAffected()
+		done = int(n)
+		return err
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+	return points, done, nil
+}
+
+// txn implémente board.Tx sur une transaction SQL.
+type txn struct {
+	ctx context.Context
+	tx  *sql.Tx
+}
+
+func (x txn) Point(id board.ID) (board.Point, bool, error) { return get(x.ctx, x.tx, pointsT, id) }
+func (x txn) PutPoint(v board.Point) error                 { return put(x.ctx, x.tx, pointsT, v) }
+func (x txn) Session(id board.ID) (board.SessionLine, bool, error) {
+	return get(x.ctx, x.tx, sessionsT, id)
+}
+func (x txn) PutSession(v board.SessionLine) error    { return put(x.ctx, x.tx, sessionsT, v) }
+func (x txn) DeleteSession(id board.ID) (bool, error) { return del(x.ctx, x.tx, sessionsT, id) }
+func (x txn) Resource(id board.ID) (board.Resource, bool, error) {
+	return get(x.ctx, x.tx, resourcesT, id)
+}
+func (x txn) PutResource(v board.Resource) error       { return put(x.ctx, x.tx, resourcesT, v) }
+func (x txn) DeleteResource(id board.ID) (bool, error) { return del(x.ctx, x.tx, resourcesT, id) }
+func (x txn) Later(id board.ID) (board.LaterItem, bool, error) {
+	return get(x.ctx, x.tx, laterT, id)
+}
+func (x txn) PutLater(v board.LaterItem) error               { return put(x.ctx, x.tx, laterT, v) }
+func (x txn) DeleteLater(id board.ID) (bool, error)          { return del(x.ctx, x.tx, laterT, id) }
+func (x txn) Note(id board.ID) (board.Note, bool, error)     { return get(x.ctx, x.tx, notesT, id) }
+func (x txn) PutNote(v board.Note) error                     { return put(x.ctx, x.tx, notesT, v) }
+func (x txn) DeleteNote(id board.ID) (bool, error)           { return del(x.ctx, x.tx, notesT, id) }
+func (x txn) Done(id board.ID) (board.DoneItem, bool, error) { return get(x.ctx, x.tx, doneT, id) }
+func (x txn) PutDone(v board.DoneItem) error                 { return put(x.ctx, x.tx, doneT, v) }
+func (x txn) Rule(id board.ID) (board.Rule, bool, error)     { return get(x.ctx, x.tx, rulesT, id) }
+func (x txn) PutRule(v board.Rule) error                     { return put(x.ctx, x.tx, rulesT, v) }
+func (x txn) DeleteRule(id board.ID) (bool, error)           { return del(x.ctx, x.tx, rulesT, id) }
+func (x txn) PutChef(v board.ChefMeta) error                 { return put(x.ctx, x.tx, chefT, v) }
+
+func (x txn) Chef() (board.ChefMeta, error) {
+	c, _, err := get(x.ctx, x.tx, chefT, chefKey)
+	return c, err
+}
+
+func (x txn) Empty() (bool, error) {
+	counts := make([]string, len(tableNames))
+	for i, name := range tableNames {
+		counts[i] = "(SELECT COUNT(*) FROM " + name + ")"
+	}
+	var n int
+	if err := x.tx.QueryRowContext(x.ctx, "SELECT "+strings.Join(counts, " + ")).Scan(&n); err != nil {
+		return false, err
+	}
+	return n == 0, nil
+}
+
+// Les dates sont stockées en UTC, à largeur fixe (nanosecondes toujours écrites) : l'ordre du
+// texte est celui du temps, ce qui permet de comparer en SQL (purge, tri). "" : date absente.
+const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
+
+func ts(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(timeLayout)
+}
+
+// textTime lit une date écrite par ts.
+type textTime struct{ t *time.Time }
+
+func (d textTime) Scan(src any) error {
+	s, err := text(src)
+	if err != nil || s == "" {
+		return err
+	}
+	*d.t, err = time.Parse(time.RFC3339Nano, s)
+	return err
+}
+
+// La file d'une ressource est une liste ordonnée de noms, rangée en tableau JSON dans sa colonne.
+func encodeList(l []string) string {
+	if len(l) == 0 {
+		return "[]"
+	}
+	b, _ := json.Marshal(l) // une []string s'encode toujours
+	return string(b)
+}
+
+type textList struct{ l *[]string }
+
+func (d textList) Scan(src any) error {
+	s, err := text(src)
+	if err != nil {
+		return err
+	}
+	var l []string
+	if err := json.Unmarshal([]byte(s), &l); err != nil {
+		return err
+	}
+	if len(l) > 0 {
+		*d.l = l
+	}
+	return nil
+}
+
+func text(src any) (string, error) {
+	switch v := src.(type) {
+	case string:
+		return v, nil
+	case []byte:
+		return string(v), nil
+	}
+	return "", fmt.Errorf("texte attendu, lu %T", src)
+}

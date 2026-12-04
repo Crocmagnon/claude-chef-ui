@@ -1,0 +1,395 @@
+package sqlitestore
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+)
+
+func tempPath(t *testing.T) string {
+	t.Helper()
+	return filepath.Join(t.TempDir(), "state", "claude-chef-ui", "board.db")
+}
+
+func open(t *testing.T, path string) *Store {
+	t.Helper()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+func putNote(t *testing.T, s *Store, id string) {
+	t.Helper()
+	err := s.Update(context.Background(), func(tx board.Tx) error {
+		return tx.PutNote(board.Note{ID: board.ID(id), Title: "Note", UpdatedAt: time.Now()})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// setVersion écrit schema_version à la main, comme un binaire d'une autre version, sans passer
+// par la migration d'Open.
+func setVersion(t *testing.T, path string, v int) {
+	t.Helper()
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		if err := open(t, path).Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := connect(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`UPDATE schema_version SET version = ?`, v); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOpenCreatesPrivateFiles(t *testing.T) {
+	path := tempPath(t)
+	s := open(t, path)
+	putNote(t, s, "n1")
+	fi, err := os.Stat(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fi.Mode().Perm(); got != 0o700 {
+		t.Errorf("dossier en %o, want 700", got)
+	}
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		fi, err := os.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fi.Mode().Perm(); got != 0o600 {
+			t.Errorf("%s en %o, want 600", filepath.Base(name), got)
+		}
+	}
+}
+
+func TestOpenRefusesOpenDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "ouvert")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Open(filepath.Join(dir, "board.db"))
+	if err == nil || !strings.Contains(err.Error(), "chmod 700") {
+		t.Fatalf("got %v, want un refus qui dit chmod 700", err)
+	}
+}
+
+func TestOpenRefusesNewerSchema(t *testing.T) {
+	path := tempPath(t)
+	setVersion(t, path, 99)
+	_, err := Open(path)
+	if !errors.Is(err, board.ErrSchemaTooNew) {
+		t.Fatalf("got %v, want ErrSchemaTooNew", err)
+	}
+	want := fmt.Sprintf("base en version 99, ce binaire connaît %d : mets à jour claude-chef-ui", schemaVersion)
+	if err.Error() != want {
+		t.Errorf("message %q, want %q", err, want)
+	}
+}
+
+func TestConcurrentOpenMigratesOnce(t *testing.T) {
+	path := tempPath(t)
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i := range errs {
+		wg.Go(func() {
+			s, err := Open(path)
+			if err == nil {
+				err = s.Close()
+			}
+			errs[i] = err
+		})
+	}
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		t.Fatal(err)
+	}
+	s := open(t, path)
+	var n, v int
+	if err := s.db.QueryRow(`SELECT COUNT(*), MAX(version) FROM schema_version`).Scan(&n, &v); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || v != schemaVersion {
+		t.Errorf("schema_version : %d lignes, version %d", n, v)
+	}
+}
+
+func TestOpenExistingRefusesOlderAndNewer(t *testing.T) {
+	path := tempPath(t)
+	_, err := OpenExisting(path)
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("absente : got %v, want fs.ErrNotExist", err)
+	}
+	if _, err := os.Stat(filepath.Dir(path)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("OpenExisting a créé le dossier : %v", err)
+	}
+
+	setVersion(t, path, schemaVersion-1)
+	_, err = OpenExisting(path)
+	want := fmt.Sprintf("base en version %d, ce serveur attend %d : elle migre au prochain appel de chef-board",
+		schemaVersion-1, schemaVersion)
+	if err == nil || err.Error() != want {
+		t.Errorf("plus ancienne : got %v, want %q", err, want)
+	}
+
+	setVersion(t, path, 99)
+	_, err = OpenExisting(path)
+	want = fmt.Sprintf("base en version 99, ce binaire connaît %d : mets à jour claude-chef-ui", schemaVersion)
+	if !errors.Is(err, board.ErrSchemaTooNew) || err.Error() != want {
+		t.Errorf("plus récente : got %v, want %q", err, want)
+	}
+
+	setVersion(t, path, schemaVersion)
+	s, err := OpenExisting(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+}
+
+func TestRoundTripAllCollections(t *testing.T) {
+	paris, err := time.LoadLocation("Europe/Paris")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(h int) time.Time { return time.Date(2026, 12, 4, h, 30, 15, 123456789, paris) }
+	want := board.Snapshot{
+		Points: []board.Point{
+			{ID: "worker-a-port", Author: "worker-a", Session: "worker-a", SessionID: "1a2b3c4d",
+				Kind: "question", Title: "Quel port ?", Context: "Deux choix\nsur deux lignes",
+				Where: "claude attach 1a2b3c4d", Priority: 2, Open: true, CreatedAt: at(9),
+				UpdatedAt: at(10)},
+			{ID: "worker-b-pr", Author: "chef", Session: "worker-b", Kind: "pr", Title: "PR #3",
+				CreatedAt: at(11), ClosedAt: at(12), Outcome: "fusionnée", UpdatedAt: at(12)},
+		},
+		Sessions: []board.SessionLine{{Name: "worker-a", SessionID: "1a2b3c4d", Repo: "depot",
+			Worktree: "/tmp/wt", PR: "#3", State: "run", Label: "Phase 1", Now: "teste",
+			UpdatedAt: at(9)}},
+		Resources: []board.Resource{{ID: "stack", Name: "Pile locale", Holder: "worker-a",
+			Queue: []string{"worker-c", "worker-b"}, Note: "port fixe", UpdatedAt: at(9)}},
+		Later: []board.LaterItem{{ID: "idee-1", Kind: "idea", Title: "Plus tard", Text: "texte",
+			When: "après la phase 2", Due: "2026-12-24", Project: "depot", CreatedAt: at(8),
+			UpdatedAt: at(9)}},
+		Notes: []board.Note{{ID: "n1", Title: "Note", Text: "durable", UpdatedAt: at(9)}},
+		Done:  []board.DoneItem{{ID: "d1", Title: "Fait", Text: "ok", At: at(13), UpdatedAt: at(13)}},
+		Rules: []board.Rule{{ID: "r1", Title: "Consigne", Text: "texte", Given: "le 04/12",
+			UpdatedAt: at(9)}},
+		Chef: board.ChefMeta{Word: "Bonne nuit", WordAt: at(20), CheckedAt: at(21),
+			ChefSessionID: "5e6f7a8b", Reminders: "rien", UpdatedAt: at(21)},
+	}
+	s := open(t, tempPath(t))
+	err = s.Update(context.Background(), func(tx board.Tx) error {
+		return errors.Join(
+			tx.PutPoint(want.Points[0]), tx.PutPoint(want.Points[1]),
+			tx.PutSession(want.Sessions[0]), tx.PutResource(want.Resources[0]),
+			tx.PutLater(want.Later[0]), tx.PutNote(want.Notes[0]), tx.PutDone(want.Done[0]),
+			tx.PutRule(want.Rules[0]), tx.PutChef(want.Chef),
+		)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	toUTC(&want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("relu :\n%+v\nwant :\n%+v", got, want)
+	}
+}
+
+func toUTC(s *board.Snapshot) {
+	u := func(t *time.Time) {
+		if !t.IsZero() {
+			*t = t.UTC()
+		}
+	}
+	for i := range s.Points {
+		p := &s.Points[i]
+		u(&p.CreatedAt)
+		u(&p.ClosedAt)
+		u(&p.UpdatedAt)
+	}
+	for i := range s.Sessions {
+		u(&s.Sessions[i].UpdatedAt)
+	}
+	for i := range s.Resources {
+		u(&s.Resources[i].UpdatedAt)
+	}
+	for i := range s.Later {
+		u(&s.Later[i].CreatedAt)
+		u(&s.Later[i].UpdatedAt)
+	}
+	for i := range s.Notes {
+		u(&s.Notes[i].UpdatedAt)
+	}
+	for i := range s.Done {
+		u(&s.Done[i].At)
+		u(&s.Done[i].UpdatedAt)
+	}
+	for i := range s.Rules {
+		u(&s.Rules[i].UpdatedAt)
+	}
+	u(&s.Chef.WordAt)
+	u(&s.Chef.CheckedAt)
+	u(&s.Chef.UpdatedAt)
+}
+
+func TestTxGetAndDelete(t *testing.T) {
+	s := open(t, tempPath(t))
+	err := s.Update(context.Background(), func(tx board.Tx) error {
+		if _, found, err := tx.Note("n1"); err != nil || found {
+			return fmt.Errorf("note absente : found=%v, %w", found, err)
+		}
+		if empty, err := tx.Empty(); err != nil || !empty {
+			return fmt.Errorf("base neuve : empty=%v, %w", empty, err)
+		}
+		if err := tx.PutNote(board.Note{ID: "n1", Title: "Note"}); err != nil {
+			return err
+		}
+		if n, found, err := tx.Note("n1"); err != nil || !found || n.Title != "Note" {
+			return fmt.Errorf("note relue : %+v, found=%v, %w", n, found, err)
+		}
+		if empty, err := tx.Empty(); err != nil || empty {
+			return fmt.Errorf("une note : empty=%v, %w", empty, err)
+		}
+		if found, err := tx.DeleteNote("n1"); err != nil || !found {
+			return fmt.Errorf("suppression : found=%v, %w", found, err)
+		}
+		if found, err := tx.DeleteNote("n1"); err != nil || found {
+			return fmt.Errorf("seconde suppression : found=%v, %w", found, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUpdateRollsBackOnError(t *testing.T) {
+	s := open(t, tempPath(t))
+	boom := errors.New("boom")
+	err := s.Update(context.Background(), func(tx board.Tx) error {
+		if err := tx.PutNote(board.Note{ID: "n1", Title: "Note"}); err != nil {
+			return err
+		}
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("got %v, want boom", err)
+	}
+	snap, err := s.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Notes) != 0 {
+		t.Errorf("note gardée malgré l'erreur : %+v", snap.Notes)
+	}
+}
+
+func TestConcurrentMergesKeepBothFields(t *testing.T) {
+	path := tempPath(t)
+	stores := []*Store{open(t, path), open(t, path)}
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	errs := make(chan error, 100)
+	for i := range 50 {
+		for j, s := range stores {
+			svc := board.New(s, time.Now)
+			wg.Go(func() {
+				var p board.SessionPatch
+				if j == 0 {
+					label := fmt.Sprintf("label-%d", i)
+					p.Label = &label
+				} else {
+					now := fmt.Sprintf("now-%d", i)
+					p.Now = &now
+				}
+				errs <- svc.SetSession(ctx, "worker-a", p)
+			})
+		}
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap, err := stores[0].Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Sessions) != 1 {
+		t.Fatalf("sessions : %+v", snap.Sessions)
+	}
+	l := snap.Sessions[0]
+	if !strings.HasPrefix(l.Label, "label-") || !strings.HasPrefix(l.Now, "now-") {
+		t.Errorf("champ perdu : %+v", l)
+	}
+}
+
+func TestPurge(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	days := func(n int) time.Time { return now.AddDate(0, 0, -n) }
+	s := open(t, tempPath(t))
+	ctx := context.Background()
+	err := s.Update(ctx, func(tx board.Tx) error {
+		return errors.Join(
+			tx.PutPoint(board.Point{ID: "ferme-31", Kind: "pr", Title: "T", CreatedAt: days(40), ClosedAt: days(31)}),
+			tx.PutPoint(board.Point{ID: "ferme-29", Kind: "pr", Title: "T", CreatedAt: days(40), ClosedAt: days(29)}),
+			tx.PutPoint(board.Point{ID: "ouvert", Kind: "pr", Title: "T", Open: true, CreatedAt: days(60)}),
+			tx.PutDone(board.DoneItem{ID: "fait-31", Title: "T", At: days(31)}),
+			tx.PutDone(board.DoneItem{ID: "fait-29", Title: "T", At: days(29)}),
+		)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	points, done, err := s.Purge(ctx, days(30))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if points != 1 || done != 1 {
+		t.Errorf("purge : %d points, %d faits, want 1, 1", points, done)
+	}
+	snap, err := s.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []board.ID
+	for _, p := range snap.Points {
+		ids = append(ids, p.ID)
+	}
+	for _, d := range snap.Done {
+		ids = append(ids, d.ID)
+	}
+	if want := []board.ID{"ouvert", "ferme-29", "fait-29"}; !reflect.DeepEqual(ids, want) {
+		t.Errorf("restent %v, want %v", ids, want)
+	}
+}

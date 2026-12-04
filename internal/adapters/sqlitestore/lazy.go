@@ -1,0 +1,155 @@
+package sqlitestore
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+)
+
+// Lazy est la base vue par le serveur : il l'ouvre (OpenExisting) à la demande et tant qu'il n'y
+// parvient pas, rend l'erreur qui dit quoi faire. Il suit le fichier : une base supprimée,
+// remplacée ou migrée est rouverte, sans redémarrer le serveur.
+type Lazy struct {
+	path     string
+	interval time.Duration
+
+	// mu protège tout ce qui suit : Read et Purge tournent pendant que Watch ferme et rouvre.
+	mu sync.Mutex
+	s  *Store
+	p  *poller
+	fi os.FileInfo // le fichier ouvert, comparé à chaque sonde
+	// fresh : ouverte depuis la dernière sonde, par Read ou Purge peut-être ; Watch la signale
+	// comme un changement.
+	fresh   bool
+	lastErr string
+}
+
+func NewLazy(path string, interval time.Duration) *Lazy {
+	return &Lazy{path: path, interval: interval}
+}
+
+func (l *Lazy) Read(ctx context.Context) (board.Snapshot, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := l.openLocked(ctx); err != nil {
+		return board.Snapshot{}, err
+	}
+	return l.s.Read(ctx)
+}
+
+func (l *Lazy) Purge(ctx context.Context, before time.Time) (points, done int, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := l.openLocked(ctx); err != nil {
+		return 0, 0, err
+	}
+	return l.s.Purge(ctx, before)
+}
+
+// Watch sonde la base toutes les interval et appelle changed quand le tableau a pu changer : une
+// écriture validée, la base qui s'ouvre enfin, ou le fichier supprimé ou remplacé (le Read
+// suivant rend alors l'erreur ou la nouvelle base). Il rend nil quand ctx se termine.
+func (l *Lazy) Watch(ctx context.Context, changed func()) error {
+	t := time.NewTicker(l.interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+		}
+		// changed est appelé hors du verrou : il peut lui-même appeler Read.
+		if l.tick(ctx) {
+			changed()
+		}
+	}
+}
+
+func (l *Lazy) tick(ctx context.Context) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.s == nil {
+		if err := l.openLocked(ctx); err != nil {
+			return false
+		}
+	}
+	if l.fresh {
+		l.fresh = false
+		return true
+	}
+	if fi, err := os.Stat(l.path); err != nil || !os.SameFile(fi, l.fi) {
+		slog.Warn("base supprimée ou remplacée : fermée, rouverte à la prochaine sonde", "path", l.path)
+		l.closeLocked()
+		return true
+	}
+	c, err := l.p.changed(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.Warn("sonde de la base en échec : fermée, rouverte à la prochaine sonde", "path", l.path, "err", err)
+			l.closeLocked()
+			return true
+		}
+		return false
+	}
+	return c
+}
+
+// openLocked ouvre la base si elle ne l'est pas. Une erreur n'est journalisée que lorsqu'elle
+// change : Watch retente à chaque sonde.
+func (l *Lazy) openLocked(ctx context.Context) error {
+	if l.s != nil {
+		return nil
+	}
+	err := l.tryOpen(ctx)
+	if err != nil {
+		if msg := err.Error(); msg != l.lastErr {
+			slog.Warn("base illisible", "path", l.path, "err", err)
+			l.lastErr = msg
+		}
+		return err
+	}
+	slog.Info("base ouverte", "path", l.path)
+	l.lastErr, l.fresh = "", true
+	return nil
+}
+
+func (l *Lazy) tryOpen(ctx context.Context) error {
+	// Le Stat précède l'ouverture : un fichier remplacé entre les deux est vu à la sonde suivante.
+	fi, statErr := os.Stat(l.path)
+	s, err := OpenExisting(l.path)
+	if err != nil {
+		return err
+	}
+	if statErr != nil {
+		_ = s.Close()
+		return statErr
+	}
+	p, err := newPoller(ctx, s.db)
+	if err != nil {
+		_ = s.Close()
+		return err
+	}
+	l.s, l.p, l.fi = s, p, fi
+	return nil
+}
+
+func (l *Lazy) closeLocked() {
+	if l.s == nil {
+		return
+	}
+	_ = l.p.close()
+	_ = l.s.Close()
+	l.s, l.p, l.fi, l.fresh = nil, nil, nil, false
+}
+
+// Close ferme la base ouverte, s'il y en a une.
+func (l *Lazy) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.closeLocked()
+	return nil
+}
