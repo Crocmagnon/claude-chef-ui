@@ -1352,8 +1352,7 @@ function projectCard(pr) {
       const item = el("li", "proj-step");
       const m = el("span", "proj-mark", mark);
       m.setAttribute("aria-hidden", "true");
-      item.append(m);
-      linkify(item, st.title || st.id);
+      item.append(m, linkified("span", "", st.title || st.id));
       ul.append(item);
     }
     body.append(ul);

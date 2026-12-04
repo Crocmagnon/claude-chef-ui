@@ -1252,6 +1252,11 @@ test("tableau : une carte de projet montre phase, dépôt, avancement des étape
   // Les liens d'une étape restent cliquables.
   const all = (n) => (n.children || []).flatMap((c) => [c, ...all(c)]);
   assert.equal(all(body).filter((n) => n.tagName === "a").length, 1);
+  // Le texte d'une étape tient dans un seul élément : le flex de la ligne ne coupe pas le texte
+  // autour d'un lien en colonnes.
+  for (const item of [...lists[0].children, ...lists[1].children]) {
+    assert.deepEqual(item.children.map((c) => c.tagName), ["span", "span"]);
+  }
   // Ouverte, elle le reste d'un tableau au suivant.
   card.open = true;
   card.listeners.toggle();
