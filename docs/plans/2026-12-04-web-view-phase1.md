@@ -298,11 +298,11 @@ Règles de `parseLine`, d'après les transcripts réels (2.1.336) :
 | autre `attachment` (`queued_command` d'origine `peer` ou `task-notification`, fichiers…) | aucun |
 | `user` avec `isMeta: true` ou `isVisibleInTranscriptOnly: true` | aucun |
 | `user` avec `isCompactSummary: true` | `tool`, texte `— conversation compactée —` |
-| `user` dont le texte commence par `<task-notification>` (fermée) | `tool`, texte de `<summary>` rogné (cherché avant `<note>`/`<result>`) ; sans `<summary>` ou vide : `— tâche terminée —` |
-| `user` dont le texte commence par `<bash-input>` (fermée) | `user`, `! ` + commande |
-| `user` dont le texte commence par `<bash-stdout>` (fermée, avec `<bash-stderr>` éventuel) | `tool`, sortie puis erreurs jointes par `\n`, parties vides omises ; les deux vides : aucun |
-| `user` dont le texte commence par `<command-name>` (fermée) | `user`, `<command-name> <command-args>` (nom seul si args vides) |
-| `user` dont le texte commence par `<local-command-stdout>` (fermée) | `tool`, son texte rogné ; vide : aucun |
+| `user` dont le texte commence par `<task-notification>` (fermée) | `tool`, texte de `<summary>` rogné, séquences d'échappement retirées (cherché avant `<note>`/`<result>`) ; sans `<summary>` ou vide : `— tâche terminée —` |
+| `user` dont le texte commence par `<bash-input>` (fermée) | `command`, `! ` + commande (séquences d'échappement retirées) |
+| `user` dont le texte commence par `<bash-stdout>` (fermée, avec `<bash-stderr>` éventuel) | `tool`, sortie puis erreurs (séquences d'échappement retirées) jointes par `\n`, parties vides omises ; les deux vides : aucun |
+| `user` dont le texte commence par `<command-name>` (fermée) | `command`, `<command-name> <command-args>` (nom seul si args vides ; séquences d'échappement retirées) |
+| `user` dont le texte commence par `<local-command-stdout>` (fermée) | `tool`, son texte rogné, séquences d'échappement retirées ; vide : aucun |
 | `user` à balise inconnue (`<pasted_content …>`…), ou connue dont une balise (ouvrante ou fermante, y compris la seconde d'une paire : `<bash-stderr>`, `<command-args>`) manque | `user`, texte inchangé |
 | `user`, `content` chaîne, ou blocs `text` (hors balises ci-dessus) | `user`, texte joint par `\n` |
 | `user`, seulement des blocs `tool_result` | aucun |

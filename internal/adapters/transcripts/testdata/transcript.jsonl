@@ -49,3 +49,9 @@
 {"type":"user","timestamp":"2026-01-02T10:00:45Z","message":{"role":"user","content":"<command-name>/clear</command-name>\n <command-message>clear</command-message>"}}
 {"type":"user","timestamp":"2026-01-02T10:00:46Z","message":{"role":"user","content":"<task-notification>\n<status>completed</status>\n<summary>vrai résumé</summary>\n<result><summary>cité</summary></result>\n</task-notification>"}}
 {"type":"user","timestamp":"2026-01-02T10:00:47Z","message":{"role":"user","content":"<task-notification>\n<summary>  </summary>\n</task-notification>"}}
+{"type": "user", "timestamp": "2026-01-02T10:00:48Z", "message": {"role": "user", "content": "<bash-stdout>\u001b]8;;http://exemple.test\u0007lien\u001b]8;;\u0007 fin</bash-stdout><bash-stderr></bash-stderr>"}}
+{"type": "user", "timestamp": "2026-01-02T10:00:49Z", "message": {"role": "user", "content": "<bash-stdout>\u001b]8;;http://exemple.test\u001b\\lien\u001b]8;;\u001b\\ fin</bash-stdout><bash-stderr></bash-stderr>"}}
+{"type": "user", "timestamp": "2026-01-02T10:00:50Z", "message": {"role": "user", "content": "<bash-stdout>a\u001bb</bash-stdout><bash-stderr></bash-stderr>"}}
+{"type": "user", "timestamp": "2026-01-02T10:00:51Z", "message": {"role": "user", "content": "<task-notification>\n<summary>\u001b[1mr\u00e9sum\u00e9\u001b[0m</summary>\n</task-notification>"}}
+{"type": "user", "timestamp": "2026-01-02T10:00:52Z", "message": {"role": "user", "content": "<bash-input>echo \u001b[31mx\u001b[0m</bash-input>"}}
+{"type": "user", "timestamp": "2026-01-02T10:00:53Z", "message": {"role": "user", "content": "<command-name>/\u001b[1mcmd</command-name><command-message>m</command-message><command-args>\u001b]8;;u\u0007arg\u001b]8;;\u0007</command-args>"}}

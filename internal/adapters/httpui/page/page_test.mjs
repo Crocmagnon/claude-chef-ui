@@ -193,6 +193,18 @@ test("markdown : seuls user et assistant sont rendus", () => {
   assert.equal(body(plain).textContent, "**a**");
 });
 
+test("command : texte brut, étiquette et couleurs de user", () => {
+  const p = page([ok("[]")], "#" + ID);
+  const text = "! git log\n# pas un titre\n- pas une liste\n*x*";
+  p.sources[0].onmessage({ lastEventId: "", data: JSON.stringify({ kind: "command", text }) });
+  const [ev] = p.byId.transcript.children;
+  assert.equal(ev.className, "ev user command");
+  assert.equal(ev.children[0].children[0].textContent, "Utilisateur");
+  assert.equal(ev.children[1].className, "text");
+  assert.equal(ev.children[1].tagName.toLowerCase(), "pre");
+  assert.equal(ev.children[1].textContent, text);
+});
+
 // Quotas d'usage. Le 4 déc. 2026, Paris est en UTC+1.
 const NOW = Date.parse("2026-12-04T10:00:00Z");
 const usageFns = () => page([ok("[]")]);

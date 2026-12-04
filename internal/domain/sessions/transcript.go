@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-type EventKind string // "user" | "assistant" | "tool" | "unknown" | "truncated" | "reset"
+type EventKind string // "user" | "assistant" | "command" (commande ! ou /, texte brut) | "tool" | "unknown" | "truncated" | "reset"
 
 type Event struct {
 	Kind    EventKind
