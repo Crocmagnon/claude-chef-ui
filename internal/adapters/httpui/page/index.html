@@ -1281,6 +1281,24 @@ function renderFigs(now = Date.now()) {
   );
 }
 
+// Jour de Paris précédant le jour « AAAA-MM-JJ » (calcul sur le calendrier, pas sur 24 h : un
+// changement d'heure fausserait le résultat).
+function dayBefore(day) {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+}
+
+// Date d'un mot relative à now : « 09:05 » aujourd'hui, « hier 09:05 », sinon « mer. 02/12 09:05 ».
+// "" pour une date absente ou illisible.
+function wordWhen(iso, now) {
+  if (!validDate(iso)) return "";
+  const today = parisDay(new Date(now).toISOString());
+  const day = parisDay(iso);
+  if (day === today) return parisTime(iso);
+  if (day === dayBefore(today)) return "hier " + parisTime(iso);
+  return parisWhen(iso);
+}
+
 // Jour de Paris du dernier rendu du tableau.
 let boardDay = "";
 
@@ -1297,7 +1315,7 @@ function renderBoard(now = Date.now()) {
   const word = [];
   if (chef.word) {
     const p = linkified("p", "word", chef.word);
-    const t = parisTime(chef.wordAt);
+    const t = wordWhen(chef.wordAt, now);
     p.append(el("small", "", t ? "le chef, " + t : "le chef"));
     word.push(p);
   }
