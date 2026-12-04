@@ -1,9 +1,11 @@
 package sqlitestore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -114,4 +116,28 @@ func TestLazySeesMigrationInPlace(t *testing.T) {
 	eventually(t, l, ch, "base migrée par un binaire plus récent", func(_ board.Snapshot, err error) bool {
 		return errors.Is(err, board.ErrSchemaTooNew)
 	})
+}
+
+// Le ticker et la fin du contexte peuvent être prêts ensemble : la sonde ne doit pas rouvrir une
+// base que l'arrêt va fermer.
+func TestLazyTickDoesNotReopenAfterCancel(t *testing.T) {
+	path := tempPath(t)
+	open(t, path)
+	l := NewLazy(path, testInterval)
+	t.Cleanup(func() { _ = l.Close() })
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if l.tick(ctx) {
+		t.Error("changement signalé après l'annulation")
+	}
+	if l.s != nil {
+		t.Error("base ouverte après l'annulation")
+	}
+	if logs.Len() != 0 {
+		t.Errorf("journal après l'annulation : %s", logs.String())
+	}
 }

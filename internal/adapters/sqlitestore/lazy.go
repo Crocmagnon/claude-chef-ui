@@ -113,6 +113,11 @@ func (l *Lazy) openLocked(ctx context.Context) error {
 	if l.s != nil {
 		return nil
 	}
+	// À l'arrêt, une sonde tirée avec la fin de ctx ou un dernier Read ne rouvre pas la base que
+	// Close ferme, et ne journalise pas l'annulation.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	err := l.tryOpen(ctx)
 	if err != nil {
 		if msg := err.Error(); msg != l.lastErr {

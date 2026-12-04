@@ -1,0 +1,264 @@
+package httpui
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+)
+
+// fakeBoard est un tableau en mémoire ; Watch rend la main au test par watching.
+type fakeBoard struct {
+	mu   sync.Mutex
+	snap board.Snapshot
+	err  error
+
+	watching chan func()
+}
+
+func (f *fakeBoard) Read(context.Context) (board.Snapshot, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.snap, f.err
+}
+
+func (f *fakeBoard) Watch(ctx context.Context, changed func()) error {
+	if f.watching != nil {
+		f.watching <- changed
+	}
+	<-ctx.Done()
+	return nil
+}
+
+func (f *fakeBoard) set(snap board.Snapshot, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.snap, f.err = snap, err
+}
+
+func boardHandler(t *testing.T, b BoardSource) http.Handler {
+	t.Helper()
+	return New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: b, Backlog: 300})
+}
+
+func TestBoardJSON(t *testing.T) {
+	t0 := time.Date(2026, 12, 4, 9, 0, 0, 0, time.FixedZone("Paris", 3600))
+	snap := board.Snapshot{
+		Points: []board.Point{
+			{ID: "essai-q", Author: "essai", Session: "essai", SessionID: "abcd1234", Kind: "question", Title: "Quel nom ?", Context: "a ou b", Where: "claude attach abcd1234", Priority: 2, Open: true, CreatedAt: t0, UpdatedAt: t0},
+			{ID: "essai-libre", Author: "chef", Session: "essai", Kind: "decision", Title: "Sans priorité", Open: true, CreatedAt: t0},
+			{ID: "essai-ferme", Author: "essai", Session: "essai", Kind: "pr", Title: "Fermé", Open: false, CreatedAt: t0, ClosedAt: t0, Outcome: "fusionnée"},
+		},
+		Sessions:  []board.SessionLine{{Name: "essai", SessionID: "abcd1234", Repo: "depot", Worktree: "/tmp/arbre", PR: "https://example.test/pr/1", State: "run", Label: "travaille", Now: "écrit les tests", UpdatedAt: t0}},
+		Resources: []board.Resource{{ID: "banc", Name: "banc d'essai", Holder: "essai", Queue: []string{"autre", "troisième"}, Note: "libre à midi", UpdatedAt: t0}},
+		Later:     []board.LaterItem{{ID: "plus-tard", Kind: "commitment", Title: "Relire", Text: "le plan", When: "avant vendredi", Due: "2026-12-11", Project: "maison", CreatedAt: t0, UpdatedAt: t0}},
+		Notes:     []board.Note{{ID: "note", Title: "Montage", Text: "/mnt/x", UpdatedAt: t0}},
+		Done:      []board.DoneItem{{ID: "fait", Title: "Livré", Text: "v0.1", At: t0, UpdatedAt: t0}},
+		Rules:     []board.Rule{{ID: "regle", Title: "Squash", Text: "toujours", Given: "le 01/12", UpdatedAt: t0}},
+		Chef:      board.ChefMeta{Word: "Bonjour", WordAt: t0, CheckedAt: t0, ChefSessionID: "ffff0000", Reminders: "18 h : relance", UpdatedAt: t0},
+	}
+	rec := get(t, boardHandler(t, &fakeBoard{snap: snap}), "/api/board", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d : %s", rec.Code, rec.Body)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Errorf("Content-Type %q", ct)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	readAt, ok := got["readAt"].(string)
+	if _, err := time.Parse(time.RFC3339, readAt); !ok || err != nil || !strings.HasSuffix(readAt, "Z") {
+		t.Errorf("readAt %v, attendu une date RFC 3339 UTC", got["readAt"])
+	}
+	delete(got, "readAt")
+
+	at := "2026-12-04T08:00:00Z"
+	want := map[string]any{
+		"points": []any{
+			map[string]any{"id": "essai-q", "author": "essai", "session": "essai", "sessionId": "abcd1234", "kind": "question", "title": "Quel nom ?", "context": "a ou b", "where": "claude attach abcd1234", "priority": 2.0, "open": true, "createdAt": at, "updatedAt": at},
+			map[string]any{"id": "essai-libre", "author": "chef", "session": "essai", "kind": "decision", "title": "Sans priorité", "open": true, "createdAt": at},
+		},
+		"sessions":  []any{map[string]any{"name": "essai", "sessionId": "abcd1234", "repo": "depot", "worktree": "/tmp/arbre", "pr": "https://example.test/pr/1", "state": "run", "label": "travaille", "now": "écrit les tests", "updatedAt": at}},
+		"resources": []any{map[string]any{"id": "banc", "name": "banc d'essai", "holder": "essai", "queue": []any{"autre", "troisième"}, "note": "libre à midi", "updatedAt": at}},
+		"later":     []any{map[string]any{"id": "plus-tard", "kind": "commitment", "title": "Relire", "text": "le plan", "when": "avant vendredi", "due": "2026-12-11", "project": "maison", "createdAt": at, "updatedAt": at}},
+		"notes":     []any{map[string]any{"id": "note", "title": "Montage", "text": "/mnt/x", "updatedAt": at}},
+		"done":      []any{map[string]any{"id": "fait", "title": "Livré", "text": "v0.1", "at": at, "updatedAt": at}},
+		"rules":     []any{map[string]any{"id": "regle", "title": "Squash", "text": "toujours", "given": "le 01/12", "updatedAt": at}},
+		"chef":      map[string]any{"word": "Bonjour", "wordAt": at, "checkedAt": at, "chefSessionId": "ffff0000", "reminders": "18 h : relance", "updatedAt": at},
+	}
+	for k, w := range want {
+		if !reflect.DeepEqual(got[k], w) {
+			t.Errorf("%s =\n%#v\nattendu\n%#v", k, got[k], w)
+		}
+	}
+	for k := range got {
+		if _, ok := want[k]; !ok {
+			t.Errorf("champ inattendu %q", k)
+		}
+	}
+}
+
+func TestBoardJSONEmptyCollections(t *testing.T) {
+	rec := get(t, boardHandler(t, &fakeBoard{}), "/api/board", nil)
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"points", "sessions", "resources", "later", "notes", "done", "rules"} {
+		if l, ok := got[k].([]any); !ok || len(l) != 0 {
+			t.Errorf("%s = %#v, attendu une liste vide", k, got[k])
+		}
+	}
+	if c, ok := got["chef"].(map[string]any); !ok || len(c) != 0 {
+		t.Errorf("chef = %#v, attendu un objet vide", got["chef"])
+	}
+}
+
+func TestBoardError(t *testing.T) {
+	rec := get(t, boardHandler(t, &fakeBoard{err: errors.New("base absente : lance chef-board")}), "/api/board", nil)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("code %d, attendu 502", rec.Code)
+	}
+	var got map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["error"] != "base absente : lance chef-board" {
+		t.Errorf("error = %q", got["error"])
+	}
+}
+
+func TestBroadcasterKeepsLatest(t *testing.T) {
+	b := newBroadcaster()
+	ch, unsubscribe := b.subscribe()
+	defer unsubscribe()
+	for _, data := range []string{"un", "deux", "trois"} {
+		b.publish(boardEvent{name: "board", data: []byte(data)})
+	}
+	select {
+	case ev := <-ch:
+		if string(ev.data) != "trois" {
+			t.Errorf("reçu %q, attendu la dernière publication", ev.data)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("rien reçu")
+	}
+	select {
+	case ev := <-ch:
+		t.Errorf("reçu en plus %q", ev.data)
+	default:
+	}
+
+	late, unsubscribeLate := b.subscribe()
+	defer unsubscribeLate()
+	if ev := <-late; string(ev.data) != "trois" {
+		t.Errorf("un abonné tardif reçoit %q, attendu le dernier état", ev.data)
+	}
+}
+
+func TestBoardStreamSendsInitialAndChanges(t *testing.T) {
+	src := &fakeBoard{
+		snap:     board.Snapshot{Notes: []board.Note{{ID: "n1", Title: "Première"}}},
+		watching: make(chan func(), 1),
+	}
+	srv := httptest.NewServer(boardHandler(t, src))
+	defer srv.Close()
+	var changed func()
+	select {
+	case changed = <-src.watching:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Watch jamais appelé")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/board/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+		t.Errorf("Content-Type %q", ct)
+	}
+	r := bufio.NewReader(resp.Body)
+	next := func() string {
+		t.Helper()
+		var block string
+		for {
+			line, err := r.ReadString('\n')
+			if err != nil {
+				t.Fatalf("flux coupé : %v (reçu %q)", err, block)
+			}
+			if line == "\n" {
+				return block
+			}
+			block += line
+		}
+	}
+
+	if b := next(); b != ": ouvert\n" {
+		t.Fatalf("premier bloc %q, attendu le commentaire d'ouverture", b)
+	}
+	if b := next(); !strings.HasPrefix(b, "event: board\ndata: ") || !strings.Contains(b, `"Première"`) {
+		t.Fatalf("bloc %q, attendu le tableau", b)
+	}
+
+	src.set(board.Snapshot{}, errors.New("base illisible : essai"))
+	changed()
+	if b := next(); b != "event: error\n"+`data: {"error":"base illisible : essai"}`+"\n" {
+		t.Fatalf("bloc %q, attendu l'erreur", b)
+	}
+
+	src.set(board.Snapshot{Notes: []board.Note{{ID: "n2", Title: "Seconde"}}}, nil)
+	changed()
+	if b := next(); !strings.HasPrefix(b, "event: board\ndata: ") || !strings.Contains(b, `"Seconde"`) {
+		t.Fatalf("bloc %q, attendu le nouveau tableau", b)
+	}
+}
+
+func TestBoardRoutesAbsentWithoutSource(t *testing.T) {
+	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
+	for _, target := range []string{"/api/board", "/api/board/stream"} {
+		if rec := get(t, h, target, nil); rec.Code != http.StatusNotFound {
+			t.Errorf("%s : code %d, attendu 404", target, rec.Code)
+		}
+	}
+}
+
+func TestFontsServed(t *testing.T) {
+	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
+	for target, ct := range map[string]string{
+		"/fonts/inter.woff2": "font/woff2",
+		"/fonts/LICENSE.txt": "text/plain; charset=utf-8",
+	} {
+		rec := get(t, h, target, nil)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s : code %d", target, rec.Code)
+			continue
+		}
+		if got := rec.Header().Get("Content-Type"); got != ct {
+			t.Errorf("%s : Content-Type %q, attendu %q", target, got, ct)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "public, max-age=86400" {
+			t.Errorf("%s : Cache-Control %q", target, got)
+		}
+		if rec.Body.Len() == 0 {
+			t.Errorf("%s : corps vide", target)
+		}
+	}
+}

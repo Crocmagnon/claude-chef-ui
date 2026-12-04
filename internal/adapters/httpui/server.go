@@ -1,4 +1,5 @@
-// Package httpui sert la page et l'API (liste des sessions, flux SSE des transcripts).
+// Package httpui sert la page, sa police et l'API (liste des sessions, flux SSE des transcripts,
+// tableau du chef en direct).
 package httpui
 
 import (
@@ -22,10 +23,16 @@ import (
 //go:embed page/index.html
 var page []byte
 
+//go:embed fonts/InterVariable.woff2
+var interFont []byte
+
+//go:embed fonts/LICENSE.txt
+var interLicense []byte
+
 const pingInterval = 15 * time.Second
 
 var securityHeaders = map[string]string{
-	"Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+	"Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'",
 	"X-Frame-Options":         "DENY",
 	"Cache-Control":           "no-store",
 	"Referrer-Policy":         "no-referrer",
@@ -37,18 +44,48 @@ type server struct {
 	transcripts sessions.Transcripts
 	usage       usage.Reader
 	backlog     int
+	board       BoardSource
+	boards      *broadcaster
 }
 
-// New rend le gestionnaire HTTP : la page, la liste des sessions, les quotas d'usage et le flux
-// d'un transcript, qui envoie au plus backlog événements déjà écrits à l'ouverture.
-func New(l sessions.Lister, t sessions.Transcripts, u usage.Reader, backlog int) http.Handler {
-	s := &server{lister: l, transcripts: t, usage: u, backlog: backlog}
+// Deps sont les sources que New sert ; seul Board est facultatif.
+type Deps struct {
+	Lister      sessions.Lister
+	Transcripts sessions.Transcripts
+	Usage       usage.Reader
+	// Board nil : pas de routes du tableau (404).
+	Board BoardSource
+	// Backlog : au plus autant d'événements déjà écrits envoyés à l'ouverture d'un transcript.
+	Backlog int
+}
+
+// New rend le gestionnaire HTTP : la page, la police, la liste des sessions, les quotas d'usage,
+// le flux d'un transcript et le tableau du chef, suivi jusqu'à la fin de ctx.
+func New(ctx context.Context, d Deps) http.Handler {
+	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, backlog: d.Backlog, board: d.Board}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.page)
 	mux.HandleFunc("GET /api/sessions", s.sessions)
 	mux.HandleFunc("GET /api/usage", s.usageHandler)
 	mux.HandleFunc("GET /api/sessions/{id}/transcript", s.transcript)
+	mux.HandleFunc("GET /fonts/inter.woff2", static("font/woff2", interFont))
+	mux.HandleFunc("GET /fonts/LICENSE.txt", static("text/plain; charset=utf-8", interLicense))
+	if s.board != nil {
+		s.boards = newBroadcaster()
+		go s.boards.run(ctx, s.board)
+		mux.HandleFunc("GET /api/board", s.boardSnapshot)
+		mux.HandleFunc("GET /api/board/stream", s.boardStream)
+	}
 	return guard(mux)
+}
+
+// static sert un fichier embarqué, qui ne change qu'avec le binaire.
+func static(contentType string, body []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write(body)
+	}
 }
 
 // guard pose les en-têtes de sécurité sur toute réponse et refuse les requêtes d'une autre

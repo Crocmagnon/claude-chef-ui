@@ -1,0 +1,301 @@
+package httpui
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+)
+
+// BoardSource est le tableau du chef vu par le serveur.
+type BoardSource interface {
+	Read(ctx context.Context) (board.Snapshot, error)
+	// Watch appelle changed quand le tableau a pu changer, jusqu'à la fin de ctx.
+	Watch(ctx context.Context, changed func()) error
+}
+
+type pointJSON struct {
+	ID        string `json:"id"`
+	Author    string `json:"author,omitempty"`
+	Session   string `json:"session,omitempty"`
+	SessionID string `json:"sessionId,omitempty"`
+	Kind      string `json:"kind,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Context   string `json:"context,omitempty"`
+	Where     string `json:"where,omitempty"`
+	Priority  int    `json:"priority,omitempty"`
+	Open      bool   `json:"open"`
+	CreatedAt string `json:"createdAt,omitempty"`
+	ClosedAt  string `json:"closedAt,omitempty"`
+	Outcome   string `json:"outcome,omitempty"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
+type sessionLineJSON struct {
+	Name      string `json:"name"`
+	SessionID string `json:"sessionId,omitempty"`
+	Repo      string `json:"repo,omitempty"`
+	Worktree  string `json:"worktree,omitempty"`
+	PR        string `json:"pr,omitempty"`
+	State     string `json:"state,omitempty"`
+	Label     string `json:"label,omitempty"`
+	Now       string `json:"now,omitempty"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
+type resourceJSON struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name,omitempty"`
+	Holder    string   `json:"holder,omitempty"`
+	Queue     []string `json:"queue,omitempty"`
+	Note      string   `json:"note,omitempty"`
+	UpdatedAt string   `json:"updatedAt,omitempty"`
+}
+
+type laterJSON struct {
+	ID        string `json:"id"`
+	Kind      string `json:"kind,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Text      string `json:"text,omitempty"`
+	When      string `json:"when,omitempty"`
+	Due       string `json:"due,omitempty"`
+	Project   string `json:"project,omitempty"`
+	CreatedAt string `json:"createdAt,omitempty"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
+type noteJSON struct {
+	ID        string `json:"id"`
+	Title     string `json:"title,omitempty"`
+	Text      string `json:"text,omitempty"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
+type doneJSON struct {
+	ID        string `json:"id"`
+	Title     string `json:"title,omitempty"`
+	Text      string `json:"text,omitempty"`
+	At        string `json:"at,omitempty"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
+type ruleJSON struct {
+	ID        string `json:"id"`
+	Title     string `json:"title,omitempty"`
+	Text      string `json:"text,omitempty"`
+	Given     string `json:"given,omitempty"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
+type chefJSON struct {
+	Word          string `json:"word,omitempty"`
+	WordAt        string `json:"wordAt,omitempty"`
+	CheckedAt     string `json:"checkedAt,omitempty"`
+	ChefSessionID string `json:"chefSessionId,omitempty"`
+	Reminders     string `json:"reminders,omitempty"`
+	UpdatedAt     string `json:"updatedAt,omitempty"`
+}
+
+// boardJSON : les collections sont toujours des listes, vides plutôt qu'absentes.
+type boardJSON struct {
+	Points    []pointJSON       `json:"points"`
+	Sessions  []sessionLineJSON `json:"sessions"`
+	Resources []resourceJSON    `json:"resources"`
+	Later     []laterJSON       `json:"later"`
+	Notes     []noteJSON        `json:"notes"`
+	Done      []doneJSON        `json:"done"`
+	Rules     []ruleJSON        `json:"rules"`
+	Chef      chefJSON          `json:"chef"`
+	ReadAt    string            `json:"readAt"`
+}
+
+// stamp rend une date RFC 3339 en UTC, vide pour la date zéro (le champ est alors omis).
+func stamp(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
+	out := boardJSON{
+		Points:    []pointJSON{},
+		Sessions:  make([]sessionLineJSON, 0, len(s.Sessions)),
+		Resources: make([]resourceJSON, 0, len(s.Resources)),
+		Later:     make([]laterJSON, 0, len(s.Later)),
+		Notes:     make([]noteJSON, 0, len(s.Notes)),
+		Done:      make([]doneJSON, 0, len(s.Done)),
+		Rules:     make([]ruleJSON, 0, len(s.Rules)),
+		Chef: chefJSON{
+			Word: s.Chef.Word, WordAt: stamp(s.Chef.WordAt), CheckedAt: stamp(s.Chef.CheckedAt),
+			ChefSessionID: string(s.Chef.ChefSessionID), Reminders: s.Chef.Reminders,
+			UpdatedAt: stamp(s.Chef.UpdatedAt),
+		},
+		ReadAt: stamp(readAt),
+	}
+	for _, p := range s.Points {
+		if !p.Open {
+			continue
+		}
+		out.Points = append(out.Points, pointJSON{
+			ID: string(p.ID), Author: p.Author, Session: p.Session, SessionID: string(p.SessionID),
+			Kind: string(p.Kind), Title: string(p.Title), Context: p.Context, Where: p.Where,
+			Priority: int(p.Priority), Open: p.Open, CreatedAt: stamp(p.CreatedAt),
+			ClosedAt: stamp(p.ClosedAt), Outcome: p.Outcome, UpdatedAt: stamp(p.UpdatedAt),
+		})
+	}
+	for _, x := range s.Sessions {
+		out.Sessions = append(out.Sessions, sessionLineJSON{
+			Name: string(x.Name), SessionID: string(x.SessionID), Repo: x.Repo, Worktree: x.Worktree,
+			PR: x.PR, State: string(x.State), Label: x.Label, Now: x.Now, UpdatedAt: stamp(x.UpdatedAt),
+		})
+	}
+	for _, r := range s.Resources {
+		out.Resources = append(out.Resources, resourceJSON{
+			ID: string(r.ID), Name: r.Name, Holder: r.Holder, Queue: r.Queue, Note: r.Note,
+			UpdatedAt: stamp(r.UpdatedAt),
+		})
+	}
+	for _, l := range s.Later {
+		out.Later = append(out.Later, laterJSON{
+			ID: string(l.ID), Kind: string(l.Kind), Title: string(l.Title), Text: l.Text, When: l.When,
+			Due: string(l.Due), Project: l.Project, CreatedAt: stamp(l.CreatedAt), UpdatedAt: stamp(l.UpdatedAt),
+		})
+	}
+	for _, n := range s.Notes {
+		out.Notes = append(out.Notes, noteJSON{
+			ID: string(n.ID), Title: string(n.Title), Text: n.Text, UpdatedAt: stamp(n.UpdatedAt),
+		})
+	}
+	for _, d := range s.Done {
+		out.Done = append(out.Done, doneJSON{
+			ID: string(d.ID), Title: string(d.Title), Text: d.Text, At: stamp(d.At), UpdatedAt: stamp(d.UpdatedAt),
+		})
+	}
+	for _, r := range s.Rules {
+		out.Rules = append(out.Rules, ruleJSON{
+			ID: string(r.ID), Title: string(r.Title), Text: r.Text, Given: r.Given, UpdatedAt: stamp(r.UpdatedAt),
+		})
+	}
+	return out
+}
+
+func (s *server) boardSnapshot(w http.ResponseWriter, r *http.Request) {
+	snap, err := s.board.Read(r.Context())
+	if err != nil {
+		// La source journalise elle-même ses échecs d'ouverture, seulement quand le message change.
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, toBoardJSON(snap, time.Now()))
+}
+
+func (s *server) boardStream(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.WriteHeader(http.StatusOK)
+	rc := http.NewResponseController(w)
+	if err := rc.Flush(); err != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	st := &stream{w: w, rc: rc}
+	if err := st.write(": ouvert\n\n"); err != nil {
+		return
+	}
+	events, unsubscribe := s.boards.subscribe()
+	defer unsubscribe()
+	pinger := st.pingEvery(ctx, cancel, pingInterval)
+	defer pinger.Wait()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev := <-events:
+			if err := st.write("event: " + ev.name + "\ndata: " + string(ev.data) + "\n\n"); err != nil {
+				cancel()
+				return
+			}
+		}
+	}
+}
+
+// boardEvent est un événement SSE déjà sérialisé, une fois pour tous les abonnés.
+type boardEvent struct {
+	name string // board ou error
+	data []byte
+}
+
+// broadcaster garde le dernier état du tableau et le passe à chaque abonné. Le canal d'un abonné
+// ne tient qu'un état : le plus récent remplace celui qui n'a pas été lu, un client lent ne
+// bloque ni les autres ni la relecture.
+type broadcaster struct {
+	mu     sync.Mutex
+	latest *boardEvent
+	subs   map[chan boardEvent]struct{}
+}
+
+func newBroadcaster() *broadcaster {
+	return &broadcaster{subs: map[chan boardEvent]struct{}{}}
+}
+
+// subscribe rend un canal qui reçoit d'abord le dernier état, s'il y en a un.
+func (b *broadcaster) subscribe() (<-chan boardEvent, func()) {
+	ch := make(chan boardEvent, 1)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.latest != nil {
+		ch <- *b.latest
+	}
+	b.subs[ch] = struct{}{}
+	return ch, func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		delete(b.subs, ch)
+	}
+}
+
+func (b *broadcaster) publish(ev boardEvent) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.latest = &ev
+	for ch := range b.subs {
+		// Seul publish envoie, sous le verrou : après la vidange, la place est libre.
+		select {
+		case <-ch:
+		default:
+		}
+		ch <- ev
+	}
+}
+
+// run relit le tableau à l'ouverture puis à chaque changement signalé par src, jusqu'à la fin
+// de ctx.
+func (b *broadcaster) run(ctx context.Context, src BoardSource) {
+	refresh := func() { b.publish(readBoardEvent(ctx, src)) }
+	refresh()
+	if err := src.Watch(ctx, refresh); err != nil && ctx.Err() == nil {
+		slog.Error("suivi du tableau arrêté", "erreur", err)
+	}
+}
+
+func readBoardEvent(ctx context.Context, src BoardSource) boardEvent {
+	snap, err := src.Read(ctx)
+	if err != nil {
+		return errorEvent(err.Error())
+	}
+	data, err := json.Marshal(toBoardJSON(snap, time.Now()))
+	if err != nil {
+		return errorEvent("tableau illisible : " + err.Error())
+	}
+	return boardEvent{name: "board", data: data}
+}
+
+func errorEvent(msg string) boardEvent {
+	data, _ := json.Marshal(map[string]string{"error": msg})
+	return boardEvent{name: "error", data: data}
+}

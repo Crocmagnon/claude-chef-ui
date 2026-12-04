@@ -1,9 +1,16 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"fmt"
+	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestListenRefusesOpenDir(t *testing.T) {
@@ -60,5 +67,90 @@ func TestListenKeepsNonSocket(t *testing.T) {
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Errorf("fichier ordinaire supprimé : %v", err)
+	}
+}
+
+type fakePurger struct {
+	err    error
+	before chan time.Time
+}
+
+func (f *fakePurger) Purge(_ context.Context, before time.Time) (int, int, error) {
+	f.before <- before
+	if f.err != nil {
+		return 0, 0, f.err
+	}
+	return 2, 1, nil
+}
+
+func capturedLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
+// runPurge lance purgeEvery et rend sa fin ; elle doit suivre l'annulation de ctx.
+func runPurge(t *testing.T, p purger, every time.Duration) (context.CancelFunc, <-chan struct{}) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		purgeEvery(ctx, p, every)
+	}()
+	return cancel, done
+}
+
+func waitStopped(t *testing.T, cancel context.CancelFunc, done <-chan struct{}) {
+	t.Helper()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("purgeEvery ne s'arrête pas avec son contexte")
+	}
+}
+
+func TestPurgeEveryPurgesAtOnceThenPeriodically(t *testing.T) {
+	logs := capturedLogs(t)
+	p := &fakePurger{before: make(chan time.Time)}
+	start := time.Now()
+	cancel, done := runPurge(t, p, 10*time.Millisecond)
+	for i := range 2 {
+		select {
+		case before := <-p.before:
+			if d := start.Add(-30 * 24 * time.Hour).Sub(before); d > time.Second || d < -time.Second {
+				t.Errorf("purge %d avant %v, attendu il y a 30 jours", i, before)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("purge %d jamais faite", i)
+		}
+	}
+	go func() {
+		for range p.before {
+		}
+	}()
+	waitStopped(t, cancel, done)
+	close(p.before)
+	if !strings.Contains(logs.String(), `msg="purge du tableau" points=2 faits=1`) {
+		t.Errorf("journal %q", logs.String())
+	}
+}
+
+func TestPurgeEverySilentWhenBaseMissing(t *testing.T) {
+	logs := capturedLogs(t)
+	p := &fakePurger{err: fmt.Errorf("base absente : %w", fs.ErrNotExist), before: make(chan time.Time, 1)}
+	cancel, done := runPurge(t, p, time.Hour)
+	select {
+	case <-p.before:
+	case <-time.After(2 * time.Second):
+		t.Fatal("purge jamais tentée")
+	}
+	waitStopped(t, cancel, done)
+	if logs.Len() != 0 {
+		t.Errorf("journal %q, attendu rien", logs.String())
 	}
 }

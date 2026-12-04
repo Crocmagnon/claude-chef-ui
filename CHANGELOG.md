@@ -13,6 +13,15 @@
 - Les URL `http://` et `https://` des messages sont cliquables (ouverture dans un nouvel onglet),
   y compris dans les commandes `!` et `/` et dans la partie `(url)` d'un lien markdown ; la
   ponctuation finale reste hors du lien.
+- Le serveur sert le tableau du chef, lu dans la base SQLite de `chef-board` (option `-db`,
+  variable `CHEF_BOARD_DB`, défaut `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/board.db`) :
+  `GET /api/board` en JSON et `GET /api/board/stream` en SSE, poussé à chaque changement. Une
+  base absente ou illisible donne un 502 (ou `event: error`) qui dit quoi faire, sans empêcher le
+  démarrage ; le serveur la reprend seul dès qu'elle est lisible. Il purge au démarrage puis
+  toutes les heures les points fermés et les faits de plus de 30 jours (journal `purge du
+  tableau`).
+- La police Inter 4.1 (SIL OFL 1.1) est embarquée et servie sous `/fonts/inter.woff2`, avec sa
+  licence ; la CSP autorise `font-src 'self'`.
 - Le transcript rend les lignes à balises du terminal au lieu du XML brut : fin de tâche ou de
   sous-agent en arrière-plan (son résumé, y compris sous la forme de pièce jointe en file),
   commandes `!` et leur sortie, commandes `/` avec leurs arguments, sortie des commandes locales.
