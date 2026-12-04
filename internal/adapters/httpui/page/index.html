@@ -1050,7 +1050,8 @@ function renderList() {
   $("empty").hidden = !loaded || live.length + ended.length > 0 || chef !== null;
   // Le bouton qui déplie les sessions sur écran étroit compte celles qui ne sont pas terminées.
   const running = live.length + (chef && chef.state.key !== "done" && chef.state.key !== "stopped" ? 1 : 0);
-  $("side-toggle").textContent = "Sessions (" + running + ")";
+  // Avant la première liste, un compte serait faux (lignes du tableau prises pour orphelines).
+  $("side-toggle").textContent = loaded ? "Sessions (" + running + ")" : "Sessions";
   updateTitle();
 }
 

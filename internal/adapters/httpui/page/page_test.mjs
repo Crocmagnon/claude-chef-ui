@@ -1567,6 +1567,7 @@ test("bouton des sessions : nombre de sessions non terminées, chef compris", as
   const w = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000002", name: "w" });
   const stopped = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000003", name: "old", status: "", live: false });
   const p = page([ok(JSON.stringify([chef, w, stopped])), ok(JSON.stringify([stopped]))], "", undefined, true);
+  assert.equal(p.byId["side-toggle"].textContent, "Sessions");
   await p.tick();
   assert.equal(p.byId["side-toggle"].textContent, "Sessions (2)");
   await p.refresh();
