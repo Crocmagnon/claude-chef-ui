@@ -1043,10 +1043,11 @@ Troisième passation de la session `phase2-build` (04/12, soir ; id précédent 
 suite reprend dans le même worktree (`.claude/worktrees/phase2-build`, repartir de `origin/main`),
 sous le même nom (`phase2-build`, ligne `sessions/phase2-build`), avec un nouvel id à poser sur
 la ligne : l'`id` court (8 caractères) de son entrée dans `claude agents --json` (même cwd). Le
-chef arrête cette session et lance la suite (consigne `rules/handoffs`). Lancement (fish) :
+chef arrête cette session et lance la suite (consigne `rules/handoffs`). Le chef lance la suite
+seulement après la fusion de #44. Lancement (fish) :
 
 ```
-cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/phase2-build; and claude -n phase2-build "Tu es la suite de phase2-build. Lis la section ## Handoff de docs/plans/2026-12-04-phase2-bascule.md (git fetch, repars de origin/main) et le journal .superpowers/sdd/2026-12-04-phase2-bascule/progress.md, puis reprends les fils ouverts."
+cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/phase2-build; and claude -n phase2-build "Tu es la suite de phase2-build. Lis la section ## Handoff (« Troisième passation ») de docs/plans/2026-12-04-phase2-bascule.md (git fetch, repars de origin/main) et le journal .superpowers/sdd/2026-12-04-phase2-bascule/progress.md, puis reprends les fils ouverts."
 ```
 
 **But** : finir la phase 2 par petites PR. Vision de Gabriel (règle du chef
@@ -1079,24 +1080,28 @@ passation : `92c379c` (#38 à #41).
 
 1. #43 (2.10b, bloc « Projets », tête `9d262b4`) et #44 (plan, avec cette passation) : prêtes,
    ma relecture fusionnable ; en relecture chez le chef (`review-43`, `review-44`). Après la
-   fusion de #43 : point `approval` pour le déploiement, puis déployer.
+   fusion de #43 : point `approval` pour le déploiement, puis déployer, puis prévenir le chef
+   pour l'étape 3 de la 2.10.
 2. **Frictions** (demande de Gabriel du 04/12 au soir, `later/vue-web-frictions`, relayée par le
    chef ; design arrêté, ne pas le redemander), une PR, à la place de FRICTIONS.md : collection
-   `frictions` (date, auteur, texte d'une ligne) dans le domaine et la base (migration v3 : même ordre de déploiement que la v2), `chef-board friction add <id>
-   --as <session> --text …` ouverte à toutes les sessions, bloc replié sur la page, la plus
-   récente d'abord. Écrire depuis la page viendra plus tard (`later/vue-web-ecrire-depuis-page`),
-   rien à faire maintenant. Prévoir le moyen d'importer les 41 lignes de
-   `~/Projects/github.com/Crocmagnon/chef-board/FRICTIONS.md` (forme `- AAAA-MM-JJ : texte`, une
-   date suivie de « (soir) », pas d'auteur) : l'import existant refuse une base non vide, donc
-   probablement une commande dédiée ; c'est le chef qui lance l'import et supprime le fichier
-   après le déploiement, puis met à jour `chef.md` par PR dotfiles.
+   `frictions` (date, auteur, texte d'une ligne) dans le domaine et la base (migration v3 : même
+   ordre de déploiement que la v2), `chef-board friction add <id> --as <session> --text …` ouverte à
+   toutes les sessions, bloc replié sur la page, la plus récente d'abord. Écrire depuis la page
+   viendra plus tard (`later/vue-web-ecrire-depuis-page`), rien à faire maintenant. Prévoir le moyen
+   d'importer `~/Projects/github.com/Crocmagnon/chef-board/FRICTIONS.md` (au 04/12 : 41 lignes
+   `- AAAA-MM-JJ : texte`, pas d'auteur ; 6 portent une précision entre parenthèses après la date,
+   « (soir) » ×5 et « (23 h 45) » ×1, que l'import doit accepter) : l'import existant refuse une base
+   non vide, donc probablement une commande dédiée ; c'est le chef qui lance l'import et supprime le
+   fichier après le déploiement, puis met à jour `chef.md` par PR dotfiles.
 3. **Favicon** pour la page (`later/vue-web-favicon`), une PR.
 4. Puis les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
    résumé de son rapport (`<session>/subagents/agent-<id>.meta.json`, champ `description`),
    proposée au chef pour après la 2.10.
-5. 2.8, étape 6 : supprimer l'artifact gelé une semaine après le gel, sur le oui de Gabriel.
+5. **2.9 bureau** (à partir du 07/12, section « Tâche 2.9 ») : attend la décision et la date de
+   Gabriel.
+6. 2.8, étape 6 : supprimer l'artifact gelé une semaine après le gel, sur le oui de Gabriel.
    D'ici là, ne plus y écrire (gelé depuis 2026-12-04T17:40:25Z, 18:40:25 à Paris).
-6. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
+7. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
    sous `.claude/worktrees/agent-*` (13 au 04/12, `git worktree list`).
 
 **Pinailles laissées de côté** (relectures du 04/12, à ne pas rouvrir sans raison) : nom d'un
@@ -1114,6 +1119,6 @@ dans sa propre ligne de commande.
 gelé (zéro ressource : « Aucune ressource suivie. », repris dans #41) ; l'enquête sur l'OOM de
 18:58.
 
-Le journal SDD (`.superpowers/sdd/2026-12-04-phase2-bascule/progress.md`) a l'historique
-jusqu'à la deuxième passation. `.superpowers/` est ignoré par git et n'existe que dans ce
-worktree : ne pas le supprimer sans copier le dossier SDD.
+Le journal SDD (`.superpowers/sdd/2026-12-04-phase2-bascule/progress.md`) a l'historique.
+`.superpowers/` est ignoré par git et n'existe que dans ce worktree : ne pas le supprimer sans
+copier le dossier SDD.
