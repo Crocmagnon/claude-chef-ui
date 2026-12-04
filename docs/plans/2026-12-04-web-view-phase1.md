@@ -20,9 +20,9 @@ l'artifact.
 **Technique :** Go 1.27 (bibliothèque standard seulement), HTML/CSS/JS sans dépendance, Caddy 2.11
 (paquet Arch, déjà installé par arch-config), systemd utilisateur, chezmoi.
 
-**Spec :** `https://github.com/Crocmagnon/chef-board/blob/main/docs/plans/2026-12-04-web-view-study.md` (voie B, choix de Gabriel, résultats de la
-phase 0). Prototype de référence, **pas à copier tel quel** :
-`docs/plans/2026-12-04-web-view-phase0/main.go`.
+**Spec :** `docs/plans/2026-12-04-web-view-study.md` du dépôt local `chef-board` (non publié ;
+voie B, choix de Gabriel, résultats de la phase 0). Prototype de référence, **pas à copier tel
+quel** : `docs/plans/2026-12-04-web-view-phase0/main.go`, au même endroit.
 
 ## Décisions de Gabriel (04/12)
 
