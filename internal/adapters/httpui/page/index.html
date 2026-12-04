@@ -499,14 +499,16 @@ function inline(parent, t) {
       LINK.lastIndex = at;
       const m = LINK.exec(t);
       if (m) {
+        // Lu avant la récursion : l'appel imbriqué réutilise LINK et remet lastIndex à 0.
+        const end = LINK.lastIndex;
         if (c === "!") {
-          buf += t.slice(i, LINK.lastIndex);
+          buf += t.slice(i, end);
         } else {
           flush();
           inline(parent, m[1]);
           buf += " (" + m[2] + ")";
         }
-        i = LINK.lastIndex;
+        i = end;
         continue;
       }
     }

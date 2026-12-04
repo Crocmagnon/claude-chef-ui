@@ -132,6 +132,8 @@ const cases = {
   "délimiteurs sans fermeture": ["**x et `y et _z", "<p>**x et `y et _z</p>"],
   "un \\* devient *": ["\\*a\\* \\b", "<p>*a* \\b</p>"],
   "un lien devient du texte": ["[doc](http://h/p) et ![i](u)", "<p>doc (http://h/p) et ![i](u)</p>"],
+  "un [ sans lien dans le texte d'un lien": ["[a [b](c)", "<p>a [b (c)</p>"],
+  "une image dans un lien": ["[![b](i)](l)", "<p>![b (i)](l)</p>"],
   "une ligne > interrompt un paragraphe": ["a\n> b", "<p>a</p><blockquote><p>b</p></blockquote>"],
   "CRLF": ["a\r\nb\r\n\r\nc", "<p>a<br>b</p><p>c</p>"],
   "chaîne vide": ["", ""],
