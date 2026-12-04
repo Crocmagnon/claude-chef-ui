@@ -281,7 +281,6 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   padding: 1rem 1.6rem .8rem;
   border-bottom: 1px solid var(--line);
 }
-.view-head h1 { margin: 0; font-size: 24px; letter-spacing: -.01em; }
 .heading { display: flex; flex: 1; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; min-width: 0; }
 #title-name {
   min-width: 0;
@@ -308,9 +307,156 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 }
 #conn[data-state="live"]::before { background: var(--done); }
 #conn[data-state="retry"]::before { background: var(--you); }
-#board-error { margin: 1rem 1.6rem 0; }
-#board { padding: 1rem 1.6rem 2rem; overflow-y: auto; }
-.placeholder { margin: 0; color: var(--muted); }
+#board-error { margin: 14px 14px 0; }
+#board { flex: 1; min-height: 0; padding-bottom: 1.5rem; overflow-y: auto; }
+/* Flux coupé : le dernier tableau reste affiché, visiblement passé. */
+#board.stale { opacity: .6; }
+.placeholder { margin: 0; padding: 0 1.6rem; color: var(--muted); }
+
+/* Tableau : en-tête */
+.hero { padding: 1.3rem 1.6rem .3rem; }
+.hero-top { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.hero h1 { margin: 0; font-size: clamp(24px, 2.6vw, 32px); line-height: 1.15; letter-spacing: -.02em; }
+#board-checked { margin-left: auto; font-size: 12.5px; color: var(--faint); white-space: nowrap; }
+.figs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: 14.5px; color: var(--muted); }
+.figs:empty { display: none; }
+.figs b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.figs .run b { color: var(--run); }
+.figs .hold b { color: var(--hold); }
+.figs .done b { color: var(--done); }
+.word {
+  max-width: 72ch;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--glass-card);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.word small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--faint); }
+
+/* Tableau : colonnes et panneaux */
+.board-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  padding: 1rem 1.6rem;
+}
+.col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; }
+.pane { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass-card); }
+.pane h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 16px;
+  letter-spacing: -.01em;
+}
+.pane h2 small { font-size: 12.5px; font-weight: 500; color: var(--faint); }
+.empty-note { margin: 0; font-size: 14px; color: var(--faint); }
+
+/* Points qui t'attendent */
+.pt {
+  margin-bottom: 8px;
+  border: 1px solid color-mix(in srgb, var(--you) 22%, transparent);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--you) 8%, var(--glass-card));
+}
+.pt:last-child { margin-bottom: 0; }
+.pt > summary { display: block; padding: 10px 12px; list-style: none; cursor: pointer; }
+.pt > summary::-webkit-details-marker { display: none; }
+.pt[open] > summary { border-bottom: 1px dashed color-mix(in srgb, var(--you) 25%, transparent); }
+.pt .top { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; overflow-wrap: anywhere; }
+.pt .top .age { margin-left: auto; }
+.pt .t { display: block; margin-top: 5px; font-size: 15.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.prio { padding: 0 7px; border-radius: 6px; background: var(--you); color: var(--badge-ink); font-size: 12px; font-weight: 700; }
+.prio.p2 { background: color-mix(in srgb, var(--you) 62%, var(--idle)); }
+.prio.p3 { background: color-mix(in srgb, var(--you) 32%, var(--idle)); }
+.prio.p0 { border: 1px dashed var(--faint); background: transparent; color: var(--muted); }
+.kind { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.sess { font: 12.5px var(--mono); color: var(--muted); }
+.pt-body { display: grid; gap: 8px; padding: 9px 12px 12px; font-size: 14px; }
+.ctx { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; color: var(--muted); overflow-wrap: anywhere; }
+.reply code { padding: 2px 7px; border-radius: 6px; background: var(--code-bg); font: 12.5px var(--mono); color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.copy {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--glass-card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.copy:hover { border-color: color-mix(in srgb, var(--run) 45%, var(--line)); }
+
+/* Listes : faits, plus tard, consignes, notes */
+.lst { margin: 0; padding: 0; list-style: none; }
+.lst > li { border-top: 1px solid var(--line); font-size: 14px; }
+.lst > li:first-child { border-top: 0; }
+.entry { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; }
+.entry::before { content: ""; flex: none; width: .8em; color: var(--faint); font-size: 11px; }
+summary.entry { list-style: none; cursor: pointer; }
+summary.entry::-webkit-details-marker { display: none; }
+summary.entry::before { content: "▸"; }
+details[open] > summary.entry::before { content: "▾"; }
+.entry .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details[open] > summary.entry .title { white-space: normal; overflow-wrap: anywhere; }
+.when { font-size: 12.5px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.due {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--you) 13%, transparent);
+  color: var(--you);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.entry-text {
+  padding: 0 0 8px calc(.8em + 8px);
+  font-size: 13.5px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.grp {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 14px 0 2px;
+  padding-bottom: 5px;
+  border-bottom: 2px solid color-mix(in srgb, var(--hold) 35%, var(--line));
+  font-size: 14.5px;
+  font-weight: 700;
+}
+h2 + .grp { margin-top: 0; }
+.grp-name { min-width: 0; overflow-wrap: anywhere; }
+.grp-count {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hold) 14%, transparent);
+  color: var(--hold);
+  font-size: 12px;
+  font-weight: 600;
+}
+.res { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 5px 0; font-size: 14px; overflow-wrap: anywhere; }
+.res + .res { border-top: 1px solid var(--line); }
+.res .when { white-space: normal; }
+.res b { min-width: 0; }
+.res .chip { white-space: normal; overflow-wrap: anywhere; }
+.entry .when { max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.folds { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0 1.6rem; }
+.fold > summary { padding: 6px 2px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.fold > summary:hover { color: var(--ink); }
+.fold > .lst { padding: 4px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--glass-card); }
+@media (max-width: 1100px) {
+  .board-grid { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* Transcript */
 #transcript { flex: 1; overflow-y: auto; padding: 1.3rem 1.6rem 3rem; }
@@ -448,8 +594,10 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   aside.folded > :not(.side-head) { display: none; }
   main { min-height: 85vh; }
   .view-head { padding: .8rem 1rem; }
-  #transcript, #board { padding-left: 1rem; padding-right: 1rem; overflow: visible; }
-  #board-error { margin: 1rem 1rem 0; }
+  #transcript { padding-left: 1rem; padding-right: 1rem; overflow: visible; }
+  #board { overflow: visible; }
+  .hero, .board-grid, .folds, .placeholder { padding-left: 1rem; padding-right: 1rem; }
+  #board-error { margin: 8px 8px 0; }
 }
 </style>
 </head>
@@ -475,9 +623,15 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 </aside>
 <main>
   <section id="board-view" class="glass view">
-    <header class="view-head"><h1>Tableau</h1></header>
-    <div id="board-error" class="error"></div>
-    <div id="board"><p class="placeholder">Le contenu du tableau s'affichera ici.</p></div>
+    <div id="board-error" class="error" role="status"></div>
+    <div id="board">
+      <header class="hero">
+        <div class="hero-top"><h1 id="board-title">Tableau</h1><span id="board-checked"></span></div>
+        <div id="board-figs" class="figs"></div>
+        <div id="board-word"></div>
+      </header>
+      <div id="board-body"><p class="placeholder">Chargement du tableau…</p></div>
+    </div>
   </section>
   <section id="session-view" class="glass view" hidden>
     <header class="view-head">
@@ -566,9 +720,14 @@ function formatReset(iso, now = Date.now()) {
   return PARIS_DATE.format(d) + " " + time;
 }
 
-function usageAge(iso, now = Date.now()) {
+// « à l'instant », « il y a 5 min », ou "" pour une date illisible.
+function ago(iso, now = Date.now()) {
   const a = age(iso, now);
-  return "mis à jour " + (a === "à l'instant" ? a : "il y a " + a);
+  return a === "" || a === "à l'instant" ? a : "il y a " + a;
+}
+
+function usageAge(iso, now = Date.now()) {
+  return "mis à jour " + ago(iso, now);
 }
 
 const usageStale = (iso, now = Date.now()) => now - Date.parse(iso) > STALE_AFTER_MS;
@@ -799,10 +958,12 @@ function renderList() {
   $("done-group").hidden = ended.length === 0;
   $("empty").hidden = !loaded || live.length + ended.length > 0 || chef !== null;
   updateTitle();
+  renderFigs();
 }
 
 function updateAges() {
   for (const a of document.querySelectorAll(".age")) a.textContent = age(a.dataset.at);
+  for (const a of document.querySelectorAll(".ago")) a.textContent = a.dataset.prefix + ago(a.dataset.at);
 }
 
 // La liste n'est reconstruite que si elle a changé : la reconstruire perdrait un clic en cours
@@ -821,12 +982,12 @@ async function refreshList() {
       loaded = true;
       renderList();
       listText = text;
-    } else {
-      updateAges();
     }
   } catch (e) {
     $("list-error").textContent = "Liste indisponible : " + e.message;
   } finally {
+    // La liste sert d'horloge aux âges, ceux du tableau compris, même serveur injoignable.
+    updateAges();
     setTimeout(refreshList, 3000);
   }
 }
@@ -840,37 +1001,346 @@ function updateTitle() {
   $("title-cwd").textContent = c ? c.where : "";
 }
 
-// Tableau du chef : poussé en entier par /api/board/stream. Son contenu arrive à la tâche 2.6 ;
-// ici, la pastille des points ouverts et les cartes de session.
-function renderBoard() {
+// Tableau du chef : poussé en entier par /api/board/stream, reconstruit à chaque envoi.
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+// Instant d'une date, ou fallback pour une date absente ou illisible.
+const timeOr = (iso, fallback) => {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? t : fallback;
+};
+const PRIORITIES = new Set([1, 2, 3]);
+const prioRank = (p) => (PRIORITIES.has(p.priority) ? p.priority : 4);
+
+// Priorité 1, 2, 3 puis non triés ; à égalité, le plus ancien d'abord, sans date en dernier.
+function sortPoints(points) {
+  return [...points].sort((a, b) => prioRank(a) - prioRank(b) || cmp(timeOr(a.createdAt, Infinity), timeOr(b.createdAt, Infinity)));
+}
+
+// Faits du jour civil de Paris et des jours précédents, les plus récents d'abord ; now : date ISO
+// ou nombre de millisecondes.
+function doneToday(done, now) {
+  const day = parisDay(new Date(now).toISOString());
+  const newest = [...done].sort((a, b) => cmp(timeOr(b.at, -Infinity), timeOr(a.at, -Infinity)));
+  return {
+    today: newest.filter((d) => parisDay(d.at) === day),
+    earlier: newest.filter((d) => parisDay(d.at) !== day),
+  };
+}
+
+const OTHERS = "Autres";
+const LATER_RANK = new Map([["commitment", 1], ["idea", 2]]);
+const laterRank = (it) => (it.due ? 0 : LATER_RANK.get(it.kind) ?? 3);
+
+// Plus tard groupé par projet, groupes par ordre alphabétique, « Autres » (sans projet) en dernier ;
+// dans un groupe : les datées par échéance, puis les engagements, puis les idées.
+function groupLater(items) {
+  const groups = new Map();
+  for (const it of items) {
+    const k = it.project || "";
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(it);
+  }
+  const names = [...groups.keys()].filter((k) => k).sort((a, b) => a.localeCompare(b, "fr"));
+  if (groups.has("")) names.push("");
+  const order = (a, b) => laterRank(a) - laterRank(b) || (a.due && b.due ? cmp(a.due, b.due) : 0);
+  return names.map((k) => ({ project: k || OTHERS, items: [...groups.get(k)].sort(order) }));
+}
+
+function headline(openCount) {
+  if (openCount === 0) return "Rien ne t'attend";
+  if (openCount === 1) return "1 point t'attend";
+  return openCount + " points t'attendent";
+}
+
+// Compteurs de l'en-tête ; cards : les cartes des sessions vivantes, chef compris.
+function counters(cards, done, now) {
+  const inState = (key) => cards.filter((c) => c.state.key === key).length;
+  return {
+    sessions: cards.length,
+    travaillent: inState("run"),
+    attendent: inState("hold"),
+    faitsAujourdhui: doneToday(done, now).today.length,
+  };
+}
+
+// Dépliés et « Voir les N autres » ouverts, gardés d'un tableau reçu au suivant.
+const boardOpen = new Set();
+const setOpen = (key, on) => (on ? boardOpen.add(key) : boardOpen.delete(key));
+
+function remembered(details, key) {
+  details.open = boardOpen.has(key);
+  details.addEventListener("toggle", () => setOpen(key, details.open));
+  return details;
+}
+
+function agoSpan(prefix, iso) {
+  const s = el("span", "ago", prefix + ago(iso));
+  s.dataset.at = iso;
+  s.dataset.prefix = prefix;
+  return s;
+}
+
+function linkified(tag, cls, text) {
+  const e = el(tag, cls);
+  linkify(e, text);
+  return e;
+}
+
+// Les shown premiers éléments, puis « Voir les N autres » qui déplie le reste sur place.
+function expandable(parent, items, shown, key, row) {
+  const list = el("ul", "lst");
+  parent.append(list);
+  const fill = () => list.replaceChildren(...(boardOpen.has(key) ? items : items.slice(0, shown)).map(row));
+  fill();
+  if (items.length <= shown) return;
+  const more = el("button", "more");
+  more.type = "button";
+  const rest = items.length - shown;
+  const label = () => {
+    more.textContent = boardOpen.has(key) ? "Voir moins" : rest === 1 ? "Voir 1 autre" : "Voir les " + rest + " autres";
+  };
+  label();
+  more.addEventListener("click", () => {
+    setOpen(key, !boardOpen.has(key));
+    fill();
+    label();
+  });
+  parent.append(more);
+}
+
+// Une ligne de liste : titre et repères sur une ligne, texte dépliable s'il y en a un.
+function entry(key, title, meta, text) {
+  const li = el("li");
+  const head = el(text ? "summary" : "div", "entry");
+  head.append(el("span", "title", title || "(sans titre)"), ...meta.filter(Boolean));
+  if (!text) {
+    li.append(head);
+    return li;
+  }
+  const d = remembered(el("details"), key);
+  d.append(head, linkified("div", "entry-text", text));
+  li.append(d);
+  return li;
+}
+
+const when = (text) => (text ? el("span", "when", text) : null);
+const DUE = /^(\d{4})-(\d{2})-(\d{2})$/;
+// Échéance « AAAA-MM-JJ », date sans heure : « JJ/MM », sans passer par le fuseau.
+function dueChip(due) {
+  if (!due) return null;
+  const m = DUE.exec(due);
+  return el("span", "due", m ? m[3] + "/" + m[2] : due);
+}
+
+// « ven. 04/12 14:20 » à Paris, "" pour une date absente ou illisible.
+const parisWhen = (iso) => (validDate(iso) ? PARIS_DATE.format(new Date(iso)) + " " + parisTime(iso) : "");
+
+const KINDS = new Map([["question", "question"], ["decision", "décision"], ["approval", "accord"], ["pr", "PR"], ["trial", "essai"]]);
+
+function section(cls, title, note) {
+  const s = el("section", "pane " + cls);
+  const h = el("h2", "", title);
+  if (note !== undefined) h.append(el("small", "", String(note)));
+  s.append(h);
+  return s;
+}
+
+function copyButton(text) {
+  const b = el("button", "copy", "Copier");
+  b.type = "button";
+  b.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      b.textContent = "Copié";
+    } catch (_) {
+      b.textContent = "Copie impossible";
+    }
+  });
+  return b;
+}
+
+// Un point : priorité, sorte, session, âge, titre ; déplié : contexte, où répondre, commande à copier.
+function pointCard(p) {
+  const d = remembered(el("details", "pt"), "pt:" + p.id);
+  const s = el("summary");
+  const top = el("span", "top");
+  const prio = PRIORITIES.has(p.priority) ? p.priority : 0;
+  top.append(el("span", "prio p" + prio, prio ? "P" + prio : "à trier"));
+  if (p.kind) top.append(el("span", "kind", KINDS.get(p.kind) || p.kind));
+  if (p.session) top.append(el("span", "sess", p.session));
+  if (validDate(p.createdAt)) top.append(ageSpan(p.createdAt));
+  s.append(top, el("span", "t", p.title || "(sans titre)"));
+  d.append(s);
+
+  const body = el("div", "pt-body");
+  if (p.context) body.append(linkified("div", "ctx", p.context));
+  // Seul claude attach se copie : un « où répondre » libre (« sur la forge ») n'est pas une commande.
+  const cmd = p.sessionId ? "claude attach " + p.sessionId : "";
+  if (p.where || cmd) {
+    const reply = el("div", "reply");
+    reply.append(el("span", "", "Où répondre :"));
+    if (p.where && p.where !== cmd) reply.append(linkified("span", "", p.where));
+    if (cmd) reply.append(el("code", "", cmd), copyButton(cmd));
+    body.append(reply);
+  }
+  if (body.hasChildNodes()) d.append(body);
+  return d;
+}
+
+function resourceRow(r) {
+  const row = el("div", "res");
+  row.append(el("b", "", r.name || r.id));
+  row.append(el("span", "chip " + (r.holder ? "run" : "done"), r.holder || "libre"));
+  if (r.queue && r.queue.length) row.append(el("span", "when", "puis " + r.queue.join(", ")));
+  if (r.note) row.append(linkified("span", "when", r.note));
+  return row;
+}
+
+function foldList(title, items, row) {
+  if (!items.length) return null;
+  const d = remembered(el("details", "fold"), "fold:" + title);
+  const list = el("ul", "lst");
+  list.append(...items.map(row));
+  d.append(el("summary", "", title + " (" + items.length + ")"), list);
+  return d;
+}
+
+const doneRow = (stamp) => (d) => entry("done:" + d.id, d.title, [when(stamp(d.at))], d.text);
+
+function boardBody(now) {
+  const days = doneToday(board.done, now);
+  const left = el("div", "col");
+  const waiting = section("waiting", "T'attend", "par priorité");
+  const points = sortPoints(board.points.filter((p) => p.open));
+  if (points.length) waiting.append(...points.map(pointCard));
+  else waiting.append(el("p", "empty-note", "Rien ne t'attend."));
+  const today = section("done-today", "Fait aujourd'hui", days.today.length);
+  if (days.today.length) expandable(today, days.today, 5, "more:done", doneRow(parisTime));
+  else today.append(el("p", "empty-note", "Rien pour l'instant."));
+  left.append(waiting, today);
+
+  const right = el("div", "col");
+  const later = section("later", "Plus tard", "par projet");
+  const groups = groupLater(board.later);
+  for (const g of groups) {
+    const head = el("div", "grp");
+    head.append(el("span", "grp-name", g.project), el("span", "grp-count", String(g.items.length)));
+    later.append(head);
+    expandable(later, g.items, 3, "more:later:" + g.project, (it) =>
+      entry("later:" + it.id, it.title, [dueChip(it.due), when(it.when)], it.text));
+  }
+  if (!groups.length) later.append(el("p", "empty-note", "Rien de prévu."));
+  right.append(later);
+  if (board.resources.length) {
+    const res = section("resources", "Ressources");
+    res.append(...board.resources.map(resourceRow));
+    right.append(res);
+  }
+
+  const grid = el("div", "board-grid");
+  grid.append(left, right);
+  const folds = el("div", "folds");
+  folds.append(...[
+    foldList("Consignes", board.rules, (r) => entry("rule:" + r.id, r.title, [when(r.given)], r.text)),
+    foldList("Notes", board.notes, (n) => entry("note:" + n.id, n.title, [], n.text)),
+    foldList("Jours précédents", days.earlier, doneRow(parisWhen)),
+  ].filter(Boolean));
+  return [grid, folds];
+}
+
+function renderFigs(now = Date.now()) {
+  if (!board) {
+    $("board-figs").replaceChildren();
+    return;
+  }
+  const c = counters([joined.chef, ...joined.live].filter(Boolean), board.done, now);
+  const fig = (cls, n, one, many) => {
+    const s = el("span", cls);
+    s.append(el("b", "", String(n)), document.createTextNode(" " + (n === 1 ? one : many)));
+    return s;
+  };
+  $("board-figs").replaceChildren(
+    fig("", c.sessions, "session", "sessions"),
+    fig("run", c.travaillent, "travaille", "travaillent"),
+    fig("hold", c.attendent, "attend", "attendent"),
+    fig("done", c.faitsAujourdhui, "fait aujourd'hui", "faits aujourd'hui"),
+  );
+}
+
+function renderBoard(now = Date.now()) {
   const n = board ? board.points.filter((p) => p.open).length : 0;
   $("board-badge").textContent = String(n);
   $("board-badge").hidden = n === 0;
+  renderFigs(now);
+  if (!board) return;
+  $("board-title").textContent = headline(n);
+  const chef = board.chef || {};
+  $("board-checked").replaceChildren(...(validDate(chef.checkedAt) ? [agoSpan("sessions vues ", chef.checkedAt)] : []));
+  const word = [];
+  if (chef.word) {
+    const p = linkified("p", "word", chef.word);
+    const t = parisTime(chef.wordAt);
+    p.append(el("small", "", t ? "le chef, " + t : "le chef"));
+    word.push(p);
+  }
+  $("board-word").replaceChildren(...word);
+  $("board-body").replaceChildren(...boardBody(now));
 }
 
-const CLOSED = 2;
+// Flux du tableau : boardAt est la réception du dernier tableau (pas son readAt) ; boardProblem,
+// le message du bandeau tant qu'aucun tableau n'est revenu.
+let boardSource = null;
+let boardAt = "";
+let boardProblem = "";
+// Contenu du dernier tableau rendu, sans readAt, et jour de Paris du rendu : un envoi identique
+// (reconnexion, écriture sans effet) ne reconstruit rien, pour garder le focus et les replis.
+let boardKey = "";
+const boardKeyOf = (b) => parisDay(new Date().toISOString()) + JSON.stringify({ ...b, readAt: "" });
+
+function renderBoardProblem() {
+  const parts = [];
+  if (boardProblem) {
+    parts.push(document.createTextNode(boardProblem));
+    if (board && boardAt) parts.push(document.createTextNode(" · "), agoSpan("dernier tableau reçu ", boardAt));
+  }
+  $("board-error").replaceChildren(...parts);
+  $("board").classList.toggle("stale", Boolean(boardProblem && board));
+}
 
 function openBoard() {
   const es = new EventSource("/api/board/stream");
+  boardSource = es;
   es.addEventListener("board", (e) => {
+    if (boardSource !== es) return;
     let b;
     try { b = JSON.parse(e.data); } catch (_) { return; }
-    board = b;
-    $("board-error").textContent = "";
-    renderBoard();
-    renderList();
+    boardAt = new Date().toISOString();
+    boardProblem = "";
+    const key = boardKeyOf(b);
+    if (key !== boardKey) {
+      board = b;
+      boardKey = key;
+      renderList();
+      renderBoard();
+    }
+    renderBoardProblem();
   });
   // Le serveur envoie « event: error » avec un message ; une coupure déclenche aussi « error », sans
-  // données. EventSource reprend seul une coupure, mais abandonne sur une réponse non 200.
+  // données : le flux est alors rouvert, comme celui du transcript.
   es.addEventListener("error", (e) => {
+    if (boardSource !== es) return;
     if (e.data) {
       let msg = e.data;
       try { msg = JSON.parse(e.data).error || msg; } catch (_) { /* message brut */ }
-      $("board-error").textContent = "Tableau indisponible : " + msg;
-    } else if (es.readyState === CLOSED) {
-      es.close();
-      setTimeout(openBoard, 5000);
+      boardProblem = "Tableau indisponible : " + msg;
+      renderBoardProblem();
+      return;
     }
+    boardProblem = "Flux du tableau coupé, reconnexion…";
+    renderBoardProblem();
+    es.close();
+    boardSource = null;
+    setTimeout(openBoard, 2000);
   });
 }
 

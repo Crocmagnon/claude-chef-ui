@@ -38,6 +38,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }) {
   const byId = {};
   const timers = [];
   const sources = [];
+  const copied = [];
   const make = (tag) => { const n = new Node(tag); all.push(n); return n; };
   const ctx = {
     document: {
@@ -48,6 +49,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }) {
       querySelectorAll: (sel) => all.filter((n) => sel.startsWith(".") && (n.className || "").split(" ").includes(sel.slice(1))),
     },
     location: { hash },
+    navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
     window: { addEventListener() {} },
     fetch: async (url) => {
       if (url === "/api/usage") {
@@ -70,7 +72,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }) {
   vm.runInContext(script, ctx);
   const tick = () => new Promise((r) => setImmediate(r));
   return {
-    byId, sources, tick,
+    byId, sources, tick, copied,
     // Le flux du transcript ouvert en dernier ; celui du tableau s'ouvre aussi au chargement.
     get tx() { return sources.filter((x) => x.url.includes("/transcript")).at(-1); },
     get board() { return sources.find((x) => x.url === "/api/board/stream"); },
@@ -830,4 +832,253 @@ test("vue : #tableau ou rien montre le tableau, un id ouvre le transcript", () =
   assert.equal(s.byId["board-view"].hidden, true);
   assert.equal(s.byId["session-view"].hidden, false);
   assert.ok(s.tx.url.includes(ID));
+});
+
+// Contenu du tableau. Le 5 déc. 2026, Paris est en UTC+1.
+const MIDNIGHT = "2026-12-05T00:10:00+01:00";
+const ids = (xs) => plain(xs.map((x) => x.id));
+
+test("tableau : sortPoints, priorités 1 à 3 puis non triés, à égalité createdAt croissant", () => {
+  const sortPoints = fns().get("sortPoints");
+  const pts = [
+    { id: "a", priority: 2, createdAt: "2026-12-04T10:00:00Z" },
+    { id: "b", createdAt: "2026-12-04T08:00:00Z" },
+    { id: "c", priority: 1, createdAt: "2026-12-04T11:00:00Z" },
+    { id: "d", priority: 2, createdAt: "2026-12-04T09:00:00Z" },
+    { id: "e", priority: 3 },
+    { id: "f", createdAt: "2026-12-04T07:00:00Z" },
+    { id: "g", priority: 2 },
+  ];
+  assert.deepEqual(ids(sortPoints(pts)), ["c", "d", "a", "g", "e", "f", "b"]);
+  // La liste reçue n'est pas modifiée.
+  assert.equal(pts[0].id, "a");
+});
+
+test("tableau : doneToday compte le jour de Paris, plus récents d'abord", () => {
+  const doneToday = fns().get("doneToday");
+  const done = [
+    { id: "x", at: "2026-12-04T23:05:00Z" },
+    { id: "y", at: "2026-12-04T22:50:00Z" },
+    { id: "z", at: "2026-12-04T23:09:00Z" },
+    { id: "w", at: "illisible" },
+    { id: "v" },
+    { id: "u", at: "2026-12-03T10:00:00Z" },
+  ];
+  const got = doneToday(done, MIDNIGHT);
+  assert.deepEqual(ids(got.today), ["z", "x"]);
+  assert.deepEqual(ids(got.earlier), ["y", "u", "w", "v"]);
+  // now peut aussi être un nombre (Date.now()).
+  assert.deepEqual(ids(doneToday(done, Date.parse(MIDNIGHT)).today), ["z", "x"]);
+});
+
+test("tableau : groupLater, groupes alphabétiques, Autres en dernier, datées puis engagements puis idées", () => {
+  const groupLater = fns().get("groupLater");
+  const items = [
+    { id: "i1", kind: "idea", project: "Vue web" },
+    { id: "o1", kind: "idea" },
+    { id: "c1", kind: "commitment", project: "Vue web" },
+    { id: "d2", kind: "idea", project: "Vue web", due: "2026-12-20" },
+    { id: "l1", kind: "commitment", project: "Liseuses" },
+    { id: "d1", kind: "commitment", project: "Vue web", due: "2026-12-08" },
+    { id: "e1", kind: "idea", project: "Établi" },
+    { id: "o2", kind: "commitment", due: "2026-12-07" },
+  ];
+  const got = groupLater(items);
+  assert.deepEqual(plain(got.map((g) => g.project)), ["Établi", "Liseuses", "Vue web", "Autres"]);
+  assert.deepEqual(ids(got[2].items), ["d1", "d2", "c1", "i1"]);
+  assert.deepEqual(ids(got[3].items), ["o2", "o1"]);
+  assert.deepEqual(plain(groupLater([])), []);
+});
+
+test("tableau : headline", () => {
+  const headline = fns().get("headline");
+  assert.equal(headline(0), "Rien ne t'attend");
+  assert.equal(headline(1), "1 point t'attend");
+  assert.equal(headline(2), "2 points t'attendent");
+});
+
+test("tableau : counters", () => {
+  const counters = fns().get("counters");
+  const card = (key) => ({ state: { key } });
+  const cards = [card("run"), card("run"), card("hold"), card("you"), card("idle")];
+  const done = [{ id: "a", at: "2026-12-04T23:05:00Z" }, { id: "b", at: "2026-12-04T22:50:00Z" }];
+  assert.deepEqual(plain(counters(cards, done, MIDNIGHT)), { sessions: 5, travaillent: 2, attendent: 1, faitsAujourdhui: 1 });
+});
+
+// Un tableau inventé : 2 points, 7 faits aujourd'hui (5 décembre à Paris), un groupe de 4 « plus tard ».
+const NOW5 = Date.parse("2026-12-05T15:00:00+01:00");
+const at5 = (h) => new Date(Date.parse("2026-12-05T00:00:00+01:00") + h * 3600e3).toISOString();
+const CHECKED = new Date(Date.now() - 4 * 60000).toISOString();
+const sampleBoard = () => ({
+  points: [
+    { id: "p-b", session: "atelier", sessionId: "abcd1234", kind: "question", title: "Quelle couleur ?", context: "Voir https://exemple.org/a.", where: "claude attach abcd1234", priority: 2, open: true, createdAt: "2026-12-05T09:00:00Z" },
+    { id: "p-a", session: "jardin", kind: "approval", title: "Redéployer", open: true, priority: 1, createdAt: "2026-12-05T10:00:00Z" },
+  ],
+  sessions: [], resources: [{ id: "r1", name: "Banc d'essai", holder: "atelier", queue: ["jardin"] }],
+  later: [1, 2, 3, 4].map((i) => ({ id: "l" + i, kind: "idea", title: "Idée " + i, project: "Cuisine" })),
+  notes: [{ id: "n1", title: "Une note", text: "texte" }],
+  done: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ id: "f" + i, title: "Fait " + i, at: at5(i) })),
+  rules: [{ id: "c1", title: "Une consigne", given: "le 01/12" }],
+  chef: { word: "Tout va bien.", wordAt: "2026-12-05T13:52:00Z", checkedAt: CHECKED },
+  readAt: "2026-12-05T12:00:00Z",
+});
+const boardPage = () => {
+  const p = page([ok("[]")]);
+  p.board.on.board({ data: JSON.stringify(sampleBoard()) });
+  p.get("renderBoard")(NOW5);
+  return p;
+};
+const texts = (nodes) => plain(nodes.map((n) => n.textContent));
+
+test("tableau : titre, points triés, mot du chef, sessions vues", () => {
+  const p = boardPage();
+  assert.equal(p.byId["board-title"].textContent, "2 points t'attendent");
+  const pts = descendants(p.byId["board-body"], "pt");
+  assert.equal(pts.length, 2);
+  assert.match(pts[0].textContent, /Redéployer/);
+  assert.match(pts[1].textContent, /Quelle couleur/);
+  assert.match(p.byId["board-word"].textContent, /Tout va bien\..*14:52/);
+  assert.equal(p.byId["board-checked"].textContent, "sessions vues il y a 4 min");
+  assert.match(p.byId["board-figs"].textContent, /7 faits aujourd'hui/);
+});
+
+test("tableau : un point déplié donne son contexte avec liens, où répondre et Copier", async () => {
+  const p = boardPage();
+  const pt = descendants(p.byId["board-body"], "pt")[1];
+  assert.equal(pt.tagName, "details");
+  const body = ser(pt);
+  assert.ok(body.includes('<a href="https://exemple.org/a" target="_blank" rel="noopener noreferrer">https://exemple.org/a</a>.'), body);
+  assert.match(pt.textContent, /claude attach abcd1234/);
+  const [copy] = descendants(pt, "copy");
+  assert.equal(copy.textContent, "Copier");
+  copy.listeners.click();
+  await p.tick();
+  assert.deepEqual(plain(p.copied), ["claude attach abcd1234"]);
+  assert.equal(copy.textContent, "Copié");
+});
+
+test("tableau : sans sessionId, « où répondre » est du texte, sans bouton Copier", () => {
+  const p = page([ok("[]")]);
+  const b = sampleBoard();
+  b.points = [{ id: "p", title: "Redéployer", where: "dans la session du chef", open: true }];
+  p.board.on.board({ data: JSON.stringify(b) });
+  const [pt] = descendants(p.byId["board-body"], "pt");
+  assert.match(pt.textContent, /Où répondre :dans la session du chef/);
+  assert.equal(descendants(pt, "copy").length, 0);
+});
+
+test("tableau : Fait aujourd'hui montre 5 faits puis « Voir les 2 autres »", () => {
+  const p = boardPage();
+  const [sec] = descendants(p.byId["board-body"], "done-today");
+  assert.deepEqual(texts(descendants(sec, "title")), ["Fait 7", "Fait 6", "Fait 5", "Fait 4", "Fait 3"]);
+  const [more] = descendants(sec, "more");
+  assert.equal(more.textContent, "Voir les 2 autres");
+  more.listeners.click();
+  assert.equal(descendants(sec, "title").length, 7);
+  assert.equal(more.textContent, "Voir moins");
+  // Un nouveau tableau garde le dépli.
+  p.board.on.board({ data: JSON.stringify(sampleBoard()) });
+  p.get("renderBoard")(NOW5);
+  const [again] = descendants(p.byId["board-body"], "done-today");
+  assert.equal(descendants(again, "title").length, 7);
+});
+
+test("tableau : Plus tard groupé, 3 entrées puis « Voir 1 autre »", () => {
+  const p = boardPage();
+  const [sec] = descendants(p.byId["board-body"], "later");
+  assert.deepEqual(texts(descendants(sec, "grp-name")), ["Cuisine"]);
+  assert.equal(descendants(sec, "title").length, 3);
+  assert.equal(descendants(sec, "more")[0].textContent, "Voir 1 autre");
+  const [res] = descendants(p.byId["board-body"], "resources");
+  assert.match(res.textContent, /Banc d'essai.*atelier.*jardin/);
+});
+
+test("tableau : consignes, notes et jours précédents repliés en bas", () => {
+  const p = boardPage();
+  const folds = descendants(p.byId["board-body"], "fold");
+  assert.deepEqual(plain(folds.map((f) => f.children[0].textContent)), ["Consignes (1)", "Notes (1)"]);
+  assert.ok(folds.every((f) => f.tagName === "details" && !f.open));
+});
+
+test("tableau : un board puis un error, bandeau visible, points gardés, âge compté depuis le board", () => {
+  const p = boardPage();
+  // readAt est vieux de plusieurs heures : l'âge vient de la réception, pas de readAt.
+  p.get("boardAt = new Date(Date.now() - 5 * 60000).toISOString()");
+  p.board.on.error({ data: JSON.stringify({ error: "base absente" }) });
+  const banner = p.byId["board-error"].textContent;
+  assert.match(banner, /Tableau indisponible : base absente/);
+  assert.match(banner, /dernier tableau reçu il y a 5 min/);
+  assert.equal(descendants(p.byId["board-body"], "pt").length, 2);
+  assert.equal(p.byId.board.classes.has("stale"), true);
+  // Un nouveau board efface le bandeau.
+  p.board.on.board({ data: JSON.stringify(sampleBoard()) });
+  assert.equal(p.byId["board-error"].textContent, "");
+  assert.equal(p.byId.board.classes.has("stale"), false);
+});
+
+test("tableau : un flux coupé affiche le bandeau et rouvre le flux", () => {
+  const p = boardPage();
+  p.board.on.error({});
+  assert.match(p.byId["board-error"].textContent, /coupé.*dernier tableau reçu à l'instant/);
+  assert.equal(descendants(p.byId["board-body"], "pt").length, 2);
+});
+
+test("tableau : des dates absentes ou illisibles n'affichent rien et ne cassent pas le rendu", () => {
+  const p = page([ok("[]")]);
+  const b = sampleBoard();
+  b.points = [{ id: "p", title: "Sans date", open: true }, { id: "q", title: "Date folle", open: true, createdAt: "n'importe" }];
+  b.done = [{ id: "d1", title: "Sans at" }, { id: "d2", title: "At fou", at: "xx" }];
+  b.later = [{ id: "l", title: "Échéance folle", due: "bientôt", createdAt: "?" }];
+  b.chef = { word: "Mot", wordAt: "??", checkedAt: "" };
+  b.rules = [{ id: "r", title: "R" }];
+  p.board.on.board({ data: JSON.stringify(b) });
+  const out = ser(p.byId["board-body"]) + ser(p.byId["board-word"]) + p.byId["board-checked"].textContent;
+  assert.doesNotMatch(out, /Invalid|NaN|undefined/);
+  assert.match(out, /Sans date/);
+  assert.match(out, /At fou/);
+  assert.equal(p.byId["board-checked"].textContent, "");
+});
+
+test("tableau : vide", () => {
+  const p = page([ok("[]")]);
+  p.board.on.board({ data: JSON.stringify({ points: [], sessions: [], resources: [], later: [], notes: [], done: [], rules: [], chef: {}, readAt: "" }) });
+  assert.equal(p.byId["board-title"].textContent, "Rien ne t'attend");
+  assert.equal(p.byId["board-word"].textContent, "");
+});
+
+test("tableau : un envoi identique (readAt mis à part) ne reconstruit rien", () => {
+  const p = page([ok("[]")]);
+  const send = (b) => p.board.on.board({ data: JSON.stringify(b) });
+  send(sampleBoard());
+  const [grid] = p.byId["board-body"].children;
+  const [pt] = descendants(grid, "pt");
+  send({ ...sampleBoard(), readAt: "2026-12-05T12:05:00Z" });
+  assert.equal(p.byId["board-body"].children[0], grid);
+  // Après une erreur, le même tableau efface le bandeau sans reconstruire.
+  p.board.on.error({ data: JSON.stringify({ error: "base absente" }) });
+  send(sampleBoard());
+  assert.equal(p.byId["board-error"].textContent, "");
+  assert.equal(p.byId["board-body"].children[0], grid);
+  assert.equal(descendants(p.byId["board-body"], "pt")[0], pt);
+  // Un tableau changé est rendu.
+  const changed = sampleBoard();
+  changed.points[0].title = "Autre couleur ?";
+  send(changed);
+  assert.notEqual(p.byId["board-body"].children[0], grid);
+  assert.match(p.byId["board-body"].textContent, /Autre couleur/);
+});
+
+test("tableau : un point déplié le reste au tableau suivant", () => {
+  const p = page([ok("[]")]);
+  const send = (b) => p.board.on.board({ data: JSON.stringify(b) });
+  send(sampleBoard());
+  const [first] = descendants(p.byId["board-body"], "pt");
+  first.open = true;
+  first.listeners.toggle();
+  const changed = sampleBoard();
+  changed.notes = [];
+  send(changed);
+  const [again] = descendants(p.byId["board-body"], "pt");
+  assert.notEqual(again, first);
+  assert.equal(again.open, true);
 });

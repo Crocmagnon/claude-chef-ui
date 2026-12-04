@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Le tableau du chef s'affiche sur la page, en direct : « N points t'attendent », compteurs
+  (sessions, travaillent, attendent, faits aujourd'hui), mot du chef avec son heure et « sessions
+  vues il y a N min ». À gauche, **T'attend**, trié par priorité puis date, chaque point dépliable
+  (contexte avec liens, où répondre, bouton Copier pour `claude attach`), puis **Fait
+  aujourd'hui** (jour de Paris) : les 5 plus récents, puis « Voir les N autres ». À droite,
+  **Plus tard** groupé par projet (« Autres » en dernier ; datées, engagements, puis idées ;
+  3 entrées par groupe avant « Voir les N autres ») et **Ressources**. Repliés en bas :
+  consignes, notes, jours précédents. Les replis ouverts restent ouverts d'un tableau au suivant.
+  Si le flux se coupe ou que la base est indisponible, un bandeau le dit, le dernier tableau reste
+  affiché, grisé, avec l'âge de sa réception, et le flux est rouvert.
 - La page change de style : fond en dégradé doux (pêche, lilas, menthe ; teintes de nuit en
   sombre), panneaux en verre dépoli, police Inter ; le thème Catppuccin est retiré, transcript
   compris. La barre latérale commence par « Tableau » (pastille du nombre de points ouverts), puis
