@@ -54,12 +54,10 @@ type (
 		Text, Given *string
 	}
 	ProjectPatch struct {
-		Title                       *Title
-		Repo                        *string
-		Phase                       *Line
-		ProgressDone, ProgressTotal *int
-		DoneText, Left              *string
-		Next                        *Line
+		Title *Title
+		Repo  *string
+		Phase *Line
+		Next  *Line
 	}
 	ChefPatch struct {
 		// Word "" efface le mot et sa date.
@@ -342,8 +340,7 @@ func (s *Service) RemoveRule(ctx context.Context, id ID) error {
 	return s.remove(ctx, "consigne", id, Tx.DeleteRule)
 }
 
-// SetProject crée ou fusionne le projet ; la création exige un titre, et l'avancement est vérifié
-// après fusion.
+// SetProject crée ou fusionne le projet ; la création exige un titre. Les étapes ne changent pas.
 func (s *Service) SetProject(ctx context.Context, id ID, p ProjectPatch) error {
 	if err := checkID(string(id)); err != nil {
 		return err
@@ -360,10 +357,6 @@ func (s *Service) SetProject(ctx context.Context, id ID, p ProjectPatch) error {
 		set(&pr.Title, p.Title)
 		set(&pr.Repo, p.Repo)
 		set(&pr.Phase, p.Phase)
-		set(&pr.ProgressDone, p.ProgressDone)
-		set(&pr.ProgressTotal, p.ProgressTotal)
-		set(&pr.DoneText, p.DoneText)
-		set(&pr.Left, p.Left)
 		set(&pr.Next, p.Next)
 		if err := checkProject(pr); err != nil {
 			return fmt.Errorf("projet %s : %w", id, err)
@@ -373,8 +366,75 @@ func (s *Service) SetProject(ctx context.Context, id ID, p ProjectPatch) error {
 	})
 }
 
+// RemoveProject retire le projet et ses étapes.
 func (s *Service) RemoveProject(ctx context.Context, id ID) error {
 	return s.remove(ctx, "projet", id, Tx.DeleteProject)
+}
+
+// AddProjectStep ajoute st à la fin des étapes du projet : son rang est le plus grand rang + 1.
+func (s *Service) AddProjectStep(ctx context.Context, project ID, st ProjectStep) error {
+	if err := validate(checkID(string(st.ID)), checkTitle(st.Title)); err != nil {
+		return fmt.Errorf("étape %s du projet %s : %w", st.ID, project, err)
+	}
+	return s.editProject(ctx, project, func(pr *Project) error {
+		st.Rank = 1
+		for _, o := range pr.Steps {
+			if o.ID == st.ID {
+				return fmt.Errorf("étape %s du projet %s : %w", st.ID, project, ErrExists)
+			}
+			st.Rank = max(st.Rank, o.Rank+1)
+		}
+		pr.Steps = append(slices.Clone(pr.Steps), st)
+		return nil
+	})
+}
+
+// SetProjectStepDone coche (done vrai) ou décoche l'étape ; son rang ne change pas.
+func (s *Service) SetProjectStepDone(ctx context.Context, project, step ID, done bool) error {
+	return s.editProject(ctx, project, func(pr *Project) error {
+		i, err := stepIndex(*pr, step)
+		if err != nil {
+			return err
+		}
+		pr.Steps = slices.Clone(pr.Steps)
+		pr.Steps[i].Done = done
+		return nil
+	})
+}
+
+func (s *Service) RemoveProjectStep(ctx context.Context, project, step ID) error {
+	return s.editProject(ctx, project, func(pr *Project) error {
+		i, err := stepIndex(*pr, step)
+		if err != nil {
+			return err
+		}
+		pr.Steps = slices.Delete(slices.Clone(pr.Steps), i, i+1)
+		return nil
+	})
+}
+
+// editProject applique fn au projet existant id et pose sa date de mise à jour. fn ne modifie
+// pas en place les étapes lues : elles peuvent être partagées avec le Store.
+func (s *Service) editProject(ctx context.Context, id ID, fn func(*Project) error) error {
+	return s.store.Update(ctx, func(tx Tx) error {
+		pr, err := mustGet(tx.Project, "projet", id)
+		if err != nil {
+			return err
+		}
+		if err := fn(&pr); err != nil {
+			return err
+		}
+		pr.UpdatedAt = s.nowUTC()
+		return tx.PutProject(pr)
+	})
+}
+
+func stepIndex(pr Project, step ID) (int, error) {
+	i := slices.IndexFunc(pr.Steps, func(st ProjectStep) bool { return st.ID == step })
+	if i < 0 {
+		return 0, fmt.Errorf("étape %s du projet %s : %w", step, pr.ID, ErrNotFound)
+	}
+	return i, nil
 }
 
 // AddFriction ajoute une friction ; At vaut maintenant s'il est zéro.
@@ -632,12 +692,20 @@ func checkOptionalShortID(id *sessions.ShortID) error {
 }
 
 func checkProject(p Project) error {
-	var progress error
-	if p.ProgressDone < 0 || p.ProgressDone > p.ProgressTotal {
-		progress = fmt.Errorf("avancement invalide : %d/%d (0 ≤ fait ≤ total)", p.ProgressDone, p.ProgressTotal)
+	errs := []error{checkID(string(p.ID)), checkTitle(p.Title), checkLine("phase", p.Phase),
+		checkLine("next", p.Next)}
+	seen := map[ID]bool{}
+	for _, st := range p.Steps {
+		err := validate(checkID(string(st.ID)), checkTitle(st.Title))
+		if seen[st.ID] {
+			err = errors.Join(err, errors.New("identifiant en double"))
+		}
+		seen[st.ID] = true
+		if err != nil {
+			errs = append(errs, fmt.Errorf("étape %q : %w", st.ID, err))
+		}
 	}
-	return validate(checkID(string(p.ID)), checkTitle(p.Title), checkLine("phase", p.Phase),
-		checkLine("next", p.Next), progress)
+	return validate(errs...)
 }
 
 // checkFriction exige une date : sans elle, la friction n'aurait pas de jour sur la page.

@@ -91,18 +91,21 @@ type ruleJSON struct {
 	UpdatedAt string `json:"updatedAt,omitempty"`
 }
 
-// projectJSON garde toujours les deux entiers d'avancement, 0 compris.
+// projectJSON porte toujours ses étapes, dans l'ordre du rang, [] sans étape.
 type projectJSON struct {
-	ID            string `json:"id"`
-	Title         string `json:"title,omitempty"`
-	Repo          string `json:"repo,omitempty"`
-	Phase         string `json:"phase,omitempty"`
-	ProgressDone  int    `json:"progressDone"`
-	ProgressTotal int    `json:"progressTotal"`
-	DoneText      string `json:"doneText,omitempty"`
-	Left          string `json:"left,omitempty"`
-	Next          string `json:"next,omitempty"`
-	UpdatedAt     string `json:"updatedAt,omitempty"`
+	ID        string     `json:"id"`
+	Title     string     `json:"title,omitempty"`
+	Repo      string     `json:"repo,omitempty"`
+	Phase     string     `json:"phase,omitempty"`
+	Steps     []stepJSON `json:"steps"`
+	Next      string     `json:"next,omitempty"`
+	UpdatedAt string     `json:"updatedAt,omitempty"`
+}
+
+type stepJSON struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Done  bool   `json:"done"`
 }
 
 type frictionJSON struct {
@@ -210,9 +213,12 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		})
 	}
 	for _, p := range s.Projects {
+		steps := make([]stepJSON, 0, len(p.Steps))
+		for _, st := range p.Steps {
+			steps = append(steps, stepJSON{ID: string(st.ID), Title: string(st.Title), Done: st.Done})
+		}
 		out.Projects = append(out.Projects, projectJSON{
-			ID: string(p.ID), Title: string(p.Title), Repo: p.Repo, Phase: string(p.Phase),
-			ProgressDone: p.ProgressDone, ProgressTotal: p.ProgressTotal, DoneText: p.DoneText, Left: p.Left,
+			ID: string(p.ID), Title: string(p.Title), Repo: p.Repo, Phase: string(p.Phase), Steps: steps,
 			Next: string(p.Next), UpdatedAt: stamp(p.UpdatedAt),
 		})
 	}

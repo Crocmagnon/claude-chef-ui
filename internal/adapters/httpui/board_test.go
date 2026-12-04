@@ -65,8 +65,9 @@ func TestBoardJSON(t *testing.T) {
 		Done:      []board.DoneItem{{ID: "fait", Title: "Livré", Text: "v0.1", At: t0, UpdatedAt: t0}},
 		Rules:     []board.Rule{{ID: "regle", Title: "Squash", Text: "toujours", Given: "le 01/12", UpdatedAt: t0}},
 		Projects: []board.Project{
-			{ID: "vue-web", Title: "Vue web", Repo: "claude-chef-ui", Phase: "Phase 2", ProgressDone: 3, ProgressTotal: 7, DoneText: "2.0 à 2.8", Left: "la page", Next: "2.10b", UpdatedAt: t0},
-			{ID: "debut", Title: "Pas commencé", ProgressTotal: 4},
+			{ID: "vue-web", Title: "Vue web", Repo: "claude-chef-ui", Phase: "Phase 2", Next: "2.10b", UpdatedAt: t0,
+				Steps: []board.ProjectStep{{ID: "e1", Title: "La base", Done: true, Rank: 1}, {ID: "e3", Title: "La page", Rank: 3}}},
+			{ID: "debut", Title: "Pas commencé"},
 		},
 		Frictions: []board.Friction{{ID: "fr", At: t0, Author: "essai", Text: "Le hook relance tout", CreatedAt: t0, UpdatedAt: t0}},
 		Chef:      board.ChefMeta{Word: "Bonjour", WordAt: t0, CheckedAt: t0, ChefSessionID: "ffff0000", Reminders: "18 h : relance", UpdatedAt: t0},
@@ -101,8 +102,9 @@ func TestBoardJSON(t *testing.T) {
 		"done":      []any{map[string]any{"id": "fait", "title": "Livré", "text": "v0.1", "at": at, "updatedAt": at}},
 		"rules":     []any{map[string]any{"id": "regle", "title": "Squash", "text": "toujours", "given": "le 01/12", "updatedAt": at}},
 		"projects": []any{
-			map[string]any{"id": "vue-web", "title": "Vue web", "repo": "claude-chef-ui", "phase": "Phase 2", "progressDone": 3.0, "progressTotal": 7.0, "doneText": "2.0 à 2.8", "left": "la page", "next": "2.10b", "updatedAt": at},
-			map[string]any{"id": "debut", "title": "Pas commencé", "progressDone": 0.0, "progressTotal": 4.0},
+			map[string]any{"id": "vue-web", "title": "Vue web", "repo": "claude-chef-ui", "phase": "Phase 2", "next": "2.10b", "updatedAt": at,
+				"steps": []any{map[string]any{"id": "e1", "title": "La base", "done": true}, map[string]any{"id": "e3", "title": "La page", "done": false}}},
+			map[string]any{"id": "debut", "title": "Pas commencé", "steps": []any{}},
 		},
 		"frictions": []any{map[string]any{"id": "fr", "at": at, "author": "essai", "text": "Le hook relance tout", "createdAt": at, "updatedAt": at}},
 		"chef":      map[string]any{"word": "Bonjour", "wordAt": at, "checkedAt": at, "chefSessionId": "ffff0000", "reminders": "18 h : relance", "updatedAt": at},

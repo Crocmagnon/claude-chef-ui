@@ -114,6 +114,55 @@ CREATE TABLE frictions (
 	updated_at TEXT NOT NULL
 ) STRICT;
 `,
+	// Les textes « fait » et « reste » de chaque projet deviennent des étapes : chaque morceau
+	// séparé par « ; », fins de ligne changées en espace, espaces autour et point final retirés,
+	// morceaux vides ignorés ; les faites d'abord, puis les restantes, dans l'ordre des textes.
+	// L'avancement saisi est jeté : il se calcule sur les étapes.
+	`
+CREATE TABLE project_steps (
+	project_id TEXT NOT NULL,
+	id TEXT NOT NULL,
+	title TEXT NOT NULL,
+	done INTEGER NOT NULL,
+	rank INTEGER NOT NULL,
+	PRIMARY KEY (project_id, id)
+) STRICT;
+WITH RECURSIVE
+texts(project_id, done, txt) AS (
+	SELECT id, 1, done_text FROM projects
+	UNION ALL
+	SELECT id, 0, left_text FROM projects
+),
+flat(project_id, done, rest) AS (
+	SELECT project_id, done,
+		replace(replace(replace(replace(replace(replace(txt,
+			char(13, 10), ' '), char(10), ' '), char(13), ' '), char(133), ' '), char(8232), ' '),
+			char(8233), ' ') || ';'
+	FROM texts
+),
+pieces(project_id, done, n, piece, rest) AS (
+	SELECT project_id, done, 0, '', rest FROM flat
+	UNION ALL
+	SELECT project_id, done, n + 1, trim(substr(rest, 1, instr(rest, ';') - 1), ' ' || char(9)),
+		substr(rest, instr(rest, ';') + 1)
+	FROM pieces WHERE rest <> ''
+),
+titles(project_id, done, n, title) AS (
+	SELECT project_id, done, n,
+		trim(CASE WHEN piece LIKE '%.' THEN substr(piece, 1, length(piece) - 1) ELSE piece END, ' ' || char(9))
+	FROM pieces WHERE n > 0
+),
+ranked(project_id, title, done, rank) AS (
+	SELECT project_id, title, done, row_number() OVER (PARTITION BY project_id ORDER BY done DESC, n)
+	FROM titles WHERE title <> ''
+)
+INSERT INTO project_steps (project_id, id, title, done, rank)
+SELECT project_id, 'e' || rank, title, done, rank FROM ranked;
+ALTER TABLE projects DROP COLUMN progress_done;
+ALTER TABLE projects DROP COLUMN progress_total;
+ALTER TABLE projects DROP COLUMN done_text;
+ALTER TABLE projects DROP COLUMN left_text;
+`,
 }
 
 // schemaVersion est la version que ce binaire connaît.
@@ -204,7 +253,7 @@ type table[V any] struct {
 
 // tableNames : les tables du tableau, schema_version exclue.
 var tableNames = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects",
-	"frictions", "chef"}
+	"project_steps", "frictions", "chef"}
 
 var pointsT = table[board.Point]{
 	name: "points",
@@ -303,19 +352,36 @@ var rulesT = table[board.Rule]{
 	},
 }
 
+// projectsT ne porte pas les étapes : stepsT les garde, et le Store les joint.
 var projectsT = table[board.Project]{
-	name: "projects",
-	cols: []string{"id", "title", "repo", "phase", "progress_done", "progress_total", "done_text",
-		"left_text", "next", "updated_at"},
+	name:  "projects",
+	cols:  []string{"id", "title", "repo", "phase", "next", "updated_at"},
 	order: "id",
 	values: func(p board.Project) []any {
-		return []any{p.ID, p.Title, p.Repo, p.Phase, p.ProgressDone, p.ProgressTotal, p.DoneText, p.Left,
-			p.Next, ts(p.UpdatedAt)}
+		return []any{p.ID, p.Title, p.Repo, p.Phase, p.Next, ts(p.UpdatedAt)}
 	},
 	scan: func(scan func(...any) error) (p board.Project, err error) {
-		err = scan(&p.ID, &p.Title, &p.Repo, &p.Phase, &p.ProgressDone, &p.ProgressTotal, &p.DoneText,
-			&p.Left, &p.Next, textTime{&p.UpdatedAt})
+		err = scan(&p.ID, &p.Title, &p.Repo, &p.Phase, &p.Next, textTime{&p.UpdatedAt})
 		return p, err
+	},
+}
+
+// stepRow est une étape et le projet qui la porte.
+type stepRow struct {
+	project board.ID
+	board.ProjectStep
+}
+
+var stepsT = table[stepRow]{
+	name:  "project_steps",
+	cols:  []string{"project_id", "id", "title", "done", "rank"},
+	order: "project_id, rank, id",
+	values: func(s stepRow) []any {
+		return []any{s.project, s.ID, s.Title, s.Done, s.Rank}
+	},
+	scan: func(scan func(...any) error) (s stepRow, err error) {
+		err = scan(&s.project, &s.ID, &s.Title, &s.Done, &s.Rank)
+		return s, err
 	},
 }
 
@@ -365,7 +431,13 @@ func get[V any](ctx context.Context, tx *sql.Tx, t table[V], key any) (V, bool, 
 }
 
 func all[V any](ctx context.Context, tx *sql.Tx, t table[V]) ([]V, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT "+strings.Join(t.cols, ", ")+" FROM "+t.name+" ORDER BY "+t.order)
+	return where(ctx, tx, t, "1")
+}
+
+// where rend les lignes de t qui vérifient cond, dans l'ordre de t.
+func where[V any](ctx context.Context, tx *sql.Tx, t table[V], cond string, args ...any) ([]V, error) {
+	rows, err := tx.QueryContext(ctx,
+		"SELECT "+strings.Join(t.cols, ", ")+" FROM "+t.name+" WHERE "+cond+" ORDER BY "+t.order, args...)
 	if err != nil {
 		return nil, fmt.Errorf("%s : %w", t.name, err)
 	}

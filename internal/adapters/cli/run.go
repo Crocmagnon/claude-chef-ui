@@ -44,6 +44,9 @@ func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader
 	if c.ID == "" {
 		what = c.Object
 	}
+	if c.Step != "" {
+		what += " step " + c.Step
+	}
 	_, err := fmt.Fprintf(stdout, "%s : %s\n", what, done[c.Object+" "+c.Verb])
 	return err
 }
@@ -53,7 +56,9 @@ var done = map[string]string{
 	"session set": "à jour", "session rm": "supprimée", "resource set": "à jour", "resource rm": "supprimée",
 	"later add": "ajouté", "later edit": "corrigé", "later rm": "supprimé", "note set": "à jour",
 	"note rm": "supprimée", "done add": "ajouté", "rule set": "à jour", "rule rm": "supprimée",
-	"project set": "à jour", "project rm": "supprimé", "friction add": "ajoutée", "friction rm": "supprimée",
+	"project set": "à jour", "project rm": "supprimé", "project step add": "ajoutée",
+	"project step done": "cochée", "project step undo": "décochée", "project step rm": "supprimée",
+	"friction add": "ajoutée", "friction rm": "supprimée",
 	"chef set": "à jour",
 }
 
@@ -144,14 +149,17 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 	case "rule rm":
 		return svc.RemoveRule(ctx, id)
 	case "project set":
-		p := board.ProjectPatch{Title: title(), Repo: v("repo"), Phase: line(v("phase")),
-			DoneText: v("done-text"), Left: v("left"), Next: line(v("next"))}
-		if c.Progress != nil {
-			p.ProgressDone, p.ProgressTotal = &c.Progress.Done, &c.Progress.Total
-		}
-		return svc.SetProject(ctx, id, p)
+		return svc.SetProject(ctx, id, board.ProjectPatch{Title: title(), Repo: v("repo"),
+			Phase: line(v("phase")), Next: line(v("next"))})
 	case "project rm":
 		return svc.RemoveProject(ctx, id)
+	case "project step add":
+		return svc.AddProjectStep(ctx, id, board.ProjectStep{ID: board.ID(c.Step),
+			Title: board.Title(c.Values["title"]), Done: c.Done})
+	case "project step done", "project step undo":
+		return svc.SetProjectStepDone(ctx, id, board.ID(c.Step), c.Verb == "step done")
+	case "project step rm":
+		return svc.RemoveProjectStep(ctx, id, board.ID(c.Step))
 	case "friction add":
 		f := board.Friction{ID: id, Author: c.As, Text: c.Values["text"]}
 		if s := v("at"); s != nil {
@@ -188,14 +196,29 @@ func parseShortID(s *string) (*sessions.ShortID, error) {
 	return &id, nil
 }
 
-// field est un champ de la sortie : son nom JSON et sa valeur (string, bool, int, []string ou
-// time.Time).
+// field est un champ de la sortie : son nom JSON et sa valeur (string, bool, int, []string,
+// time.Time ou []step).
 type field struct {
 	name string
 	v    any
 }
 
 type fields []field
+
+// step est une étape de projet dans la sortie, de mêmes champs que dans /api/board.
+type step struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Done  bool   `json:"done"`
+}
+
+func steps(p board.Project) []step {
+	out := make([]step, 0, len(p.Steps))
+	for _, st := range p.Steps {
+		out = append(out, step{ID: string(st.ID), Title: string(st.Title), Done: st.Done})
+	}
+	return out
+}
 
 func (fs fields) lookup(name string) any {
 	for _, f := range fs {
@@ -253,8 +276,8 @@ func entries(snap board.Snapshot, coll string) []fields {
 	case "projects":
 		for _, p := range snap.Projects {
 			out = append(out, fields{{"id", string(p.ID)}, {"title", string(p.Title)}, {"repo", p.Repo},
-				{"phase", string(p.Phase)}, {"progressDone", p.ProgressDone}, {"progressTotal", p.ProgressTotal},
-				{"doneText", p.DoneText}, {"left", p.Left}, {"next", string(p.Next)}, {"updatedAt", p.UpdatedAt}})
+				{"phase", string(p.Phase)}, {"steps", steps(p)}, {"next", string(p.Next)},
+				{"updatedAt", p.UpdatedAt}})
 		}
 	case "frictions":
 		for _, f := range snap.Frictions {
@@ -325,14 +348,19 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 	return nil
 }
 
-// progress rend "fait/total" d'un projet, "" sans avancement.
+// progress rend "fait/total" d'un projet, compté sur ses étapes ; "" sans étape.
 func progress(fs fields) string {
-	total, _ := fs.lookup("progressTotal").(int)
-	if total == 0 {
+	steps, _ := fs.lookup("steps").([]step)
+	if len(steps) == 0 {
 		return ""
 	}
-	done, _ := fs.lookup("progressDone").(int)
-	return fmt.Sprintf("%d/%d", done, total)
+	done := 0
+	for _, st := range steps {
+		if st.Done {
+			done++
+		}
+	}
+	return fmt.Sprintf("%d/%d", done, len(steps))
 }
 
 func get(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
@@ -376,6 +404,8 @@ func empty(name string, v any) bool {
 		return v == 0
 	case []string:
 		return len(v) == 0
+	case []step:
+		return len(v) == 0
 	case time.Time:
 		return v.IsZero()
 	case bool:
@@ -391,6 +421,12 @@ func text(name string, v any) string {
 		return v.In(paris()).Format("2006-01-02 15:04")
 	case []string:
 		return strings.Join(v, ", ")
+	case []step:
+		lines := make([]string, len(v))
+		for i, st := range v {
+			lines[i] = map[bool]string{true: "✓", false: "☐"}[st.Done] + " " + st.ID + " · " + st.Title
+		}
+		return strings.Join(lines, "\n")
 	case int:
 		if name == "priority" {
 			return fmt.Sprintf("P%d", v)
@@ -405,12 +441,13 @@ func text(name string, v any) string {
 	return fmt.Sprint(v)
 }
 
-// json rend l'objet JSON des champs non vides, dates en RFC 3339 UTC.
+// json rend l'objet JSON des champs non vides, dates en RFC 3339 UTC ; les étapes d'un projet
+// y sont toujours, [] sans étape, comme dans /api/board.
 func (fs fields) json() json.RawMessage {
 	var b bytes.Buffer
 	b.WriteByte('{')
 	for _, f := range fs {
-		if empty(f.name, f.v) {
+		if _, isSteps := f.v.([]step); empty(f.name, f.v) && !isSteps {
 			continue
 		}
 		if b.Len() > 1 {
@@ -434,7 +471,7 @@ func marshal(v any) []byte {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
-	_ = enc.Encode(v) // chaînes, booléens, entiers et []string s'encodent toujours
+	_ = enc.Encode(v) // chaînes, booléens, entiers, []string et []step s'encodent toujours
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n"))
 }
 
