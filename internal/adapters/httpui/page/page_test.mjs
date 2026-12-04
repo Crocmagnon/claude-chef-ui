@@ -132,6 +132,10 @@ const cases = {
   "délimiteurs sans fermeture": ["**x et `y et _z", "<p>**x et `y et _z</p>"],
   "un \\* devient *": ["\\*a\\* \\b", "<p>*a* \\b</p>"],
   "un lien devient du texte": ["[doc](http://h/p) et ![i](u)", "<p>doc (http://h/p) et ![i](u)</p>"],
+  "une ligne > interrompt un paragraphe": ["a\n> b", "<p>a</p><blockquote><p>b</p></blockquote>"],
+  "CRLF": ["a\r\nb\r\n\r\nc", "<p>a<br>b</p><p>c</p>"],
+  "chaîne vide": ["", ""],
+  "sept # restent du texte": ["####### sept", "<p>####### sept</p>"],
   "tableau, règle, HTML brut restent du texte": [
     "| a | b |\n|---|---|\n---\n<b>x</b>", "<p>| a | b |<br>|---|---|<br>---<br>&lt;b>x&lt;/b></p>"],
 };
@@ -144,7 +148,9 @@ test("markdown : seuls user et assistant sont rendus", () => {
   const send = (ev) => p.sources[0].onmessage({ lastEventId: "", data: JSON.stringify(ev) });
   send({ kind: "assistant", text: "**a**" });
   send({ kind: "tool", text: "**a**" });
-  const [rendered, plain] = p.byId.transcript.children;
+  send({ kind: "user", text: "**u**" });
+  const [rendered, plain, user] = p.byId.transcript.children;
+  assert.equal(ser(user.children[1]), "<div><p><strong>u</strong></p></div>");
   const body = (ev) => ev.children[1];
   assert.equal(body(rendered).className, "text md");
   assert.equal(ser(body(rendered)), "<div><p><strong>a</strong></p></div>");
