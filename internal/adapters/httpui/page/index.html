@@ -526,14 +526,15 @@ const PUNCT = /[!-/:-@[-`{-~]/;
 const WORD = /[\p{L}\p{N}_]/u;
 const LINK = /\[([^[\]\n]*)\]\(([^()\s]*)\)/y;
 const URL_START = /https?:\/\/[^\s<>"]+/y;
-const URL_TAIL = /[.,;:!?'"\u2018\u2019\u201c\u201d\u00bb]/;
+const URL_TAIL = /[.,;:!?'"`*_~\u2018\u2019\u201c\u201d\u00bb\u2026\u3002\uff0c\uff1b\uff1a\uff01\uff1f\uff09\u300d\u300f]/;
 const isBlockStart = (l) => FENCE.test(l) || HEADING.test(l) || isItem(l) || QUOTE.test(l);
 
 const count = (s, c) => s.split(c).length - 1;
 
 // urlAt rend l'URL http(s) qui commence en i, sans sa ponctuation finale, ou "". Une ) finale n'en
-// fait partie que si l'URL contient une ( non fermée.
+// fait partie que si l'URL contient une ( non fermée. Elle ne commence pas collée à une lettre ou un chiffre.
 function urlAt(t, i) {
+  if (i > 0 && /[A-Za-z0-9]/.test(t[i - 1])) return "";
   URL_START.lastIndex = i;
   const m = URL_START.exec(t);
   if (!m) return "";

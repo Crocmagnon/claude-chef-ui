@@ -174,12 +174,22 @@ const cases = {
   "ponctuation et guillemets finaux hors du lien": [
     "\"http://h/a\", http://h/b?! 'http://h/c';",
     '<p>"<a href="http://h/a" target="_blank" rel="noopener noreferrer">http://h/a</a>", <a href="http://h/b" target="_blank" rel="noopener noreferrer">http://h/b</a>?! \'<a href="http://h/c" target="_blank" rel="noopener noreferrer">http://h/c</a>\';</p>'],
-  "une URL avec * et _ n'est pas coupée": [
-    "https://x.org/_a_*b*",
-    '<p><a href="https://x.org/_a_*b*" target="_blank" rel="noopener noreferrer">https://x.org/_a_*b*</a></p>'],
-  "une URL ne ferme pas une emphase": [
+  "une URL garde ses * et _ internes": [
+    "https://x.org/_a_*b*c",
+    '<p><a href="https://x.org/_a_*b*c" target="_blank" rel="noopener noreferrer">https://x.org/_a_*b*c</a></p>'],
+  "une URL ne ferme pas une emphase mais le * final en sort": [
     "*a https://x.org/b* c*",
-    '<p><em>a <a href="https://x.org/b*" target="_blank" rel="noopener noreferrer">https://x.org/b*</a> c</em></p>'],
+    '<p><em>a <a href="https://x.org/b" target="_blank" rel="noopener noreferrer">https://x.org/b</a></em> c*</p>'],
+  "une URL dans du gras": [
+    "**PR : https://github.com/o/r/pull/20**",
+    '<p><strong>PR : <a href="https://github.com/o/r/pull/20" target="_blank" rel="noopener noreferrer">https://github.com/o/r/pull/20</a></strong></p>'],
+  "une URL dans de l'italique _": [
+    "_https://x.org/a_",
+    '<p><em><a href="https://x.org/a" target="_blank" rel="noopener noreferrer">https://x.org/a</a></em></p>'],
+  "http après une lettre reste du texte": ["xhttps://evil.com 1http://a", "<p>xhttps://evil.com 1http://a</p>"],
+  "backtick, … et ponctuation pleine chasse finaux hors du lien": [
+    "http://h/a` http://h/b… http://h/c。 http://h/d）」",
+    '<p><a href="http://h/a" target="_blank" rel="noopener noreferrer">http://h/a</a>` <a href="http://h/b" target="_blank" rel="noopener noreferrer">http://h/b</a>… <a href="http://h/c" target="_blank" rel="noopener noreferrer">http://h/c</a>。 <a href="http://h/d" target="_blank" rel="noopener noreferrer">http://h/d</a>）」</p>'],
   "l'URL d'un lien markdown est cliquable": [
     "[doc](http://h/p)",
     '<p>doc (<a href="http://h/p" target="_blank" rel="noopener noreferrer">http://h/p</a>)</p>'],
