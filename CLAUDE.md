@@ -14,7 +14,7 @@ Code et streame leurs transcripts. Plan : `docs/plans/2026-12-04-web-view-phase1
 ## Commandes
 
 - `mise run lint` : `go vet` + `golangci-lint`.
-- `mise run test` : `go test ./...` (sans `-count=1`).
+- `mise run test` : `go test -race ./...` (`CGO_ENABLED=1`, sans `-count=1`).
 
 ## Pull requests
 

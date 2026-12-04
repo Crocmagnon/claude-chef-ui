@@ -8,4 +8,5 @@ run = "go vet ./... && golangci-lint run"
 
 [tasks.test]
 description = "Tests unitaires"
-run = "go test ./..."
+env = { CGO_ENABLED = "1" }
+run = "go test -race ./..."
