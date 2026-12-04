@@ -157,7 +157,9 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	}
 }
 
-// eventJSON : at est omis pour un temps nul (truncated, reset, missing).
+// kindMissing est propre à la page : le flux se termine sans transcript.
+const kindMissing sessions.EventKind = "missing"
+
 type eventJSON struct {
 	Kind    string `json:"kind"`
 	At      string `json:"at,omitempty"`
@@ -199,7 +201,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case errors.Is(err, sessions.ErrNoTranscript):
-		_ = st.event(sessions.Event{Kind: "missing"})
+		_ = st.event(sessions.Event{Kind: kindMissing})
 	case err != nil && r.Context().Err() == nil:
 		slog.Warn("flux de transcript interrompu", "session", id, "erreur", err)
 	}

@@ -8,7 +8,7 @@ Code et streame leurs transcripts. Plan : `docs/plans/2026-12-04-web-view-phase1
 - `cmd/claude-chef-ui/` : configuration et câblage des adaptateurs.
 - `internal/domain/` : types et ports (interfaces), n'importe aucun adaptateur.
 - `internal/adapters/` : tout ce qui parle au monde extérieur (`claudecli`, `transcripts`,
-  `httpui`). Les adaptateurs ne s'importent pas entre eux.
+  `httpui`, `usagefile`). Les adaptateurs ne s'importent pas entre eux.
 - Les ports ne prennent et ne rendent que des types du domaine ou des valeurs simples.
 
 ## Commandes

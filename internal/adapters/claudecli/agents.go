@@ -34,7 +34,6 @@ type Agents struct {
 	mu       sync.Mutex
 	cached   []sessions.Session
 	cachedAt time.Time
-	hasCache bool
 	inflight *run
 	failing  bool            // dernier état journalisé, pour ne journaliser que les changements
 	skipped  map[string]bool // entrées invalides déjà signalées à la dernière exécution réussie
@@ -58,7 +57,7 @@ var _ sessions.Lister = (*Agents)(nil)
 // List implémente sessions.Lister.
 func (a *Agents) List(ctx context.Context) ([]sessions.Session, error) {
 	a.mu.Lock()
-	if a.hasCache && time.Since(a.cachedAt) < a.ttl {
+	if !a.cachedAt.IsZero() && time.Since(a.cachedAt) < a.ttl {
 		s := a.cached
 		a.mu.Unlock()
 		return slices.Clone(s), nil
@@ -104,7 +103,7 @@ func (a *Agents) execute(ctx context.Context, r *run) {
 		}
 		a.failing = false
 		a.warnSkipped(skipped)
-		a.cached, a.cachedAt, a.hasCache = list, time.Now(), true
+		a.cached, a.cachedAt = list, time.Now()
 	}
 	a.inflight = nil
 	a.mu.Unlock()

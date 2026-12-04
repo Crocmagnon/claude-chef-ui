@@ -66,3 +66,4 @@
 {"type":"user","timestamp":"2026-01-02T10:01:02Z","message":{"role":"user","content":"<bash-stdout>avant\u001b]8;;http://exemple.test</bash-stdout><bash-stderr></bash-stderr>"}}
 {"type":"user","timestamp":"2026-01-02T10:01:03Z","message":{"role":"user","content":"<bash-stdout>a\u001b]8;;http://exemple.test\u001b[1mb\u001b[0m</bash-stdout><bash-stderr></bash-stderr>"}}
 {"type":"attachment","timestamp":"2026-01-02T10:01:04Z","attachment":{"type":"queued_command","prompt":"<bash-input>ls</bash-input>","commandMode":"task-notification","origin":{"kind":"task-notification"}}}
+{"type":"user","timestamp":"2026-01-02T10:01:05Z","message":{"role":"user","content":"<bash-input> ls </bash-input>"}}

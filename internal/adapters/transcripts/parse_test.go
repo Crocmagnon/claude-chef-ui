@@ -100,6 +100,7 @@ func TestParseLineCases(t *testing.T) {
 		{"sortie avec OSC non terminé", sessions.Event{Kind: "tool", At: at("2026-01-02T10:01:02Z"), Text: "avant"}},
 		{"sortie avec OSC coupé par un autre ESC", sessions.Event{Kind: "tool", At: at("2026-01-02T10:01:03Z"), Text: "ab"}},
 		{"notification en file qui n'en est pas une", sessions.Event{}},
+		{"commande ! entourée d'espaces", sessions.Event{Kind: "command", At: at("2026-01-02T10:01:05Z"), Text: "! ls"}},
 	}
 	if len(lines) != len(tests) {
 		t.Fatalf("fixture : %d lignes, %d cas", len(lines), len(tests))

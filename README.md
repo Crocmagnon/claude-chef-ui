@@ -11,8 +11,6 @@ go build -o claude-chef-ui ./cmd/claude-chef-ui
 ./claude-chef-ui -socket "$XDG_RUNTIME_DIR/claude-chef-ui/ui.sock"
 ```
 
-(Le binaire arrive avec la tâche 1.4 du plan.)
-
 ## Développement
 
 `mise run lint` et `mise run test`. Le plan en cours :
