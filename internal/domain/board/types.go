@@ -194,16 +194,34 @@ type Rule struct {
 	UpdatedAt   time.Time
 }
 
-// Project est un projet en cours ; ProgressTotal 0 : pas d'avancement.
+// Project est un projet en cours ; son avancement se calcule sur ses étapes.
 type Project struct {
-	ID                          ID
-	Title                       Title
-	Repo                        string
-	Phase                       Line
-	ProgressDone, ProgressTotal int
-	DoneText, Left              string
-	Next                        Line
-	UpdatedAt                   time.Time
+	ID        ID
+	Title     Title
+	Repo      string
+	Phase     Line
+	Next      Line
+	Steps     []ProjectStep // par rang croissant
+	UpdatedAt time.Time
+}
+
+// ProjectStep est une étape d'un projet. ID est unique dans le projet ; Rank ordonne les étapes
+// et peut garder des trous après un retrait.
+type ProjectStep struct {
+	ID    ID
+	Title Title
+	Done  bool
+	Rank  int
+}
+
+// Progress rend le nombre d'étapes faites et le nombre d'étapes ; 0/0 : pas d'étape.
+func (p Project) Progress() (done, total int) {
+	for _, s := range p.Steps {
+		if s.Done {
+			done++
+		}
+	}
+	return done, len(p.Steps)
 }
 
 // Friction est une gêne notée par une session ; elle ne se purge jamais.

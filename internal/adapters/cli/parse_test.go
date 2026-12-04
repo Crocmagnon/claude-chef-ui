@@ -141,31 +141,22 @@ func TestParseImportMissingFileInFrench(t *testing.T) {
 
 func TestParseProjectSet(t *testing.T) {
 	c, err := cli.Parse([]string{"project", "set", "vue-web", "--title", "Vue web", "--repo", "claude-chef-ui",
-		"--phase", "Phase 2", "--progress", "3/7", "--done-text", "2.0 à 2.8", "--left", "-", "--next", "2.10b"})
+		"--phase", "-", "--next", "2.10b"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"title": "Vue web", "repo": "claude-chef-ui", "phase": "Phase 2",
-		"done-text": "2.0 à 2.8", "left": "-", "next": "2.10b"}
+	want := map[string]string{"title": "Vue web", "repo": "claude-chef-ui", "phase": "-", "next": "2.10b"}
 	if c.Object != "project" || c.Verb != "set" || c.ID != "vue-web" || !maps.Equal(c.Values, want) ||
-		c.Stdin != "left" {
+		c.Stdin != "phase" {
 		t.Errorf("commande : %+v", c)
 	}
-	if c.Progress == nil || *c.Progress != (cli.Progress{Done: 3, Total: 7}) {
-		t.Errorf("avancement : %v", c.Progress)
-	}
-	if c, err := cli.Parse([]string{"project", "set", "p", "--phase", "x"}); err != nil || c.Progress != nil {
-		t.Errorf("sans --progress : %+v, %v", c, err)
-	}
-	for _, v := range []string{"3", "3/", "/7", "a/7", "3/7/9", "3 / 7"} {
-		_, err := cli.Parse([]string{"project", "set", "p", "--progress", v})
-		if err == nil || !strings.Contains(err.Error(), "<fait>/<total>") {
-			t.Errorf("--progress %q : erreur %v", v, err)
+	for _, opt := range []string{"--progress", "--done-text", "--left"} {
+		for _, args := range [][]string{{opt, "3/7"}, {opt + "=x"}, {opt}} {
+			_, err := cli.Parse(append([]string{"project", "set", "p"}, args...))
+			if err == nil || !strings.Contains(err.Error(), opt+" retirée : utilise project step") {
+				t.Errorf("%v : erreur %v", args, err)
+			}
 		}
-	}
-	if _, err := cli.Parse([]string{"project", "set", "p", "--progress", "-"}); err == nil ||
-		!strings.Contains(err.Error(), "entrée standard") {
-		t.Errorf("--progress - : erreur %v", err)
 	}
 	if c, err := cli.Parse([]string{"project", "rm", "p"}); err != nil || c.ID != "p" {
 		t.Errorf("project rm : %+v, %v", c, err)
@@ -174,5 +165,41 @@ func TestParseProjectSet(t *testing.T) {
 		if _, err := cli.Parse(args); err != nil {
 			t.Errorf("%v : %v", args, err)
 		}
+	}
+}
+
+func TestParseProjectStep(t *testing.T) {
+	c, err := cli.Parse([]string{"project", "step", "add", "vue-web", "e1", "--title", "La base", "--done"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Object != "project" || c.Verb != "step add" || c.ID != "vue-web" || c.Step != "e1" || !c.Done ||
+		!maps.Equal(c.Values, map[string]string{"title": "La base"}) {
+		t.Errorf("commande : %+v", c)
+	}
+	for _, verb := range []string{"done", "undo", "rm"} {
+		c, err := cli.Parse([]string{"project", "step", verb, "vue-web", "e1"})
+		if err != nil || c.Verb != "step "+verb || c.ID != "vue-web" || c.Step != "e1" {
+			t.Errorf("step %s : %+v, %v", verb, c, err)
+		}
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"project", "step"}, "incomplète"},
+		{[]string{"project", "step", "--title", "x"}, "incomplète"},
+		{[]string{"project", "step", "coche", "p", "e1"}, "commande inconnue"},
+		{[]string{"project", "step", "add", "p", "--title", "x"}, "argument <étape> manquant"},
+		{[]string{"project", "step", "add", "p", "e1"}, "--title manquante"},
+		{[]string{"project", "step", "done", "p", "e1", "--done"}, "option inconnue"},
+		{[]string{"project", "step", "rm", "p", "e1", "e2"}, "argument en trop"},
+	} {
+		if _, err := cli.Parse(tc.args); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%v : erreur %v, attendu %q", tc.args, err, tc.want)
+		}
+	}
+	if u := cli.Usage(); !strings.Contains(u, "project step add <projet> <étape> --title … [--done]") {
+		t.Errorf("usage sans project step add : %s", u)
 	}
 }

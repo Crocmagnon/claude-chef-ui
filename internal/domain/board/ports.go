@@ -41,6 +41,8 @@ type Tx interface {
 	PutRule(Rule) error
 	DeleteRule(ID) (bool, error)
 
+	// Un projet se lit et s'écrit avec ses étapes : PutProject remplace aussi ses étapes,
+	// DeleteProject les retire.
 	Project(ID) (Project, bool, error)
 	PutProject(Project) error
 	DeleteProject(ID) (bool, error)

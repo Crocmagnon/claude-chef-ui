@@ -14,9 +14,11 @@ import (
 // validées par le domaine.
 type Command struct {
 	// Object : point, session, resource, later, note, done, rule, project, friction, chef, list,
-	// get ou import.
+	// get ou import. Verb a deux mots pour les étapes d'un projet : "step add".
 	Object, Verb string
 	ID           string
+	// Step : l'étape de project step, ID étant le projet.
+	Step string
 	// Collection de list et get.
 	Collection string
 	// Priority de point priority.
@@ -28,31 +30,32 @@ type Command struct {
 	// ("--word ''") y est, une option absente n'y est pas.
 	Values map[string]string
 	Queue  *[]string
-	// Progress de project set, si --progress est donnée.
-	Progress *Progress
 	// Stdin nomme l'option dont la valeur ("-") se lit sur l'entrée standard.
-	Stdin                      string
-	JSON, Open, Today, Checked bool
+	Stdin                            string
+	JSON, Open, Today, Checked, Done bool
 }
-
-// Progress est l'avancement d'un projet : Done faits sur Total.
-type Progress struct{ Done, Total int }
 
 type spec struct {
 	usage string
-	// args nomme les arguments sans option, dans l'ordre : id, collection, priority, file.
+	// args nomme les arguments sans option, dans l'ordre : id, step, collection, priority, file.
 	args     []string
 	values   []string
 	required []string
 	bools    []string
+	// removed : options retirées, avec ce qui les remplace.
+	removed map[string]string
 }
 
 // stdinTexts : les options de texte libre, seules à pouvoir se lire sur l'entrée standard.
 var stdinTexts = []string{"title", "context", "where", "outcome", "label", "now", "note", "text", "when",
-	"given", "word", "reminders", "phase", "done-text", "left", "next"}
+	"given", "word", "reminders", "phase", "next"}
 
 // argNames : le nom des arguments sans option dans les messages.
-var argNames = map[string]string{"collection": "collection", "priority": "priorité", "file": "fichier"}
+var argNames = map[string]string{"step": "étape", "collection": "collection", "priority": "priorité",
+	"file": "fichier"}
+
+// bySteps remplace l'avancement et les textes « fait » et « reste » d'un projet.
+const bySteps = "utilise project step add|done|undo|rm (fait/total se calcule sur les étapes)"
 
 var collections = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects",
 	"frictions", "chef"}
@@ -120,11 +123,22 @@ var specs = map[string]spec{
 	},
 	"rule rm": {usage: "rule rm <id>", args: []string{"id"}},
 	"project set": {
-		usage:  "project set <id> [--title …] [--repo …] [--phase …] [--progress <fait>/<total>] [--done-text …] [--left …] [--next …]",
-		args:   []string{"id"},
-		values: []string{"title", "repo", "phase", "progress", "done-text", "left", "next"},
+		usage:   "project set <id> [--title …] [--repo …] [--phase …] [--next …]",
+		args:    []string{"id"},
+		values:  []string{"title", "repo", "phase", "next"},
+		removed: map[string]string{"progress": bySteps, "done-text": bySteps, "left": bySteps},
 	},
 	"project rm": {usage: "project rm <id>", args: []string{"id"}},
+	"project step add": {
+		usage:    "project step add <projet> <étape> --title … [--done] (ajoutée à la fin)",
+		args:     []string{"id", "step"},
+		values:   []string{"title"},
+		required: []string{"title"},
+		bools:    []string{"done"},
+	},
+	"project step done": {usage: "project step done <projet> <étape> (cochée)", args: []string{"id", "step"}},
+	"project step undo": {usage: "project step undo <projet> <étape> (décochée)", args: []string{"id", "step"}},
+	"project step rm":   {usage: "project step rm <projet> <étape>", args: []string{"id", "step"}},
 	"friction add": {
 		usage:    "friction add <id> --as <session> --text … [--at <RFC 3339 ou AAAA-MM-JJ>]",
 		args:     []string{"id"},
@@ -186,6 +200,12 @@ func Parse(args []string) (Command, error) {
 		}
 		c.Verb, key, rest = rest[0], key+" "+rest[0], rest[1:]
 	}
+	if key == "project step" {
+		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
+			return Command{}, fmt.Errorf("commande incomplète : %q\n%s", key, Usage())
+		}
+		c.Verb, key, rest = c.Verb+" "+rest[0], key+" "+rest[0], rest[1:]
+	}
 	sp, ok := specs[key]
 	if !ok {
 		return Command{}, fmt.Errorf("commande inconnue : %q\n%s", key, Usage())
@@ -202,6 +222,9 @@ func Parse(args []string) (Command, error) {
 			continue
 		}
 		name, value, hasValue := strings.Cut(tok[2:], "=")
+		if instead, ok := sp.removed[name]; ok {
+			return fail("--%s retirée : %s", name, instead)
+		}
 		switch {
 		case slices.Contains(sp.bools, name):
 			if hasValue {
@@ -216,6 +239,8 @@ func Parse(args []string) (Command, error) {
 				c.Today = true
 			case "checked":
 				c.Checked = true
+			case "done":
+				c.Done = true
 			}
 		case slices.Contains(sp.values, name):
 			if !hasValue {
@@ -265,14 +290,6 @@ func Parse(args []string) (Command, error) {
 		c.Queue = &queue
 		delete(c.Values, "queue")
 	}
-	if p, ok := c.Values["progress"]; ok {
-		progress, err := parseProgress(p)
-		if err != nil {
-			return fail("%v", err)
-		}
-		c.Progress = &progress
-		delete(c.Values, "progress")
-	}
 
 	need := sp.args
 	if key == "get" && len(positional) > 0 && positional[0] == "chef" {
@@ -297,6 +314,8 @@ func Parse(args []string) (Command, error) {
 		switch name {
 		case "id":
 			c.ID = v
+		case "step":
+			c.Step = v
 		case "collection":
 			if !slices.Contains(collections, v) {
 				return fail("collection inconnue : %q (collections : %s)", v, strings.Join(collections, ", "))
@@ -319,17 +338,6 @@ func Parse(args []string) (Command, error) {
 		return fail("--today ne vaut que pour list done")
 	}
 	return c, nil
-}
-
-// parseProgress lit "<fait>/<total>" ; le domaine vérifie 0 ≤ fait ≤ total.
-func parseProgress(s string) (Progress, error) {
-	done, total, ok := strings.Cut(s, "/")
-	d, errD := strconv.Atoi(done)
-	t, errT := strconv.Atoi(total)
-	if !ok || errD != nil || errT != nil {
-		return Progress{}, fmt.Errorf("--progress invalide : %q (<fait>/<total>, par exemple 3/7 ; 0/0 l'efface)", s)
-	}
-	return Progress{Done: d, Total: t}, nil
 }
 
 // splitList coupe "a, b,,c" en ["a" "b" "c"] ; "" donne une liste vide.

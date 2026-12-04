@@ -242,10 +242,13 @@ func putV1(tx board.Tx, snap board.Snapshot) error {
 func TestRoundTripAllCollections(t *testing.T) {
 	want := v1Snapshot(t)
 	want.Projects = []board.Project{
-		{ID: "vue-web", Title: "Vue web", Repo: "claude-chef-ui", Phase: "Phase 2", ProgressDone: 3,
-			ProgressTotal: 7, DoneText: "2.0 à 2.8", Left: "la page\npuis l'essai", Next: "2.10b",
-			UpdatedAt: time.Date(2026, 12, 4, 21, 0, 0, 1, time.UTC)},
-		{ID: "autre", Title: "Sans avancement"},
+		{ID: "vue-web", Title: "Vue web", Repo: "claude-chef-ui", Phase: "Phase 2", Next: "2.10b",
+			UpdatedAt: time.Date(2026, 12, 4, 21, 0, 0, 1, time.UTC),
+			Steps: []board.ProjectStep{
+				{ID: "e5", Title: "La page", Rank: 5},
+				{ID: "e1", Title: "La base", Done: true, Rank: 1},
+			}},
+		{ID: "autre", Title: "Sans étape"},
 	}
 	day := time.Date(2026, 12, 2, 11, 0, 0, 0, time.UTC)
 	frictions := []board.Friction{
@@ -262,9 +265,10 @@ func TestRoundTripAllCollections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Les projets sont lus par identifiant ; les frictions de la plus récente à la plus ancienne,
-	// puis par identifiant décroissant.
+	// Les projets sont lus par identifiant, leurs étapes par rang ; les frictions de la plus
+	// récente à la plus ancienne, puis par identifiant décroissant.
 	want.Projects[0], want.Projects[1] = want.Projects[1], want.Projects[0]
+	want.Projects[1].Steps = []board.ProjectStep{want.Projects[1].Steps[1], want.Projects[1].Steps[0]}
 	want.Frictions = []board.Friction{frictions[1], frictions[2], frictions[0]}
 	got, err := s.Read(context.Background())
 	if err != nil {
@@ -388,14 +392,25 @@ func TestMigrateV1KeepsRows(t *testing.T) {
 	}
 }
 
-// Une base v2 remplie passe en v3 sans rien perdre, et gagne la table des frictions.
+// putV2Project écrit un projet dans la table projects des versions 2 et 3, celle des avancements
+// et des textes « fait » et « reste ».
+func putV2Project(tx board.Tx, id, title, done, left string, updatedAt time.Time) error {
+	_, err := tx.(txn).tx.Exec(`INSERT INTO projects (id, title, repo, phase, progress_done, progress_total,
+		done_text, left_text, next, updated_at) VALUES (?, ?, '', '', 1, 2, ?, ?, '', ?)`,
+		id, title, done, left, ts(updatedAt))
+	return err
+}
+
+// Une base v2 remplie passe à la version de ce binaire sans rien perdre, et gagne la table des
+// frictions.
 func TestMigrateV2ToV3KeepsRows(t *testing.T) {
 	path := tempPath(t)
 	want := v1Snapshot(t)
-	want.Projects = []board.Project{{ID: "vue-web", Title: "Vue web", ProgressDone: 1, ProgressTotal: 2,
-		UpdatedAt: time.Date(2026, 12, 4, 21, 0, 0, 0, time.UTC)}}
+	updated := time.Date(2026, 12, 4, 21, 0, 0, 0, time.UTC)
+	want.Projects = []board.Project{{ID: "vue-web", Title: "Vue web", UpdatedAt: updated,
+		Steps: []board.ProjectStep{{ID: "e1", Title: "La base", Done: true, Rank: 1}}}}
 	writeOldBase(t, path, 2, func(tx board.Tx) error {
-		return errors.Join(putV1(tx, want), tx.PutProject(want.Projects[0]))
+		return errors.Join(putV1(tx, want), putV2Project(tx, "vue-web", "Vue web", "La base", "", updated))
 	})
 	s := openMigrated(t, path, want)
 	err := s.Update(context.Background(), func(tx board.Tx) error {
@@ -403,6 +418,145 @@ func TestMigrateV2ToV3KeepsRows(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("écriture d'une friction après migration : %v", err)
+	}
+}
+
+// vueWebDone et vueWebLeft sont les textes « fait » et « reste » du projet vue-web de la vraie
+// base au 04/12 au soir, avant la migration 4, casse et ponctuation comprises.
+const (
+	vueWebDone = "Page de lecture des sessions ; base locale et commande chef-board ; page tableau à la place de l'artifact ; bloc Projets ; messages repliés, Plus tard, Ressources compactes ; ancien artifact supprimé ; frictions dans la base et la page."
+	vueWebLeft = "Accès depuis Tailscale (en cours) ; étapes cochées des projets ; favicon ; petits défauts d'affichage ; écrire depuis la page ; terminal des sessions dans la page ; serveur sans Caddy ; accès depuis le bureau."
+)
+
+// La migration 4 change les textes « fait » et « reste » de chaque projet en étapes, faites puis
+// à faire, sans perdre de libellé.
+func TestMigrateV3ToV4MakesSteps(t *testing.T) {
+	path := tempPath(t)
+	want := v1Snapshot(t)
+	updated := time.Date(2026, 12, 4, 21, 30, 9, 0, time.UTC)
+	writeOldBase(t, path, 3, func(tx board.Tx) error {
+		_, err := tx.(txn).tx.Exec(`INSERT INTO projects (id, title, repo, phase, progress_done, progress_total,
+			done_text, left_text, next, updated_at) VALUES (?, ?, ?, ?, 7, 14, ?, ?, ?, ?)`,
+			"vue-web", "Vue web du chef (claude-chef-ui)", "Crocmagnon/claude-chef-ui",
+			"Finitions de la page tableau", vueWebDone, vueWebLeft,
+			"Étapes cochées des projets (phase2-build)", ts(updated))
+		return errors.Join(err, putV1(tx, want),
+			putV2Project(tx, "vide", "Sans texte", "", "", updated),
+			putV2Project(tx, "bords", "Fins de ligne",
+				" un\r\ndeux ;; ; trois.\u2028quatre\u0085cinq ; . ; six..",
+				"sept\nhuit\rneuf\u2029dix ;", updated))
+	})
+	step := func(rank int, title string, done bool) board.ProjectStep {
+		return board.ProjectStep{ID: board.ID(fmt.Sprintf("e%d", rank)), Title: board.Title(title), Done: done, Rank: rank}
+	}
+	want.Projects = []board.Project{
+		{ID: "bords", Title: "Fins de ligne", UpdatedAt: updated, Steps: []board.ProjectStep{
+			step(1, "un deux", true), step(2, "trois. quatre cinq", true), step(3, "six.", true),
+			step(4, "sept huit neuf dix", false),
+		}},
+		{ID: "vide", Title: "Sans texte", UpdatedAt: updated},
+		{ID: "vue-web", Title: "Vue web du chef (claude-chef-ui)", Repo: "Crocmagnon/claude-chef-ui",
+			Phase: "Finitions de la page tableau", Next: "Étapes cochées des projets (phase2-build)",
+			UpdatedAt: updated, Steps: []board.ProjectStep{
+				step(1, "Page de lecture des sessions", true),
+				step(2, "base locale et commande chef-board", true),
+				step(3, "page tableau à la place de l'artifact", true),
+				step(4, "bloc Projets", true),
+				step(5, "messages repliés, Plus tard, Ressources compactes", true),
+				step(6, "ancien artifact supprimé", true),
+				step(7, "frictions dans la base et la page", true),
+				step(8, "Accès depuis Tailscale (en cours)", false),
+				step(9, "étapes cochées des projets", false),
+				step(10, "favicon", false),
+				step(11, "petits défauts d'affichage", false),
+				step(12, "écrire depuis la page", false),
+				step(13, "terminal des sessions dans la page", false),
+				step(14, "serveur sans Caddy", false),
+				step(15, "accès depuis le bureau", false),
+			}},
+	}
+	s := openMigrated(t, path, want)
+	if done, total := want.Projects[2].Progress(); done != 7 || total != 15 {
+		t.Errorf("vue-web : %d/%d, want 7/15", done, total)
+	}
+	var cols int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('projects')
+		WHERE name IN ('progress_done', 'progress_total', 'done_text', 'left_text')`).Scan(&cols)
+	if err != nil || cols != 0 {
+		t.Errorf("colonnes d'avancement et de textes restées : %d, %v", cols, err)
+	}
+}
+
+// Les étapes partent avec leur projet : recréé, il n'en a aucune.
+func TestDeleteProjectTakesSteps(t *testing.T) {
+	s := open(t, tempPath(t))
+	ctx := context.Background()
+	err := s.Update(ctx, func(tx board.Tx) error {
+		return tx.PutProject(board.Project{ID: "p", Title: "T", Steps: []board.ProjectStep{{ID: "e1", Title: "A", Rank: 1}}})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Update(ctx, func(tx board.Tx) error {
+		if found, err := tx.DeleteProject("p"); err != nil || !found {
+			return fmt.Errorf("suppression : found=%v, %w", found, err)
+		}
+		if empty, err := tx.Empty(); err != nil || !empty {
+			return fmt.Errorf("après suppression : empty=%v, %w", empty, err)
+		}
+		return tx.PutProject(board.Project{ID: "p", Title: "Recréé"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := s.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Projects) != 1 || len(snap.Projects[0].Steps) != 0 {
+		t.Errorf("projet recréé : %+v", snap.Projects)
+	}
+}
+
+// PutProject remplace les étapes : une étape retirée du projet disparaît de la base.
+func TestPutProjectReplacesSteps(t *testing.T) {
+	s := open(t, tempPath(t))
+	ctx := context.Background()
+	two := board.Project{ID: "p", Title: "T", Steps: []board.ProjectStep{
+		{ID: "e1", Title: "A", Rank: 1}, {ID: "e2", Title: "B", Rank: 2}}}
+	one := board.Project{ID: "p", Title: "T", Steps: []board.ProjectStep{{ID: "e2", Title: "B", Done: true, Rank: 2}}}
+	for _, p := range []board.Project{two, one} {
+		if err := s.Update(ctx, func(tx board.Tx) error { return tx.PutProject(p) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := s.Update(ctx, func(tx board.Tx) error {
+		got, found, err := tx.Project("p")
+		if err != nil || !found || !reflect.DeepEqual(got, one) {
+			return fmt.Errorf("relu : %+v, found=%v, %w", got, found, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEmptyCountsProjectSteps(t *testing.T) {
+	s := open(t, tempPath(t))
+	err := s.Update(context.Background(), func(tx board.Tx) error {
+		// Une étape seule, sans son projet, comme en laisserait une base sans clés étrangères.
+		if _, err := tx.(txn).tx.Exec(`INSERT INTO project_steps (project_id, id, title, done, rank)
+			VALUES ('p', 'e1', 'A', 0, 1)`); err != nil {
+			return err
+		}
+		if empty, err := tx.Empty(); err != nil || empty {
+			return fmt.Errorf("une seule étape : empty=%v, %w", empty, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

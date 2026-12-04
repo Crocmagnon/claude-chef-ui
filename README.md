@@ -41,13 +41,15 @@ go install ./cmd/chef-board
 chef-board point open w-sujet --as w --kind question --title "Une ligne" --context "Quelques lignes"
 chef-board point close w-sujet --as w --outcome "Ce qui a été répondu"
 chef-board session set w --state run --label "travaille" --now "Une phrase"
-chef-board project set vue-web --title "Vue web" --phase "Phase 2" --progress 3/7 --next "2.10b"
+chef-board project set vue-web --title "Vue web" --phase "Finitions de la page tableau" --next "Favicon"
+chef-board project step add vue-web e1 --title "Page de lecture des sessions" --done
+chef-board project step done vue-web e2
 chef-board list points --open --json
 ```
 
 Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|priority|edit`,
 `session set|rm`, `resource set|rm`, `later add|edit|rm`, `note set|rm`, `done add`,
-`rule set|rm`, `project set|rm`, `friction add|rm|import`, `chef set`, puis `list <collection>
+`rule set|rm`, `project set|rm`, `project step add|done|undo|rm`, `friction add|rm|import`, `chef set`, puis `list <collection>
 [--open] [--today] [--json]`, `get <collection> <id> [--json]` et `import <export.json>`
 (`import -` lit l'export sur l'entrée standard). Les collections : `points`, `sessions`,
 `resources`, `later`, `notes`, `done`, `rules`, `projects`, `frictions`, `chef`.
@@ -60,9 +62,13 @@ Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|pr
 - `done add --at` prend une date RFC 3339 ou `AAAA-MM-JJ` (midi, heure de Paris) ; `list done
   --today` ne garde que le jour de Paris en cours.
 - `project set` crée (avec `--title`) ou fusionne un projet en cours : `--repo`, `--phase` et
-  `--next` (une ligne), `--progress <fait>/<total>` (les deux ensemble, `0 ≤ fait ≤ total` ;
-  `--progress 0/0` efface l'avancement), `--done-text` (ce qui est fait) et `--left` (ce qu'il
-  reste). Dans le JSON, l'avancement est `progressDone` et `progressTotal`.
+  `--next` (une ligne). Son avancement se calcule sur ses étapes : `project step add <projet>
+  <étape> --title … [--done]` en ajoute une à la fin (identifiant unique dans le projet, titre
+  d'une ligne), `project step done|undo <projet> <étape>` la coche ou la décoche sans la déplacer,
+  `project step rm <projet> <étape>` la retire ; `project rm` retire le projet et ses étapes.
+  `--progress`, `--done-text` et `--left` n'existent plus. `list projects` donne fait/total,
+  `get projects <id>` les étapes (✓ faite, ☐ à faire) ; dans le JSON, `steps` est la liste
+  `[{id, title, done}]` dans l'ordre, `[]` sans étape.
 - `friction add <id> --as <session> --text …` note une friction (une ligne), datée de maintenant
   ou de `--at` (comme `done add`) ; `friction rm <id>` la retire. Une friction ne se purge jamais ;
   `list frictions` les donne de la plus récente à la plus ancienne.

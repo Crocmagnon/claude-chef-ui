@@ -1001,7 +1001,7 @@ L'indicateur 11/12 trompait : il ne comptait que les tâches du plan, alors que 
 encore le bureau, des retouches et une phase entière. Un projet porte désormais une **liste
 d'étapes**, chacune faite ou à faire, à la place des textes libres « Fait » et « Reste » ; le
 compteur fait/total se **calcule** sur cette liste et ne se saisit plus. Après les frictions (la
-migration de la base suit la leur), avant le favicon. Une PR, branche `projets-etapes`.
+migration de la base suit la leur), avant le favicon. Une PR, branche `projets-etapes` : #51.
 
 Ce que Gabriel a choisi :
 

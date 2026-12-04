@@ -472,9 +472,13 @@ summary.proj-head:hover .proj-title { text-decoration: underline dotted var(--mu
 .proj-count { font-size: 12.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .proj-next { font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
 .proj-next b { font-weight: 600; color: var(--muted); }
-.proj-body { display: grid; gap: 2px; padding: 0 0 10px; font-size: 13.5px; }
-.proj-label { margin: 4px 0 0; font-size: 12px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; }
-.proj-text { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.proj-body { display: grid; gap: 6px; padding: 0 0 10px; font-size: 13.5px; }
+/* Les étapes s'enchaînent sur la ligne, faites d'abord, puis celles qui restent. */
+.proj-steps { display: flex; flex-wrap: wrap; gap: 3px 16px; margin: 0; padding: 0; list-style: none; }
+.proj-step { display: flex; gap: 5px; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.proj-steps.done .proj-step { color: var(--muted); }
+.proj-mark { flex-shrink: 0; color: var(--faint); }
+.proj-steps.done .proj-mark { color: var(--run); }
 .res { display: flex; gap: 4px 8px; align-items: center; padding: 5px 0; font-size: 14px; }
 .res b { min-width: 6ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Fermée, une pastille longue se coupe aussi : elle ne mange ni le nom ni la largeur de la page. */
@@ -1300,24 +1304,26 @@ function resourceRow(r) {
 
 const byUpdatedDesc = (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0);
 
-// Un projet : titre, phase, dépôt, avancement et prochaine étape ; fait et reste dans un dépli.
+// Un projet : titre, phase, dépôt, avancement compté sur les étapes et prochaine étape ; les
+// étapes, faites puis restantes, dans un dépli.
 function projectCard(pr) {
   const li = el("li");
-  const more = pr.doneText || pr.left;
+  const steps = pr.steps || [];
+  const done = steps.filter((st) => st.done);
+  const more = steps.length > 0;
   const head = el(more ? "summary" : "div", "proj-head");
   const top = el("span", "proj-top");
   top.append(el("span", "proj-title", pr.title || pr.id));
   if (pr.phase) top.append(el("span", "chip run proj-phase", pr.phase));
   if (pr.repo) top.append(el("span", "proj-repo", pr.repo));
   head.append(top);
-  if (pr.progressTotal > 0) {
-    const done = pr.progressDone || 0;
+  if (more) {
     const bar = el("span", "proj-bar");
     const prog = el("progress");
-    prog.setAttribute("value", done);
-    prog.setAttribute("max", pr.progressTotal);
-    prog.setAttribute("aria-label", "Avancement : " + done + " sur " + pr.progressTotal);
-    const count = el("span", "proj-count", done + "/" + pr.progressTotal);
+    prog.setAttribute("value", done.length);
+    prog.setAttribute("max", steps.length);
+    prog.setAttribute("aria-label", "Avancement : " + done.length + " étapes faites sur " + steps.length);
+    const count = el("span", "proj-count", done.length + "/" + steps.length);
     count.setAttribute("aria-hidden", "true");
     bar.append(prog, count);
     head.append(bar);
@@ -1338,9 +1344,18 @@ function projectCard(pr) {
   }
   const card = remembered(el("details", "proj"), "project:" + pr.id);
   const body = el("div", "proj-body");
-  for (const [label, text] of [["Fait", pr.doneText], ["Reste", pr.left]]) {
-    if (!text) continue;
-    body.append(el("p", "proj-label", label), linkified("div", "proj-text", text));
+  for (const [label, mark, list] of [["Fait", "✓", done], ["Reste", "☐", steps.filter((st) => !st.done)]]) {
+    if (!list.length) continue;
+    const ul = el("ul", "proj-steps" + (mark === "✓" ? " done" : ""));
+    ul.setAttribute("aria-label", label);
+    for (const st of list) {
+      const item = el("li", "proj-step");
+      const m = el("span", "proj-mark", mark);
+      m.setAttribute("aria-hidden", "true");
+      item.append(m, linkified("span", "", st.title || st.id));
+      ul.append(item);
+    }
+    body.append(ul);
   }
   card.append(head, body);
   li.append(card);
