@@ -341,16 +341,37 @@ func TestConcurrentMergesKeepBothFields(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	snap, err := stores[0].Read(ctx)
-	if err != nil {
+	line := func() board.SessionLine {
+		t.Helper()
+		snap, err := stores[0].Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(snap.Sessions) != 1 {
+			t.Fatalf("sessions : %+v", snap.Sessions)
+		}
+		return snap.Sessions[0]
+	}
+	written := func(prefix, v string) bool {
+		var i int
+		_, err := fmt.Sscanf(v, prefix+"%d", &i)
+		return err == nil && v == fmt.Sprintf(prefix+"%d", i) && i >= 0 && i < 50
+	}
+	if l := line(); !written("label-", l.Label) || !written("now-", l.Now) {
+		t.Errorf("champ perdu ou jamais écrit : %+v", l)
+	}
+
+	// Dernières écritures, l'une après l'autre, chacune par un Store : aucune ne doit effacer
+	// l'autre.
+	label, now := "label-final", "now-final"
+	if err := board.New(stores[0], time.Now).SetSession(ctx, "worker-a", board.SessionPatch{Label: &label}); err != nil {
 		t.Fatal(err)
 	}
-	if len(snap.Sessions) != 1 {
-		t.Fatalf("sessions : %+v", snap.Sessions)
+	if err := board.New(stores[1], time.Now).SetSession(ctx, "worker-a", board.SessionPatch{Now: &now}); err != nil {
+		t.Fatal(err)
 	}
-	l := snap.Sessions[0]
-	if !strings.HasPrefix(l.Label, "label-") || !strings.HasPrefix(l.Now, "now-") {
-		t.Errorf("champ perdu : %+v", l)
+	if l := line(); l.Label != label || l.Now != now {
+		t.Errorf("écriture perdue : %+v", l)
 	}
 }
 
