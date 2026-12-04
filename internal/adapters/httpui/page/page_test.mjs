@@ -750,6 +750,10 @@ test("carte : nom, état, dépôt · worktree, now, PR, sous-agents", () => {
   const text = ser(card);
   for (const want of ["w", "travaille", "r · ", "Teste", "PR #19", "Relecture", "format inconnu"]) assert.ok(text.includes(want), want + " dans " + text);
   assert.equal(descendants(card, "sub").length, 2);
+  // Comme la maquette : le dépôt en sans-serif, seul le worktree en mono.
+  const [where] = descendants(card, "where");
+  assert.equal(ser(where), "<span>r · <span>w</span></span>");
+  assert.equal(descendants(where, "wt").length, 1);
 });
 
 test("tableau : le flux donne le nombre de points ouverts dans la pastille", async () => {
