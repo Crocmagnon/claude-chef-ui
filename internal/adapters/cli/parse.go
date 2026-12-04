@@ -116,7 +116,7 @@ var specs = map[string]spec{
 		bools: []string{"open", "today", "json"},
 	},
 	"get": {
-		usage: "get <collection> <id> [--json]",
+		usage: "get <collection> <id> [--json] (get chef, sans id)",
 		args:  []string{"collection", "id"},
 		bools: []string{"json"},
 	},
