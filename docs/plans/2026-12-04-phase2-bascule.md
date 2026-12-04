@@ -148,7 +148,7 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 | 2.0a | URL brutes cliquables dans le transcript | tests node | fusionnée (#22) |
 | 2.0b | Appels d'outils résumés et regroupés, messages entre sessions | tests Go et node, captures | fusionnée (#24) |
 | 2.0c | Tableaux Markdown dans les messages | tests node | fusionnée (#27) |
-| 2.0d | Messages entre sessions repliés sur un résumé d'une ligne, notes du harnais | tests node, captures | #38 prête, chez le chef |
+| 2.0d | Messages entre sessions repliés sur un résumé d'une ligne, notes du harnais | tests node, captures | fusionnée (#38) |
 | 2.1 | Domaine `board`, adaptateur `sqlitestore` (schéma, migrations, transactions, purge, sonde, ouverture paresseuse) | tests Go sur base temporaire | fusionnée (#23) |
 | 2.2 | CLI `chef-board` (commandes, import), essai du mode auto | tests de bout en bout, essai réel | fusionnée (#26) |
 | 2.3 | Serveur : `/api/board`, flux, purge, `-db`, police | tests `httptest` | fusionnée (#25) |
@@ -158,7 +158,7 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 | 2.7 | Essai de l'import sur une copie, `v0.3.0`, PR dotfiles | essai local, relecture de Gabriel | faite (#31, #32, tag `v0.3.0`, dotfiles#15) |
 | 2.8 | Bascule à la maison | Gabriel regarde la page | étapes 1 à 5 faites ; 6 (suppression de l'artifact) une semaine après |
 | 2.9 | Bureau | essai avec Gabriel | |
-| 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | 2.10a : #39 prête, chez le chef ; 2.10b ensuite |
+| 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | 2.10a fusionnée (#39), déployée ; 2.10b : #43 |
 
 Après chaque tâche fusionnée qui touche le serveur : redéploiement local (règle
 `web-view-live-deploy`, accord du moment 1) : `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go
@@ -322,7 +322,7 @@ et « Rapport de <nom> » (`handback`) sont des blocs à part, texte rendu en ma
 Les tableaux Markdown des messages sont rendus (alignements, formatage dans les cellules) ; un
 tableau large défile horizontalement. Ses suites sont dans « Retouches après la 2.7 ».
 
-### Tâche 2.0d : messages entre sessions repliés, notes du harnais
+### Tâche 2.0d : messages entre sessions repliés, notes du harnais (faite, #38)
 
 Demandes de Gabriel (04/12) : un message entre sessions se replie sur un résumé d'une ligne ;
 les notes du harnais sont retirées ou discrètes. Faite après la 2.7 (voir « Retouches après la
@@ -988,7 +988,7 @@ migré ; ces points attendent jusque-là) :
   « Ressources (N) », comme consignes et notes : #35. Corrigé par Gabriel (04/12, captures) :
   il voulait la vue compacte de l'artifact, pas un bloc replié. « Ressources exclusives »
   toujours visible au-dessus de « Plus tard », une ligne par ressource (nom, pastille), la file
-  et la note dépliées au clic sur la ligne.
+  et la note dépliées au clic sur la ligne : #41.
 - **« Plus tard » trop long** (Gabriel, 04/12) : il poussait les ressources en bas. Ressources
   au-dessus de « Plus tard », chaque groupe replié par défaut (« liseuses (4) »), ses entrées
   datées visibles dans tous les cas : #36. Puis Gabriel : replié, seulement les entrées dont
@@ -1068,7 +1068,7 @@ relayé ne compte pas). Procédure (celle de « Découpage », complétée ici) 
 `curl -s --unix-socket /run/user/1000/claude-chef-ui/ui.sock http://x/` (le port HTTPS demande
 une authentification), note de la ressource, libérer, ligne pour Gabriel au chef. Déployé à la
 passation : `b2c8bd8` (#36) ; puis `92c379c` (#38 à #41) le 04/12 au soir, avec l'accord de Gabriel
-donné à la nouvelle session pour ce seul déploiement.
+donné à la nouvelle session pour ce seul déploiement : le suivant (#43) se redemande.
 
 **Fils ouverts** :
 
