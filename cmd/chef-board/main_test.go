@@ -254,6 +254,7 @@ func TestProjectLifecycle(t *testing.T) {
 		t.Errorf("projet recréé : %v", p)
 	}
 }
+
 func TestProjectStepSet(t *testing.T) {
 	b := newBoard(t)
 	b.ok("project", "set", "vue-web", "--title", "Vue web")
