@@ -86,10 +86,10 @@ jamais relayé par le chef. Tout le reste avance sans lui.
    (`chef.md`, consigne des workers, exception du mode auto du chef, `v0.3.0` des deux binaires),
    accord pour `chezmoi apply`, choix du moment calme ; puis un coup d'œil à la page.
 4. **Une semaine après la bascule** : oui pour supprimer l'artifact et `dashboard.html`.
-5. **Au bureau** (tâche 2.9, à partir du 07/12) : choix de l'accès (port NATé : après le serveur
-   sans Caddy ; tunnel SSH : sans attendre) et essai avec lui.
-6. **Serveur sans Caddy** (tâche 2.12) : fusion de la PR dotfiles, exception du certificat dans
+5. **Serveur sans Caddy** (tâche 2.12) : fusion de la PR dotfiles, exception du certificat dans
    son navigateur, puis son passage sur la page (seul il prouve le vrai mot de passe).
+6. **Au bureau** (tâche 2.9, à partir du 07/12) : choix de l'accès (port NATé : après le serveur
+   sans Caddy ; tunnel SSH : sans attendre) et essai avec lui.
 
 Le dosage fin du verre dépoli se règle ensuite à l'essai avec lui, par petites PR, sans bloquer.
 
@@ -166,13 +166,14 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 | 2.11 | Étapes des projets, compteur calculé | tests Go et node, captures, essai réel | après les frictions |
 | 2.12 | Serveur sans Caddy : TLS et mot de passe dans le binaire | tests Go, essai réel, PR dotfiles | avant le bureau, qui en dépend (sauf tunnel SSH) |
 
-Après chaque tâche fusionnée qui touche le serveur (sauf le serveur sans Caddy, Tâche 2.12 : pas
-de redéploiement local avant que sa PR dotfiles soit appliquée) : redéploiement local (règle
-`web-view-live-deploy`, accord du moment 1) : `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go
-install ./cmd/claude-chef-ui ./cmd/chef-board`, `chef-board list chef >/dev/null` (seule la CLI
-migre la base : sans cet appel, un serveur neuf sur une base d'ancienne version répond en erreur
-jusqu'au prochain appel de `chef-board`), `systemctl --user restart claude-chef-ui`, `version=` dans `journalctl --user -u claude-chef-ui`, puis une ligne à Gabriel sur quoi regarder.
-Tant que la bascule n'a pas eu lieu, la base locale ne contient que des données d'essai.
+Après chaque tâche fusionnée qui touche le serveur : redéploiement local (règle
+`web-view-live-deploy`, accord permanent de Gabriel, paragraphe « Redéploiement » du Handoff) :
+`GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui ./cmd/chef-board`,
+`chef-board list chef >/dev/null` (seule la CLI migre la base : sans cet appel, un serveur neuf sur
+une base d'ancienne version répond en erreur jusqu'au prochain appel de `chef-board`),
+`systemctl --user restart claude-chef-ui`, `version=` dans `journalctl --user -u claude-chef-ui`,
+puis une ligne à Gabriel sur quoi regarder. Tant que la bascule n'a pas eu lieu, la base locale ne
+contient que des données d'essai.
 
 ---
 
@@ -920,7 +921,10 @@ bureau attend. Si Gabriel choisit le tunnel SSH, cette dépendance tombe (le ser
 
 - [ ] **Étape 1 :** Gabriel choisit l'accès (tunnel SSH, ou port NATé) et rend sa décision de
   conformité ; la PR dotfiles étend le déploiement à l'hôte du bureau sous la condition `work`
-  (`-listen` sur l'adresse retenue, mot de passe vérifié par le binaire, linger).
+  (`-listen` sur l'adresse retenue, mot de passe vérifié par le binaire, linger). Pour la décision
+  de conformité : sur un port NATé, la limite globale d'essais permet à n'importe qui sur ce
+  réseau de bloquer une nouvelle connexion de Gabriel avec 10 essais par minute (une page déjà
+  ouverte continue).
 - [ ] **Étape 2 :** essai avec Gabriel ; le chef du bureau démarre et verse son board existant
   (cas 2 ou 3 de son démarrage ; cas 2 impossible sans outils `claude-artifacts` : il le dit et
   s'arrête) ; Gabriel regarde la page.
@@ -1070,8 +1074,8 @@ depuis le bureau (Tâche 2.9), qui en dépend (écoute directe sur le port NATé
 passe ; Caddy, le socket Unix et leurs unités disparaissent. Pourquoi : un processus et un service
 en moins, un seul binaire, le même à la maison et au bureau. Pas moins sûr : `127.0.0.1:8743` est
 déjà joignable par tout compte local, et seul le mot de passe le protège. Accès depuis le tailnet :
-`tailscale serve --https=443 https+insecure://localhost:8743` (certificat ts.net), préparé par la
-session `chef-ui-tailscale` dans dotfiles (dotfiles#19). Une PR de code ici (branche `sans-caddy`),
+`tailscale serve --https=443 https+insecure://localhost:8743` (certificat ts.net), en place
+depuis dotfiles#19 (fusionnée le 04/12 à 22 h 33). Une PR de code ici (branche `sans-caddy`),
 puis une PR dotfiles que Gabriel fusionne.
 
 - **Écoute** : option `-listen` (défaut `127.0.0.1:8743`) ; au bureau, l'adresse du port NATé.
@@ -1081,13 +1085,14 @@ puis une PR dotfiles que Gabriel fusionne.
   WebSocket) ; test : `curl -sk -o /dev/null -w '%{http_version}'` répond `2`.
 - **TLS** : certificat auto-signé (ECDSA P-256 ; `IsCA=false`, `ExtKeyUsageServerAuth`, sinon
   Firefox répond « CA used as end-entity » ; noms `localhost`, `127.0.0.1`, `::1` et le nom de la
-  machine), créé au premier démarrage sous `$XDG_STATE_HOME/claude-chef-ui/tls/` (clé en 0600,
-  dossier en 0700), puis réutilisé, pour que l'exception acceptée une fois par le navigateur tienne
-  d'un redémarrage à l'autre ; validité de 825 jours au plus (durée prudente pour
-  un certificat accepté à la main), régénéré s'il manque, est illisible ou expire dans moins de
-  30 jours (journalisé ; une nouvelle exception à accepter, à dire à Gabriel). Le certificat de
-  Caddy disparaît : Gabriel accepte une exception une fois, à dire dans la ligne pour lui au
-  déploiement.
+  machine, plus l'hôte de `-listen` quand il n'est pas local), créé au premier démarrage sous
+  `$XDG_STATE_HOME/claude-chef-ui/tls/` (clé en 0600, dossier en 0700), puis réutilisé, pour que
+  l'exception acceptée une fois par le navigateur tienne d'un redémarrage à l'autre ; validité de
+  825 jours au plus (durée prudente pour un certificat accepté à la main), régénéré s'il manque, est
+  illisible, si sa liste de noms change ou s'il expire dans moins de 30 jours (vérifié au démarrage
+  et une fois par jour, le serveur rechargeant le certificat sans redémarrer : `GetCertificate`)
+  (journalisé ; une nouvelle exception à accepter, à dire à Gabriel). Le certificat de Caddy
+  disparaît : Gabriel accepte une exception une fois, à dire dans la ligne pour lui au déploiement.
 - **Mot de passe** : basic auth, utilisateur `gabriel`, hash bcrypt pris dans l'environnement
   comme aujourd'hui pour Caddy (`CLAUDE_CHEF_UI_HASH`, format `$2…$`, coût 14) : **le mot de passe
   actuel reste le même**. Le serveur refuse de démarrer sans hash valide (message clair).
@@ -1119,10 +1124,9 @@ puis une PR dotfiles que Gabriel fusionne.
   valable. Test : `Host` ts.net et `Origin` du même hôte, 401 sans mot de passe, la page avec. CSP
   et en-têtes de sécurité actuels inchangés (`connect-src 'self'` suit l'origine de la page) ; pas
   de délai d'écriture global (`WriteTimeout`), `Flush` conservé. Si le terminal dans la page est
-  déjà là (l'ordre de Gabriel le place avant, « Après la phase 2 » après ; le premier fait foi
-  s'il est suivi), son WebSocket est testé à travers l'authentification et le contrôle
-  d'`Origin`, puis essayé pour de vrai par `tailscale serve` (la mesure n'a couvert que les SSE ;
-  le terminal donne un shell) ; sinon, ces tests passent à la tâche du terminal.
+  déjà là (l'ordre de Gabriel le place avant), son WebSocket est testé à travers l'authentification
+  et le contrôle d'`Origin`, puis essayé pour de vrai par `tailscale serve` (la mesure n'a couvert
+  que les SSE ; le terminal donne un shell) ; sinon, ces tests passent à la tâche du terminal.
 - **Tests d'abord** : 401 sans mot de passe ou avec un mauvais (et `WWW-Authenticate`), page avec
   le bon, utilisateur faux refusé, requêtes sans `Authorization` non comptées, 429 après N échecs
   puis retour, couple accepté qui passe pendant un blocage, un seul bcrypt à la fois, démarrage
@@ -1131,24 +1135,31 @@ puis une PR dotfiles que Gabriel fusionne.
   d'environnement). À mettre à jour aussi : les paragraphes « Captures » (serveur de test en
   `-listen` avec un hash de test, chromium `--ignore-certificate-errors`) et « Redéploiement »
   (plus de socket) du Handoff.
-- **Déploiement** (sur l'accord permanent de Gabriel) : le code ne marche qu'avec les nouvelles
-  unités. **Entre la fusion de la PR de code et l'application de la PR dotfiles, aucun
-  redéploiement local** de cette PR ni d'aucune fusion suivante (un `go install` depuis `main` puis
-  un redémarrage avec l'unité qui passe encore `-socket` ferait planter le service) : seule la voie
-  tag puis `chezmoi apply` sert. Ordre : PR de code fusionnée, tag de la version mineure suivante
-  (accord du chef), puis PR dotfiles qui :
-  - retire le Caddyfile de claude-chef-ui et l'unité `claude-chef-ui-caddy` (Caddy lui-même reste :
-    il sert encore `claude-proxy`) ;
-  - change l'unité `claude-chef-ui` (`-listen`, `EnvironmentFile` du hash ; `caddy.env`,
-    lu seulement par `claude-chef-ui-caddy` aujourd'hui, pas par `claude-proxy` (vérifié le 04/12,
-    à revérifier avec dotfiles#19), renommé en gardant le même secret) et monte la version ;
-  - **supprime aussi les fichiers sur le disque** (retirer un fichier de la source chezmoi ne le
-    supprime pas de la cible) : `.chezmoiremove` ou suppression explicite pour l'unité, le
-    Caddyfile et l'ancien `caddy.env` (secret) ; dans le script, `systemctl --user disable --now
-    claude-chef-ui-caddy` avant de redémarrer `claude-chef-ui` sur le port 8743, sinon Caddy
-    reprend le port au prochain login ; retire `command -v caddy … || exit 0` du script
-    `run_onchange_after_claude-chef-ui.sh.tmpl` ;
-  - tient compte de dotfiles#19 (`tailscale serve`) selon l'ordre de fusion.
+- **Déploiement** (sur l'accord permanent de Gabriel), **sans gel des redéploiements** : `-socket`
+  reste accepté une version de plus (le serveur écoute alors sur le socket comme aujourd'hui, sans
+  TLS ni mot de passe, Caddy devant ; journalisé comme déprécié) ; `-listen` et `-socket` ensemble
+  sont refusés. La PR de code se fusionne et se redéploie localement comme les autres ; la version
+  suivante retire `-socket` (PR à part, après l'application de la PR dotfiles). Ordre : PR de code
+  fusionnée, tag de la version mineure suivante (accord du chef), puis PR dotfiles qui :
+  - **arrête et désactive Caddy dans un script `run_onchange_before_`**, tant que l'unité existe
+    encore (un `.chezmoiremove` passe avant les scripts `after` : `systemctl --user disable --now`
+    y échouerait sur une unité absente, `set -eu` arrêterait le script avant le redémarrage, le
+    lien `wants` resterait cassé et Caddy tiendrait encore le port 8743) ; à défaut, `stop ||
+    true`, `rm -f` du lien `wants`, `daemon-reload`, et seulement ensuite redémarrer ;
+  - retire le Caddyfile de claude-chef-ui et l'unité `claude-chef-ui-caddy`, et les supprime aussi
+    du disque (`.chezmoiremove`, après l'arrêt ci-dessus : retirer un fichier de la source chezmoi
+    ne le supprime pas de la cible), avec l'ancien `caddy.env` (secret) ; Caddy lui-même reste (il
+    sert encore `claude-proxy`) ;
+  - change l'unité `claude-chef-ui` (`-listen`, `EnvironmentFile` du hash ; `caddy.env`, lu
+    seulement par `claude-chef-ui-caddy` (ni `claude-proxy` ni le service `tailscale serve` de
+    dotfiles#19, fusionnée le 04/12 à 22 h 33, ne le lisent), renommé en gardant le même secret) et
+    monte la version ;
+  - dans `run_onchange_after_claude-chef-ui.sh.tmpl`, retire les trois lignes qui ne se
+    rendraient plus (`include` du Caddyfile, `include` de `claude-chef-ui-caddy.service`,
+    `lookPath "caddy"`) et `command -v caddy … || exit 0`, et fait pointer le hash de `caddy.env`
+    vers le fichier renommé ;
+  - le service `tailscale serve` (dotfiles#19) vise déjà `https+insecure://localhost:8743` : rien
+    à y changer.
   Gabriel fusionne, puis `chezmoi apply` dans la session qui a son accord. Vérification sans
   connaître le mot de passe : `version=` dans le journal (le serveur refuse de démarrer sans hash
   valide, donc le hash a été lu) ; `ss -ltnp 'sport = :8743'` montre `claude-chef-ui` et pas
@@ -1157,7 +1168,8 @@ puis une PR dotfiles que Gabriel fusionne.
   https://localhost:8743/` et `curl -sk https://<machine>.ts.net/` répondent 401 ; HTTP/2. Le
   contenu de la page se vérifie sur un serveur de test avec un hash de test. La ligne pour Gabriel
   dit que seul son passage sur la page prouve le vrai mot de passe, et qu'il accepte une fois
-  l'exception du certificat.
+  l'exception du certificat. Le hash actuel est au format bcrypt brut (`$2a$`, vérifié le 04/12 sur
+  les quatre premiers caractères) : pas de décodage base64.
 
 ## Retouches après la 2.7
 
@@ -1233,10 +1245,14 @@ migré ; ces points attendent jusque-là) :
 
 ## Après la phase 2
 
+Ordre fixé par Gabriel le 04/12 au soir, après les étapes des projets, le favicon et les petits
+défauts :
+
+- Écritures depuis la page (marquer vu, repousser, priorité, notes par conversation ;
+  `later/vue-web-ecrire-depuis-page`).
 - Phase 3 : terminal `claude attach` (PTY, WebSocket, xterm.js embarqué), avec l'essai de
   `/voice` à travers le terminal, à la maison puis au bureau.
-- Une phase à part, après quelques jours d'usage : écritures depuis la page (marquer vu,
-  repousser, priorité, notes par conversation).
+- Serveur sans Caddy (Tâche 2.12), puis bureau (Tâche 2.9).
 
 ## Handoff
 
@@ -1273,26 +1289,28 @@ compris »). Il couvre : réinstaller et redémarrer `claude-chef-ui` en local, 
 `chezmoi apply` des fichiers d'une PR dotfiles fusionnée. Jamais : fusionner une PR dotfiles,
 committer directement sur `main`. Il ne vaut que pour les sessions à qui Gabriel l'a donné
 lui-même : la suite de `phase2-build` le lui redemande une fois, directement dans sa session (un
-accord relayé, même par cette passation, ne compte pas) ; une autre session de la vue web
-seulement quand Gabriel le lui dit. Ne pas l'étendre. Une fois l'accord redonné, plus de point
-`approval` pour ces gestes.
-**Version épinglée dans dotfiles** (`.chezmoidata/claude-chef-ui.yaml`, `claudeChefUi.version` ;
-`later/vue-web-version-dotfiles`, `notes/chezmoi-apply-piege`) : elle suit les déploiements locaux
-qui changent le schéma de la base. Sinon, le prochain `chezmoi apply` complet (le script
-`run_onchange_after_claude-chef-ui.sh.tmpl` repart dès que son hash change, par exemple après
-dotfiles#19) réinstalle l'ancienne version par-dessus le build local et redémarre le serveur :
-l'ancien binaire refuse la base migrée et la page tombe. Donc, après un tel déploiement : PR de
-version (CHANGELOG), tag annoté sur le commit de fusion, PR dotfiles qui monte la version
-(Gabriel fusionne), puis `chezmoi apply`. D'ici là, aucun `chezmoi apply` complet. Au 04/12 au
-soir : base v3 déployée (`ac290fb`), version épinglée `v0.3.0`, `v0.4.0` en cours (#50).
+accord relayé, même par cette passation, ne compte pas) ; une autre session de la vue web seulement
+quand Gabriel le lui dit. Ne pas l'étendre. Une fois l'accord redonné, plus de point `approval` pour
+ces gestes. **Version épinglée dans dotfiles** (`.chezmoidata/claude-chef-ui.yaml`,
+`claudeChefUi.version` ; `later/vue-web-version-dotfiles`, `notes/chezmoi-apply-piege`) : elle suit
+les déploiements locaux qui changent le schéma de la base. Sinon, le prochain `chezmoi apply`
+complet (le script `run_onchange_after_claude-chef-ui.sh.tmpl` repart dès que son hash change, par
+exemple après dotfiles#19) réinstalle l'ancienne version par-dessus le build local :
+`chef-board list chef` de l'ancienne version refuse la base migrée (`tooNew`, `schema.go:144`),
+`set -eu` arrête le script avant le redémarrage, et l'ancien `chef-board` casse aussitôt pour toutes
+les sessions, chef compris ; le serveur, lui, tombe à son prochain redémarrage. Réparation :
+`go install` des deux binaires depuis `main` (procédure ci-dessous), puis redémarrage. Donc, après
+un tel déploiement : PR de version (CHANGELOG), tag annoté sur le commit de fusion, PR dotfiles qui
+monte la version (Gabriel fusionne), puis `chezmoi apply`. D'ici là, aucun `chezmoi apply` complet.
+Au 04/12 au soir : base v3 déployée (`ac290fb`), version épinglée `v0.3.0`, `v0.4.0` en cours (#50).
 Procédure (avec socket, jusqu'au serveur sans Caddy, Tâche 2.12, qui la change) : prendre
-`resources/chef-ui-local` ; `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go
-install ./cmd/claude-chef-ui ./cmd/chef-board` ; **`chef-board list chef >/dev/null` puis
-`systemctl --user restart claude-chef-ui` aussitôt, sans autre `chef-board` entre les deux**
-(un serveur ancien face à une base migrée répond 502, et l'inverse aussi) ; `version=` dans
-`journalctl --user -u claude-chef-ui` ; page servie par `curl -s --unix-socket
-/run/user/1000/claude-chef-ui/ui.sock http://x/` et `/api/board` ; note de la ressource
-(`déployé : <sha> (…)`), libérer (`--holder ""`), ligne pour Gabriel au chef. Déployé à la
+`resources/chef-ui-local` ;
+`GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui ./cmd/chef-board` ;
+**`chef-board list chef >/dev/null` puis `systemctl --user restart claude-chef-ui` aussitôt, sans
+autre `chef-board` entre les deux** (un serveur ancien face à une base migrée répond 502, et
+l'inverse aussi) ; `version=` dans `journalctl --user -u claude-chef-ui` ; page servie par
+`curl -s --unix-socket /run/user/1000/claude-chef-ui/ui.sock http://x/` et `/api/board` ; note de la
+ressource (`déployé : <sha> (…)`), libérer (`--holder ""`), ligne pour Gabriel au chef. Déployé à la
 passation : `92c379c` (#38 à #41).
 
 **Fils ouverts**, dans l'ordre (de 2 à 9 : ordre fixé par Gabriel le 04/12 au soir) :
