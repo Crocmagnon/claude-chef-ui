@@ -1,0 +1,94 @@
+package cli_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/cli"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+)
+
+func readExport(t *testing.T, s string) (board.Snapshot, cli.ImportReport) {
+	t.Helper()
+	snap, rep, err := cli.ReadExport(strings.NewReader(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snap, rep
+}
+
+func TestImportReportsUnknownFields(t *testing.T) {
+	snap, rep := readExport(t, `{
+		"later": [{"id": "x", "data": {"kind": "idea", "title": "Une idée", "foo": 1}}],
+		"meta": [{"id": "chef", "data": {"word": "Bonjour", "pageSha256": "abc"}}]
+	}`)
+	if !slices.Equal(rep.Unknown, []string{"later/x.foo", "meta/chef.pageSha256"}) {
+		t.Errorf("inconnus : %v", rep.Unknown)
+	}
+	if len(rep.Invalid) != 0 {
+		t.Errorf("invalides : %v", rep.Invalid)
+	}
+	if len(snap.Later) != 1 || snap.Later[0].Title != "Une idée" || snap.Chef.Word != "Bonjour" {
+		t.Errorf("instantané : %+v", snap)
+	}
+	if rep.Counts["later"] != 1 || rep.Counts["meta"] != 1 {
+		t.Errorf("comptes : %v", rep.Counts)
+	}
+}
+
+func TestImportDerivesMissingTitle(t *testing.T) {
+	long := strings.Repeat("é", 70)
+	snap, rep := readExport(t, `{"notes": [
+		{"id": "y", "data": {"text": "\n  Première ligne  \nseconde"}},
+		{"id": "z", "data": {"text": "`+long+`"}}
+	]}`)
+	if !slices.Equal(rep.Derived, []string{"notes/y.title", "notes/z.title"}) {
+		t.Errorf("titres tirés : %v", rep.Derived)
+	}
+	if len(snap.Notes) != 2 || snap.Notes[0].Title != "Première ligne" ||
+		snap.Notes[1].Title != board.Title(strings.Repeat("é", 60)) {
+		t.Errorf("notes : %+v", snap.Notes)
+	}
+}
+
+func TestImportInvalidListsAll(t *testing.T) {
+	_, rep := readExport(t, `{
+		"later": [{"id": "z", "data": {"kind": "idea"}}],
+		"points": [{"id": "p", "data": {"kind": "demande", "title": "T"}}],
+		"done": [{"id": "d", "data": {"title": "Fait", "at": "2026-12-04"}}]
+	}`)
+	if len(rep.Invalid) != 2 {
+		t.Fatalf("invalides : %v", rep.Invalid)
+	}
+	if !strings.HasPrefix(rep.Invalid[0], "later/z") || !strings.Contains(rep.Invalid[0], "titre et texte absents") ||
+		!strings.HasPrefix(rep.Invalid[1], "points/p") || !strings.Contains(rep.Invalid[1], "demande") {
+		t.Errorf("invalides : %v", rep.Invalid)
+	}
+}
+
+func TestImportPriorityAsText(t *testing.T) {
+	snap, rep := readExport(t, `{"points": [
+		{"id": "a", "data": {"kind": "pr", "title": "A", "priority": "2", "createdAt": "2026-12-04"}},
+		{"id": "b", "data": {"kind": "pr", "title": "B", "priority": 3, "open": false,
+			"closedAt": "2026-12-04T10:00:00Z"}}
+	]}`)
+	if len(rep.Invalid) != 0 {
+		t.Fatalf("invalides : %v", rep.Invalid)
+	}
+	if snap.Points[0].Priority != 2 || snap.Points[1].Priority != 3 {
+		t.Errorf("priorités : %d, %d", snap.Points[0].Priority, snap.Points[1].Priority)
+	}
+	paris, _ := time.LoadLocation("Europe/Paris")
+	if !snap.Points[0].CreatedAt.Equal(time.Date(2026, 12, 4, 0, 0, 0, 0, paris)) || !snap.Points[0].Open {
+		t.Errorf("point a : %+v", snap.Points[0])
+	}
+	if snap.Points[1].Open || !snap.Points[1].ClosedAt.Equal(time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)) {
+		t.Errorf("point b : %+v", snap.Points[1])
+	}
+	_, rep = readExport(t, `{"points": [{"id": "c", "data": {"kind": "pr", "title": "C", "priority": "4"}}]}`)
+	if len(rep.Invalid) != 1 {
+		t.Errorf("priorité 4 : %v", rep.Invalid)
+	}
+}

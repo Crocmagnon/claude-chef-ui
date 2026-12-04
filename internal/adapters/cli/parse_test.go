@@ -1,0 +1,86 @@
+package cli_test
+
+import (
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/cli"
+)
+
+func TestParsePointOpen(t *testing.T) {
+	c, err := cli.Parse([]string{"point", "open", "w-sujet", "--as", "chef", "--kind", "question",
+		"--title", "Un titre", "--context", "deux\nlignes", "--where", "ici", "--session-id", "0123abcd",
+		"--session", "w"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Object != "point" || c.Verb != "open" || c.ID != "w-sujet" || c.As != "chef" {
+		t.Errorf("commande : %+v", c)
+	}
+	want := map[string]string{"kind": "question", "title": "Un titre", "context": "deux\nlignes",
+		"where": "ici", "session-id": "0123abcd", "session": "w"}
+	if !maps.Equal(c.Values, want) {
+		t.Errorf("valeurs : %v, attendu %v", c.Values, want)
+	}
+}
+
+func TestParseRejectsUnknownFlag(t *testing.T) {
+	_, err := cli.Parse([]string{"session", "set", "w", "--etat", "run"})
+	if err == nil || !strings.Contains(err.Error(), "--etat") {
+		t.Fatalf("erreur : %v", err)
+	}
+}
+
+func TestParseRejectsMissingID(t *testing.T) {
+	for _, args := range [][]string{
+		{"point", "close", "--as", "w", "--outcome", "fait"},
+		{"note", "rm"},
+		{"get", "points"},
+	} {
+		if _, err := cli.Parse(args); err == nil || !strings.Contains(err.Error(), "identifiant manquant") {
+			t.Errorf("%v : erreur %v", args, err)
+		}
+	}
+}
+
+func TestParseQueueSplitsCommas(t *testing.T) {
+	c, err := cli.Parse([]string{"resource", "set", "port", "--queue", "a,b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Queue == nil || !slices.Equal(*c.Queue, []string{"a", "b"}) {
+		t.Fatalf("file : %v", c.Queue)
+	}
+}
+
+func TestParseStdinDash(t *testing.T) {
+	c, err := cli.Parse([]string{"point", "edit", "p", "--as", "w", "--context", "-"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Stdin != "context" {
+		t.Errorf("champ lu sur l'entrée standard : %q", c.Stdin)
+	}
+	if _, err := cli.Parse([]string{"point", "edit", "p", "--as", "w", "--context", "-", "--where", "-"}); err == nil {
+		t.Error("deux champs sur l'entrée standard acceptés")
+	}
+}
+
+func TestParseWordEmptyClears(t *testing.T) {
+	c, err := cli.Parse([]string{"chef", "set", "--word", ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, ok := c.Values["word"]; !ok || w != "" {
+		t.Errorf("--word \"\" : %q, %v", w, ok)
+	}
+	c, err = cli.Parse([]string{"chef", "set", "--checked"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.Values["word"]; ok || !c.Checked {
+		t.Errorf("sans --word : %+v", c)
+	}
+}
