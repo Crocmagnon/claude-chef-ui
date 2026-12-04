@@ -87,6 +87,11 @@ func ReadExport(r io.Reader) (board.Snapshot, ImportReport, error) {
 					return refuse("clé en double : %s.%s", path, dup)
 				}
 			}
+			for k := range env {
+				if k != "id" && k != "data" {
+					rep.Unknown = append(rep.Unknown, path+"."+k)
+				}
+			}
 			e := &entry{path: path, data: data, seen: map[string]bool{}, rep: &rep}
 			if ids[id] {
 				e.fail("identifiant en double")
