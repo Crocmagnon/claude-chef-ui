@@ -158,6 +158,7 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 | 2.7 | Essai de l'import sur une copie, `v0.3.0`, PR dotfiles | essai local, relecture de Gabriel | faite (#31, #32, tag `v0.3.0`, dotfiles#15) |
 | 2.8 | Bascule à la maison | Gabriel regarde la page | étapes 1 à 4 faites ; 5 en cours |
 | 2.9 | Bureau | essai avec Gabriel | |
+| 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | après la 2.0d et « Plus tard » replié |
 
 Après chaque tâche fusionnée qui touche le serveur : redéploiement local (règle
 `web-view-live-deploy`, accord du moment 1) : `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go
@@ -913,6 +914,52 @@ bascule ») :
   (cas 2 ou 3 de son démarrage ; cas 2 impossible sans outils `claude-artifacts` : il le dit et
   s'arrête) ; Gabriel regarde la page.
 
+### Tâche 2.10 : projets en cours
+
+Demande de Gabriel (04/12, décidée avec le chef ; forme retenue par Gabriel, à ne pas lui
+redemander) : un bloc « Projets » sur la page, qui montre pour chaque projet en cours où on en
+est et ce qu'il reste (exemple : le build de la vue web). Le tient le chef, ou la session qui
+porte le projet. Place dans la page, rendu de l'avancement et repli : laissés à l'implémenteur,
+choix ci-dessous.
+
+Ordre : après la 2.0d et la PR « Plus tard » replié (#36), avant les mineurs de « Retouches
+après la 2.7 ». Deux PR : le domaine, la base et la CLI d'abord (le chef met à jour `chef.md`
+dans dotfiles et remplit le projet vue web dès qu'elle est fusionnée et déployée), la page
+ensuite.
+
+**Données.** Nouvelle collection `projects`, même modèle que les autres (une ligne par id,
+`set` qui fusionne les champs donnés, `rm`, `updatedAt` posé par le service) :
+
+| Champ | Type | Règle |
+|---|---|---|
+| `id` | `ID` | comme les autres collections |
+| `title` | `Title` | une ligne, non vide une fois posé |
+| `repo` | texte | dépôt (ex. `Crocmagnon/claude-chef-ui`), facultatif |
+| `phase` | texte | phase en cours, une ligne, facultatif |
+| `done`, `total` | entiers | avancement ; `0 ≤ done ≤ total` ; `total = 0` : pas d'avancement affiché |
+| `doneText` (JSON `doneText`) | texte | ce qui est fait, court |
+| `left` | texte | ce qu'il reste |
+| `next` | texte | prochaine étape, une ligne |
+
+Pas d'import depuis l'artifact (gelé, il n'a pas de projets) : `chef-board import` refuse
+toujours une collection inconnue.
+
+- [ ] **Étape 1 (PR 2.10a, `phase-2-10a-projects`) :** domaine (`Project`, `ProjectPatch`,
+  validations, `SetProject`, `RemoveProject`, `Snapshot.Projects`), migration `sqlitestore`
+  (nouvelle table, jamais de modification d'une migration publiée), purge inchangée (un projet
+  ne se purge pas), `/api/board` et le flux portent `projects`. CLI : `chef-board project set
+  <id> [--title …] [--repo …] [--phase …] [--progress <fait>/<total>] [--done-text …] [--left …]
+  [--next …]`, `chef-board project rm <id>`, `list projects`, `get projects <id>`. Tests Go
+  d'abord (domaine, base temporaire, bout en bout de la CLI) ; CHANGELOG.
+- [ ] **Étape 2 (PR 2.10b, `phase-2-10b-projects-page`) :** bloc « Projets » en tête de la
+  colonne de droite, au-dessus des ressources. Une carte par projet, triée par `updatedAt`
+  décroissant : titre, dépôt en petit, pastille de phase, barre d'avancement (`<progress>` avec
+  « 3/7 » en texte à côté, rien si `total = 0`), prochaine étape visible ; « fait » et « reste »
+  dans un dépli (mémorisé dans `boardOpen`, clé `project:<id>`), rendus avec `linkify`. Aucun
+  projet : pas de bloc. Tests node d'abord, captures clair/sombre à 1400 et 400 px.
+- [ ] **Étape 3 :** déployé, le chef remplit le projet vue web ; Gabriel regarde la page (point
+  `trial`).
+
 ## Retouches après la 2.7
 
 Après la 2.7, par petites PR (la priorité de Gabriel est la page fonctionnelle avec le tableau
@@ -920,11 +967,13 @@ migré ; ces points attendent jusque-là) :
 
 - ~~**En premier** : date du mot du chef~~ : #33.
 - **Ressources repliées** (Gabriel, 04/12 après la bascule) : « Ressources » devient un repli
-  « Ressources (N) », comme consignes et notes.
-- **« Plus tard » non groupé** (Gabriel, 04/12) : ce sont les données, pas la page. Aucune des 20
-  entrées importées n'a de `project` ; le chef doit le poser (`chef-board later edit <id>
-  --project …`, `chef.md` l'exige au démarrage).
-- **2.0d** (demandes de Gabriel du 04/12) : messages entre sessions repliés sur un résumé d'une
+  « Ressources (N) », comme consignes et notes : #35.
+- **« Plus tard » trop long** (Gabriel, 04/12) : il poussait les ressources en bas. Ressources
+  au-dessus de « Plus tard », chaque groupe replié par défaut (« liseuses (4) »), ses entrées
+  datées visibles dans tous les cas : #36.
+- ~~**« Plus tard » non groupé**~~ : les données, pas la page ; le chef a posé un `project` sur les
+  20 entrées.
+- **2.0d** (demandes de Gabriel du 04/12 ; puis la 2.10, avant les mineurs ci-dessous) : messages entre sessions repliés sur un résumé d'une
   ligne ; notes du harnais retirées ou rendues discrètes.
 - Tableaux Markdown : plafonner colonnes × lignes dans `renderTable` (18 Kio de texte peuvent
   donner 9 M nœuds) ; cellules en trop ; renommer le test de `page_test.mjs` dont le nom trompe.
