@@ -1003,16 +1003,24 @@ numéro de phase ou de tâche des plans (règle du chef `rules/parler-sans-numer
 peut suivre entre parenthèses dans un texte technique, jamais seul. Données de test et migration :
 les libellés du projet `vue-web` tels qu'ils sont dans la base (déjà réécrits par le chef).
 
-- **Domaine** : `ProjectStep` = `ID` (unique dans le projet, même forme que les autres ids),
-  `Title` (une ligne, requis), `Done`, rang (ordre d'ajout). `Project.Steps` ; `ProgressDone`,
+- **Domaine** : `ProjectStep` = `ID` (choisi par l'appelant, unique dans le projet, même forme
+  que les autres ids : `ParseID` ; un id déjà pris est une erreur nommée), `Title` (une ligne,
+  requis), `Done`, rang (ajout = rang max + 1 dans la transaction, trous acceptés après un
+  retrait ; cocher ou décocher ne change pas le rang). `Project.Steps` ; `ProgressDone`,
   `ProgressTotal`, `DoneText` et `Left` disparaissent de `Project` et de `ProjectPatch` ; fait et
   total se calculent sur `Steps`. Opérations : ajouter une étape (à la fin), la cocher, la
   décocher, la retirer ; chacune met à jour `updatedAt` du projet ; projet ou étape inconnus :
-  erreur nommée. Import et `Snapshot` portent les étapes.
-- **Base** : migration suivante (nouvelle table `project_steps`, clé `(project_id, id)`, rang ;
+  erreur nommée. Import et `Snapshot` portent les étapes (validation : ids en double, titres
+  vides) ; `Empty()`/`tableNames` comptent `project_steps` ; la sonde de changement (`watch`) voit
+  les étapes ; messages de la CLI et compte de l'import à jour.
+- **Base** : migration v4, après la v3 des frictions (#47, à fusionner avant de commencer ;
+  nouvelle table `project_steps`, clé `(project_id, id)`, rang ;
   les migrations publiées ne changent pas). Elle convertit les projets existants : chaque morceau
   de `done_text` séparé par « ; » devient une étape faite, chaque morceau de `left_text` une étape
-  à faire, dans l'ordre, point final retiré, ids `e1`, `e2`… ; puis elle retire les colonnes
+  à faire, dans l'ordre (les faites d'abord dans le rang, puis les restantes), espaces autour et
+  point final retirés, morceaux vides ignorés (un texte vide donne zéro étape), ids `e1`, `e2`… ;
+  `progress_done` et `progress_total` sont jetés (le compteur se recalcule ; pour `vue-web`, 6
+  faites et 4 à faire, soit 6/10) ; puis elle retire les colonnes
   `progress_done`, `progress_total`, `done_text`, `left_text`. Test : une base de la version
   précédente avec le projet `vue-web` réel (libellés de la base) passe sans perte de libellé.
   Après le déploiement, le chef ajuste les étapes par la CLI (un morceau peut en contenir deux,
@@ -1052,7 +1060,8 @@ migré ; ces points attendent jusque-là) :
 - **Après la 2.10b** (demandes de Gabriel du 04/12 au soir, `later/vue-web-frictions` et
   `later/vue-web-favicon`) : frictions notées dans la base par la CLI (toutes les sessions,
   Gabriel plus tard depuis la page) et affichées sur la page, à la place de FRICTIONS.md (ses 41
-  lignes importées, puis le fichier supprimé) ; puis un favicon pour la page, chacun dans sa PR.
+  lignes importées, puis le fichier supprimé) ; puis les étapes des projets (Tâche 2.11) ; puis un
+  favicon pour la page, chacun dans sa PR.
 - Tableaux Markdown : plafonner colonnes × lignes dans `renderTable` (18 Kio de texte peuvent
   donner 9 M nœuds) ; cellules en trop ; renommer le test de `page_test.mjs` dont le nom trompe.
 - `summarize` : masquer `Authorization` et `Bearer` dans le détail d'un appel Bash.
