@@ -2,6 +2,7 @@ package transcripts
 
 import (
 	"bytes"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -174,5 +175,33 @@ func TestRunningSubagentsUnreadableProjectDir(t *testing.T) {
 	}
 	if n := strings.Count(logs.String(), "dossier de sous-agents illisible"); n != 1 {
 		t.Errorf("%d avertissements sur deux appels, attendu 1 :\n%s", n, logs)
+	}
+}
+
+// Claude Code ne retire pas stoppedByUser quand il relance un sous-agent : il ajoute revivedAt
+// (millisecondes Unix) et réécrit le meta.json.
+func TestRunningSubagentsRevived(t *testing.T) {
+	now := time.Now()
+	cases := []struct {
+		name    string
+		meta    string
+		running bool
+	}{
+		{"arrêté puis relancé", fmt.Sprintf(`{"agentType":"Explore","description":"d","stoppedByUser":true,"revivedAt":%d}`, now.UnixMilli()), true},
+		{"relancé puis arrêté de nouveau", fmt.Sprintf(`{"agentType":"Explore","description":"d","stoppedByUser":true,"revivedAt":%d}`, now.Add(-10*time.Minute).UnixMilli()), false},
+		{"relancé puis fini", fmt.Sprintf(`{"agentType":"Explore","description":"d","stoppedByUser":true,"revivedAt":%d,"finished":true}`, now.UnixMilli()), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeSubagent(t, dir, "a1", c.meta, subFirstLine, time.Minute)
+			got, err := New(dir, 0, testFresh).Running(t.Context(), testID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (len(got) == 1) != c.running || len(got) > 1 {
+				t.Fatalf("got %+v, en cours attendu : %v", got, c.running)
+			}
+		})
 	}
 }

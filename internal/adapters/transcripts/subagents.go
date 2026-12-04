@@ -24,19 +24,36 @@ type subagentMeta struct {
 	Description string `json:"description"`
 }
 
-// finished : champ finished présent (quelle que soit sa valeur) ou stoppedByUser vrai. Lu avant
-// les autres champs, pour qu'un sous-agent fini dont le format a changé ne passe pas pour inconnu.
-func finished(fields map[string]json.RawMessage) bool {
+// revivalWrite : délai entre revivedAt et l'écriture du meta.json qui le porte. Au-delà, le
+// fichier a été réécrit depuis la relance, par un nouvel arrêt.
+const revivalWrite = 5 * time.Second
+
+// finished : champ finished présent (quelle que soit sa valeur), ou stoppedByUser vrai sans
+// relance plus récente. Claude Code ne retire pas stoppedByUser à la relance : il ajoute
+// revivedAt (millisecondes Unix). Lu avant les autres champs, pour qu'un sous-agent fini dont le
+// format a changé ne passe pas pour inconnu.
+func finished(fields map[string]json.RawMessage, metaMod time.Time) bool {
 	if _, ok := fields["finished"]; ok {
 		return true
 	}
 	var stopped bool
-	return json.Unmarshal(fields["stoppedByUser"], &stopped) == nil && stopped
+	if json.Unmarshal(fields["stoppedByUser"], &stopped) != nil || !stopped {
+		return false
+	}
+	raw, revived := fields["revivedAt"]
+	if !revived {
+		return true
+	}
+	var ms int64
+	if json.Unmarshal(raw, &ms) != nil {
+		return false
+	}
+	return metaMod.After(time.UnixMilli(ms).Add(revivalWrite))
 }
 
-// Running cherche projectsDir/*/<id>/subagents/agent-*.meta.json. En cours : ni finished ni
-// stoppedByUser, et agent-<id>.jsonl modifié depuis moins de subagentFresh (un sous-agent tué
-// garde un meta.json sans finished). Seul le dossier de la session demandée est lu.
+// Running cherche projectsDir/*/<id>/subagents/agent-*.meta.json. En cours : pas fini (voir
+// finished) et agent-<id>.jsonl modifié depuis moins de subagentFresh (un sous-agent tué garde
+// un meta.json sans finished). Seul le dossier de la session demandée est lu.
 func (s *Store) Running(ctx context.Context, id sessions.SessionID) ([]sessions.Subagent, error) {
 	if _, err := sessions.ParseSessionID(string(id)); err != nil {
 		return nil, err
@@ -86,12 +103,16 @@ func (s *Store) subagent(metaPath string) (sessions.Subagent, bool) {
 		return sessions.Subagent{}, false
 	}
 	var a sessions.Subagent
+	var metaMod time.Time
+	if mi, err := os.Stat(metaPath); err == nil {
+		metaMod = mi.ModTime()
+	}
 	var fields map[string]json.RawMessage
 	raw, err := os.ReadFile(metaPath)
 	if err == nil {
 		err = json.Unmarshal(raw, &fields)
 	}
-	if err == nil && finished(fields) {
+	if err == nil && finished(fields, metaMod) {
 		return sessions.Subagent{}, false
 	}
 	var meta subagentMeta
@@ -110,9 +131,7 @@ func (s *Store) subagent(metaPath string) (sessions.Subagent, bool) {
 	}
 	a.StartedAt = firstTimestamp(jsonl)
 	if a.StartedAt.IsZero() {
-		if mi, err := os.Stat(metaPath); err == nil {
-			a.StartedAt = mi.ModTime()
-		}
+		a.StartedAt = metaMod
 	}
 	return a, true
 }
