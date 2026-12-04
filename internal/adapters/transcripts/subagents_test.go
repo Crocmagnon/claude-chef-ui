@@ -137,3 +137,21 @@ func TestRunningSubagentsNoDir(t *testing.T) {
 		}
 	}
 }
+
+func TestRunningSubagentsFinishedBeforeFormat(t *testing.T) {
+	logs := captureLogs(t)
+	dir := t.TempDir()
+	writeSubagent(t, dir, "a1", `{"description":5,"finished":true}`, subFirstLine, time.Minute)
+	writeSubagent(t, dir, "a2", `{"agentType":["x"],"stoppedByUser":true}`, subFirstLine, time.Minute)
+
+	got, err := New(dir, 0, testFresh).Running(t.Context(), testID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("got %+v, attendu aucun", got)
+	}
+	if strings.Contains(logs.String(), "format inconnu") {
+		t.Errorf("avertissement pour un sous-agent fini :\n%s", logs)
+	}
+}

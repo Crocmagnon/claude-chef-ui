@@ -19,12 +19,19 @@ var _ sessions.Subagents = (*Store)(nil)
 
 const metaSuffix = ".meta.json"
 
-// subagentMeta : seuls les champs lus ; Finished est brut pour distinguer un champ absent.
 type subagentMeta struct {
-	AgentType     string          `json:"agentType"`
-	Description   string          `json:"description"`
-	Finished      json.RawMessage `json:"finished"`
-	StoppedByUser bool            `json:"stoppedByUser"`
+	AgentType   string `json:"agentType"`
+	Description string `json:"description"`
+}
+
+// finished : champ finished présent (quelle que soit sa valeur) ou stoppedByUser vrai. Lu avant
+// les autres champs, pour qu'un sous-agent fini dont le format a changé ne passe pas pour inconnu.
+func finished(fields map[string]json.RawMessage) bool {
+	if _, ok := fields["finished"]; ok {
+		return true
+	}
+	var stopped bool
+	return json.Unmarshal(fields["stoppedByUser"], &stopped) == nil && stopped
 }
 
 // Running cherche projectsDir/*/<id>/subagents/agent-*.meta.json. En cours : ni finished ni
@@ -78,8 +85,15 @@ func (s *Store) subagent(metaPath string) (sessions.Subagent, bool) {
 		return sessions.Subagent{}, false
 	}
 	var a sessions.Subagent
-	var meta subagentMeta
+	var fields map[string]json.RawMessage
 	raw, err := os.ReadFile(metaPath)
+	if err == nil {
+		err = json.Unmarshal(raw, &fields)
+	}
+	if err == nil && finished(fields) {
+		return sessions.Subagent{}, false
+	}
+	var meta subagentMeta
 	if err == nil {
 		err = json.Unmarshal(raw, &meta)
 	}
@@ -87,8 +101,6 @@ func (s *Store) subagent(metaPath string) (sessions.Subagent, bool) {
 	case err != nil:
 		a.Unknown = true
 		s.warnUnknownMeta(metaPath, err)
-	case meta.Finished != nil || meta.StoppedByUser:
-		return sessions.Subagent{}, false
 	case meta.AgentType == "" && meta.Description == "":
 		a.Unknown = true
 		s.warnUnknownMeta(metaPath, nil)
