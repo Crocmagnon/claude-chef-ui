@@ -871,7 +871,7 @@ test("tableau : le flux donne le nombre de points ouverts dans la pastille", asy
   const p = page([ok("[]")]);
   await p.tick();
   assert.equal(p.byId["board-badge"].hidden, true);
-  const board = { points: [{ id: "a", open: true }, { id: "b", open: true }], sessions: [], resources: [], later: [], notes: [], done: [], rules: [], chef: {}, readAt: "2026-12-04T10:00:00Z" };
+  const board = { points: [{ id: "a", open: true }, { id: "b", open: true }], sessions: [], resources: [], later: [], notes: [], done: [], rules: [], projects: [], chef: {}, readAt: "2026-12-04T10:00:00Z" };
   p.board.on.board({ data: JSON.stringify(board) });
   assert.equal(p.byId["board-badge"].hidden, false);
   assert.equal(p.byId["board-badge"].textContent, "2");
@@ -882,7 +882,7 @@ test("tableau : le flux donne le nombre de points ouverts dans la pastille", asy
 test("tableau : un événement qui ne change pas les cartes ne les reconstruit pas (focus gardé)", async () => {
   const p = page([ok(`[${live}]`)]);
   await p.tick();
-  const board = (points, now) => ({ data: JSON.stringify({ points, sessions: [{ name: "x", state: "run", now, updatedAt: "2026-01-01T00:00:00Z" }], resources: [], later: [], notes: [], done: [], rules: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
+  const board = (points, now) => ({ data: JSON.stringify({ points, sessions: [{ name: "x", state: "run", now, updatedAt: "2026-01-01T00:00:00Z" }], resources: [], later: [], notes: [], done: [], rules: [], projects: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
   p.board.on.board(board([], "a"));
   const card = p.byId.live.children[0];
   const [ageOfNow] = descendants(card, "age");
@@ -1024,6 +1024,7 @@ const sampleBoard = () => ({
   notes: [{ id: "n1", title: "Une note", text: "texte" }],
   done: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ id: "f" + i, title: "Fait " + i, at: at5(i) })),
   rules: [{ id: "c1", title: "Une consigne", given: "le 01/12" }],
+  projects: [],
   chef: { word: "Tout va bien.", wordAt: "2026-12-05T13:52:00Z", checkedAt: CHECKED },
   readAt: "2026-12-05T12:00:00Z",
 });
@@ -1192,6 +1193,75 @@ test("tableau : Ressources exclusives toujours visibles, au-dessus de Plus tard"
   assert.equal(sec.children[0].textContent, "Ressources exclusives");
 });
 
+const projectsPage = (projects) => {
+  const p = page([ok("[]")]);
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects }) });
+  p.get("renderBoard")(NOW5);
+  return p;
+};
+const sampleProjects = () => [
+  { id: "liseuse", title: "Liseuse", progressDone: 0, progressTotal: 0, updatedAt: "2026-12-04T09:00:00Z" },
+  {
+    id: "vue-web", title: "Vue web du chef", repo: "Crocmagnon/claude-chef-ui", phase: "phase 2",
+    progressDone: 3, progressTotal: 7, doneText: "2.0 à 2.9, voir https://x.org/pr/39", left: "2.10b, mineurs",
+    next: "2.10b : bloc Projets", updatedAt: "2026-12-04T19:00:00Z",
+  },
+];
+
+test("tableau : Projets en tête de la colonne de droite, le plus récent d'abord", () => {
+  const p = projectsPage(sampleProjects());
+  const col = descendants(p.byId["board-body"], "col")[1];
+  assert.deepEqual(plain(col.children.map((c) => c.className)), ["pane projects", "pane resources", "pane later"]);
+  const [sec] = descendants(col, "projects");
+  assert.equal(sec.children[0].textContent, "Projets");
+  assert.deepEqual(texts(descendants(sec, "proj-title")), ["Vue web du chef", "Liseuse"]);
+});
+
+test("tableau : une carte de projet montre phase, dépôt, avancement et prochaine étape ; fait et reste se déplient", () => {
+  const p = projectsPage(sampleProjects());
+  const [sec] = descendants(p.byId["board-body"], "projects");
+  const [card] = descendants(sec, "proj");
+  assert.equal(card.tagName, "details");
+  assert.equal(card.open, false);
+  assert.equal(descendants(card, "proj-repo")[0].textContent, "Crocmagnon/claude-chef-ui");
+  const [phase] = descendants(card, "proj-phase");
+  assert.equal(phase.textContent, "phase 2");
+  assert.match(phase.className, /\bchip\b/);
+  const [bar] = descendants(card, "proj-bar");
+  const prog = bar.children[0];
+  assert.equal(prog.tagName, "progress");
+  assert.deepEqual(plain(prog.attrs), { value: "3", max: "7", "aria-label": "Avancement : 3 sur 7" });
+  assert.equal(bar.children[1].textContent, "3/7");
+  assert.equal(descendants(card, "proj-next")[0].textContent, "Ensuite : 2.10b : bloc Projets");
+  // Fait et reste : dans le dépli, liens cliquables.
+  const [body] = descendants(card, "proj-body");
+  assert.equal(body.textContent, "Fait2.0 à 2.9, voir https://x.org/pr/39Reste2.10b, mineurs");
+  const all = (n) => (n.children || []).flatMap((c) => [c, ...all(c)]);
+  assert.equal(all(body).filter((n) => n.tagName === "a").length, 1);
+  // Ouverte, elle le reste d'un tableau au suivant.
+  card.open = true;
+  card.listeners.toggle();
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: sampleProjects(), readAt: "2026-12-05T12:01:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  const [again] = descendants(descendants(p.byId["board-body"], "projects")[0], "proj");
+  assert.equal(again.open, true);
+});
+
+test("tableau : un projet sans avancement ni texte tient sur une carte simple", () => {
+  const p = projectsPage([sampleProjects()[0]]);
+  const [card] = descendants(p.byId["board-body"], "proj");
+  assert.equal(card.tagName, "div");
+  assert.equal(descendants(card, "proj-bar").length, 0);
+  assert.equal(descendants(card, "proj-next").length, 0);
+  assert.equal(descendants(card, "proj-phase").length, 0);
+  assert.equal(card.textContent, "Liseuse");
+});
+
+test("tableau : sans projet, pas de bloc Projets", () => {
+  const p = projectsPage([]);
+  assert.equal(descendants(p.byId["board-body"], "projects").length, 0);
+});
+
 test("tableau : sans ressource, le bloc reste et le dit, comme l'artifact", () => {
   const p = page([ok("[]")]);
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), resources: [] }) });
@@ -1291,7 +1361,7 @@ test("tableau : des dates absentes ou illisibles n'affichent rien et ne cassent 
 
 test("tableau : vide", () => {
   const p = page([ok("[]")]);
-  p.board.on.board({ data: JSON.stringify({ points: [], sessions: [], resources: [], later: [], notes: [], done: [], rules: [], chef: {}, readAt: "" }) });
+  p.board.on.board({ data: JSON.stringify({ points: [], sessions: [], resources: [], later: [], notes: [], done: [], rules: [], projects: [], chef: {}, readAt: "" }) });
   assert.equal(p.byId["board-title"].textContent, "Rien ne t'attend");
   assert.equal(p.byId["board-word"].textContent, "");
 });

@@ -457,6 +457,21 @@ h2 + .grp { margin-top: 0; }
   font-size: 12px;
   font-weight: 600;
 }
+.proj-head { display: grid; gap: 5px; padding: 8px 0; list-style: none; }
+summary.proj-head { cursor: pointer; }
+summary.proj-head::-webkit-details-marker { display: none; }
+summary.proj-head:hover .proj-title { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+.proj-top { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.proj-title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.proj-repo { font: 12px var(--mono); color: var(--faint); overflow-wrap: anywhere; }
+.proj-bar { display: flex; gap: 8px; align-items: center; }
+.proj-bar progress { flex: 1; min-width: 0; height: 6px; accent-color: var(--run); }
+.proj-count { font-size: 12.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.proj-next { font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+.proj-next b { font-weight: 600; color: var(--muted); }
+.proj-body { display: grid; gap: 2px; padding: 0 0 10px; font-size: 13.5px; }
+.proj-label { margin: 4px 0 0; font-size: 12px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; }
+.proj-text { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .res { display: flex; gap: 4px 8px; align-items: center; padding: 5px 0; font-size: 14px; }
 .res b { min-width: 6ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Fermée, une pastille longue se coupe aussi : elle ne mange ni le nom ni la largeur de la page. */
@@ -1277,6 +1292,50 @@ function resourceRow(r) {
   return li;
 }
 
+const byUpdatedDesc = (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0);
+
+// Un projet : titre, phase, dépôt, avancement et prochaine étape ; fait et reste dans un dépli.
+function projectCard(pr) {
+  const li = el("li");
+  const more = pr.doneText || pr.left;
+  const head = el(more ? "summary" : "div", "proj-head");
+  const top = el("span", "proj-top");
+  top.append(el("span", "proj-title", pr.title || pr.id));
+  if (pr.phase) top.append(el("span", "chip run proj-phase", pr.phase));
+  if (pr.repo) top.append(el("span", "proj-repo", pr.repo));
+  head.append(top);
+  if (pr.progressTotal > 0) {
+    const bar = el("span", "proj-bar");
+    const prog = el("progress");
+    prog.setAttribute("value", pr.progressDone);
+    prog.setAttribute("max", pr.progressTotal);
+    prog.setAttribute("aria-label", "Avancement : " + pr.progressDone + " sur " + pr.progressTotal);
+    bar.append(prog, el("span", "proj-count", pr.progressDone + "/" + pr.progressTotal));
+    head.append(bar);
+  }
+  if (pr.next) {
+    const next = el("span", "proj-next");
+    next.append(el("b", "", "Ensuite : "));
+    linkify(next, pr.next);
+    head.append(next);
+  }
+  if (!more) {
+    const card = el("div", "proj");
+    card.append(head);
+    li.append(card);
+    return li;
+  }
+  const card = remembered(el("details", "proj"), "project:" + pr.id);
+  const body = el("div", "proj-body");
+  for (const [label, text] of [["Fait", pr.doneText], ["Reste", pr.left]]) {
+    if (!text) continue;
+    body.append(el("p", "proj-label", label), linkified("div", "proj-text", text));
+  }
+  card.append(head, body);
+  li.append(card);
+  return li;
+}
+
 // Un groupe de « Plus tard » replié ne montre que ses entrées dont l'échéance est atteinte
 // (aujourd'hui ou avant, jour de Paris).
 function laterGroup(parent, g, now) {
@@ -1335,6 +1394,14 @@ function boardBody(now) {
   left.append(waiting, today);
 
   const right = el("div", "col");
+  // Aucun projet : pas de bloc, un bloc vide n'apprendrait rien.
+  if (board.projects.length) {
+    const projects = section("projects", "Projets");
+    const list = el("ul", "lst");
+    list.append(...[...board.projects].sort(byUpdatedDesc).map(projectCard));
+    projects.append(list);
+    right.append(projects);
+  }
   const res = section("resources", "Ressources exclusives");
   if (board.resources.length) {
     const list = el("ul", "lst");
@@ -1432,7 +1499,7 @@ let boardProblem = "";
 let boardKey = "";
 const boardKeyOf = (b) => parisDay(new Date().toISOString()) + JSON.stringify({ ...b, readAt: "" });
 
-const COLLECTIONS = ["points", "sessions", "resources", "later", "notes", "done", "rules"];
+const COLLECTIONS = ["points", "sessions", "resources", "later", "notes", "done", "rules", "projects"];
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 
 // Ce qui ne va pas dans la forme d'un tableau reçu, ou "" : un objet, des collections qui sont des
