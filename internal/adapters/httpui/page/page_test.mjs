@@ -604,6 +604,11 @@ test("barre latérale : les grilles de cartes et de sous-agents ne s'élargissen
   assert.match(html, /\n#title-name\s*\{[^}]*min-width:\s*0/);
 });
 
+// Un worktree sans tiret ni espace ne se coupe pas seul : il déborderait de l'en-tête à 400 px.
+test("en-tête : le dossier se coupe n'importe où", () => {
+  assert.match(html, /\n#title-cwd\s*\{[^}]*min-width:\s*0[^}]*overflow-wrap:\s*anywhere/);
+});
+
 test("tableau : le conteneur porte la classe table-wrap", () => {
   const out = page([ok("[]")]).get("renderMarkdown")("| a |\n|---|\n| 1 |");
   assert.equal(out.children[0].className, "table-wrap");
