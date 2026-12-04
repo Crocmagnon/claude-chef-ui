@@ -694,10 +694,10 @@ messages de Gabriel. Effectifs relevés sur les transcripts locaux le 04/12 :
 | `<command-name>` avec `<command-args>` et `<command-message>` (commande `/`) | 21 | `user`, `<command-name> <command-args>` |
 | `<local-command-stdout>` | 16 | `tool`, son texte |
 
-- [ ] **Étape 1 : tests qui échouent** (`transcripts`) : une ligne de fixture par cas du tableau,
+- [x] **Étape 1 : tests qui échouent** (`transcripts`) : une ligne de fixture par cas du tableau,
   textes neutres, plus une balise inconnue (reste un message `user`, inchangé) et une balise sans
   fermeture.
-- [ ] **Étape 2 :** implémenter dans `parseLine` ; table « Règles de parseLine » de la 1.3 et
+- [x] **Étape 2 :** implémenter dans `parseLine` ; table « Règles de parseLine » de la 1.3 et
   CHANGELOG mis à jour.
 - [ ] **Étape 3 :** `mise run lint` et `mise run test` verts ; PR en brouillon (branche
   `phase-1-8-tagged-lines`), relecture indépendante, corrections en commits séparés ; le chef
