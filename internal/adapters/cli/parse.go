@@ -45,7 +45,7 @@ type spec struct {
 var stdinTexts = []string{"title", "context", "where", "outcome", "label", "now", "note", "text", "when",
 	"given", "word", "reminders"}
 
-var collections =[]string{"points", "sessions", "resources", "later", "notes", "done", "rules", "chef"}
+var collections = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "chef"}
 
 var specs = map[string]spec{
 	"point open": {
