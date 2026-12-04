@@ -62,6 +62,11 @@ quel** : `docs/plans/2026-12-04-web-view-phase0/main.go`, au même endroit.
 - Le mot de passe n'apparaît jamais dans une commande lancée par une session Claude (il
   finirait dans le transcript) : les vérifications authentifiées sont faites par Gabriel.
 - Textes de la page en français. Logs par `log/slog` (texte) sur stderr, lus par journald.
+- Apparence : la page suit le thème du système (clair ou sombre par `prefers-color-scheme`), forme
+  un ensemble harmonieux, et en phase 2 le terminal suit le même mode que la page. Police à chasse
+  fixe : `font-family: "Codelia", monospace;`, Codelia par son nom seulement (police sous licence,
+  jamais distribuée : ni fichier, ni `@font-face`, ni lien) ; la mise en page ne dépend pas de ses
+  métriques, car le Firefox de Gabriel peut la masquer (protection contre l'empreinte).
 - Commandes de vérification : `mise run lint` (`go vet` + `golangci-lint`) et `mise run test`
   (`go test -race ./...`, `CGO_ENABLED=1`, sans `-count=1`).
 - Chaque changement visible ajoute une entrée à `CHANGELOG.md` ; versions par tag `vX.Y.Z`.
@@ -386,7 +391,7 @@ La page (un seul fichier, CSS et JS en ligne) :
 - la session choisie est gardée dans le fragment d'URL (`#<sessionId>`), pour un rechargement ;
 - tout le texte inséré par `textContent` ou `createTextNode`.
 
-- [ ] **Étape 1 : tests qui échouent** (faux `Lister` et faux `Transcripts` en mémoire).
+- [x] **Étape 1 : tests qui échouent** (faux `Lister` et faux `Transcripts` en mémoire).
   - `TestSessionsJSON` : deux sessions dans le désordre → JSON trié, champs ci-dessus, `live`.
   - `TestSessionsListerError` : `List` échoue → 502, corps JSON avec `error`.
   - `TestForeignOriginRefused` (`Host: localhost:8743`) : `Origin: https://evil.example` → 403 ;
@@ -406,11 +411,11 @@ La page (un seul fichier, CSS et JS en ligne) :
   - `TestPageHasNoUnsafeSinks` : la page embarquée ne contient ni `innerHTML`, `outerHTML`,
     `insertAdjacentHTML`, `document.write`, `eval(`, `new Function`, ni `http://`/`https://`
     dans un `src` ou `href`.
-- [ ] **Étape 2 :** `go test ./internal/adapters/httpui/` → échec.
-- [ ] **Étape 3 : implémenter** `server.go` (`http.ServeMux` avec motifs Go 1.22, en-têtes et
+- [x] **Étape 2 :** `go test ./internal/adapters/httpui/` → échec.
+- [x] **Étape 3 : implémenter** `server.go` (`http.ServeMux` avec motifs Go 1.22, en-têtes et
   `Origin` en enveloppe), la page, `cmd/claude-chef-ui/main.go`.
-- [ ] **Étape 4 :** `mise run lint` et `mise run test` → verts.
-- [ ] **Étape 5 : essai local à la main**, sans Caddy :
+- [x] **Étape 4 :** `mise run lint` et `mise run test` → verts.
+- [x] **Étape 5 : essai local à la main**, sans Caddy :
   `mkdir -m 700 $XDG_RUNTIME_DIR/sw-try; go run ./cmd/claude-chef-ui -socket $XDG_RUNTIME_DIR/sw-try/ui.sock`,
   puis `curl --unix-socket $XDG_RUNTIME_DIR/sw-try/ui.sock http://localhost/api/sessions` (liste
   réelle), `curl -N --unix-socket … http://localhost/api/sessions/<sessionId vivant>/transcript`
@@ -488,7 +493,10 @@ conformité : hors de cette phase.
   Par Gabriel (le mot de passe ne passe pas par une session) : ouvrir `https://localhost:8743`,
   sans avertissement de certificat ; voir la liste ; ouvrir le transcript d'une session vivante et
   le voir avancer pendant un tour ; `systemctl --user restart claude-chef-ui` pendant ce temps → la
-  page se reconnecte sans doublon.
+  page se reconnecte sans doublon. Dans l'inspecteur de Firefox, onglet Polices : noter quelle
+  police rend le transcript, puis recommencer avec la protection renforcée contre le pistage
+  désactivée pour `https://localhost:8743` (bouclier de la barre d'adresse) ; noter les deux
+  résultats.
 
 ### Tâche 1.6 (option, repoussable) : quotas d'usage
 
@@ -542,7 +550,9 @@ convient puisque le quota est celui du compte.
 
 ## Après la phase 1
 
-- Phase 2 : terminal `claude attach` (PTY, WebSocket, xterm.js embarqué), badge « t'attend ».
+- Phase 2 : terminal `claude attach` (PTY, WebSocket, xterm.js embarqué), badge « t'attend ». Le
+  thème de xterm.js suit le mode clair ou sombre de la page (jamais un terminal sombre dans une
+  page claire) et sa police est `"Codelia", monospace`, par son nom seulement.
 - Essai sur l'hôte du bureau avec Gabriel (à partir du 07/12) : `bind` sur l'adresse du port
   NATé, linger, et sa décision de conformité.
 - Ce plan, une fois copié dans `claude-chef-ui`, y est tenu à jour ; ici, un renvoi.

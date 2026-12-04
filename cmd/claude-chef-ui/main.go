@@ -1,0 +1,126 @@
+// Command claude-chef-ui sert la vue web des sessions Claude Code sur un socket Unix.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime/debug"
+	"syscall"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/claudecli"
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/httpui"
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/transcripts"
+)
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	if err := run(); err != nil {
+		slog.Error("arrêt sur erreur", "erreur", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	socket := flag.String("socket", "", "chemin du socket Unix (obligatoire ; dossier parent en 0700)")
+	flag.Parse()
+	if *socket == "" {
+		return errors.New("-socket est obligatoire")
+	}
+	claude, err := exec.LookPath("claude")
+	if err != nil {
+		return fmt.Errorf("claude introuvable dans PATH : %w", err)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+
+	ln, err := listen(*socket)
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	srv := &http.Server{
+		Handler: httpui.New(
+			claudecli.New(claude, 2*time.Second, 10*time.Second),
+			transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond),
+			300,
+		),
+		// Pas de WriteTimeout : il couperait les flux SSE.
+		ReadHeaderTimeout: 10 * time.Second,
+		// Annulé au signal : les flux SSE se ferment au lieu de bloquer Shutdown.
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
+
+	slog.Info("démarrage", "version", version(), "socket", *socket, "claude", claude)
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ln) }()
+	select {
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+	}
+	// Un second signal pendant Shutdown tue le processus.
+	stop()
+
+	slog.Info("arrêt demandé")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("arrêt : %w", err)
+	}
+	slog.Info("arrêté")
+	return nil
+}
+
+// listen crée le socket en 0600 dans un dossier qui doit être en 0700, en retirant d'abord un
+// socket laissé par un processus précédent (jamais un autre type de fichier).
+func listen(path string) (net.Listener, error) {
+	dir := filepath.Dir(path)
+	info, err := os.Stat(dir)
+	if err != nil {
+		return nil, err
+	}
+	if perm := info.Mode().Perm(); perm != 0o700 {
+		return nil, fmt.Errorf("le dossier %s est en %#o, 0700 attendu", dir, perm)
+	}
+	switch info, err := os.Lstat(path); {
+	case err == nil && info.Mode().Type() != fs.ModeSocket:
+		return nil, fmt.Errorf("%s existe et n'est pas un socket", path)
+	case err == nil:
+		if err := os.Remove(path); err != nil {
+			return nil, err
+		}
+	case !errors.Is(err, fs.ErrNotExist):
+		return nil, err
+	}
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		_ = ln.Close()
+		return nil, err
+	}
+	return ln, nil
+}
+
+func version() string {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		return info.Main.Version
+	}
+	return "inconnue"
+}
