@@ -777,8 +777,18 @@ function sessionCard(c) {
   return b;
 }
 
+// Les cartes ne sont reconstruites que si ce qu'elles montrent a changé : un événement du tableau
+// qui ne touche que les points ne doit pas faire perdre le focus clavier.
+let shown = null;
+
 function renderList() {
   joined = joinSessions(sessions, board ? board.sessions : [], board ? board.chef : {});
+  const key = JSON.stringify([selected, loaded, joined]);
+  if (key === shown) {
+    updateAges();
+    return;
+  }
+  shown = key;
   const { chef, live, ended } = joined;
   $("chef").replaceChildren(...(chef ? [sessionCard(chef)] : []));
   $("pin").hidden = !chef || live.length === 0;

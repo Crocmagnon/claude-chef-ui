@@ -780,6 +780,19 @@ test("tableau : le flux donne le nombre de points ouverts dans la pastille", asy
   assert.match(p.byId["board-error"].textContent, /base absente/);
 });
 
+test("tableau : un événement qui ne change pas les cartes ne les reconstruit pas (focus gardé)", async () => {
+  const p = page([ok(`[${live}]`)]);
+  await p.tick();
+  const board = (points, now) => ({ data: JSON.stringify({ points, sessions: [{ name: "x", state: "run", now }], resources: [], later: [], notes: [], done: [], rules: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
+  p.board.on.board(board([], "a"));
+  const card = p.byId.live.children[0];
+  p.board.on.board(board([{ id: "p", open: true }], "a"));
+  assert.equal(p.byId["board-badge"].textContent, "1");
+  assert.equal(p.byId.live.children[0], card);
+  p.board.on.board(board([{ id: "p", open: true }], "b"));
+  assert.notEqual(p.byId.live.children[0], card);
+});
+
 test("vue : #tableau ou rien montre le tableau, un id ouvre le transcript", () => {
   const empty = page([ok("[]")]);
   assert.equal(empty.byId["board-view"].hidden, false);
