@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.4.0 - 2026-12-04
 
 - Nouvelle collection `frictions` au tableau, à la place de `FRICTIONS.md` : une friction a un
   jour, un auteur et un texte d'une ligne, et ne se purge jamais. `chef-board friction add <id>
