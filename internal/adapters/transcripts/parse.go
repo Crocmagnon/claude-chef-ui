@@ -17,6 +17,9 @@ const (
 var (
 	ansiOSC = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
 	ansiCSI = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
+	// Désignations de jeu de caractères (tput sgr0 : ESC ( B) puis échappements à deux caractères
+	// (Fp et Fe : ESC =, ESC 7, ST orphelin ESC \…) ; CSI et OSC sont déjà retirés.
+	ansiTwo = regexp.MustCompile(`\x1b(?:[()*+][0-9A-Za-z]|[0-9=>@-Z\\-_])`)
 	ansiESC = regexp.MustCompile(`\x1b`)
 )
 
@@ -25,6 +28,7 @@ var (
 func stripEscapes(s string) string {
 	s = ansiOSC.ReplaceAllString(s, "")
 	s = ansiCSI.ReplaceAllString(s, "")
+	s = ansiTwo.ReplaceAllString(s, "")
 	return ansiESC.ReplaceAllString(s, "")
 }
 

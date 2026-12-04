@@ -689,10 +689,10 @@ messages de Gabriel. Effectifs relevés sur les transcripts locaux le 04/12 :
 
 | Ligne `user` dont le texte commence par | Effectif | Événement |
 |---|---|---|
-| `<task-notification>` (fin d'une tâche ou d'un sous-agent en arrière-plan, `origin.kind: "task-notification"`) | 129 | `tool`, texte de `<summary>` |
-| `<bash-input>` (commande `!`) | 39 | `user`, `! <commande>` |
+| `<task-notification>` (fin d'une tâche ou d'un sous-agent en arrière-plan, `origin.kind: "task-notification"`) | 129 | `tool`, texte de `<summary>` ; la même notification existe aussi en `attachment` `queued_command` (`origin.kind: "task-notification"`, 772 localement), rendue de même |
+| `<bash-input>` (commande `!`) | 39 | `command`, `! <commande>` |
 | `<bash-stdout>` avec `<bash-stderr>` (sortie d'une commande `!`) | 39 | `tool`, sortie et erreurs jointes, vides omises |
-| `<command-name>` avec `<command-args>` et `<command-message>` (commande `/`) | 21 | `user`, `<command-name> <command-args>` |
+| `<command-name>` avec `<command-args>` et `<command-message>` (commande `/`) | 21 | `command`, `<command-name> <command-args>` |
 | `<local-command-stdout>` | 16 | `tool`, son texte |
 
 - [x] **Étape 1 : tests qui échouent** (`transcripts`) : une ligne de fixture par cas du tableau,
