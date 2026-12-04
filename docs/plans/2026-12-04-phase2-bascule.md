@@ -995,8 +995,11 @@ migré ; ces points attendent jusque-là) :
   l'échéance est atteinte (aujourd'hui ou avant, jour de Paris) : #40.
 - ~~**« Plus tard » non groupé**~~ : les données, pas la page ; le chef a posé un `project` sur les
   20 entrées.
-- **2.0d** (demandes de Gabriel du 04/12 ; #38 ; puis la 2.10, avant les mineurs ci-dessous) : messages entre sessions repliés sur un résumé d'une
-  ligne ; notes du harnais retirées ou rendues discrètes.
+- ~~**2.0d**~~ : #38.
+- **Après la 2.10b** (demandes de Gabriel du 04/12 au soir, `later/vue-web-frictions` et
+  `later/vue-web-favicon`) : frictions notées dans la base par la CLI (toutes les sessions,
+  Gabriel plus tard depuis la page) et affichées sur la page, à la place de FRICTIONS.md (ses 41
+  lignes importées, puis le fichier supprimé) ; puis un favicon pour la page, chacun dans sa PR.
 - Tableaux Markdown : plafonner colonnes × lignes dans `renderTable` (18 Kio de texte peuvent
   donner 9 M nœuds) ; cellules en trop ; renommer le test de `page_test.mjs` dont le nom trompe.
 - `summarize` : masquer `Authorization` et `Bearer` dans le détail d'un appel Bash.
@@ -1074,14 +1077,12 @@ passation : `92c379c` (#38 à #41).
 
 **Fils ouverts**, dans l'ordre :
 
-1. #43 (2.10b, bloc « Projets », tête `9d262b4`) et #44 (plan, tête `3b7c665`) : prêtes, ma
-   relecture fusionnable ; en relecture chez le chef (`review-43`, `review-44`). Après la fusion de
-   #43 : point `approval` pour le déploiement, puis déployer.
-2. Cette PR de passation (`plan-handoff-3`) part de la branche de #44 : la rebaser sur
-   `origin/main` après la fusion de #44 (`git rebase --onto origin/main origin/plan-after-2-10`).
-3. **Frictions** (demande de Gabriel relayée par le chef le 04/12, design arrêté, ne pas le
-   redemander), une PR : collection `frictions` (date, auteur, texte d'une ligne) dans le domaine
-   et la base (migration v3 : même ordre de déploiement que la v2), `chef-board friction add <id>
+1. #43 (2.10b, bloc « Projets », tête `9d262b4`) et #44 (plan, avec cette passation) : prêtes,
+   ma relecture fusionnable ; en relecture chez le chef (`review-43`, `review-44`). Après la
+   fusion de #43 : point `approval` pour le déploiement, puis déployer.
+2. **Frictions** (demande de Gabriel du 04/12 au soir, `later/vue-web-frictions`, relayée par le
+   chef ; design arrêté, ne pas le redemander), une PR, à la place de FRICTIONS.md : collection
+   `frictions` (date, auteur, texte d'une ligne) dans le domaine et la base (migration v3 : même ordre de déploiement que la v2), `chef-board friction add <id>
    --as <session> --text …` ouverte à toutes les sessions, bloc replié sur la page, la plus
    récente d'abord. Écrire depuis la page viendra plus tard (`later/vue-web-ecrire-depuis-page`),
    rien à faire maintenant. Prévoir le moyen d'importer les 41 lignes de
@@ -1089,13 +1090,13 @@ passation : `92c379c` (#38 à #41).
    date suivie de « (soir) », pas d'auteur) : l'import existant refuse une base non vide, donc
    probablement une commande dédiée ; c'est le chef qui lance l'import et supprime le fichier
    après le déploiement, puis met à jour `chef.md` par PR dotfiles.
-4. **Favicon** pour la page, une PR.
-5. Ensuite les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
+3. **Favicon** pour la page (`later/vue-web-favicon`), une PR.
+4. Puis les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
    résumé de son rapport (`<session>/subagents/agent-<id>.meta.json`, champ `description`),
    proposée au chef pour après la 2.10.
-6. 2.8, étape 6 : supprimer l'artifact gelé une semaine après le gel, sur le oui de Gabriel.
+5. 2.8, étape 6 : supprimer l'artifact gelé une semaine après le gel, sur le oui de Gabriel.
    D'ici là, ne plus y écrire (gelé depuis 2026-12-04T17:40:25Z, 18:40:25 à Paris).
-7. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
+6. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
    sous `.claude/worktrees/agent-*` (13 au 04/12, `git worktree list`).
 
 **Pinailles laissées de côté** (relectures du 04/12, à ne pas rouvrir sans raison) : nom d'un
