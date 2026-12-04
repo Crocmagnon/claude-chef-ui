@@ -96,6 +96,10 @@ func TestParseLineCases(t *testing.T) {
 		{"notification en file d'un pair", sessions.Event{}},
 		{"notification en file avec ANSI", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:59Z"), Text: "résumé en file"}},
 		{"sortie avec échappements à deux caractères", sessions.Event{Kind: "tool", At: at("2026-01-02T10:01:00Z"), Text: "ABCDEF"}},
+		{"sortie avec séquences nF et Fp", sessions.Event{Kind: "tool", At: at("2026-01-02T10:01:01Z"), Text: "abcdefg"}},
+		{"sortie avec OSC non terminé", sessions.Event{Kind: "tool", At: at("2026-01-02T10:01:02Z"), Text: "avant"}},
+		{"sortie avec OSC coupé par un autre ESC", sessions.Event{Kind: "tool", At: at("2026-01-02T10:01:03Z"), Text: "ab"}},
+		{"notification en file qui n'en est pas une", sessions.Event{}},
 	}
 	if len(lines) != len(tests) {
 		t.Fatalf("fixture : %d lignes, %d cas", len(lines), len(tests))

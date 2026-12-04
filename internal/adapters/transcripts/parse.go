@@ -15,16 +15,20 @@ const (
 )
 
 var (
-	ansiOSC = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
+	// Un OSC non terminé, ou coupé par un autre ESC, s'arrête là, comme dans un terminal.
+	ansiOSC = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?`)
 	ansiCSI = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
-	// Désignations de jeu de caractères (tput sgr0 : ESC ( B) puis échappements à deux caractères
-	// (Fp et Fe : ESC =, ESC 7, ST orphelin ESC \…) ; CSI et OSC sont déjà retirés.
-	ansiTwo = regexp.MustCompile(`\x1b(?:[()*+][0-9A-Za-z]|[0-9=>@-Z\\-_])`)
+	// Séquences nF (intermédiaires puis finale : tput sgr0 donne ESC ( B), puis Fp et Fe (ESC =,
+	// ESC 7, ST orphelin ESC \…) ; CSI et OSC sont déjà retirés. Fs (ESC suivi d'une minuscule)
+	// est exclu : un ESC isolé devant une minuscule ne la mange pas. Devant une espace ou une
+	// ponctuation de 0x20 à 0x2F, il forme une séquence nF et mange le caractère suivant, comme
+	// dans un terminal.
+	ansiTwo = regexp.MustCompile(`\x1b(?:[ -/]+[0-~]|[0-_])`)
 	ansiESC = regexp.MustCompile(`\x1b`)
 )
 
-// stripEscapes retire les séquences OSC (hyperliens…) et CSI (couleurs…), puis tout ESC restant
-// (isolé ou malformé).
+// stripEscapes retire les séquences OSC (hyperliens…), CSI (couleurs…), nF, Fp et Fe, puis tout ESC
+// restant (isolé ou malformé).
 func stripEscapes(s string) string {
 	s = ansiOSC.ReplaceAllString(s, "")
 	s = ansiCSI.ReplaceAllString(s, "")
@@ -257,8 +261,11 @@ func parseQueuedPrompt(raw rawLine, offset int64) (sessions.Event, bool) {
 	}
 	text := strings.Join(parts, "\n")
 	if a.Origin.Kind == "task-notification" {
+		if !strings.HasPrefix(text, "<task-notification>") {
+			return sessions.Event{}, false
+		}
 		kind, t, tagged := parseTagged(text)
-		if !tagged || kind == "" {
+		if !tagged {
 			return sessions.Event{}, false
 		}
 		return sessions.Event{Kind: kind, At: at, Text: t, Offset: offset}, true
