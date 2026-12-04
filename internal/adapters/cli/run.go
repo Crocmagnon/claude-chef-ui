@@ -453,7 +453,7 @@ func printReport(w io.Writer, rep ImportReport, inBase map[string]int) error {
 		items []string
 	}{
 		{"Non versés (champs ou collections inconnus)", rep.Unknown},
-		{"Titres tirés de la première ligne du texte", rep.Derived},
+		{"Champs tirés d'un autre champ (titre depuis le texte, déployé dans la note)", rep.Derived},
 		{"Entrées invalides", rep.Invalid},
 	} {
 		fmt.Fprintf(&b, "%s : %d\n", l.title, len(l.items))

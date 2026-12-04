@@ -12,6 +12,9 @@
   consignes, notes, jours précédents. Les replis ouverts restent ouverts d'un tableau au suivant.
   Si le flux se coupe ou que la base est indisponible, un bandeau le dit, le dernier tableau reste
   affiché, grisé, avec l'âge de sa réception, et le flux est rouvert.
+- `chef-board import` verse le champ `deployed` d'une ressource dans sa note (« déployé : <valeur> »
+  sur une nouvelle ligne) au lieu de le laisser dans les champs non versés ; le rapport le compte
+  parmi les champs tirés d'un autre champ.
 - La page change de style : fond en dégradé doux (pêche, lilas, menthe ; teintes de nuit en
   sombre), panneaux en verre dépoli, police Inter ; le thème Catppuccin est retiré, transcript
   compris. La barre latérale commence par « Tableau » (pastille du nombre de points ouverts), puis
