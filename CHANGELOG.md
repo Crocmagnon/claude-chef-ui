@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Le transcript rend les lignes à balises du terminal au lieu du XML brut : fin de tâche ou de
+  sous-agent en arrière-plan (son résumé), commandes `!` et leur sortie, commandes `/` avec leurs
+  arguments, sortie des commandes locales. Les séquences ANSI sont retirées des sorties.
+
 ## v0.2.0 - 2026-12-04
 
 - La liste des sessions affiche les quotas de l'abonnement : session (5 h) et semaine, avec la

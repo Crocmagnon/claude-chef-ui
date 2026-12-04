@@ -2,13 +2,19 @@ package transcripts
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
 )
 
-const compactedText = "— conversation compactée —"
+const (
+	compactedText = "— conversation compactée —"
+	taskDoneText  = "— tâche terminée —"
+)
+
+var ansiCSI = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
 
 type rawLine struct {
 	Type                      string `json:"type"`
@@ -81,6 +87,14 @@ func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
 		}
 	}
 	text := strings.Join(parts, "\n")
+	if raw.Type == "user" && hasText {
+		if kind, t, tagged := parseTagged(text); tagged {
+			if kind == "" {
+				return sessions.Event{}, false
+			}
+			return sessions.Event{Kind: sessions.EventKind(kind), At: at, Text: t, Offset: offset}, true
+		}
+	}
 	switch {
 	case hasText:
 		return sessions.Event{Kind: sessions.EventKind(raw.Type), At: at, Text: text, Offset: offset}, true
@@ -88,6 +102,73 @@ func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
 		return sessions.Event{Kind: "tool", At: at, Text: text, Offset: offset}, true
 	}
 	return sessions.Event{}, false
+}
+
+// tagContent rend le contenu de la première balise <tag>…</tag> de text ; ok=false sans ouverture
+// ou sans fermeture.
+func tagContent(text, tag string) (string, bool) {
+	_, after, found := strings.Cut(text, "<"+tag+">")
+	if !found {
+		return "", false
+	}
+	content, _, found := strings.Cut(after, "</"+tag+">")
+	return content, found
+}
+
+// parseTagged reconnaît les lignes user que Claude Code écrit sous forme de balises. tagged=false :
+// ce n'est pas une ligne à balises connue, elle reste un message user. tagged avec kind vide :
+// la ligne ne s'affiche pas.
+func parseTagged(text string) (kind, out string, tagged bool) {
+	clean := func(s string) string { return strings.TrimSpace(ansiCSI.ReplaceAllString(s, "")) }
+	switch {
+	case strings.HasPrefix(text, "<task-notification>"):
+		if _, ok := tagContent(text, "task-notification"); !ok {
+			return "", "", false
+		}
+		if summary, ok := tagContent(text, "summary"); ok {
+			return "tool", strings.TrimSpace(summary), true
+		}
+		return "tool", taskDoneText, true
+	case strings.HasPrefix(text, "<bash-input>"):
+		cmd, ok := tagContent(text, "bash-input")
+		if !ok {
+			return "", "", false
+		}
+		return "user", "! " + cmd, true
+	case strings.HasPrefix(text, "<bash-stdout>"):
+		stdout, ok := tagContent(text, "bash-stdout")
+		if !ok {
+			return "", "", false
+		}
+		stderr, _ := tagContent(text, "bash-stderr")
+		var parts []string
+		for _, p := range []string{clean(stdout), clean(stderr)} {
+			if p != "" {
+				parts = append(parts, p)
+			}
+		}
+		if len(parts) == 0 {
+			return "", "", true
+		}
+		return "tool", strings.Join(parts, "\n"), true
+	case strings.HasPrefix(text, "<command-name>"):
+		name, ok := tagContent(text, "command-name")
+		if !ok {
+			return "", "", false
+		}
+		args, _ := tagContent(text, "command-args")
+		return "user", strings.TrimSpace(name + " " + args), true
+	case strings.HasPrefix(text, "<local-command-stdout>"):
+		stdout, ok := tagContent(text, "local-command-stdout")
+		if !ok {
+			return "", "", false
+		}
+		if stdout = clean(stdout); stdout == "" {
+			return "", "", true
+		}
+		return "tool", stdout, true
+	}
+	return "", "", false
 }
 
 // decodeContent lit un contenu de message : une chaîne ou une liste de blocs.

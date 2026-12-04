@@ -64,6 +64,19 @@ func TestParseLineCases(t *testing.T) {
 		{"user avec attachment d'un autre format", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:26Z"), Text: "attachment d'un autre format"}},
 		{"user avec thinking", sessions.Event{}},
 		{"pièce jointe qui n'est pas un objet", sessions.Event{}},
+		{"notification de tâche", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:29Z"), Text: "Tâche d'exemple terminée"}},
+		{"notification de tâche sans summary", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:30Z"), Text: "— tâche terminée —"}},
+		{"commande !", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:31Z"), Text: "! ls -la"}},
+		{"sortie de commande ! avec erreurs et ANSI", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:32Z"), Text: "sortie\nerreur"}},
+		{"sortie de commande ! sans erreurs", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:33Z"), Text: "sortie seule"}},
+		{"sortie de commande ! vide", sessions.Event{}},
+		{"commande /", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:35Z"), Text: "/clear un argument"}},
+		{"commande / sans arguments", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:36Z"), Text: "/clear"}},
+		{"sortie de commande locale avec ANSI", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:37Z"), Text: "résultat"}},
+		{"sortie de commande locale vide", sessions.Event{}},
+		{"balise inconnue", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:39Z"), Text: "<pasted_content id=1>texte collé</pasted_content>"}},
+		{"balise sans fermeture", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:40Z"), Text: "<bash-input>sans fermeture"}},
+		{"commande ! en blocs text", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:41Z"), Text: "! ls"}},
 	}
 	if len(lines) != len(tests) {
 		t.Fatalf("fixture : %d lignes, %d cas", len(lines), len(tests))
