@@ -364,6 +364,33 @@ func TestImportRefusesNonEmpty(t *testing.T) {
 	}
 }
 
+func TestImportValidatesEntries(t *testing.T) {
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	for name, snap := range map[string]board.Snapshot{
+		"id avec /":         {Notes: []board.Note{{ID: "a/b", Title: "T"}}},
+		"titre multiligne":  {Points: []board.Point{{ID: "p", Kind: "question", Title: "a\nb"}}},
+		"kind de point":     {Points: []board.Point{{ID: "p", Kind: "demande", Title: "T"}}},
+		"priorité":          {Points: []board.Point{{ID: "p", Kind: "pr", Title: "T", Priority: 4}}},
+		"state":             {Sessions: []board.SessionLine{{Name: "w", State: "busy"}}},
+		"sessionId":         {Sessions: []board.SessionLine{{Name: "w", SessionID: "PAS-HEXA"}}},
+		"id de ressource":   {Resources: []board.Resource{{ID: ""}}},
+		"kind de plus tard": {Later: []board.LaterItem{{ID: "l", Kind: "envie", Title: "T"}}},
+		"due":               {Later: []board.LaterItem{{ID: "l", Kind: "idea", Title: "T", Due: "12/04"}}},
+		"titre de fait":     {Done: []board.DoneItem{{ID: "d"}}},
+		"titre de consigne": {Rules: []board.Rule{{ID: "r", Title: "a\rb"}}},
+		"chefSessionId":     {Chef: board.ChefMeta{ChefSessionID: "PAS-HEXA"}},
+	} {
+		snap.Notes = append(snap.Notes, board.Note{ID: "valide", Title: "Valide"})
+		if err := s.Import(ctx, snap); err == nil {
+			t.Errorf("%s : import accepté", name)
+		}
+		if len(m.d.notes) != 0 {
+			t.Fatalf("%s : écrit malgré le refus", name)
+		}
+	}
+}
+
 func TestSetSessionAndChefValidateSessionID(t *testing.T) {
 	s, m, _ := newService(t)
 	ctx := context.Background()

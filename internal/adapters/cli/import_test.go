@@ -92,3 +92,25 @@ func TestImportPriorityAsText(t *testing.T) {
 		t.Errorf("priorité 4 : %v", rep.Invalid)
 	}
 }
+
+func TestImportValidatesIDsAndValues(t *testing.T) {
+	_, rep := readExport(t, `{
+		"notes": [{"id": "a/b", "data": {"title": "T"}}, {"id": "n", "data": {"title": "T"}},
+			{"id": "n", "data": {"title": "U"}}],
+		"sessions": [{"id": "w", "data": {"state": "busy", "sessionId": "PAS-HEXA"}}],
+		"rules": [{"id": "r", "data": {"title": "a\nb"}}]
+	}`)
+	want := []string{"notes/a/b : ", "notes/n : identifiant en double", "rules/r : titre sur plusieurs lignes",
+		"sessions/w : "}
+	if len(rep.Invalid) != len(want) {
+		t.Fatalf("invalides : %v", rep.Invalid)
+	}
+	for i, w := range want {
+		if !strings.HasPrefix(rep.Invalid[i], w) {
+			t.Errorf("invalide %d : %q, attendu %q…", i, rep.Invalid[i], w)
+		}
+	}
+	if !strings.Contains(rep.Invalid[3], "busy") || !strings.Contains(rep.Invalid[3], "PAS-HEXA") {
+		t.Errorf("session : %q", rep.Invalid[3])
+	}
+}

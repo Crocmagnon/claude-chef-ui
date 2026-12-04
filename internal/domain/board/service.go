@@ -363,9 +363,13 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 	return s.store.Read(ctx)
 }
 
-// Import verse snap tel quel dans une base vide, en une transaction : la validation de son
-// contenu revient à l'appelant, qui le lit d'un export.
+// Import verse snap dans une base vide, en une transaction, tout ou rien. L'appelant, qui le lit
+// d'un export, nomme chaque entrée invalide ; Import revalide pour ne jamais écrire une ligne
+// qu'une commande refuserait.
 func (s *Service) Import(ctx context.Context, snap Snapshot) error {
+	if err := validateSnapshot(snap); err != nil {
+		return fmt.Errorf("import refusé, rien n'est écrit : %w", err)
+	}
 	return s.store.Update(ctx, func(tx Tx) error {
 		empty, err := tx.Empty()
 		if err != nil {
@@ -385,6 +389,44 @@ func (s *Service) Import(ctx context.Context, snap Snapshot) error {
 			putChef(snap.Chef, tx),
 		)
 	})
+}
+
+func validateSnapshot(snap Snapshot) error {
+	var errs []error
+	entry := func(what string, id ID, err error) {
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s %q : %w", what, id, err))
+		}
+	}
+	for _, p := range snap.Points {
+		entry("point", p.ID, validate(checkID(string(p.ID)), checkKind(p.Kind), checkTitle(p.Title),
+			checkOptionalPriority(p.Priority), checkShortID(p.SessionID)))
+	}
+	for _, l := range snap.Sessions {
+		var state error
+		if l.State != "" {
+			_, state = ParseSessionState(string(l.State))
+		}
+		entry("session", l.Name, validate(checkID(string(l.Name)), state, checkShortID(l.SessionID)))
+	}
+	for _, r := range snap.Resources {
+		entry("ressource", r.ID, checkID(string(r.ID)))
+	}
+	for _, l := range snap.Later {
+		entry("plus tard", l.ID, validate(checkID(string(l.ID)), checkLaterKind(l.Kind), checkTitle(l.Title),
+			checkDue(l.Due)))
+	}
+	for _, n := range snap.Notes {
+		entry("note", n.ID, validate(checkID(string(n.ID)), checkTitle(n.Title)))
+	}
+	for _, d := range snap.Done {
+		entry("fait", d.ID, validate(checkID(string(d.ID)), checkTitle(d.Title)))
+	}
+	for _, r := range snap.Rules {
+		entry("consigne", r.ID, validate(checkID(string(r.ID)), checkTitle(r.Title)))
+	}
+	entry("meta", Chef, checkShortID(snap.Chef.ChefSessionID))
+	return errors.Join(errs...)
 }
 
 func putAll[V any](vs []V, put func(V) error) error {
