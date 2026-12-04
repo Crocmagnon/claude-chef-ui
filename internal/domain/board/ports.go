@@ -1,0 +1,50 @@
+package board
+
+import "context"
+
+// Store garde le tableau.
+type Store interface {
+	// Read rend tout le tableau, lu dans une seule transaction.
+	Read(ctx context.Context) (Snapshot, error)
+	// Update exécute fn dans une transaction d'écriture, validée seulement si fn réussit. Deux
+	// Update simultanés s'attendent : la lecture et l'écriture d'une ligne dans fn ne perdent pas
+	// une écriture concurrente.
+	Update(ctx context.Context, fn func(Tx) error) error
+}
+
+// Tx lit et écrit les lignes d'une transaction. Les lectures rendent (valeur, trouvée, erreur) ;
+// Put crée ou remplace la ligne entière ; Delete rend si la ligne existait.
+type Tx interface {
+	Point(ID) (Point, bool, error)
+	PutPoint(Point) error
+
+	Session(ID) (SessionLine, bool, error)
+	PutSession(SessionLine) error
+	DeleteSession(ID) (bool, error)
+
+	Resource(ID) (Resource, bool, error)
+	PutResource(Resource) error
+	DeleteResource(ID) (bool, error)
+
+	Later(ID) (LaterItem, bool, error)
+	PutLater(LaterItem) error
+	DeleteLater(ID) (bool, error)
+
+	Note(ID) (Note, bool, error)
+	PutNote(Note) error
+	DeleteNote(ID) (bool, error)
+
+	Done(ID) (DoneItem, bool, error)
+	PutDone(DoneItem) error
+
+	Rule(ID) (Rule, bool, error)
+	PutRule(Rule) error
+	DeleteRule(ID) (bool, error)
+
+	// Chef rend la valeur zéro tant que rien n'a été écrit.
+	Chef() (ChefMeta, error)
+	PutChef(ChefMeta) error
+
+	// Empty : aucune ligne dans aucune collection, meta du chef comprise.
+	Empty() (bool, error)
+}

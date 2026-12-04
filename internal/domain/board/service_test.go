@@ -1,0 +1,343 @@
+package board_test
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"testing"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+)
+
+var t0 = time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
+
+// memStore est un Store en mémoire : Update travaille sur une copie, gardée seulement si fn
+// réussit, comme une transaction.
+type memStore struct{ d memData }
+
+type memData struct {
+	points    map[board.ID]board.Point
+	sessions  map[board.ID]board.SessionLine
+	resources map[board.ID]board.Resource
+	later     map[board.ID]board.LaterItem
+	notes     map[board.ID]board.Note
+	done      map[board.ID]board.DoneItem
+	rules     map[board.ID]board.Rule
+	chef      *board.ChefMeta
+}
+
+func newMem() *memStore {
+	return &memStore{d: memData{
+		points: map[board.ID]board.Point{}, sessions: map[board.ID]board.SessionLine{},
+		resources: map[board.ID]board.Resource{}, later: map[board.ID]board.LaterItem{},
+		notes: map[board.ID]board.Note{}, done: map[board.ID]board.DoneItem{},
+		rules: map[board.ID]board.Rule{},
+	}}
+}
+
+func (m *memStore) Read(context.Context) (board.Snapshot, error) {
+	s := board.Snapshot{
+		Points: values(m.d.points), Sessions: values(m.d.sessions),
+		Resources: values(m.d.resources), Later: values(m.d.later), Notes: values(m.d.notes),
+		Done: values(m.d.done), Rules: values(m.d.rules),
+	}
+	if m.d.chef != nil {
+		s.Chef = *m.d.chef
+	}
+	return s, nil
+}
+
+func values[V any](m map[board.ID]V) []V {
+	var out []V
+	for _, v := range m {
+		out = append(out, v)
+	}
+	return out
+}
+
+func (m *memStore) Update(_ context.Context, fn func(board.Tx) error) error {
+	c := memData{
+		points: maps.Clone(m.d.points), sessions: maps.Clone(m.d.sessions),
+		resources: maps.Clone(m.d.resources), later: maps.Clone(m.d.later),
+		notes: maps.Clone(m.d.notes), done: maps.Clone(m.d.done), rules: maps.Clone(m.d.rules),
+		chef: m.d.chef,
+	}
+	if err := fn(&memTx{&c}); err != nil {
+		return err
+	}
+	m.d = c
+	return nil
+}
+
+type memTx struct{ d *memData }
+
+func get[V any](m map[board.ID]V, id board.ID) (V, bool, error) {
+	v, ok := m[id]
+	return v, ok, nil
+}
+
+func del[V any](m map[board.ID]V, id board.ID) (bool, error) {
+	_, ok := m[id]
+	delete(m, id)
+	return ok, nil
+}
+
+func (x *memTx) Point(id board.ID) (board.Point, bool, error) { return get(x.d.points, id) }
+func (x *memTx) PutPoint(v board.Point) error                 { x.d.points[v.ID] = v; return nil }
+func (x *memTx) Session(id board.ID) (board.SessionLine, bool, error) {
+	return get(x.d.sessions, id)
+}
+func (x *memTx) PutSession(v board.SessionLine) error    { x.d.sessions[v.Name] = v; return nil }
+func (x *memTx) DeleteSession(id board.ID) (bool, error) { return del(x.d.sessions, id) }
+func (x *memTx) Resource(id board.ID) (board.Resource, bool, error) {
+	return get(x.d.resources, id)
+}
+func (x *memTx) PutResource(v board.Resource) error       { x.d.resources[v.ID] = v; return nil }
+func (x *memTx) DeleteResource(id board.ID) (bool, error) { return del(x.d.resources, id) }
+func (x *memTx) Later(id board.ID) (board.LaterItem, bool, error) {
+	return get(x.d.later, id)
+}
+func (x *memTx) PutLater(v board.LaterItem) error               { x.d.later[v.ID] = v; return nil }
+func (x *memTx) DeleteLater(id board.ID) (bool, error)          { return del(x.d.later, id) }
+func (x *memTx) Note(id board.ID) (board.Note, bool, error)     { return get(x.d.notes, id) }
+func (x *memTx) PutNote(v board.Note) error                     { x.d.notes[v.ID] = v; return nil }
+func (x *memTx) DeleteNote(id board.ID) (bool, error)           { return del(x.d.notes, id) }
+func (x *memTx) Done(id board.ID) (board.DoneItem, bool, error) { return get(x.d.done, id) }
+func (x *memTx) PutDone(v board.DoneItem) error                 { x.d.done[v.ID] = v; return nil }
+func (x *memTx) Rule(id board.ID) (board.Rule, bool, error)     { return get(x.d.rules, id) }
+func (x *memTx) PutRule(v board.Rule) error                     { x.d.rules[v.ID] = v; return nil }
+func (x *memTx) DeleteRule(id board.ID) (bool, error)           { return del(x.d.rules, id) }
+func (x *memTx) PutChef(v board.ChefMeta) error                 { x.d.chef = &v; return nil }
+func (x *memTx) Chef() (board.ChefMeta, error) {
+	if x.d.chef == nil {
+		return board.ChefMeta{}, nil
+	}
+	return *x.d.chef, nil
+}
+func (x *memTx) Empty() (bool, error) {
+	return len(x.d.points)+len(x.d.sessions)+len(x.d.resources)+len(x.d.later)+
+		len(x.d.notes)+len(x.d.done)+len(x.d.rules) == 0 && x.d.chef == nil, nil
+}
+
+// clock est l'horloge du service : elle n'avance que par tick.
+type clock struct{ now time.Time }
+
+func (c *clock) tick() { c.now = c.now.Add(time.Minute) }
+
+func newService(t *testing.T) (*board.Service, *memStore, *clock) {
+	t.Helper()
+	m, c := newMem(), &clock{now: t0}
+	return board.New(m, func() time.Time { return c.now }), m, c
+}
+
+func question(id string) board.Point {
+	return board.Point{ID: board.ID(id), Kind: "question", Title: "Quel port ?"}
+}
+
+func TestOpenPointRefusesExisting(t *testing.T) {
+	s, _, _ := newService(t)
+	ctx := context.Background()
+	if err := s.OpenPoint(ctx, "worker-a", question("worker-a-port")); err != nil {
+		t.Fatal(err)
+	}
+	err := s.OpenPoint(ctx, "worker-a", question("worker-a-port"))
+	if !errors.Is(err, board.ErrExists) {
+		t.Fatalf("got %v, want ErrExists", err)
+	}
+}
+
+func TestOpenPointDefaultWhere(t *testing.T) {
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	p := question("worker-a-port")
+	p.SessionID = "1a2b3c4d"
+	if err := s.OpenPoint(ctx, "worker-a", p); err != nil {
+		t.Fatal(err)
+	}
+	got := m.d.points["worker-a-port"]
+	if got.Where != "claude attach 1a2b3c4d" {
+		t.Errorf("Where = %q", got.Where)
+	}
+	if got.Author != "worker-a" || got.Session != "worker-a" || !got.Open ||
+		!got.CreatedAt.Equal(t0) || !got.UpdatedAt.Equal(t0) {
+		t.Errorf("point = %+v", got)
+	}
+
+	if err := s.OpenPoint(ctx, "worker-a", question("worker-a-other")); err != nil {
+		t.Fatal(err)
+	}
+	if w := m.d.points["worker-a-other"].Where; w != "" {
+		t.Errorf("sans SessionID, Where = %q, want vide", w)
+	}
+}
+
+func TestOpenPointForOtherSessionOnlyChef(t *testing.T) {
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	p := question("worker-b-port")
+	p.Session = "worker-b"
+	if err := s.OpenPoint(ctx, "worker-a", p); !errors.Is(err, board.ErrNotAuthor) {
+		t.Fatalf("worker-a pour worker-b : got %v, want ErrNotAuthor", err)
+	}
+	if err := s.OpenPoint(ctx, "chef", p); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.d.points["worker-b-port"]; got.Author != "chef" || got.Session != "worker-b" {
+		t.Errorf("point = %+v", got)
+	}
+}
+
+func TestClosePointOnlyAuthorOrChef(t *testing.T) {
+	s, m, c := newService(t)
+	ctx := context.Background()
+	for _, id := range []string{"p1", "p2"} {
+		if err := s.OpenPoint(ctx, "worker-a", question(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.tick()
+	if err := s.ClosePoint(ctx, "p1", "worker-b", "fait"); !errors.Is(err, board.ErrNotAuthor) {
+		t.Fatalf("tiers : got %v, want ErrNotAuthor", err)
+	}
+	if err := s.ClosePoint(ctx, "p1", "chef", "repris par le chef"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ClosePoint(ctx, "p2", "worker-a", "fait"); err != nil {
+		t.Fatal(err)
+	}
+	got := m.d.points["p1"]
+	if got.Open || got.Outcome != "repris par le chef" || !got.ClosedAt.Equal(c.now) ||
+		!got.UpdatedAt.Equal(c.now) {
+		t.Errorf("point = %+v", got)
+	}
+	if err := s.ClosePoint(ctx, "absent", "chef", ""); !errors.Is(err, board.ErrNotFound) {
+		t.Errorf("absent : got %v, want ErrNotFound", err)
+	}
+}
+
+func TestClosePointTwiceRefused(t *testing.T) {
+	s, _, _ := newService(t)
+	ctx := context.Background()
+	if err := s.OpenPoint(ctx, "worker-a", question("p1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ClosePoint(ctx, "p1", "worker-a", "fait"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ClosePoint(ctx, "p1", "worker-a", "encore"); !errors.Is(err, board.ErrClosed) {
+		t.Fatalf("got %v, want ErrClosed", err)
+	}
+}
+
+func TestEditPointRefusesClosed(t *testing.T) {
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	if err := s.OpenPoint(ctx, "worker-a", question("p1")); err != nil {
+		t.Fatal(err)
+	}
+	title, where := board.Title("Quel port, finalement ?"), "ici"
+	if err := s.EditPoint(ctx, "p1", "worker-b", board.PointEdit{Title: &title}); !errors.Is(err, board.ErrNotAuthor) {
+		t.Fatalf("tiers : got %v, want ErrNotAuthor", err)
+	}
+	if err := s.EditPoint(ctx, "p1", "worker-a", board.PointEdit{Title: &title, Where: &where}); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.d.points["p1"]; got.Title != title || got.Where != where || got.Context != "" {
+		t.Errorf("point = %+v", got)
+	}
+	if err := s.ClosePoint(ctx, "p1", "worker-a", "fait"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EditPoint(ctx, "p1", "chef", board.PointEdit{Title: &title}); !errors.Is(err, board.ErrClosed) {
+		t.Fatalf("got %v, want ErrClosed", err)
+	}
+}
+
+func TestSetSessionUpdatedAtOnlyOnStateChange(t *testing.T) {
+	s, m, c := newService(t)
+	ctx := context.Background()
+	run, label := board.SessionState("run"), "Phase 1"
+	if err := s.SetSession(ctx, "worker-a", board.SessionPatch{State: &run, Label: &label}); err != nil {
+		t.Fatal(err)
+	}
+	c.tick()
+	now := "écrit les tests"
+	if err := s.SetSession(ctx, "worker-a", board.SessionPatch{Now: &now}); err != nil {
+		t.Fatal(err)
+	}
+	got := m.d.sessions["worker-a"]
+	if !got.UpdatedAt.Equal(t0) || got.Now != now || got.Label != label || got.State != run {
+		t.Fatalf("Now seul : %+v", got)
+	}
+	c.tick()
+	if err := s.SetSession(ctx, "worker-a", board.SessionPatch{State: &run}); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.d.sessions["worker-a"]; !got.UpdatedAt.Equal(t0) {
+		t.Fatalf("même état : UpdatedAt = %v", got.UpdatedAt)
+	}
+	you := board.SessionState("you")
+	if err := s.SetSession(ctx, "worker-a", board.SessionPatch{State: &you}); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.d.sessions["worker-a"]; !got.UpdatedAt.Equal(c.now) || got.State != you {
+		t.Fatalf("état changé : %+v", got)
+	}
+}
+
+func TestSetChefWordSetsWordAt(t *testing.T) {
+	s, m, c := newService(t)
+	ctx := context.Background()
+	word := "Bonne nuit"
+	if err := s.SetChef(ctx, board.ChefPatch{Word: &word}); err != nil {
+		t.Fatal(err)
+	}
+	if got := *m.d.chef; got.Word != word || !got.WordAt.Equal(t0) || !got.CheckedAt.IsZero() {
+		t.Fatalf("chef = %+v", got)
+	}
+	c.tick()
+	if err := s.SetChef(ctx, board.ChefPatch{Checked: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := *m.d.chef; got.Word != word || !got.WordAt.Equal(t0) || !got.CheckedAt.Equal(c.now) {
+		t.Fatalf("chef = %+v", got)
+	}
+}
+
+func TestSetChefEmptyWordClears(t *testing.T) {
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	word, empty := "Bonne nuit", ""
+	if err := s.SetChef(ctx, board.ChefPatch{Word: &word}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetChef(ctx, board.ChefPatch{Word: &empty}); err != nil {
+		t.Fatal(err)
+	}
+	if got := *m.d.chef; got.Word != "" || !got.WordAt.IsZero() {
+		t.Fatalf("chef = %+v", got)
+	}
+}
+
+func TestImportRefusesNonEmpty(t *testing.T) {
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	snap := board.Snapshot{
+		Points: []board.Point{{ID: "p1", Kind: "question", Title: "Q", Open: true, CreatedAt: t0}},
+		Notes:  []board.Note{{ID: "n1", Title: "Note"}},
+	}
+	if err := s.Import(ctx, snap); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.d.points) != 1 || len(m.d.notes) != 1 {
+		t.Fatalf("import incomplet : %+v", m.d)
+	}
+	err := s.Import(ctx, board.Snapshot{Notes: []board.Note{{ID: "n2", Title: "Autre"}}})
+	if !errors.Is(err, board.ErrNotEmpty) {
+		t.Fatalf("got %v, want ErrNotEmpty", err)
+	}
+	if _, ok := m.d.notes["n2"]; ok {
+		t.Error("n2 écrite malgré le refus")
+	}
+}
