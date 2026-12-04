@@ -2,7 +2,7 @@
 
 État : conception du 04/12 (session bascule-plan), choix de Gabriel faits dans la session,
 relue par un sous-agent « constructeur » (questions reprises), **approuvée par Gabriel le 04/12**.
-Le plan d'implémentation suit dans `docs/plans/2026-12-04-phase2-bascule.md` (à écrire).
+Le plan d'implémentation : `docs/plans/2026-12-04-phase2-bascule.md`.
 
 Numérotation : la phase 1 a appelé « phase 2 » le terminal `claude attach` et « phase 3 » la
 bascule. Gabriel a passé la bascule devant (04/12) : **la bascule est la phase 2**, le terminal
