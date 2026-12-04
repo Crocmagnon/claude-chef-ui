@@ -952,7 +952,7 @@ collection inconnue. Le domaine, lui, les gère comme les autres : `Snapshot.Pro
 `Service.Import` (`putAll`, `validateSnapshot`) et dans `Empty()` (`tableNames`, sinon une base
 qui n'a que des projets passe pour vide et un import l'écrase).
 
-- [ ] **Étape 1 (PR 2.10a, `phase-2-10a-projects`) :**
+- [x] **Étape 1 (PR 2.10a, `phase-2-10a-projects`) :** #39, déployée le 04/12 (`92c379c`).
   - domaine : `Project`, `ProjectPatch`, validations, `SetProject`, `RemoveProject`,
     `Snapshot.Projects`, `Tx` (`Project`, `PutProject`, `DeleteProject`), import ;
   - `sqlitestore` : deuxième migration (nouvelle table, la première n'est jamais modifiée), avec
@@ -966,7 +966,7 @@ qui n'a que des projets passe pour vide et un import l'écrase).
     les textes acceptent `-` (entrée standard) comme les autres (`stdinTexts`) ; `projects` dans
     `collections` (`list`, `get`), les messages, le compte de l'import ; usage et README ;
   - tests Go d'abord (domaine, base temporaire, migration, bout en bout de la CLI) ; CHANGELOG.
-- [ ] **Étape 2 (PR 2.10b, `phase-2-10b-projects-page`) :** bloc « Projets » en tête de la
+- [ ] **Étape 2 (PR 2.10b, `phase-2-10b-projects-page`, #43) :** bloc « Projets » en tête de la
   colonne de droite, au-dessus des ressources. Une carte par projet, triée par `updatedAt`
   décroissant : titre, dépôt en petit, pastille de phase, barre d'avancement (`<progress>` avec
   `aria-label` et « 3/7 » en texte à côté, rien si `total = 0`), prochaine étape visible ; « fait »
@@ -1022,6 +1022,10 @@ migré ; ces points attendent jusque-là) :
   précédents » (relecture de #33).
 - Les compteurs du tableau comptent aussi les lignes hors de la vue agents.
 - `boardOpen` (replis ouverts) n'est jamais purgé.
+- `chef-board project set --progress +3/+7` est accepté (signe plus) ; il devrait être refusé
+  (relecture de #39).
+- L'import liste `projects` à la fois dans « Entrées par collection » et dans « Non versés »
+  (relecture de #39).
 
 ## Après la phase 2
 
@@ -1063,28 +1067,24 @@ relayé ne compte pas). Procédure (celle de « Découpage », complétée ici) 
 `systemctl --user restart claude-chef-ui`, `version=` dans le journal, vérifier la page servie par
 `curl -s --unix-socket /run/user/1000/claude-chef-ui/ui.sock http://x/` (le port HTTPS demande
 une authentification), note de la ressource, libérer, ligne pour Gabriel au chef. Déployé à la
-passation : `b2c8bd8` (#36).
+passation : `b2c8bd8` (#36) ; puis `92c379c` (#38 à #41) le 04/12 au soir, avec l'accord de Gabriel
+donné à la nouvelle session pour ce seul déploiement.
 
 **Fils ouverts** :
 
-- Prêtes, chez le chef (relecture `review-batch`, fusion au fil des verdicts, #39 en dernier) :
-  #40 (« Plus tard » : seulement les échéances atteintes, décision de Gabriel), #38 (2.0d,
-  messages entre sessions repliés), #39 (2.10a, projets : domaine, base v2, CLI, API), #41
-  (« Ressources exclusives » comme l'artifact, correction de Gabriel sur #35). Toutes touchent
-  `CHANGELOG.md` : rebaser les suivantes après chaque fusion si GitHub signale un conflit, puis
-  redéployer.
+- Fusionnées et déployées (`92c379c`) : #38 (2.0d), #39 (2.10a), #40 (« Plus tard » : seulement
+  les échéances atteintes), #41 (« Ressources exclusives » comme l'artifact).
 - dotfiles#16 (`chef-board list chef` avant le redémarrage) : fusionnée par Gabriel ; ne pas
   lancer `chezmoi apply`, il s'appliquera au prochain apply de Gabriel, au prochain tag.
-- Après la fusion de #39 et son déploiement : dire au chef que la CLI `project` est en place (il
-  met à jour `chef.md` par PR dotfiles et remplit le projet vue web), puis la 2.10b (page,
-  section « Tâche 2.10 », étape 2).
+- Le chef sait que la CLI `project` est en place (il met à jour `chef.md` par PR dotfiles et
+  remplit le projet vue web). La 2.10b (page, section « Tâche 2.10 », étape 2) est en cours : #43.
 - Ensuite les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
   résumé de son rapport (`<session>/subagents/agent-<id>.meta.json`, champ `description`, 854
   rapports sur 866 ; touche au suivi des fichiers de l'adaptateur `transcripts`), proposée au chef
   pour après la 2.10.
 - Le point `trial` `phase2-build-bascule-page` est fermé (Gabriel a fait ses retours).
 - 2.8, étape 6 : supprimer l'artifact gelé une semaine après, sur le oui de Gabriel. D'ici là,
-  ne plus y écrire (gelé depuis le 04/12 18:40:25 UTC).
+  ne plus y écrire (gelé depuis 2026-12-04T17:40:25Z, 18:40:25 à Paris).
 - Ménage à proposer à Gabriel (suppression, son oui d'abord) : les worktrees de sous-agents des
   PR déjà fusionnées sous `.claude/worktrees/agent-*` (`git worktree list`).
 
