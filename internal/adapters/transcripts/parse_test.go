@@ -77,6 +77,12 @@ func TestParseLineCases(t *testing.T) {
 		{"balise inconnue", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:39Z"), Text: "<pasted_content id=1>texte collé</pasted_content>"}},
 		{"balise sans fermeture", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:40Z"), Text: "<bash-input>sans fermeture"}},
 		{"commande ! en blocs text", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:41Z"), Text: "! ls"}},
+		{"sortie ! qui cite des balises", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:42Z"), Text: "avant </bash-stdout><bash-stderr>cité</bash-stderr> après\nvraie erreur"}},
+		{"sortie ! sans fermeture de stderr", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:43Z"), Text: "<bash-stdout>sortie</bash-stdout><bash-stderr>erreur sans fermeture"}},
+		{"commande / dont les args citent des balises", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:44Z"), Text: "/compact cite <command-args>x</command-args> puis fin"}},
+		{"commande / sans command-args", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:45Z"), Text: "<command-name>/clear</command-name>\n <command-message>clear</command-message>"}},
+		{"notification dont result cite un summary", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:46Z"), Text: "vrai résumé"}},
+		{"notification à summary vide", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:47Z"), Text: "— tâche terminée —"}},
 	}
 	if len(lines) != len(tests) {
 		t.Fatalf("fixture : %d lignes, %d cas", len(lines), len(tests))

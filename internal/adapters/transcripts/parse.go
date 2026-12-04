@@ -92,7 +92,7 @@ func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
 			if kind == "" {
 				return sessions.Event{}, false
 			}
-			return sessions.Event{Kind: sessions.EventKind(kind), At: at, Text: t, Offset: offset}, true
+			return sessions.Event{Kind: kind, At: at, Text: t, Offset: offset}, true
 		}
 	}
 	switch {
@@ -104,43 +104,59 @@ func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
 	return sessions.Event{}, false
 }
 
-// tagContent rend le contenu de la première balise <tag>…</tag> de text ; ok=false sans ouverture
-// ou sans fermeture.
-func tagContent(text, tag string) (string, bool) {
-	_, after, found := strings.Cut(text, "<"+tag+">")
-	if !found {
+// wrapped rend le contenu de text entre ouvrante et fermante ; la fermante est cherchée à la fin :
+// le contenu peut citer lui-même ces balises.
+func wrapped(text, open, closing string) (string, bool) {
+	text = strings.TrimSpace(text)
+	if !strings.HasPrefix(text, open) || !strings.HasSuffix(text, closing) || len(text) < len(open)+len(closing) {
 		return "", false
 	}
-	content, _, found := strings.Cut(after, "</"+tag+">")
-	return content, found
+	return text[len(open) : len(text)-len(closing)], true
 }
 
 // parseTagged reconnaît les lignes user que Claude Code écrit sous forme de balises. tagged=false :
-// ce n'est pas une ligne à balises connue, elle reste un message user. tagged avec kind vide :
-// la ligne ne s'affiche pas.
-func parseTagged(text string) (kind, out string, tagged bool) {
+// ce n'est pas une ligne à balises connue et complète, elle reste un message user. tagged avec kind
+// vide : la ligne ne s'affiche pas.
+func parseTagged(text string) (kind sessions.EventKind, out string, tagged bool) {
 	clean := func(s string) string { return strings.TrimSpace(ansiCSI.ReplaceAllString(s, "")) }
 	switch {
 	case strings.HasPrefix(text, "<task-notification>"):
-		if _, ok := tagContent(text, "task-notification"); !ok {
+		body, ok := wrapped(text, "<task-notification>", "</task-notification>")
+		if !ok {
 			return "", "", false
 		}
-		if summary, ok := tagContent(text, "summary"); ok {
-			return "tool", strings.TrimSpace(summary), true
+		// <note> et <result> citent du texte libre : le résumé se cherche avant eux.
+		head := body
+		for _, tag := range []string{"<note>", "<result>"} {
+			head, _, _ = strings.Cut(head, tag)
 		}
-		return "tool", taskDoneText, true
+		_, after, found := strings.Cut(head, "<summary>")
+		if !found {
+			return "tool", taskDoneText, true
+		}
+		summary, _, closed := strings.Cut(after, "</summary>")
+		if !closed {
+			return "", "", false
+		}
+		if summary = strings.TrimSpace(summary); summary == "" {
+			summary = taskDoneText
+		}
+		return "tool", summary, true
 	case strings.HasPrefix(text, "<bash-input>"):
-		cmd, ok := tagContent(text, "bash-input")
+		cmd, ok := wrapped(text, "<bash-input>", "</bash-input>")
 		if !ok {
 			return "", "", false
 		}
 		return "user", "! " + cmd, true
 	case strings.HasPrefix(text, "<bash-stdout>"):
-		stdout, ok := tagContent(text, "bash-stdout")
+		body, ok := wrapped(text, "<bash-stdout>", "</bash-stderr>")
 		if !ok {
 			return "", "", false
 		}
-		stderr, _ := tagContent(text, "bash-stderr")
+		stdout, stderr, ok := cutLast(body, "</bash-stdout><bash-stderr>")
+		if !ok {
+			return "", "", false
+		}
 		var parts []string
 		for _, p := range []string{clean(stdout), clean(stderr)} {
 			if p != "" {
@@ -152,14 +168,21 @@ func parseTagged(text string) (kind, out string, tagged bool) {
 		}
 		return "tool", strings.Join(parts, "\n"), true
 	case strings.HasPrefix(text, "<command-name>"):
-		name, ok := tagContent(text, "command-name")
+		body, ok := wrapped(text, "<command-name>", "</command-args>")
 		if !ok {
 			return "", "", false
 		}
-		args, _ := tagContent(text, "command-args")
+		name, rest, ok := strings.Cut(body, "</command-name>")
+		if !ok {
+			return "", "", false
+		}
+		_, args, ok := strings.Cut(rest, "<command-args>")
+		if !ok {
+			return "", "", false
+		}
 		return "user", strings.TrimSpace(name + " " + args), true
 	case strings.HasPrefix(text, "<local-command-stdout>"):
-		stdout, ok := tagContent(text, "local-command-stdout")
+		stdout, ok := wrapped(text, "<local-command-stdout>", "</local-command-stdout>")
 		if !ok {
 			return "", "", false
 		}
@@ -169,6 +192,14 @@ func parseTagged(text string) (kind, out string, tagged bool) {
 		return "tool", stdout, true
 	}
 	return "", "", false
+}
+
+func cutLast(s, sep string) (before, after string, ok bool) {
+	i := strings.LastIndex(s, sep)
+	if i < 0 {
+		return "", "", false
+	}
+	return s[:i], s[i+len(sep):], true
 }
 
 // decodeContent lit un contenu de message : une chaîne ou une liste de blocs.
