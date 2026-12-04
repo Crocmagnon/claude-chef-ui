@@ -987,6 +987,44 @@ test("tableau : titre, points triés, mot du chef, sessions vues", () => {
   assert.match(p.byId["board-figs"].textContent, /7 faits aujourd'hui/);
 });
 
+const wordLabel = (wordAt, now) => {
+  const p = page([ok("[]")]);
+  const b = sampleBoard();
+  b.chef = { word: "Mot", wordAt, checkedAt: "" };
+  p.board.on.board({ data: JSON.stringify(b) });
+  p.get("renderBoard")(Date.parse(now));
+  return p.byId["board-word"].textContent;
+};
+
+test("tableau : le mot du chef est daté selon son âge", () => {
+  const now = "2026-12-05T13:00:00Z";
+  assert.match(wordLabel("2026-12-05T08:05:00Z", now), /le chef, 09:05$/);
+  assert.match(wordLabel("2026-12-04T08:05:00Z", now), /le chef, hier 09:05$/);
+  assert.match(wordLabel("2026-12-02T08:05:00Z", now), /le chef, mer\. 02\/12 09:05$/);
+  assert.match(wordLabel("", now), /le chef$/);
+  assert.match(wordLabel("??", now), /le chef$/);
+});
+
+test("tableau : le mot du chef suit le jour de Paris à minuit", () => {
+  assert.match(wordLabel("2026-12-04T22:50:00Z", "2026-12-05T00:10:00+01:00"), /le chef, hier 23:50$/);
+  assert.match(wordLabel("2026-12-04T22:50:00Z", "2026-12-04T23:10:00+01:00"), /le chef, 23:50$/);
+  assert.match(wordLabel("2026-03-27T23:30:00Z", "2026-03-30T00:10:00+02:00"), /le chef, sam. 28\/03 00:30$/);
+  assert.match(wordLabel("2026-03-29T00:30:00Z", "2026-03-30T00:10:00+02:00"), /le chef, hier 01:30$/);
+});
+
+test("tableau : la veille du mot suit le calendrier au passage à l'heure d'hiver", () => {
+  const now = "2026-10-26T00:10:00+01:00";
+  assert.match(wordLabel("2026-10-24T22:30:00Z", now), /le chef, hier 00:30$/);
+  assert.match(wordLabel("2026-10-25T10:00:00Z", now), /le chef, hier 11:00$/);
+  assert.match(wordLabel("2026-10-24T08:00:00Z", now), /le chef, sam\. 24\/10 10:00$/);
+});
+
+test("tableau : un mot daté dans le futur n'est jamais « hier »", () => {
+  const now = "2026-12-05T13:00:00Z";
+  assert.match(wordLabel("2026-12-05T20:00:00Z", now), /le chef, 21:00$/);
+  assert.match(wordLabel("2026-12-06T08:05:00Z", now), /le chef, dim\. 06\/12 09:05$/);
+});
+
 test("tableau : un point déplié donne son contexte avec liens, où répondre et Copier", async () => {
   const p = boardPage();
   const pt = descendants(p.byId["board-body"], "pt")[1];

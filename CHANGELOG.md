@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Le mot du chef porte son jour quand il n'est pas d'aujourd'hui : « le chef, hier 09:05 », puis
+  « le chef, mer. 02/12 09:05 ».
+
 ## v0.3.0 - 2026-12-04
 
 - Le tableau du chef s'affiche sur la page, en direct : « N points t'attendent », compteurs
