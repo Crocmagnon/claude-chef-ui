@@ -1337,9 +1337,12 @@ soir) :
    (`gh pr list --head project-step-set`), lire son rapport dans la PR, la faire relire
    indépendamment, puis au chef. Après fusion : redéployer, prévenir le chef (il ajuste les
    libellés migrés).
-2. **`v0.5.0`** : PR de version (CHANGELOG, `## Unreleased` devient `## v0.5.0 - <date>`, comme
-   #50) une fois le fil 1 fusionné, pour qu'il soit dans la version épinglée ; tag annoté sur le
-   commit de fusion (accord du chef), vérifier que `proxy.golang.org` le résout.
+2. **`v0.5.0`** : PR de version une fois le fil 1 fusionné. CHANGELOG : #51 a mis son entrée (étapes
+   des projets, base v4) par erreur sous `## v0.4.0 - 2026-12-04`, que le tag `v0.4.0` ne contient
+   pas ; la déplacer, avec l'entrée de `project step set` (sous un `## Unreleased` créé par le fil
+   1), dans un nouveau `## v0.5.0 - <date>`, et laisser à `v0.4.0` ses seules entrées d'origine
+   (`git show v0.4.0:CHANGELOG.md`). Le fil 1 entre ainsi dans la version épinglée. Tag annoté sur
+   le commit de fusion (accord du chef), vérifier que `proxy.golang.org` le résout.
 3. **PR dotfiles de version** : `claudeChefUi.version` à `v0.5.0` (comme dotfiles#21, worktree par
    `git wt-add` dans `~/.local/share/chezmoi-wt/`), point `pr` pour Gabriel ; après sa fusion,
    `chezmoi status` (seul le script claude-chef-ui doit être en attente), puis `chezmoi apply`
@@ -1347,7 +1350,8 @@ soir) :
    sur `https://localhost:8743`. Le piège est alors levé.
 4. **PR dotfiles `chef.md`** (demande du chef) : `project step add|set|done|undo|rm`, retrait de
    `--progress`, `--done-text` et `--left`. **Ne toucher qu'à ces passages** : le chef a une PR
-   ouverte sur le même fichier (section Workers). Gabriel fusionne.
+   ouverte sur le même fichier (dotfiles#22, section Workers) ; vérifier si elle est fusionnée et
+   repartir de `origin/main`. Gabriel fusionne.
 5. **Favicon** pour la page (`later/vue-web-favicon`), une PR.
 6. Puis les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
    résumé de son rapport (`<session>/subagents/agent-<id>.meta.json`, champ `description`),
