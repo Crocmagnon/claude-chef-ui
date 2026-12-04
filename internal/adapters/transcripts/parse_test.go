@@ -60,6 +60,10 @@ func TestParseLineCases(t *testing.T) {
 		{"autre pièce jointe", sessions.Event{}},
 		{"message en file, prompt null", sessions.Event{Kind: "unknown", At: at("2026-01-02T10:00:23Z")}},
 		{"message en file, image seule", sessions.Event{}},
+		{"message en file, prompt absent", sessions.Event{Kind: "unknown", At: at("2026-01-02T10:00:25Z")}},
+		{"user avec attachment d'un autre format", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:26Z"), Text: "attachment d'un autre format"}},
+		{"user avec thinking", sessions.Event{}},
+		{"pièce jointe qui n'est pas un objet", sessions.Event{}},
 	}
 	if len(lines) != len(tests) {
 		t.Fatalf("fixture : %d lignes, %d cas", len(lines), len(tests))

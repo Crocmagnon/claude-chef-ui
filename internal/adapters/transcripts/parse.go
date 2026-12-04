@@ -20,13 +20,16 @@ type rawLine struct {
 	Message                   struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
-	Attachment struct {
-		Type   string          `json:"type"`
-		Prompt json.RawMessage `json:"prompt"`
-		Origin struct {
-			Kind string `json:"kind"`
-		} `json:"origin"`
-	} `json:"attachment"`
+	// Décodé seulement pour type == "attachment" : un autre format ne fait pas échouer la ligne.
+	Attachment json.RawMessage `json:"attachment"`
+}
+
+type queuedCommand struct {
+	Type   string          `json:"type"`
+	Prompt json.RawMessage `json:"prompt"`
+	Origin struct {
+		Kind string `json:"kind"`
+	} `json:"origin"`
 }
 
 type block struct {
@@ -69,7 +72,7 @@ func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
 			hasText = true
 			parts = append(parts, b.Text)
 		// En mode "updates", le terminal affiche le texte des blocs thinking comme un message.
-		case b.Type == "thinking" && b.Thinking != "" && raw.ThinkingDisplay == "updates":
+		case b.Type == "thinking" && raw.Type == "assistant" && b.Thinking != "" && raw.ThinkingDisplay == "updates":
 			hasText = true
 			parts = append(parts, b.Thinking)
 		case b.Type == "tool_use" && raw.Type == "assistant":
@@ -106,8 +109,8 @@ func decodeContent(content json.RawMessage) ([]block, bool) {
 // parseQueuedPrompt rend un message que l'utilisateur a tapé pendant un tour : Claude Code
 // l'enregistre comme pièce jointe queued_command, sans ligne user.
 func parseQueuedPrompt(raw rawLine, offset int64) (sessions.Event, bool) {
-	a := raw.Attachment
-	if a.Type != "queued_command" || a.Origin.Kind != "human" {
+	var a queuedCommand
+	if json.Unmarshal(raw.Attachment, &a) != nil || a.Type != "queued_command" || a.Origin.Kind != "human" {
 		return sessions.Event{}, false
 	}
 	at, _ := time.Parse(time.RFC3339, raw.Timestamp)
