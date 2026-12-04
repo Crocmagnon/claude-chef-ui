@@ -1149,9 +1149,9 @@ point open phase2-build-<sujet> …`, fermés par moi une fois répondus. Limite
 `.superpowers/sdd/2026-12-04-phase2-bascule/resource-limits.md` dans chaque brief, **un seul gros
 processus par scope** `systemd-run`.
 
-**Redéploiement** : chaque nouvelle session redemande l'accord de Gabriel **dans sa propre
-session** (point `approval`) ; un accord relayé par le chef ne compte pas. Le dernier accord
-(« ok pour déployer », 04/12 au soir, donné à `47fb760e`) ne valait que pour `92c379c`.
+**Redéploiement** : accord permanent de Gabriel pour les déploiements locaux (« tu as mon accord
+permanent pour déployer en local », 04/12 au soir, donné directement à `edb9152b`) : plus de point
+`approval` pour redéployer le serveur local après une fusion.
 Procédure : prendre `resources/chef-ui-local` ; `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go
 install ./cmd/claude-chef-ui ./cmd/chef-board` ; **`chef-board list chef >/dev/null` puis
 `systemctl --user restart claude-chef-ui` aussitôt, sans autre `chef-board` entre les deux**
@@ -1161,7 +1161,7 @@ install ./cmd/claude-chef-ui ./cmd/chef-board` ; **`chef-board list chef >/dev/n
 (`déployé : <sha> (…)`), libérer (`--holder ""`), ligne pour Gabriel au chef. Déployé à la
 passation : `92c379c` (#38 à #41).
 
-**Fils ouverts**, dans l'ordre :
+**Fils ouverts**, dans l'ordre (de 2 à 8 : ordre fixé par Gabriel le 04/12 au soir) :
 
 1. #43 (2.10b, bloc « Projets ») et #44 (plan, avec cette passation) : fusionnées le 04/12 ;
    `4696c6b` déployé le 04/12 au soir (accord de Gabriel dans cette session) ; étape 3 de la 2.10
@@ -1184,11 +1184,13 @@ passation : `92c379c` (#38 à #41).
 5. Puis les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
    résumé de son rapport (`<session>/subagents/agent-<id>.meta.json`, champ `description`),
    proposée au chef pour après la 2.10.
-6. **2.9 bureau** (à partir du 07/12, section « Tâche 2.9 ») : attend la décision et la date de
+6. **Écrire depuis la page** (`later/vue-web-ecrire-depuis-page`).
+7. **Terminal des sessions dans la page** (phase 3).
+8. **Bureau** (2.9, à partir du 07/12, section « Tâche 2.9 ») : sur la décision et la date de
    Gabriel.
-7. ~~2.8, étape 6 : supprimer l'artifact gelé~~ : supprimé le 04/12 au soir, sur le oui de
+9. ~~2.8, étape 6 : supprimer l'artifact gelé~~ : supprimé le 04/12 au soir, sur le oui de
    Gabriel.
-8. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
+10. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
    sous `.claude/worktrees/agent-*` (13 au 04/12, `git worktree list`).
 
 **Pinailles laissées de côté** (relectures du 04/12, à ne pas rouvrir sans raison) : nom d'un
