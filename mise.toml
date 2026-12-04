@@ -9,6 +9,8 @@ run = "go vet ./... && golangci-lint run"
 
 [tasks.test-js]
 description = "Tests du script de la page (faux DOM, node --test)"
+# Hors de Paris : les heures et jours de Paris de la page ne doivent pas dépendre du fuseau local.
+env = { TZ = "America/New_York" }
 run = "node --test internal/adapters/httpui/page/"
 
 [tasks.test]

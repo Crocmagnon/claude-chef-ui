@@ -777,6 +777,12 @@ const PARIS_PARTS = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 
+// Heure de Paris avec les secondes, pour le transcript : « 23:15:30 ».
+const PARIS_CLOCK = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+const parisClock = (iso) => (validDate(iso) ? PARIS_CLOCK.format(new Date(iso)) : "");
+
 function parisParts(iso) {
   return Object.fromEntries(PARIS_PARTS.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
 }
@@ -2032,7 +2038,7 @@ function grow(fn) {
 }
 
 function timeOf(ev) {
-  return ev.at ? el("span", "time", new Date(ev.at).toLocaleTimeString("fr-FR")) : null;
+  return ev.at ? el("span", "time", parisClock(ev.at)) : null;
 }
 
 // Un appel d'outil : « heure → nom · résumé » sur une ligne, dépliable sur son détail. L'heure vient
@@ -2169,7 +2175,7 @@ function showEvent(ev) {
   const div = el("div", "ev " + (ev.kind === "command" ? "user command" : ev.kind));
   const label = el("div", "label");
   label.append(el("span", "", KIND[ev.kind] || ev.kind));
-  if (ev.at) label.append(el("span", "time", new Date(ev.at).toLocaleTimeString("fr-FR")));
+  if (ev.at) label.append(el("span", "time", parisClock(ev.at)));
   div.append(label);
   if (ev.kind === "user" || ev.kind === "assistant") {
     const body = el("div", "text md");
