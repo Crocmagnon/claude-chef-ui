@@ -153,9 +153,9 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 | 2.2 | CLI `chef-board` (commandes, import), essai du mode auto | tests de bout en bout, essai réel | fusionnée (#26) |
 | 2.3 | Serveur : `/api/board`, flux, purge, `-db`, police | tests `httptest` | fusionnée (#25) |
 | 2.4 | Sous-agents en cours dans `/api/sessions` | tests sur fichiers temporaires | fusionnée (#28) |
-| 2.5 | Page : style, disposition B, barre latérale, carte de session | tests node, captures | en cours |
-| 2.6 | Page : le tableau | tests node, captures | |
-| 2.7 | Essai de l'import sur une copie, `v0.3.0`, PR dotfiles | essai local, relecture de Gabriel | |
+| 2.5 | Page : style, disposition B, barre latérale, carte de session | tests node, captures | fusionnée (#29) |
+| 2.6 | Page : le tableau | tests node, captures | fusionnée (#30) |
+| 2.7 | Essai de l'import sur une copie, `v0.3.0`, PR dotfiles | essai local, relecture de Gabriel | en cours (essai fait, import #31) |
 | 2.8 | Bascule à la maison | Gabriel regarde la page | |
 | 2.9 | Bureau | essai avec Gabriel | |
 
@@ -591,7 +591,7 @@ Le rapport imprime le compte par collection et les trois listes.
   `mise run test` ; README et CHANGELOG.
 - [x] **Étape 5 :** PR en brouillon `phase-2-2-chef-board`, relecture indépendante, corrections
   en commits séparés, PR prête, rapport au chef.
-- [ ] **Étape 6 : essai du mode auto**, dès la fusion (accord du moment 1) : installer
+- [x] **Étape 6 : essai du mode auto**, dès la fusion (accord du moment 1) : installer
   `chef-board` (`GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/chef-board`) ;
   puis lancer depuis ce dépôt **une vraie session de fond en mode auto**, jetable :
   `claude --bg -w essai-chef-board -n essai-chef-board "<brief>"`, dont le brief lui fait faire,
@@ -849,7 +849,7 @@ reconnexion comme le transcript.
   > `done` last. Without `chef-board` on your PATH, send the point's fields and your state to
   > the chef with `SendMessage` instead.
 
-- [ ] **Étape 1 : essai de l'import sur une copie** (sans Gabriel, avant toute version) :
+- [x] **Étape 1 : essai de l'import sur une copie** (sans Gabriel, avant toute version) :
   construire les binaires depuis `main` dans `$CLAUDE_JOB_DIR/tmp` ; exporter la base de
   l'artifact du chef (slug dans `BOARD.md` du chef, section `## Page` ; `db_list` de chaque
   collection, lecture seule) dans `$CLAUDE_JOB_DIR/tmp/export.json` ; `chef-board -db
@@ -858,6 +858,12 @@ reconnexion comme le transcript.
   --unix-socket`) et vérifier `/api/board`. Tout écart corrigé par une PR avant la version. Le
   résultat (comptes et noms de champs seulement, aucune donnée) va dans la PR dotfiles. Supprimer
   l'export et la copie après.
+  Fait le 04/12 : comptes égaux par collection (export, import, `/api/board`, où les 60 points,
+  tous fermés, ne figurent pas), flux conforme.
+  Écarts : une ligne de session au `name` différent de son id, corrigée dans l'artifact par le
+  chef ; `resources/*.deployed` versé dans la note (#31) ; `meta/chef.pageSha256` laissé de côté.
+  Limite : l'export a été recopié par un agent (textes remplacés), pas extrait mécaniquement ; le
+  contrôle complet est l'import réel de la bascule.
 - [ ] **Étape 2 :** PR `v0.3.0` de ce dépôt (CHANGELOG, README) ; relecture ; le chef fusionne ;
   tag annoté `v0.3.0` poussé.
 - [ ] **Étape 3 :** PR dotfiles en brouillon ; relecture indépendante ; corrections en commits
@@ -905,6 +911,8 @@ bascule ») :
 Après la 2.7, par petites PR (la priorité de Gabriel est la page fonctionnelle avec le tableau
 migré ; ces points attendent jusque-là) :
 
+- **En premier** : le mot du chef n'est daté qu'à l'heure (`le chef, HH:MM`) ; un vieux mot a l'air
+  d'être du jour. Ajouter le jour quand ce n'est pas aujourd'hui (touche l'anti-objectif).
 - **2.0d** (demandes de Gabriel du 04/12) : messages entre sessions repliés sur un résumé d'une
   ligne ; notes du harnais retirées ou rendues discrètes.
 - Tableaux Markdown : plafonner colonnes × lignes dans `renderTable` (18 Kio de texte peuvent
@@ -924,6 +932,12 @@ migré ; ces points attendent jusque-là) :
 - L'`aria-controls` de `#side-toggle` pointe vers son propre ancêtre (`#side`).
 - La pastille du tableau (`#board-badge`) n'a pas d'intitulé accessible.
 - `#title-cwd` est entièrement en mono (la carte, elle, met le dépôt en sans-serif).
+- À 390 px, le bandeau d'erreur du tableau sort de la vue après défilement.
+- `aria-expanded` manque sur « Voir les N autres » ; « Copié » n'est pas annoncé et ne revient
+  jamais à « Copier ».
+- Singulier pour 0 (« 0 fait aujourd'hui »).
+- Les compteurs du tableau comptent aussi les lignes hors de la vue agents.
+- `boardOpen` (replis ouverts) n'est jamais purgé.
 
 ## Après la phase 2
 
