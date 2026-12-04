@@ -635,7 +635,7 @@ Dans `index.html`, `NO_OFFSET` sort du commentaire qui décrit `hasContent` et `
 **CHANGELOG**, sous `## Unreleased` : le markdown ; le commentaire SSE initial ; le correctif de
 `lastId` après `reset` ou `truncated` (bug de la v0.1.0, corrigé par #6, pas encore décrit).
 
-- [ ] **Étape 1 : tests qui échouent.** `page_test.mjs` : faux DOM étendu, puis un test par
+- [x] **Étape 1 : tests qui échouent.** `page_test.mjs` : faux DOM étendu, puis un test par
   construction de la grammaire, du HTML brut affiché comme texte, un bloc de code non fermé, un
   `*` isolé, `*.go et *.md`, `snake_case_name`, `a_b_c.go`, un `\*`, une liste ordonnée qui
   commence à 3, `3.14 est…` (paragraphe), « Étapes :\n- a » (paragraphe puis liste), une ligne
@@ -643,9 +643,9 @@ Dans `index.html`, `NO_OFFSET` sort du commentaire qui décrit `hasContent` et `
   ci-dessus. `server_test.go` : un faux
   `Follow` qui bloque jusqu'à un signal ; le client lit `: ouvert` avant que le test ne libère
   `Follow`. Lancer et montrer l'échec.
-- [ ] **Étape 2 :** implémenter (`renderMarkdown`, CSS, `server.go`, `NO_OFFSET`) ; CHANGELOG.
-- [ ] **Étape 3 :** `mise run lint` et `mise run test` verts.
-- [ ] **Étape 4 :** PR en brouillon, relecture indépendante, corrections en commits séparés, PR
+- [x] **Étape 2 :** implémenter (`renderMarkdown`, CSS, `server.go`, `NO_OFFSET`) ; CHANGELOG.
+- [x] **Étape 3 :** `mise run lint` et `mise run test` verts.
+- [x] **Étape 4 :** PR en brouillon, relecture indépendante, corrections en commits séparés, PR
   prête ; le chef fusionne. Pas de tag : la 1.7 sort avec la 1.6 en `v0.2.0`.
 - [ ] **Étape 5 :** après le déploiement de `v0.2.0`, Gabriel vérifie sous Firefox le rendu
   markdown d'un vrai transcript et que « reconnexion… » ne dure plus après un restart.
