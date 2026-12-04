@@ -24,6 +24,9 @@ import (
 //go:embed page/index.html
 var page []byte
 
+//go:embed page/favicon.svg
+var favicon []byte
+
 //go:embed fonts/InterVariable.woff2
 var interFont []byte
 
@@ -75,6 +78,7 @@ func New(ctx context.Context, d Deps) http.Handler {
 	mux.HandleFunc("GET /api/sessions", s.sessions)
 	mux.HandleFunc("GET /api/usage", s.usageHandler)
 	mux.HandleFunc("GET /api/sessions/{id}/transcript", s.transcript)
+	mux.HandleFunc("GET /favicon.svg", static("image/svg+xml", favicon))
 	mux.HandleFunc("GET /fonts/inter.woff2", static("font/woff2", interFont))
 	mux.HandleFunc("GET /fonts/LICENSE.txt", static("text/plain; charset=utf-8", interLicense))
 	if s.board != nil {

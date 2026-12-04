@@ -5,6 +5,7 @@
 - `chef-board project step set <projet> <étape> --title …` renomme une étape sans changer son
   rang ni son état fait ou à faire (`--title -` lit l'entrée standard) ; avant, il fallait la
   retirer puis la rajouter, ce qui la remettait en dernier.
+- La page a un favicon (une toque blanche sur fond sombre), servi en `/favicon.svg`.
 
 ## v0.4.0 - 2026-12-04
 
