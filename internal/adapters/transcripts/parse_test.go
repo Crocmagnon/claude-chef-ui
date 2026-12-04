@@ -47,6 +47,8 @@ func TestParseLineCases(t *testing.T) {
 		{"content illisible (user)", sessions.Event{Kind: "unknown", At: at("2026-01-02T10:00:10Z")}},
 		{"content illisible (assistant)", sessions.Event{Kind: "unknown", At: at("2026-01-02T10:00:11Z")}},
 		{"content null", sessions.Event{Kind: "unknown", At: at("2026-01-02T10:00:12Z")}},
+		{"assistant avec isCompactSummary", sessions.Event{Kind: "assistant", At: at("2026-01-02T10:00:13Z"), Text: "un vrai message"}},
+		{"assistant text vide et tool_use", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:14Z"), Text: "→ Bash"}},
 		{"JSON invalide", sessions.Event{Kind: "unknown"}},
 	}
 	if len(lines) != len(tests) {

@@ -63,7 +63,7 @@ quel** : `docs/plans/2026-12-04-web-view-phase0/main.go`, au même endroit.
   finirait dans le transcript) : les vérifications authentifiées sont faites par Gabriel.
 - Textes de la page en français. Logs par `log/slog` (texte) sur stderr, lus par journald.
 - Commandes de vérification : `mise run lint` (`go vet` + `golangci-lint`) et `mise run test`
-  (`go test ./...`, sans `-count=1`).
+  (`go test -race ./...`, `CGO_ENABLED=1`, sans `-count=1`).
 - Chaque changement visible ajoute une entrée à `CHANGELOG.md` ; versions par tag `vX.Y.Z`.
 - Faits mesurés : le jsonl s'écrit environ 0,2 s après chaque bloc (phase 0) ; `claude agents
   --json --all` (Claude Code 2.1.336) rend une liste d'objets `id` (8 caractères), `sessionId`,
@@ -184,8 +184,8 @@ ne sont pas documentées en entier, un type fermé casserait à la première nou
   `~/Projects/github.com/Crocmagnon/claude-chef-ui`, branche de travail `phase-1-1-domain`.
 - [x] **Étape 2 : outillage.** `mise.toml` : `go = "1.27"`, `golangci-lint` épinglé à une version
   compilée avec Go 1.27 ou plus, tâches `lint` (`go vet ./... && golangci-lint run`) et `test`
-  (`go test ./...`). CI (`jdx/mise-action`) : `mise run lint` et `mise run test` sur `push` vers
-  `main` et sur `pull_request`. `CLAUDE.md` : le gabarit Go, les commandes, le lien vers ce plan.
+  (`go test -race ./...`, `CGO_ENABLED=1`). CI (`jdx/mise-action`) : `mise run lint` et
+  `mise run test` sur `push` vers `main` et sur `pull_request`. `CLAUDE.md` : le gabarit Go, les commandes, le lien vers ce plan.
   `CHANGELOG.md` : section `## Unreleased`.
 - [x] **Étape 3 : tests qui échouent.**
   - `TestParseSessionIDAccepts` : `"f7acde20-cdd1-43f0-8d22-9291ba19b6be"` passe.
@@ -294,6 +294,7 @@ Règles de `parseLine`, d'après les transcripts réels (2.1.336) :
 | `assistant`, blocs `text` | `assistant`, texte |
 | `assistant`, seulement des blocs `tool_use` | `tool`, `→ <name>` par bloc, joints par `\n` |
 | `assistant`, seulement `thinking` | aucun |
+| blocs `text` vides | ignorés : une ligne qui n'a que du texte vide ne donne aucun événement ; texte vide + `tool_use` donne `tool` |
 | `user`/`assistant` dont `message.content` ne se décode ni en chaîne ni en blocs, ou ligne JSON invalide | `unknown` |
 
 Une ligne `assistant` qui mêle `text` et `tool_use` donne un seul événement `assistant` dont le
@@ -331,8 +332,8 @@ dernier événement du fichier.
   backlog en tampon circulaire. Suivi par relecture toutes les `poll` (pas d'inotify). Journal :
   `slog.Info` à l'ouverture et à la fermeture d'un suivi (session, offset, durée), `slog.Warn`
   une fois par suivi au premier événement `unknown` (avec le `type` de la ligne).
-  Implémenté par `os.ReadDir` + `Stat` plutôt que `filepath.Glob` : liens symboliques suivis,
-  métacaractères de glob dans `projectsDir` sans effet.
+  Implémenté par `os.ReadDir` + `Stat` plutôt que `filepath.Glob` : les métacaractères de glob
+  dans `projectsDir` restent sans effet (et le parcours suit les liens symboliques).
 - [x] **Étape 5 :** `mise run lint` et `mise run test` → verts.
 - [x] **Étape 6 :** commit, PR.
 

@@ -22,6 +22,9 @@ const (
 	waitDelay = time.Second
 )
 
+// maxStdout borne la sortie de `claude agents` ; variable pour que les tests la réduisent.
+var maxStdout = 8 << 20
+
 // Agents implémente sessions.Lister.
 type Agents struct {
 	bin     string
@@ -33,7 +36,8 @@ type Agents struct {
 	cachedAt time.Time
 	hasCache bool
 	inflight *run
-	failing  bool // dernier état journalisé, pour ne journaliser que les changements
+	failing  bool            // dernier état journalisé, pour ne journaliser que les changements
+	skipped  map[string]bool // entrées invalides déjà signalées à la dernière exécution réussie
 }
 
 // run est une exécution partagée par tous les appelants simultanés.
@@ -81,7 +85,7 @@ func (a *Agents) execute(ctx context.Context, r *run) {
 	ctx, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
 	start := time.Now()
-	list, err := a.runCommand(ctx)
+	list, skipped, err := a.runCommand(ctx)
 	elapsed := time.Since(start)
 
 	a.mu.Lock()
@@ -99,6 +103,7 @@ func (a *Agents) execute(ctx context.Context, r *run) {
 			slog.Info("claude agents répond de nouveau", "bin", a.bin, "duration", elapsed)
 		}
 		a.failing = false
+		a.warnSkipped(skipped)
 		a.cached, a.cachedAt, a.hasCache = list, time.Now(), true
 	}
 	a.inflight = nil
@@ -108,14 +113,29 @@ func (a *Agents) execute(ctx context.Context, r *run) {
 	close(r.done)
 }
 
-func (a *Agents) runCommand(ctx context.Context) ([]sessions.Session, error) {
+// warnSkipped ne signale que les entrées invalides absentes de l'exécution précédente ; a.mu tenu.
+func (a *Agents) warnSkipped(skipped []skip) {
+	seen := make(map[string]bool, len(skipped))
+	for _, s := range skipped {
+		seen[s.key] = true
+		if !a.skipped[s.key] {
+			slog.Warn("session ignorée", s.attrs...)
+		}
+	}
+	a.skipped = seen
+}
+
+func (a *Agents) runCommand(ctx context.Context) ([]sessions.Session, []skip, error) {
 	cmd := exec.CommandContext(ctx, a.bin, "agents", "--json", "--all")
 	cmd.WaitDelay = waitDelay
-	var stdout bytes.Buffer
+	stdout := &cappedBuffer{max: maxStdout}
 	stderr := &limitedBuffer{max: maxStderr}
-	cmd.Stdout = &stdout
+	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
+		if stdout.exceeded {
+			err = errStdoutTooLarge
+		}
 		if ctx.Err() != nil {
 			err = fmt.Errorf("%w après %s", ctx.Err(), a.timeout)
 		}
@@ -123,9 +143,9 @@ func (a *Agents) runCommand(ctx context.Context) ([]sessions.Session, error) {
 		if ee := (*exec.ExitError)(nil); errors.As(err, &ee) {
 			ce.exitCode = ee.ExitCode()
 		}
-		return nil, ce
+		return nil, nil, ce
 	}
-	return parse(stdout.Bytes())
+	return parse(stdout.buf.Bytes())
 }
 
 // commandError garde stderr et le code de sortie à part, pour le journal.
@@ -159,21 +179,28 @@ type entry struct {
 	WaitingFor string `json:"waitingFor"`
 }
 
-func parse(data []byte) ([]sessions.Session, error) {
+// skip est une entrée invalide ; key l'identifie d'une exécution à l'autre.
+type skip struct {
+	key   string
+	attrs []any
+}
+
+func parse(data []byte) ([]sessions.Session, []skip, error) {
 	var entries []entry
 	if err := json.Unmarshal(data, &entries); err != nil {
-		return nil, fmt.Errorf("sortie de claude agents illisible : %w", err)
+		return nil, nil, fmt.Errorf("sortie de claude agents illisible : %w", err)
 	}
 	out := make([]sessions.Session, 0, len(entries))
+	var skipped []skip
 	for _, e := range entries {
 		id, err := sessions.ParseSessionID(e.SessionID)
 		if err != nil {
-			slog.Warn("session ignorée", "err", err)
+			skipped = append(skipped, skip{e.ID + "/" + e.SessionID, []any{"err", err}})
 			continue
 		}
 		short, err := sessions.ParseShortID(e.ID)
 		if err != nil {
-			slog.Warn("session ignorée", "session", id, "err", err)
+			skipped = append(skipped, skip{e.ID + "/" + e.SessionID, []any{"session", id, "err", err}})
 			continue
 		}
 		out = append(out, sessions.Session{
@@ -181,7 +208,24 @@ func parse(data []byte) ([]sessions.Session, error) {
 			Status: e.Status, WaitingFor: e.WaitingFor, StartedAt: time.UnixMilli(e.StartedAt),
 		})
 	}
-	return out, nil
+	return out, skipped, nil
+}
+
+var errStdoutTooLarge = errors.New("sortie trop volumineuse")
+
+// cappedBuffer échoue au lieu de grossir sans limite : la commande est alors interrompue.
+type cappedBuffer struct {
+	buf      bytes.Buffer
+	max      int
+	exceeded bool
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if b.buf.Len()+len(p) > b.max {
+		b.exceeded = true
+		return 0, errStdoutTooLarge
+	}
+	return b.buf.Write(p)
 }
 
 // limitedBuffer garde les max premiers octets écrits et jette le reste sans erreur : l'écriture
