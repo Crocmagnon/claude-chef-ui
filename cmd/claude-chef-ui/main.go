@@ -20,6 +20,7 @@ import (
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/claudecli"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/httpui"
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/sqlitestore"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/transcripts"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/usagefile"
 )
@@ -34,6 +35,7 @@ func main() {
 
 func run() error {
 	socket := flag.String("socket", "", "chemin du socket Unix (obligatoire ; dossier parent en 0700)")
+	db := flag.String("db", "", "chemin de la base du tableau (défaut : $CHEF_BOARD_DB, sinon $XDG_STATE_HOME/claude-chef-ui/board.db)")
 	flag.Parse()
 	if *socket == "" {
 		return errors.New("-socket est obligatoire")
@@ -54,20 +56,25 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	dbPath := sqlitestore.ResolvePath(*db, os.Getenv, home)
+	boardDB := sqlitestore.NewLazy(dbPath, time.Second)
+	defer func() { _ = boardDB.Close() }()
+	go purgeEvery(ctx, boardDB, time.Hour)
 	srv := &http.Server{
-		Handler: httpui.New(
-			claudecli.New(claude, 2*time.Second, 10*time.Second),
-			transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond),
-			usagefile.New(usagePath(home)),
-			300,
-		),
+		Handler: httpui.New(ctx, httpui.Deps{
+			Lister:      claudecli.New(claude, 2*time.Second, 10*time.Second),
+			Transcripts: transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond),
+			Usage:       usagefile.New(usagePath(home)),
+			Board:       boardDB,
+			Backlog:     300,
+		}),
 		// Pas de WriteTimeout : il couperait les flux SSE.
 		ReadHeaderTimeout: 10 * time.Second,
 		// Annulé au signal : les flux SSE se ferment au lieu de bloquer Shutdown.
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 
-	slog.Info("démarrage", "version", version(), "socket", *socket, "claude", claude)
+	slog.Info("démarrage", "version", version(), "socket", *socket, "claude", claude, "base", dbPath)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 	select {
@@ -86,6 +93,35 @@ func run() error {
 	}
 	slog.Info("arrêté")
 	return nil
+}
+
+// boardRetention : un point fermé ou un fait plus ancien sort du tableau.
+const boardRetention = 30 * 24 * time.Hour
+
+type purger interface {
+	Purge(ctx context.Context, before time.Time) (points, done int, err error)
+}
+
+// purgeEvery purge le tableau tout de suite puis à chaque période, jusqu'à la fin de ctx. Une
+// base absente n'est pas une erreur : la source le journalise déjà.
+func purgeEvery(ctx context.Context, p purger, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		points, done, err := p.Purge(ctx, time.Now().Add(-boardRetention))
+		switch {
+		case errors.Is(err, fs.ErrNotExist) || ctx.Err() != nil:
+		case err != nil:
+			slog.Warn("purge du tableau impossible", "erreur", err)
+		default:
+			slog.Info("purge du tableau", "points", points, "faits", done)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // usagePath : le fichier que la statusline écrit, sous XDG_STATE_HOME ou ~/.local/state.
