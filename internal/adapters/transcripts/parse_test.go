@@ -58,6 +58,8 @@ func TestParseLineCases(t *testing.T) {
 		{"message en file d'une autre session", sessions.Event{}},
 		{"notification de tâche en file", sessions.Event{}},
 		{"autre pièce jointe", sessions.Event{}},
+		{"message en file, prompt null", sessions.Event{Kind: "unknown", At: at("2026-01-02T10:00:23Z")}},
+		{"message en file, image seule", sessions.Event{}},
 	}
 	if len(lines) != len(tests) {
 		t.Fatalf("fixture : %d lignes, %d cas", len(lines), len(tests))

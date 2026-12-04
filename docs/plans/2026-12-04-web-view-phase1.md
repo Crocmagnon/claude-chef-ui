@@ -294,7 +294,7 @@ Règles de `parseLine`, d'après les transcripts réels (2.1.336) :
 | Ligne | Événement |
 |---|---|
 | `type` ≠ `user`/`assistant`/`attachment` (`system`, `api-request*`, `mode`, `custom-title`, `continued-in`…) | aucun |
-| `attachment` `queued_command` d'origine `human` (message tapé pendant un tour, sans ligne `user`) | `user`, texte de `prompt` (chaîne ou blocs `text`) |
+| `attachment` `queued_command` d'origine `human` (message tapé pendant un tour, sans ligne `user`) | `user`, texte de `prompt` (chaîne ou blocs `text` non vides) ; sans texte : aucun ; `prompt` illisible ou `null` : `unknown` |
 | autre `attachment` (`queued_command` d'origine `peer` ou `task-notification`, fichiers…) | aucun |
 | `user` avec `isMeta: true` ou `isVisibleInTranscriptOnly: true` | aucun |
 | `user` avec `isCompactSummary: true` | `tool`, texte `— conversation compactée —` |

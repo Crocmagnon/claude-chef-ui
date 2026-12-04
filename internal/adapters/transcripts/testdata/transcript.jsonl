@@ -24,3 +24,5 @@
 {"type":"attachment","timestamp":"2026-01-02T10:00:20Z","attachment":{"type":"queued_command","prompt":"message d'une autre session","commandMode":"prompt","origin":{"kind":"peer"}}}
 {"type":"attachment","timestamp":"2026-01-02T10:00:21Z","attachment":{"type":"queued_command","prompt":"tâche terminée","commandMode":"task-notification","origin":{"kind":"task-notification"}}}
 {"type":"attachment","timestamp":"2026-01-02T10:00:22Z","attachment":{"type":"file","prompt":"autre pièce jointe"}}
+{"type":"attachment","timestamp":"2026-01-02T10:00:23Z","attachment":{"type":"queued_command","prompt":null,"commandMode":"prompt","origin":{"kind":"human"}}}
+{"type":"attachment","timestamp":"2026-01-02T10:00:24Z","attachment":{"type":"queued_command","prompt":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AA=="}}],"commandMode":"prompt","origin":{"kind":"human"}}}
