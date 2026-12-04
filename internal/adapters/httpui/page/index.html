@@ -656,10 +656,13 @@ function joinSessions(agents, lines, chef) {
     else orphans.push(l);
   }
 
+  // Un chefSessionId périmé (session arrêtée) ne l'emporte pas sur une session chef vivante.
   const chefId = chef && chef.chefSessionId;
+  const isChefId = (a) => Boolean(chefId) && (a.shortId === chefId || a.sessionId === chefId);
   const chefAgent =
-    (chefId && agents.find((a) => a.shortId === chefId || a.sessionId === chefId)) ||
-    agents.find((a) => a.live && a.name === "chef");
+    agents.find((a) => a.live && isChefId(a)) ||
+    agents.find((a) => a.live && a.name === "chef") ||
+    agents.find(isChefId);
   const card = (a, l) => ({
     name: a ? a.name || "(sans nom)" : l.name,
     session: a,

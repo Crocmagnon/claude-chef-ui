@@ -675,6 +675,16 @@ test("rattachement : la carte du chef est épinglée, par nom ou par chefSession
   assert.equal(join([agent({ name: "w" })], [], {}).chef, null);
 });
 
+test("rattachement : chef, chefSessionId vivant, puis nom chef vivant, puis chefSessionId", () => {
+  const join = fns().get("joinSessions");
+  const stale = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000005", shortId: "dddddddd", name: "ancien", status: "", live: false });
+  const named = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000006", name: "chef" });
+  const byLiveId = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000007", shortId: "eeeeeeee", name: "pilote" });
+  assert.equal(join([stale, named], [], { chefSessionId: "dddddddd" }).chef.name, "chef");
+  assert.equal(join([named, byLiveId], [], { chefSessionId: "eeeeeeee" }).chef.name, "pilote");
+  assert.equal(join([stale], [], { chefSessionId: "dddddddd" }).chef.name, "ancien");
+});
+
 test("rattachement : une session arrêtée avec une ligne run va dans les terminées", () => {
   const join = fns().get("joinSessions");
   const got = join([agent({ name: "w", status: "", live: false })], [{ name: "w", state: "run" }], {});
