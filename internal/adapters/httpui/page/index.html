@@ -446,6 +446,7 @@ button.grp {
 }
 button.grp::before { content: "▸"; color: var(--muted); }
 button.grp[aria-expanded="true"]::before { content: "▾"; }
+div.grp::before { content: "▸"; visibility: hidden; }
 h2 + .grp { margin-top: 0; }
 .grp-name { min-width: 0; overflow-wrap: anywhere; }
 .grp-count {
@@ -1255,14 +1256,17 @@ function resourceRow(r) {
   return row;
 }
 
-// Un groupe de « Plus tard » replié ne montre que ses entrées datées.
-function laterGroup(parent, g) {
+// Un groupe de « Plus tard » replié ne montre que ses entrées dont l'échéance est atteinte
+// (aujourd'hui ou avant, jour de Paris).
+function laterGroup(parent, g, now) {
+  const today = parisDay(new Date(now).toISOString());
+  const reached = (it) => it.due && it.due <= today;
   const key = "later-group:" + g.project;
   const row = (it) => entry("later:" + it.id, it.title, [dueChip(it.due), when(it.when)], it.text);
   const name = [el("span", "grp-name", g.project), el("span", "grp-count", String(g.items.length))];
   const list = el("ul", "lst");
-  // Tout est daté : rien à déplier.
-  if (g.items.every((it) => it.due)) {
+  // Tout est échu : rien à déplier.
+  if (g.items.every(reached)) {
     const head = el("div", "grp");
     head.append(...name);
     list.append(...g.items.map(row));
@@ -1275,7 +1279,7 @@ function laterGroup(parent, g) {
   const fill = () => {
     const open = boardOpen.has(key);
     head.setAttribute("aria-expanded", String(open));
-    const rows = open ? g.items : g.items.filter((it) => it.due);
+    const rows = open ? g.items : g.items.filter(reached);
     list.replaceChildren(...rows.map(row));
   };
   fill();
@@ -1314,7 +1318,7 @@ function boardBody(now) {
   if (res) right.append(res);
   const later = section("later", "Plus tard", "par projet");
   const groups = groupLater(board.later);
-  for (const g of groups) laterGroup(later, g);
+  for (const g of groups) laterGroup(later, g, now);
   if (!groups.length) later.append(el("p", "empty-note", "Rien de prévu."));
   right.append(later);
 
