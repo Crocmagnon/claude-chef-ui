@@ -457,14 +457,16 @@ h2 + .grp { margin-top: 0; }
   font-weight: 600;
 }
 .res { display: flex; gap: 4px 8px; align-items: center; padding: 5px 0; font-size: 14px; }
-.res b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.res .chip { flex: none; }
+.res b { min-width: 6ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Fermée, une pastille longue se coupe aussi : elle ne mange ni le nom ni la largeur de la page. */
+.res .chip { display: block; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.res .chip::before { display: inline-block; margin-right: 5px; vertical-align: middle; }
 summary.res { list-style: none; cursor: pointer; }
 summary.res::-webkit-details-marker { display: none; }
 summary.res:hover b { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
 .res-item[open] > .res { flex-wrap: wrap; }
 .res-item[open] > .res b { white-space: normal; overflow-wrap: anywhere; }
-.res-item[open] > .res .chip { white-space: normal; overflow-wrap: anywhere; }
+.res-item[open] > .res .chip { max-width: none; white-space: normal; overflow-wrap: anywhere; }
 .res-note { margin: 0 0 6px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .entry .when { max-width: 40%; white-space: normal; text-align: right; overflow-wrap: anywhere; }
 .folds { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0 1.6rem; }

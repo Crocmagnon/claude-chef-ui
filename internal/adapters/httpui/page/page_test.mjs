@@ -1124,6 +1124,14 @@ test("tableau : une ressource tient sur une ligne, sa file et sa note se déplie
   assert.match(descendants(d, "res-note")[0].textContent, /^Puis : jardin\. Voir https:\/\/exemple\.org\/banc\.$/);
   // Sans rien à déplier : une simple ligne.
   assert.equal(rows[1].tagName, "div");
+  assert.deepEqual(plain(descendants(sec, "chip").map((c) => c.className)), ["chip hold", "chip done"]);
+  // Ouverte, elle le reste d'un tableau au suivant.
+  d.open = true;
+  d.listeners.toggle();
+  p.board.on.board({ data: JSON.stringify(sampleBoard()) });
+  p.get("renderBoard")(NOW5);
+  const [again] = descendants(descendants(p.byId["board-body"], "resources")[0], "res-item");
+  assert.equal(again.open, true);
 });
 
 test("tableau : consignes, notes et jours précédents repliés en bas", () => {
