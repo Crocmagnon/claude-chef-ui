@@ -301,12 +301,12 @@ texte contient aussi les lignes `→ <name>`. `At` vient de `timestamp` (RFC 333
 `continued-in` (une session qui continue dans un autre fichier) ; la page s'arrête simplement au
 dernier événement du fichier.
 
-- [ ] **Étape 1 : fixture synthétique.** `testdata/transcript.jsonl` écrit à la main, une ligne
+- [x] **Étape 1 : fixture synthétique.** `testdata/transcript.jsonl` écrit à la main, une ligne
   par cas du tableau. Les lignes ignorées sont minimales (`{"type":"api-request-blob"}`) ; les
   autres ne gardent que `type`, `timestamp`, `isMeta`/`isCompactSummary`/`isVisibleInTranscriptOnly`
   et `message`, avec des textes neutres. **Aucune ligne copiée d'un vrai transcript** (prompt
   système, CLAUDE.md, `cwd`, branches, identifiants).
-- [ ] **Étape 2 : tests qui échouent.**
+- [x] **Étape 2 : tests qui échouent.**
   - `TestFindTranscript` : `projectsDir/<a>/<id>.jsonl` trouvé ;
     `projectsDir/<a>/<id>/subagents/agent-x.jsonl` ignoré ; absent → `ErrNoTranscript` ; deux
     fichiers du même nom dans deux projets → le plus récemment modifié.
@@ -325,14 +325,16 @@ dernier événement du fichier.
   - `TestFollowMissing` : pas de fichier → `ErrNoTranscript`, `emit` jamais appelé.
   - `TestFollowStopsOnCancel` : annuler `ctx` → `Follow` rend `nil` en moins de `2*poll`.
   - `TestFollowStopsOnEmitError` : `emit` rend une erreur → `Follow` la rend.
-- [ ] **Étape 3 :** `go test ./internal/adapters/transcripts/` → échec.
-- [ ] **Étape 4 : implémenter.** Recherche par `filepath.Glob(projectsDir/*/<id>.jsonl)` (jamais
+- [x] **Étape 3 :** `go test ./internal/adapters/transcripts/` → échec.
+- [x] **Étape 4 : implémenter.** Recherche par `filepath.Glob(projectsDir/*/<id>.jsonl)` (jamais
   par calcul depuis `cwd`). Lecture par `bufio.Reader` (tampon 1 Mio), offset tenu à la main ;
   backlog en tampon circulaire. Suivi par relecture toutes les `poll` (pas d'inotify). Journal :
   `slog.Info` à l'ouverture et à la fermeture d'un suivi (session, offset, durée), `slog.Warn`
   une fois par suivi au premier événement `unknown` (avec le `type` de la ligne).
-- [ ] **Étape 5 :** `mise run lint` et `mise run test` → verts.
-- [ ] **Étape 6 :** commit, PR.
+  Implémenté par `os.ReadDir` + `Stat` plutôt que `filepath.Glob` : liens symboliques suivis,
+  métacaractères de glob dans `projectsDir` sans effet.
+- [x] **Étape 5 :** `mise run lint` et `mise run test` → verts.
+- [x] **Étape 6 :** commit, PR.
 
 ### Tâche 1.4 : serveur HTTP, page, binaire
 

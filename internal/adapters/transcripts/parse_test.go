@@ -1,0 +1,77 @@
+package transcripts
+
+import (
+	"bufio"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
+)
+
+func TestParseLineCases(t *testing.T) {
+	f, err := os.Open("testdata/transcript.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	var lines [][]byte
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		lines = append(lines, append([]byte(nil), sc.Bytes()...))
+	}
+
+	at := func(s string) time.Time {
+		v, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	tests := []struct {
+		name string
+		want sessions.Event // Kind vide : ligne ignorée
+	}{
+		{"system", sessions.Event{}},
+		{"api-request", sessions.Event{}},
+		{"isMeta", sessions.Event{}},
+		{"visible dans le transcript seulement", sessions.Event{}},
+		{"résumé de compactage", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:02Z"), Text: "— conversation compactée —"}},
+		{"user chaîne", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:03Z"), Text: "bonjour"}},
+		{"user blocs text", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:04Z"), Text: "première partie\nseconde partie"}},
+		{"user tool_result", sessions.Event{}},
+		{"assistant text", sessions.Event{Kind: "assistant", At: at("2026-01-02T10:00:06Z"), Text: "voici la réponse"}},
+		{"assistant tool_use", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:07Z"), Text: "→ Read\n→ Grep"}},
+		{"assistant thinking", sessions.Event{}},
+		{"assistant text et tool_use", sessions.Event{Kind: "assistant", At: at("2026-01-02T10:00:09Z"), Text: "je regarde\n→ Bash"}},
+		{"content illisible (user)", sessions.Event{Kind: "unknown", At: at("2026-01-02T10:00:10Z")}},
+		{"content illisible (assistant)", sessions.Event{Kind: "unknown", At: at("2026-01-02T10:00:11Z")}},
+		{"content null", sessions.Event{Kind: "unknown", At: at("2026-01-02T10:00:12Z")}},
+		{"JSON invalide", sessions.Event{Kind: "unknown"}},
+	}
+	if len(lines) != len(tests) {
+		t.Fatalf("fixture : %d lignes, %d cas", len(lines), len(tests))
+	}
+	for i, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := parseLine(lines[i], 1234)
+			if tc.want.Kind == "" {
+				if ok {
+					t.Fatalf("ligne ignorée attendue, reçu %+v", got)
+				}
+				return
+			}
+			if !ok {
+				t.Fatal("événement attendu, ligne ignorée")
+			}
+			tc.want.Offset = 1234
+			if !got.At.Equal(tc.want.At) {
+				t.Fatalf("At reçu %v, attendu %v", got.At, tc.want.At)
+			}
+			got.At, tc.want.At = time.Time{}, time.Time{}
+			if got != tc.want {
+				t.Fatalf("reçu %+v, attendu %+v", got, tc.want)
+			}
+		})
+	}
+}
