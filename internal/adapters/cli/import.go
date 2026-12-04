@@ -345,6 +345,12 @@ func (e *entry) point() board.Point {
 	e.check(err)
 	p.Kind, p.Title = kind, e.title(p.Context)
 	p.Open = e.boolean("open", p.ClosedAt.IsZero())
+	switch {
+	case p.Open && !p.ClosedAt.IsZero():
+		e.fail("open vrai avec un closedAt : point ouvert ou fermé ?")
+	case !p.Open && p.ClosedAt.IsZero():
+		e.fail("open faux sans closedAt : donne la date de fermeture, ou open vrai")
+	}
 	return p
 }
 
