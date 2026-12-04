@@ -230,8 +230,9 @@ const (
 type ToolCall struct{ Name, Summary, Detail string }
 type Event struct {
 	// … champs existants …
-	Peer  string     // peer-in : expéditeur ; peer-out : destinataire
-	Tools []ToolCall // KindTool : un par appel de la ligne (vide pour « contexte compacté »)
+	Peer     string     // peer-in : expéditeur ; peer-out : destinataire
+	Handback bool       // peer-in : retour d'un sous-agent
+	Tools    []ToolCall // KindTool : un par appel ; vide pour les autres événements tool (fin de tâche, sortie de !, contexte compacté)
 }
 // transcripts
 func parseLine(line []byte, offset int64) []sessions.Event // seul le dernier événement d'une ligne porte Offset (id SSE)
@@ -254,43 +255,53 @@ Résumé (`Summary`, une ligne, au plus 160 caractères, coupé par « … ») :
 | `mcp__<serveur>__<outil>` | nom affiché `<serveur> · <outil>` ; résumé : jusqu'à trois arguments scalaires `clé=valeur`, valeurs coupées à 40 caractères |
 | autre | premier argument texte, sinon vide |
 
-`Detail` : pour `Bash`, la commande entière ; sinon l'entrée JSON indentée ; coupé à 8 Kio avec
-« … (tronqué) ». `SendMessage` ne donne pas d'appel d'outil mais un événement `peer-out` (`Peer` =
-`to`, `Text` = `message`) ; une ligne qui mêle `SendMessage` et d'autres outils donne, dans
-l'ordre, un événement `tool` par suite d'outils et un `peer-out` par message.
+`Detail` : pour `Bash`, la commande entière ; sinon l'entrée JSON indentée ; coupé à 4 Kio avec
+« … (tronqué) » (avec 300 événements de reprise, le flux d'ouverture reste de l'ordre du Mo).
+`SendMessage` ne donne pas d'appel d'outil mais un événement `peer-out` (`Peer` = `to` tel quel,
+nom de session ou identifiant d'agent ; `Text` = `message`, le texte entier). Une ligne
+`assistant` donne ses événements dans l'ordre de ses blocs : le texte (`assistant`), puis un
+`tool` par suite d'appels, un `peer-out` par `SendMessage` ; « → nom » ne va plus dans `Text`.
+Seul le dernier événement d'une ligne porte l'`Offset` : un client coupé entre deux événements
+d'une même ligne reçoit le premier en double à la reprise (accepté, rare : le relevé du 04/12 ne
+trouve qu'un `tool_use` par ligne).
 
-Messages reçus (formes relevées le 04/12) : une ligne `user` à `isMeta: true` dont
-`origin.kind` vaut `peer`, ou une pièce jointe `queued_command` dont `origin.kind` vaut `peer` ;
-`Peer` = `origin.name` (à défaut `origin.from`) ; `Text` = le contenu de la balise
-`<cross-session-message …>…</cross-session-message>` du texte ou du `prompt`, à défaut
-`origin.body`. Les autres lignes `isMeta` restent masquées.
+Messages reçus (relevé du 04/12 sur les transcripts locaux, fait par la relecture : 1 032 lignes
+`user` à `isMeta: true` et 216 pièces jointes `queued_command`, toutes avec `origin.kind` =
+`peer`, aucun doublon entre les deux formes) : `Peer` = `origin.name` (à défaut `origin.from`) ;
+`Text` = `origin.body`, toujours présent et contenu dans le texte ; à défaut, le contenu de la
+balise cherchée **dans** le texte (`strings.Cut` sur l'ouvrante puis la fermante : la balise
+suit une phrase d'introduction). Environ 60 % de ces messages sont des **retours de sous-agents**
+(`origin.handback` présent, balise `<agent-message …>`) : même événement `peer-in`, avec
+`Handback bool` à vrai dans l'`Event` (`"handback":true` en JSON), affiché « Rapport de
+<nom> ». Les autres lignes `isMeta` restent masquées.
 
-Page : les événements `tool` consécutifs (rien d'autre entre eux) forment un groupe : une ligne
-repliée « N outils : Bash ×6, Read ×3 » (décompte par nom, du plus fréquent au moins fréquent),
-qui se met à jour en direct ; dépliée, une ligne `→ <nom> · <résumé>` par appel, chacune
+Page : les événements `tool` consécutifs **dont `tools` n'est pas vide** (rien d'autre entre
+eux) forment un groupe ; un `tool` sans `tools` (fin de tâche, sortie de `!`, contexte compacté)
+coupe le groupe et s'affiche comme aujourd'hui. Le groupe est une ligne repliée « N outils :
+Bash ×6, Read ×3 » (N compte les appels, pas les événements ; décompte par nom, du plus fréquent
+au moins fréquent), qui se met à jour en direct ; dépliée, une ligne `→ <nom> · <résumé>` par appel, chacune
 dépliable sur son détail dans un `<pre>`. Un appel seul s'affiche sans groupe, sur sa ligne
 dépliable. `peer-in` (« Message de <expéditeur> ») et `peer-out` (« Message à <destinataire> »)
-sont des blocs à part, texte rendu en markdown (avec `linkify`), repliés au-delà de 12 lignes ou
+et « Rapport de <nom> » (`handback`) sont des blocs à part, texte rendu en markdown (avec `linkify`), repliés au-delà de 12 lignes ou
 1 200 caractères (6 premières lignes puis « Voir tout »). Tout passe par `textContent` et
 `createElement`.
 
-- [ ] **Étape 1 : relevé** sur les transcripts locaux (lecture seule, rien de copié dans le
-  dépôt) : nombre de messages reçus sous chaque forme, et si un même `origin.msg_id` apparaît
-  sous les deux formes. Si oui, le signaler au chef avant d'implémenter (affichage en double à
-  trancher) ; sinon continuer.
-- [ ] **Étape 2 : tests Go** (fixtures inventées) : `TestSummarize` (une ligne par outil du
+- [ ] **Étape 1 : tests Go** (fixtures inventées) : `TestSummarize` (une ligne par outil du
   tableau, dont MCP et un outil inconnu), `TestSummarizeDetailTruncated`,
   `TestParseSendMessageIsPeerOut`, `TestParseMixedToolsAndSendMessage` (Bash, SendMessage, Read
   dans une ligne → `tool`, `peer-out`, `tool`, seul le dernier porte `Offset`),
-  `TestParsePeerInUserLine`, `TestParsePeerInQueuedAttachment`, `TestParseOtherMetaHidden`,
+  `TestParseTextThenToolOrder`, `TestParsePeerInUserLine` (balise après une phrase
+  d'introduction), `TestParsePeerInQueuedAttachment`, `TestParsePeerInHandback`,
+  `TestParseOtherMetaHidden`,
   `TestFollowResumeAfterMultiEventLine` (reprise à l'`Offset` sans doublon) ;
-  `TestTranscriptEventJSON` (`tools`, `peer`). Échec attendu.
-- [ ] **Étape 3 : implémenter** ; tests verts.
-- [ ] **Étape 4 : tests node** : trois `tool` de suite → un groupe « 3 outils : Bash ×2, Read
-  ×1 » replié ; un quatrième arrive → « 4 outils » ; un `peer-in` coupe le groupe et s'affiche
-  avec son expéditeur ; un appel seul sans groupe ; `peer-out` long replié avec « Voir tout ».
-  Implémenter ; `mise run test-js` vert.
-- [ ] **Étape 5 :** capture (méthode des contraintes globales) ; lint et tests ; CHANGELOG ;
+  `TestTranscriptEventJSON` (`tools`, `peer`, `handback`). Échec attendu.
+- [ ] **Étape 2 : implémenter** ; tests verts.
+- [ ] **Étape 3 : tests node** : trois `tool` de suite → un groupe « 3 outils : Bash ×2, Read
+  ×1 » replié ; un quatrième arrive → « 4 outils » ; un `tool` sans `tools` (fin de tâche) coupe
+  le groupe et n'est pas compté ; un `peer-in` coupe le groupe et s'affiche avec son expéditeur ;
+  un `handback` s'affiche « Rapport de … » ; un appel seul sans groupe ; `peer-out` long replié
+  avec « Voir tout ». Implémenter ; `mise run test-js` vert.
+- [ ] **Étape 4 :** capture (méthode des contraintes globales) ; lint et tests ; CHANGELOG ;
   PR en brouillon `phase-2-0b-tools-messages`, relecture indépendante, corrections en commits
   séparés, PR prête, rapport au chef ; redéploiement local après fusion, avec une ligne à Gabriel
   (ouvrir le transcript du chef : groupes d'outils, messages reçus et envoyés).
@@ -412,12 +423,14 @@ func (l *Lazy) Purge(ctx, before time.Time) (points, done int, err error)
   (les pragmas valent pour chaque connexion du pool, et `BeginTx` ouvre en `IMMEDIATE` : sans
   cela, une écriture qui suit une lecture échoue aussitôt en `SQLITE_BUSY`). Pas de
   `SetMaxOpenConns(1)` (la sonde garde une connexion). `Read` lit les huit tables dans une seule
-  transaction de lecture.
+  transaction ; avec `_txlock=immediate`, elle prend aussi le verrou d'écriture (accepté : elle
+  est courte et `busy_timeout` absorbe l'attente).
 - `Open` refuse un dossier existant plus ouvert que `0700`. Migration : dans une transaction
   `IMMEDIATE`, relire `schema_version`, puis migrer si besoin (deux `Open` simultanés sur une
   base neuve ne se gênent pas). Base plus récente : erreur qui enveloppe `board.ErrSchemaTooNew`,
   message `base en version N, ce binaire connaît M : mets à jour claude-chef-ui`.
-- `OpenExisting` : fichier absent → erreur qui enveloppe `fs.ErrNotExist` ; base plus ancienne →
+- `OpenExisting` : DSN avec `mode=rw` (SQLite ne crée jamais le fichier, même s'il disparaît
+  entre le `Stat` et la connexion) ; fichier absent → erreur qui enveloppe `fs.ErrNotExist` ; base plus ancienne →
   `base en version N, ce serveur attend M : elle migre au prochain appel de chef-board` ; plus
   récente → comme `Open`.
 - `Watch` sonde `PRAGMA data_version` **sur une connexion dédiée** (`db.Conn`) à l'intervalle
@@ -430,7 +443,8 @@ func (l *Lazy) Purge(ctx, before time.Time) (points, done int, err error)
   compare l'inode du fichier (`os.Stat` + `os.SameFile`) : fichier disparu ou remplacé → il
   ferme, signale un changement (le `Read` suivant rend l'erreur ou la nouvelle base) et rouvre.
   Une base plus ancienne est retentée à chaque intervalle (elle se migre au prochain appel de la
-  CLI).
+  CLI). Le `Store` courant est protégé par un mutex : `Read` (requêtes HTTP) et `Purge` (horaire)
+  tournent pendant que `Watch` ferme et rouvre.
 
 - [ ] **Étape 1 : tests du domaine.** `TestParseIDRejects` (`""`, `a/b`, `a\nb`, 129 octets),
   `TestParseTitleRejectsNewline`, `TestParsePriorityRange` (0 et 4 refusés), `TestParseDue`
@@ -495,8 +509,10 @@ func (l *Lazy) Purge(ctx, before time.Time) (points, done int, err error)
   }
   func ReadExport(r io.Reader) (board.Snapshot, ImportReport, error)
   ```
-  `cmd/chef-board` : `run(args []string, getenv func(string) string, stdin io.Reader, stdout,
-  stderr io.Writer) int` ; code 0 en succès, 1 sur toute erreur, message en français sur stderr
+  `cmd/chef-board` : `run(args []string, getenv func(string) string, now func() time.Time,
+  stdin io.Reader, stdout, stderr io.Writer) int` (horloge passée à `board.New`, fixée par les
+  tests) ; `import _ "time/tzdata"` (le jour, minuit et midi de Paris ne dépendent pas de la base
+  de fuseaux de l'hôte) ; code 0 en succès, 1 sur toute erreur, message en français sur stderr
   qui dit quoi corriger.
 
 Commandes et options : la table « La CLI `chef-board` » de la conception, plus :
@@ -544,8 +560,8 @@ Le rapport imprime le compte par collection et les trois listes.
   - `TestRejectsBadValues` : `--kind demande`, `point priority x 4`, `--title $'a\nb'`,
     `later add --due 12/04` → code 1, rien d'écrit ;
   - `TestSessionSetMerges` : deux `session set` de champs différents → les deux présents ;
-  - `TestListDoneToday` : un fait à 23 h 30 UTC la veille (00 h 30 Paris) listé, un de 22 h UTC
-    la veille non ;
+  - `TestListDoneToday` : `now` fixé au `2026-12-05T08:00:00+01:00` ; un fait à
+    `2026-12-04T23:30:00Z` (00 h 30 Paris) listé, un à `2026-12-04T22:00:00Z` non ;
   - `TestDbFlagAndEnv` : `CHEF_BOARD_DB` utilisé, `-db` l'emporte ;
   - `TestJSONFieldNames` : `get … --json` de chaque collection n'a que des noms de la liste ;
   - `TestImportIsAllOrNothing` : une entrée invalide → code 1, base toujours vide, l'entrée
@@ -634,6 +650,7 @@ Comportement :
   follow.go` (constructeur), `internal/adapters/httpui/server.go` (`Deps.Subagents`, `subagents`
   dans `/api/sessions`), `cmd/claude-chef-ui/main.go`, `CHANGELOG.md`.
 - Créer : `internal/adapters/transcripts/subagents.go` ; test `subagents_test.go`.
+- Tests modifiés : `follow_test.go` (nouvelle signature de `transcripts.New`).
 
 **Interfaces produites** (package `sessions`) :
 
@@ -841,10 +858,12 @@ bascule ») :
 - [ ] **Étape 3 :** il exporte l'artifact (même format qu'à la 2.7) hors dépôt, puis
   `chef-board import` dans la base réelle (vide) ; comptes comparés à l'export ; listes lues.
 - [ ] **Étape 4 :** passation vers un nouveau chef, qui démarre sur la base locale (cas 4),
-  envoie la nouvelle consigne aux workers vivants et met `## Vue` dans `BOARD.md`. Il refait un
-  `db_list` de l'artifact et rejoue par la CLI tout document dont `updatedAt`, `createdAt` ou
-  `closedAt` est postérieur au gel (écriture d'un worker qui n'avait pas vu le gel), ainsi que
-  les messages reçus pendant le gel.
+  envoie la nouvelle consigne aux workers vivants et met `## Vue` dans `BOARD.md`. Le chef
+  sortant a écrit dans `## Passation` l'heure du gel et les messages reçus pendant le gel ; le
+  nouveau chef les verse par la CLI. La session qui construit (qui a encore les outils
+  `claude-artifacts`, que le nouveau `chef.md` n'utilise plus) refait un `db_list` de l'artifact
+  et rejoue par la CLI (`--as chef`) tout document dont `updatedAt`, `createdAt` ou `closedAt` est
+  postérieur au gel (écriture d'un worker qui n'avait pas vu le gel).
 - [ ] **Étape 5 :** Gabriel regarde la page (point `trial`). L'artifact reste figé une semaine.
 - [ ] **Étape 6 :** une semaine après, sur le oui de Gabriel (point `approval`), suppression de
   la page artifact puis de `~/.claude/chef/dashboard.html` (PR dotfiles si le fichier vient de
