@@ -176,3 +176,17 @@ func TestRunningSubagentsUnreadableProjectDir(t *testing.T) {
 		t.Errorf("%d avertissements sur deux appels, attendu 1 :\n%s", n, logs)
 	}
 }
+
+// À la relance, Claude Code ajoute revivedAt et remet stoppedByUser à false.
+func TestRunningSubagentsRevived(t *testing.T) {
+	dir := t.TempDir()
+	writeSubagent(t, dir, "a1", `{"agentType":"Explore","description":"d","stoppedByUser":false,"revivedAt":1764840000000}`, subFirstLine, time.Minute)
+
+	got, err := New(dir, 0, testFresh).Running(t.Context(), testID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Unknown {
+		t.Fatalf("got %+v, attendu le sous-agent relancé en cours", got)
+	}
+}
