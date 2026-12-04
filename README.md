@@ -49,7 +49,8 @@ Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|pr
 `sessions`, `resources`, `later`, `notes`, `done`, `rules`, `chef`.
 
 - Les options non données ne changent rien (fusion) ; les dates sont posées par la CLI.
-- Une valeur `-` se lit sur l'entrée standard (un seul champ par commande).
+- Un texte libre donné `-` (`--context -`, `--text -`…) se lit sur l'entrée standard, un seul par
+  commande ; les identifiants, valeurs fermées et dates ne le peuvent pas.
 - Seul l'auteur d'un point, ou `--as chef`, le corrige ou le ferme ; `--session <nom>` ouvre un
   point pour une autre session, seulement avec `--as chef`.
 - `done add --at` prend une date RFC 3339 ou `AAAA-MM-JJ` (midi, heure de Paris) ; `list done
