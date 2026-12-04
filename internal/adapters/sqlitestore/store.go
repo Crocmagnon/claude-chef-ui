@@ -9,13 +9,15 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite" // pilote "sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
@@ -72,6 +74,26 @@ func Open(path string) (*Store, error) {
 	if err := f.Close(); err != nil {
 		return nil, err
 	}
+	// Le pragma journal_mode(WAL) d'une base neuve demande un verrou exclusif, et SQLite rend
+	// SQLITE_BUSY sans attendre busy_timeout si un autre Open tient la base : on retente pendant
+	// la même durée. Une base déjà en WAL n'y passe pas.
+	deadline := time.Now().Add(busyTimeout)
+	for {
+		s, err := connectAndMigrate(path)
+		if err == nil || !isBusy(err) || time.Now().After(deadline) {
+			return s, err
+		}
+		slog.Debug("base occupée à l'ouverture, nouvel essai", "path", path)
+		time.Sleep(openRetryDelay)
+	}
+}
+
+const (
+	busyTimeout    = 5 * time.Second
+	openRetryDelay = 20 * time.Millisecond
+)
+
+func connectAndMigrate(path string) (*Store, error) {
 	s, err := connect(path, false)
 	if err != nil {
 		return nil, err
@@ -81,6 +103,11 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+func isBusy(err error) bool {
+	var e *sqlite.Error
+	return errors.As(err, &e) && e.Code()&0xff == sqlite3.SQLITE_BUSY
 }
 
 // checkPrivate refuse name s'il donne des droits que limit ne donne pas.

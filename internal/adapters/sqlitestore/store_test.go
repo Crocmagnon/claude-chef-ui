@@ -126,10 +126,18 @@ func TestOpenRefusesNewerSchema(t *testing.T) {
 	}
 }
 
+// Le passage en WAL d'une base neuve est la course à couvrir : plusieurs Open simultanés sur
+// plusieurs bases neuves la rendent presque certaine.
 func TestConcurrentOpenMigratesOnce(t *testing.T) {
-	path := tempPath(t)
+	for range 10 {
+		testConcurrentOpen(t, tempPath(t))
+	}
+}
+
+func testConcurrentOpen(t *testing.T, path string) {
+	t.Helper()
 	var wg sync.WaitGroup
-	errs := make([]error, 2)
+	errs := make([]error, 8)
 	for i := range errs {
 		wg.Go(func() {
 			s, err := Open(path)
