@@ -33,7 +33,8 @@ let all;
 
 // page charge le script ; responses est la suite des réponses de /api/sessions (la dernière se répète),
 // usageResponse celle de /api/usage (204 par défaut).
-function page(responses, hash = "", usageResponse = { status: 204, body: "" }) {
+// narrow simule un écran étroit (matchMedia).
+function page(responses, hash = "", usageResponse = { status: 204, body: "" }, narrow = false) {
   all = [];
   const byId = {};
   const timers = [];
@@ -52,7 +53,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }) {
     },
     location: { hash },
     navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
-    window: { addEventListener() {} },
+    window: { addEventListener() {}, matchMedia: () => ({ matches: narrow }) },
     fetch: async (url) => {
       if (url === "/api/usage") {
         const u = usageResponse;
@@ -1551,4 +1552,24 @@ test("tableau : un point déplié le reste au tableau suivant", () => {
   const [again] = descendants(p.byId["board-body"], "pt");
   assert.notEqual(again, first);
   assert.equal(again.open, true);
+});
+
+test("écran étroit : les sessions sont repliées au chargement, pas sur grand écran", () => {
+  const folded = (p) => Boolean(p.byId.side && p.byId.side.classes.has("folded"));
+  const narrow = page([ok("[]")], "", undefined, true);
+  assert.ok(folded(narrow));
+  assert.equal(narrow.byId["side-toggle"].attrs["aria-expanded"], "false");
+  assert.ok(!folded(page([ok("[]")])));
+});
+
+test("bouton des sessions : nombre de sessions non terminées, chef compris", async () => {
+  const chef = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000001", name: "chef" });
+  const w = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000002", name: "w" });
+  const stopped = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000003", name: "old", status: "", live: false });
+  const p = page([ok(JSON.stringify([chef, w, stopped])), ok(JSON.stringify([stopped]))], "", undefined, true);
+  assert.equal(p.byId["side-toggle"].textContent, "Sessions");
+  await p.tick();
+  assert.equal(p.byId["side-toggle"].textContent, "Sessions (2)");
+  await p.refresh();
+  assert.equal(p.byId["side-toggle"].textContent, "Sessions (0)");
 });
