@@ -16,3 +16,13 @@
 {"type":"assistant","timestamp":"2026-01-02T10:00:13Z","isCompactSummary":true,"message":{"role":"assistant","content":"un vrai message"}}
 {"type":"assistant","timestamp":"2026-01-02T10:00:14Z","message":{"role":"assistant","content":[{"type":"text","text":""},{"type":"tool_use","name":"Bash"}]}}
 {ceci n'est pas du JSON
+{"type":"assistant","timestamp":"2026-01-02T10:00:15Z","thinkingDisplay":"updates","message":{"role":"assistant","content":[{"type":"thinking","thinking":"je vérifie le flux","signature":"x"}]}}
+{"type":"assistant","timestamp":"2026-01-02T10:00:16Z","thinkingDisplay":"updates","message":{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"x"}]}}
+{"type":"assistant","timestamp":"2026-01-02T10:00:17Z","thinkingDisplay":"omitted","message":{"role":"assistant","content":[{"type":"thinking","thinking":"masqué","signature":"x"}]}}
+{"type":"attachment","timestamp":"2026-01-02T10:00:18Z","attachment":{"type":"queued_command","prompt":"message tapé pendant un tour","commandMode":"prompt","origin":{"kind":"human"}}}
+{"type":"attachment","timestamp":"2026-01-02T10:00:19Z","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"[Image #1] avec image"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AA=="}}],"commandMode":"prompt","origin":{"kind":"human"}}}
+{"type":"attachment","timestamp":"2026-01-02T10:00:20Z","attachment":{"type":"queued_command","prompt":"message d'une autre session","commandMode":"prompt","origin":{"kind":"peer"}}}
+{"type":"attachment","timestamp":"2026-01-02T10:00:21Z","attachment":{"type":"queued_command","prompt":"tâche terminée","commandMode":"task-notification","origin":{"kind":"task-notification"}}}
+{"type":"attachment","timestamp":"2026-01-02T10:00:22Z","attachment":{"type":"file","prompt":"autre pièce jointe"}}
+{"type":"attachment","timestamp":"2026-01-02T10:00:23Z","attachment":{"type":"queued_command","prompt":null,"commandMode":"prompt","origin":{"kind":"human"}}}
+{"type":"attachment","timestamp":"2026-01-02T10:00:24Z","attachment":{"type":"queued_command","prompt":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AA=="}}],"commandMode":"prompt","origin":{"kind":"human"}}}

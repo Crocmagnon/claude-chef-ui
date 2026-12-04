@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Le transcript montre aussi les messages tapés pendant un tour (mis en file) et les points
+  d'étape de l'assistant (blocs `thinking` affichés par le terminal), qui manquaient.
 - Les messages de l'utilisateur et de Claude sont rendus en markdown : paragraphes, titres, blocs de
   code, listes à un niveau, citations, code en ligne, gras et italique. Les liens s'affichent en
   texte, le HTML reste du texte et les autres lignes du transcript ne changent pas.
