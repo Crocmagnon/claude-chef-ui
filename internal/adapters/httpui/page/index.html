@@ -613,13 +613,13 @@ async function refreshUsage() {
 // plus est arrêtée quoi que dise sa ligne.
 const STATES = { you: "t'attend", run: "travaille", hold: "attend", done: "finie", idle: "au repos", stopped: "arrêtée" };
 const LINE_STATES = new Set(["you", "run", "hold", "done"]);
-const FROM_STATUS = { waiting: "you", busy: "run", idle: "idle" };
+const FROM_STATUS = new Map([["waiting", "you"], ["busy", "run"], ["idle", "idle"]]);
 const stateNamed = (key) => ({ key, label: STATES[key] });
 
 function stateOf(s, line) {
   if (s && !s.live) return stateNamed("stopped");
   if (line && LINE_STATES.has(line.state)) return stateNamed(line.state);
-  return stateNamed((s && FROM_STATUS[s.status]) || "idle");
+  return stateNamed((s && FROM_STATUS.get(s.status)) || "idle");
 }
 
 const lastPart = (path) => (path || "").replace(/\/+$/, "").split("/").pop();

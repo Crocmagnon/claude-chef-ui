@@ -630,6 +630,13 @@ test("état : sans ligne, waiting, busy et idle sont traduits", () => {
   assert.deepEqual(plain(stateOf(agent({ status: "busy" }), { name: "s" })), { key: "run", label: "travaille" });
 });
 
+test("état : un status qui porte le nom d'une propriété d'objet est au repos", () => {
+  const stateOf = fns().get("stateOf");
+  for (const status of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+    assert.deepEqual(plain(stateOf(agent({ status }), null)), { key: "idle", label: "au repos" }, status);
+  }
+});
+
 test("état : une session non vivante est arrêtée, même avec une ligne run", () => {
   const stateOf = fns().get("stateOf");
   assert.deepEqual(plain(stateOf(agent({ status: "", live: false }), { name: "s", state: "run" })), { key: "stopped", label: "arrêtée" });
