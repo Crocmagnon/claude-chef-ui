@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
@@ -17,8 +18,12 @@ import (
 
 // Store implémente sessions.Transcripts sur les fichiers de Claude Code.
 type Store struct {
-	projectsDir string
-	poll        time.Duration
+	projectsDir   string
+	poll          time.Duration
+	subagentFresh time.Duration
+
+	mu          sync.Mutex
+	unknownMeta map[string]bool // meta.json déjà signalés au format inconnu
 }
 
 var _ sessions.Transcripts = (*Store)(nil)
@@ -26,9 +31,10 @@ var _ sessions.Transcripts = (*Store)(nil)
 const defaultPoll = 250 * time.Millisecond
 
 // New cherche les transcripts sous projectsDir (~/.claude/projects en production) et relit
-// la fin du fichier toutes les poll (250 ms si poll <= 0).
-func New(projectsDir string, poll time.Duration) *Store {
-	return &Store{projectsDir: projectsDir, poll: poll}
+// la fin du fichier toutes les poll (250 ms si poll <= 0). Un sous-agent dont le jsonl n'a pas
+// bougé depuis subagentFresh n'est plus en cours.
+func New(projectsDir string, poll, subagentFresh time.Duration) *Store {
+	return &Store{projectsDir: projectsDir, poll: poll, subagentFresh: subagentFresh}
 }
 
 func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.FollowOptions, emit func(sessions.Event) error) error {

@@ -40,7 +40,7 @@ func startFollow(t *testing.T, dir string, opt sessions.FollowOptions, emitErr e
 	f := &follower{events: make(chan sessions.Event, 4096), done: make(chan error, 1), cancel: cancel}
 	t.Cleanup(cancel)
 	go func() {
-		f.done <- New(dir, testPoll).Follow(ctx, testID, opt, func(e sessions.Event) error {
+		f.done <- New(dir, testPoll, 0).Follow(ctx, testID, opt, func(e sessions.Event) error {
 			f.events <- e
 			return emitErr
 		})
@@ -258,7 +258,7 @@ func TestFollowCancelledDuringBacklog(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var n int
-	err := New(dir, testPoll).Follow(ctx, testID, sessions.FollowOptions{Backlog: 300}, func(sessions.Event) error {
+	err := New(dir, testPoll, 0).Follow(ctx, testID, sessions.FollowOptions{Backlog: 300}, func(sessions.Event) error {
 		n++
 		return nil
 	})
@@ -274,7 +274,7 @@ func TestFollowNonPositivePollFallsBack(t *testing.T) {
 	events := make(chan sessions.Event, 16)
 	done := make(chan error, 1)
 	go func() {
-		done <- New(dir, 0).Follow(ctx, testID, sessions.FollowOptions{Backlog: 10}, func(e sessions.Event) error {
+		done <- New(dir, 0, 0).Follow(ctx, testID, sessions.FollowOptions{Backlog: 10}, func(e sessions.Event) error {
 			events <- e
 			return nil
 		})
