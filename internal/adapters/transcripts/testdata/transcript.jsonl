@@ -30,3 +30,22 @@
 {"type":"user","timestamp":"2026-01-02T10:00:26Z","attachment":"inattendu","message":{"role":"user","content":"attachment d'un autre format"}}
 {"type":"user","timestamp":"2026-01-02T10:00:27Z","thinkingDisplay":"updates","message":{"role":"user","content":[{"type":"thinking","thinking":"pas un message assistant"}]}}
 {"type":"attachment","timestamp":"2026-01-02T10:00:28Z","attachment":"x"}
+{"type":"user","timestamp":"2026-01-02T10:00:29Z","message":{"role":"user","content":"<task-notification>\n<task-id>t1</task-id>\n<tool-use-id>u1</tool-use-id>\n<output-file>/tmp/x</output-file>\n<status>completed</status>\n<summary>  Tâche d'exemple terminée  </summary>\n<result>détail</result>\n</task-notification>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:30Z","message":{"role":"user","content":"<task-notification>\n<task-id>t1</task-id>\n<status>completed</status>\n</task-notification>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:31Z","message":{"role":"user","content":"<bash-input>ls -la</bash-input>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:32Z","message":{"role":"user","content":"<bash-stdout>\u001b[32msortie\u001b[0m</bash-stdout><bash-stderr>erreur</bash-stderr>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:33Z","message":{"role":"user","content":"<bash-stdout>sortie seule</bash-stdout><bash-stderr></bash-stderr>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:34Z","message":{"role":"user","content":"<bash-stdout></bash-stdout><bash-stderr>  </bash-stderr>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:35Z","message":{"role":"user","content":"<command-name>/clear</command-name>\n            <command-message>clear</command-message>\n            <command-args>un argument</command-args>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:36Z","message":{"role":"user","content":"<command-name>/clear</command-name>\n            <command-message>clear</command-message>\n            <command-args></command-args>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:37Z","message":{"role":"user","content":"<local-command-stdout>\u001b[1mrésultat\u001b[22m</local-command-stdout>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:38Z","message":{"role":"user","content":"<local-command-stdout>  </local-command-stdout>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:39Z","message":{"role":"user","content":"<pasted_content id=1>texte collé</pasted_content>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:40Z","message":{"role":"user","content":"<bash-input>sans fermeture"}}
+{"type":"user","timestamp":"2026-01-02T10:00:41Z","message":{"role":"user","content":[{"type":"text","text":"<bash-input>ls</bash-input>"}]}}
+{"type":"user","timestamp":"2026-01-02T10:00:42Z","message":{"role":"user","content":"<bash-stdout>avant </bash-stdout><bash-stderr>cité</bash-stderr> après</bash-stdout><bash-stderr>vraie erreur</bash-stderr>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:43Z","message":{"role":"user","content":"<bash-stdout>sortie</bash-stdout><bash-stderr>erreur sans fermeture"}}
+{"type":"user","timestamp":"2026-01-02T10:00:44Z","message":{"role":"user","content":"<command-name>/compact</command-name>\n <command-message>compact</command-message>\n <command-args>cite <command-args>x</command-args> puis fin</command-args>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:45Z","message":{"role":"user","content":"<command-name>/clear</command-name>\n <command-message>clear</command-message>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:46Z","message":{"role":"user","content":"<task-notification>\n<status>completed</status>\n<summary>vrai résumé</summary>\n<result><summary>cité</summary></result>\n</task-notification>"}}
+{"type":"user","timestamp":"2026-01-02T10:00:47Z","message":{"role":"user","content":"<task-notification>\n<summary>  </summary>\n</task-notification>"}}
