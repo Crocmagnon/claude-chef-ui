@@ -558,14 +558,14 @@ convient puisque le quota est celui du compte.
   (`New(path string) *File`), route `GET /api/usage` dans `httpui` (`200` JSON, `204` sur
   `ErrNoUsage`), bloc dans la page ; entrée `CHANGELOG.md`.
 
-- [ ] **Étape 1 : tests qui échouent** (`usagefile`) : `TestReadBothWindows` (fixture complète) ;
+- [x] **Étape 1 : tests qui échouent** (`usagefile`) : `TestReadBothWindows` (fixture complète) ;
   `TestReadMissingWindow` (seulement `seven_day` → `FiveHour == nil`) ; `TestReadNoFile` →
   `ErrNoUsage` ; `TestReadExpiredWindow` (`resets_at` passé → fenêtre à `nil`) ; (`httpui`)
   `TestUsageNoContent` → 204.
-- [ ] **Étape 2 :** implémenter ; la page montre deux barres (« Session (5 h) », « Semaine »), l'heure
+- [x] **Étape 2 :** implémenter ; la page montre deux barres (« Session (5 h) », « Semaine »), l'heure
   de remise à zéro en heure de Paris, et « mis à jour il y a N min » ; au-delà de 30 min, la donnée
   est grisée.
-- [ ] **Étape 3 :** entrée CHANGELOG des quotas sous `## Unreleased` ; `mise run lint` et
+- [x] **Étape 3 :** entrée CHANGELOG des quotas sous `## Unreleased` ; `mise run lint` et
   `mise run test` verts ; PR en brouillon (branche `phase-1-6-usage`), relecture indépendante,
   corrections en commits séparés, PR prête ; le chef fusionne.
 - [ ] **Étape 4 :** PR `v0.2.0` de ce dépôt : `## Unreleased` devient `## v0.2.0 - <date>` ; après
