@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 - 2026-12-04
 
 - La liste des sessions affiche les quotas de l'abonnement : session (5 h) et semaine, avec la
   remise à zéro en heure de Paris et l'âge de la donnée, grisée au-delà de 30 min. Source : le
