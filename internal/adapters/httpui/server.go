@@ -58,7 +58,8 @@ func guard(next http.Handler) http.Handler {
 		}
 		if origin := r.Header.Get("Origin"); origin != "" {
 			u, err := url.Parse(origin)
-			if origin == "null" || err != nil || !strings.EqualFold(u.Host, r.Host) {
+			// ToLower et non EqualFold : le repli Unicode accepterait « localhoſt ».
+			if origin == "null" || err != nil || strings.ToLower(u.Host) != strings.ToLower(r.Host) { //nolint:staticcheck
 				http.Error(w, "origine refusée", http.StatusForbidden)
 				return
 			}

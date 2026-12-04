@@ -265,6 +265,7 @@ const KIND = { user: "Utilisateur", assistant: "Claude", tool: "Outil" };
 
 let sessions = [];
 let listText = null;
+let loaded = false;
 let selected = location.hash.slice(1);
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -316,7 +317,7 @@ function renderList() {
   $("done").replaceChildren(...done.map(sessionItem));
   $("done-summary").textContent = "Terminées (" + done.length + ")";
   $("done-group").hidden = done.length === 0;
-  $("empty").hidden = listText === null || sessions.length > 0;
+  $("empty").hidden = !loaded || sessions.length > 0;
   updateTitle();
 }
 
@@ -339,6 +340,7 @@ async function refreshList() {
       sessions = body;
       renderList();
       listText = text;
+      loaded = true;
     } else {
       updateAges();
     }
@@ -397,6 +399,7 @@ function clearView() {
 function showEvent(ev) {
   if (ev.kind === "reset") {
     clearView();
+    lastId = null;
     return;
   }
   if (ev.kind === "missing") {
@@ -450,6 +453,7 @@ function openStream() {
   source = es;
   es.onopen = () => { setConn("en direct", "live"); };
   es.onmessage = (e) => {
+    if (source !== es) return;
     if (e.lastEventId) lastId = e.lastEventId;
     let ev;
     try { ev = JSON.parse(e.data); } catch (_) { return; }
