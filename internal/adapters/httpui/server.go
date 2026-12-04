@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/usage"
 )
 
 //go:embed page/index.html
@@ -34,16 +35,18 @@ var securityHeaders = map[string]string{
 type server struct {
 	lister      sessions.Lister
 	transcripts sessions.Transcripts
+	usage       usage.Reader
 	backlog     int
 }
 
-// New rend le gestionnaire HTTP : la page, la liste des sessions et le flux d'un transcript, qui
-// envoie au plus backlog événements déjà écrits à l'ouverture.
-func New(l sessions.Lister, t sessions.Transcripts, backlog int) http.Handler {
-	s := &server{lister: l, transcripts: t, backlog: backlog}
+// New rend le gestionnaire HTTP : la page, la liste des sessions, les quotas d'usage et le flux
+// d'un transcript, qui envoie au plus backlog événements déjà écrits à l'ouverture.
+func New(l sessions.Lister, t sessions.Transcripts, u usage.Reader, backlog int) http.Handler {
+	s := &server{lister: l, transcripts: t, usage: u, backlog: backlog}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.page)
 	mux.HandleFunc("GET /api/sessions", s.sessions)
+	mux.HandleFunc("GET /api/usage", s.usageHandler)
 	mux.HandleFunc("GET /api/sessions/{id}/transcript", s.transcript)
 	return guard(mux)
 }
@@ -108,6 +111,42 @@ func (s *server) sessions(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+type windowJSON struct {
+	UsedPercent float64 `json:"usedPercent"`
+	ResetsAt    string  `json:"resetsAt"`
+}
+
+type usageJSON struct {
+	FiveHour  *windowJSON `json:"fiveHour"`
+	SevenDay  *windowJSON `json:"sevenDay"`
+	WrittenAt string      `json:"writtenAt"`
+}
+
+func (s *server) usageHandler(w http.ResponseWriter, r *http.Request) {
+	snap, err := s.usage.Read(r.Context())
+	if errors.Is(err, usage.ErrNoUsage) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err != nil {
+		slog.Warn("lecture des quotas impossible", "erreur", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "quotas illisibles"})
+		return
+	}
+	writeJSON(w, http.StatusOK, usageJSON{
+		FiveHour:  toWindowJSON(snap.FiveHour),
+		SevenDay:  toWindowJSON(snap.SevenDay),
+		WrittenAt: snap.WrittenAt.Format(time.RFC3339),
+	})
+}
+
+func toWindowJSON(w *usage.Window) *windowJSON {
+	if w == nil {
+		return nil
+	}
+	return &windowJSON{UsedPercent: w.UsedPercent, ResetsAt: w.ResetsAt.Format(time.RFC3339)}
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

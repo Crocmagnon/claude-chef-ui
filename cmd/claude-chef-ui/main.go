@@ -21,6 +21,7 @@ import (
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/claudecli"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/httpui"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/transcripts"
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/usagefile"
 )
 
 func main() {
@@ -57,6 +58,7 @@ func run() error {
 		Handler: httpui.New(
 			claudecli.New(claude, 2*time.Second, 10*time.Second),
 			transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond),
+			usagefile.New(usagePath(home)),
 			300,
 		),
 		// Pas de WriteTimeout : il couperait les flux SSE.
@@ -84,6 +86,15 @@ func run() error {
 	}
 	slog.Info("arrêté")
 	return nil
+}
+
+// usagePath : le fichier que la statusline écrit, sous XDG_STATE_HOME ou ~/.local/state.
+func usagePath(home string) string {
+	state := os.Getenv("XDG_STATE_HOME")
+	if state == "" {
+		state = filepath.Join(home, ".local", "state")
+	}
+	return filepath.Join(state, "claude-usage", "rate-limits.json")
 }
 
 // listen crée le socket en 0600 dans un dossier qui doit être en 0700, en retirant d'abord un

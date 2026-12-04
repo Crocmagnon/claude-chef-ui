@@ -15,6 +15,8 @@ class Text {
 class Node {
   constructor(tagName = "") {
     this.tagName = tagName; this.children = []; this.dataset = {}; this.attrs = {}; this.hidden = false;
+    this.style = {}; this.classes = new Set();
+    this.classList = { toggle: (c, on) => (on ? this.classes.add(c) : this.classes.delete(c)) };
   }
   get textContent() { return this.children.map((c) => c.textContent).join(""); }
   set textContent(v) { this.children = v === "" ? [] : [new Text(v)]; }
@@ -29,8 +31,9 @@ class Node {
 }
 let all;
 
-// page charge le script ; responses est la suite des réponses de /api/sessions (la dernière se répète).
-function page(responses, hash = "") {
+// page charge le script ; responses est la suite des réponses de /api/sessions (la dernière se répète),
+// usageResponse celle de /api/usage (204 par défaut).
+function page(responses, hash = "", usageResponse = { status: 204, body: "" }) {
   all = [];
   const byId = {};
   const timers = [];
@@ -46,12 +49,17 @@ function page(responses, hash = "") {
     },
     location: { hash },
     window: { addEventListener() {} },
-    fetch: async () => {
+    fetch: async (url) => {
+      if (url === "/api/usage") {
+        const u = usageResponse;
+        return { ok: u.status === 200, status: u.status, json: async () => JSON.parse(u.body) };
+      }
       const r = responses.length > 1 ? responses.shift() : responses[0];
       return { ok: r.status === 200, status: r.status, text: async () => r.body };
     },
     EventSource: class { constructor(url) { this.url = url; sources.push(this); } close() {} },
-    setTimeout: (f) => timers.push(f),
+    // Les timers de /api/usage (60 s) ne se mêlent pas à ceux de la liste.
+    setTimeout: (f, delay) => { if (delay !== 60000) timers.push(f); },
     clearTimeout() {},
   };
   vm.createContext(ctx);
@@ -183,4 +191,70 @@ test("markdown : seuls user et assistant sont rendus", () => {
   assert.equal(ser(body(rendered)), "<div><p><strong>a</strong></p></div>");
   assert.equal(body(plain).className, "text");
   assert.equal(body(plain).textContent, "**a**");
+});
+
+// Quotas d'usage. Le 4 déc. 2026, Paris est en UTC+1.
+const NOW = Date.parse("2026-12-04T10:00:00Z");
+const usageFns = () => page([ok("[]")]);
+const iso = (min) => new Date(NOW + min * 60000).toISOString();
+
+test("quotas : pourcentage arrondi", () => {
+  assert.equal(usageFns().get("formatPercent")(42.5), "43 %");
+  assert.equal(usageFns().get("formatPercent")(7), "7 %");
+});
+
+test("quotas : remise à zéro en heure de Paris, avec le jour s'il diffère", () => {
+  const f = usageFns().get("formatReset");
+  assert.equal(f("2026-12-04T13:30:00Z", NOW), "14:30");
+  // 23:30 UTC est déjà le lendemain à Paris.
+  assert.equal(f("2026-12-04T23:30:00Z", NOW), "sam. 00:30");
+  assert.equal(f("2026-12-06T08:00:00Z", NOW), "dim. 09:00");
+});
+
+test("quotas : âge de la donnée", () => {
+  const f = usageFns().get("usageAge");
+  assert.equal(f(iso(-0.2), NOW), "mis à jour à l'instant");
+  assert.equal(f(iso(-5), NOW), "mis à jour il y a 5 min");
+  assert.equal(f(iso(-120), NOW), "mis à jour il y a 2 h");
+});
+
+test("quotas : grisé au-delà de 30 minutes", () => {
+  const f = usageFns().get("usageStale");
+  assert.equal(f(iso(-30), NOW), false);
+  assert.equal(f(iso(-31), NOW), true);
+});
+
+test("quotas : une fenêtre null n'affiche pas sa barre", () => {
+  const p = usageFns();
+  p.get("renderUsage")({ fiveHour: null, sevenDay: { usedPercent: 9, resetsAt: iso(60) }, writtenAt: iso(-1) }, NOW);
+  const bars = ser(p.byId["usage-bars"]);
+  assert.match(bars, /Semaine/);
+  assert.doesNotMatch(bars, /Session/);
+  assert.equal(p.byId.usage.hidden, false);
+  assert.equal(p.byId.usage.classes.has("stale"), false);
+});
+
+test("quotas : donnée ancienne grisée, barre à largeur du pourcentage", () => {
+  const p = usageFns();
+  p.get("renderUsage")({ fiveHour: { usedPercent: 85, resetsAt: iso(60) }, sevenDay: null, writtenAt: iso(-45) }, NOW);
+  assert.equal(p.byId.usage.classes.has("stale"), true);
+  const bar = p.byId["usage-bars"].children[0].children[1];
+  assert.equal(bar.className, "bar high");
+  assert.equal(bar.children[0].style.width, "85%");
+  assert.match(ser(p.byId["usage-bars"]), /85 %/);
+});
+
+test("quotas : 204 masque le bloc, une erreur le laisse tel quel", async () => {
+  const body = JSON.stringify({ fiveHour: { usedPercent: 10, resetsAt: new Date(Date.now() + 3600e3).toISOString() }, sevenDay: null, writtenAt: new Date().toISOString() });
+  const p = page([ok("[]")], "", ok(body));
+  await p.tick();
+  assert.equal(p.byId.usage.hidden, false);
+  const q = page([ok("[]")]);
+  q.get("$")("usage").hidden = false;
+  await q.tick();
+  assert.equal(q.byId.usage.hidden, true);
+  const e = page([ok("[]")], "", { status: 500, body: "" });
+  e.get("$")("usage").hidden = false;
+  await e.tick();
+  assert.equal(e.byId.usage.hidden, false);
 });

@@ -2,12 +2,15 @@ package httpui
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -15,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/usage"
 )
 
 const validID = "0b6a3a52-1f2e-4c3d-9a8b-7c6d5e4f3a2b"
@@ -92,7 +96,7 @@ func TestSessionsJSON(t *testing.T) {
 		{ID: "11111111-1111-1111-1111-111111111111", ShortID: "aaaaaaaa", Name: "finie", Cwd: "/home/u/a", Kind: "background", State: "done", StartedAt: t0.Add(time.Hour)},
 		{ID: "22222222-2222-2222-2222-222222222222", ShortID: "bbbbbbbb", Name: "vivante", Cwd: "/home/u/b", Kind: "background", State: "working", Status: "waiting", WaitingFor: "permission", StartedAt: t0},
 	}}
-	rec := get(t, New(l, &fakeTranscripts{}, 300), "/api/sessions", nil)
+	rec := get(t, New(l, &fakeTranscripts{}, nil, 300), "/api/sessions", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d", rec.Code)
 	}
@@ -123,7 +127,7 @@ func TestSessionsJSON(t *testing.T) {
 }
 
 func TestSessionsListerError(t *testing.T) {
-	rec := get(t, New(&fakeLister{err: errors.New("claude a échoué")}, &fakeTranscripts{}, 300), "/api/sessions", nil)
+	rec := get(t, New(&fakeLister{err: errors.New("claude a échoué")}, &fakeTranscripts{}, nil, 300), "/api/sessions", nil)
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("code %d", rec.Code)
 	}
@@ -137,7 +141,7 @@ func TestSessionsListerError(t *testing.T) {
 }
 
 func TestForeignOriginRefused(t *testing.T) {
-	h := New(&fakeLister{}, &fakeTranscripts{}, 300)
+	h := New(&fakeLister{}, &fakeTranscripts{}, nil, 300)
 	for origin, want := range map[string]int{
 		"https://evil.example":                http.StatusForbidden,
 		"https://evil.example.localhost:8743": http.StatusForbidden,
@@ -158,7 +162,7 @@ func TestForeignOriginRefused(t *testing.T) {
 }
 
 func TestOriginComparisonIsASCIIOnly(t *testing.T) {
-	h := New(&fakeLister{}, &fakeTranscripts{}, 300)
+	h := New(&fakeLister{}, &fakeTranscripts{}, nil, 300)
 	for origin, want := range map[string]int{
 		"https://Kobo.lan:8743": http.StatusOK,
 		"https://Kobo.lan:8743": http.StatusForbidden, // signe Kelvin, qui se replie en « k »
@@ -182,7 +186,7 @@ func TestSecurityHeaders(t *testing.T) {
 		"Referrer-Policy":         "no-referrer",
 		"X-Content-Type-Options":  "nosniff",
 	}
-	h := New(&fakeLister{}, &fakeTranscripts{}, 300)
+	h := New(&fakeLister{}, &fakeTranscripts{}, nil, 300)
 	for _, c := range []struct {
 		target string
 		header map[string]string
@@ -225,7 +229,7 @@ func TestTranscriptSSE(t *testing.T) {
 		{Kind: "user", At: at, Text: "bonjour\n<b>", Offset: 100},
 		{Kind: "assistant", At: at, Text: "salut", Offset: 250},
 	}}
-	rec := get(t, New(&fakeLister{}, tr, 300), "/api/sessions/"+validID+"/transcript", nil)
+	rec := get(t, New(&fakeLister{}, tr, nil, 300), "/api/sessions/"+validID+"/transcript", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d", rec.Code)
 	}
@@ -249,7 +253,7 @@ func TestTranscriptSSE(t *testing.T) {
 }
 
 func TestTranscriptHeadersBeforeEvents(t *testing.T) {
-	srv := httptest.NewServer(New(&fakeLister{}, &fakeTranscripts{block: true}, 300))
+	srv := httptest.NewServer(New(&fakeLister{}, &fakeTranscripts{block: true}, nil, 300))
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
@@ -272,7 +276,7 @@ func TestTranscriptHeadersBeforeEvents(t *testing.T) {
 
 func TestTranscriptOpensWithComment(t *testing.T) {
 	release := make(chan struct{})
-	srv := httptest.NewServer(New(&fakeLister{}, &fakeTranscripts{release: release}, 300))
+	srv := httptest.NewServer(New(&fakeLister{}, &fakeTranscripts{release: release}, nil, 300))
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
@@ -316,7 +320,7 @@ func TestTranscriptResumeParams(t *testing.T) {
 		if c.lastEventID != "" {
 			header = map[string]string{"Last-Event-ID": c.lastEventID}
 		}
-		rec := get(t, New(&fakeLister{}, tr, 300), "/api/sessions/"+validID+"/transcript"+c.query, header)
+		rec := get(t, New(&fakeLister{}, tr, nil, 300), "/api/sessions/"+validID+"/transcript"+c.query, header)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%q/%q : code %d", c.query, c.lastEventID, rec.Code)
 		}
@@ -331,7 +335,7 @@ func TestTranscriptResumeParams(t *testing.T) {
 		if bad.lastEventID != "" {
 			header["Last-Event-ID"] = bad.lastEventID
 		}
-		rec := get(t, New(&fakeLister{}, &fakeTranscripts{}, 300), "/api/sessions/"+validID+"/transcript"+bad.query, header)
+		rec := get(t, New(&fakeLister{}, &fakeTranscripts{}, nil, 300), "/api/sessions/"+validID+"/transcript"+bad.query, header)
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("%q/%q : code %d, attendu 400", bad.query, bad.lastEventID, rec.Code)
 		}
@@ -341,7 +345,7 @@ func TestTranscriptResumeParams(t *testing.T) {
 func TestTranscriptBadID(t *testing.T) {
 	tr := &fakeTranscripts{}
 	for _, target := range []string{"/api/sessions/..%2F..%2Fx/transcript", "/api/sessions/nope/transcript"} {
-		if rec := get(t, New(&fakeLister{}, tr, 300), target, nil); rec.Code != http.StatusBadRequest {
+		if rec := get(t, New(&fakeLister{}, tr, nil, 300), target, nil); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s : code %d, attendu 400", target, rec.Code)
 		}
 	}
@@ -351,7 +355,7 @@ func TestTranscriptBadID(t *testing.T) {
 }
 
 func TestTranscriptMissing(t *testing.T) {
-	rec := get(t, New(&fakeLister{}, &fakeTranscripts{err: sessions.ErrNoTranscript}, 300), "/api/sessions/"+validID+"/transcript", nil)
+	rec := get(t, New(&fakeLister{}, &fakeTranscripts{err: sessions.ErrNoTranscript}, nil, 300), "/api/sessions/"+validID+"/transcript", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d", rec.Code)
 	}
@@ -362,7 +366,7 @@ func TestTranscriptMissing(t *testing.T) {
 }
 
 func TestPageHasNoUnsafeSinks(t *testing.T) {
-	rec := get(t, New(&fakeLister{}, &fakeTranscripts{}, 300), "/", nil)
+	rec := get(t, New(&fakeLister{}, &fakeTranscripts{}, nil, 300), "/", nil)
 	if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
 		t.Errorf("Content-Type %q", ct)
 	}
@@ -380,5 +384,63 @@ func TestPageHasNoUnsafeSinks(t *testing.T) {
 	}
 	if m := regexp.MustCompile(`(?i)(src|href)\s*=\s*["']?\s*https?://`).Find(page); m != nil {
 		t.Errorf("ressource externe : %q", m)
+	}
+}
+
+type fakeUsage struct {
+	snap usage.Snapshot
+	err  error
+}
+
+func (f *fakeUsage) Read(context.Context) (usage.Snapshot, error) { return f.snap, f.err }
+
+func TestUsageNoContent(t *testing.T) {
+	rec := get(t, New(&fakeLister{}, &fakeTranscripts{}, &fakeUsage{err: usage.ErrNoUsage}, 300), "/api/usage", nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("code %d", rec.Code)
+	}
+	if rec.Body.Len() != 0 {
+		t.Errorf("corps %q", rec.Body)
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Error("en-têtes de sécurité absents")
+	}
+}
+
+func TestUsageJSON(t *testing.T) {
+	t0 := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	u := &fakeUsage{snap: usage.Snapshot{
+		FiveHour:  &usage.Window{UsedPercent: 42.5, ResetsAt: t0.Add(2 * time.Hour)},
+		WrittenAt: t0,
+	}}
+	rec := get(t, New(&fakeLister{}, &fakeTranscripts{}, u, 300), "/api/usage", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{
+		"fiveHour":  map[string]any{"usedPercent": 42.5, "resetsAt": "2026-12-04T12:00:00Z"},
+		"sevenDay":  nil,
+		"writtenAt": "2026-12-04T10:00:00Z",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestUsageReadError(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	rec := get(t, New(&fakeLister{}, &fakeTranscripts{}, &fakeUsage{err: errors.New("json cassé")}, 300), "/api/usage", nil)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("code %d", rec.Code)
+	}
+	if !strings.Contains(buf.String(), "json cassé") {
+		t.Errorf("erreur non journalisée : %q", buf.String())
 	}
 }
