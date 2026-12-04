@@ -1093,12 +1093,12 @@ puis une PR dotfiles que Gabriel fusionne.
   et une fois par jour, le serveur rechargeant le certificat sans redémarrer : `GetCertificate`)
   (journalisé ; une nouvelle exception à accepter, à dire à Gabriel). Le certificat de Caddy
   disparaît : Gabriel accepte une exception une fois, à dire dans la ligne pour lui au déploiement.
-- **Mot de passe** : basic auth, utilisateur `gabriel`, hash bcrypt pris dans l'environnement
-  comme aujourd'hui pour Caddy (`CLAUDE_CHEF_UI_HASH`, format `$2…$`, coût 14) : **le mot de passe
-  actuel reste le même**. Le serveur refuse de démarrer sans hash valide (message clair).
-  Comparaison en temps constant (`subtle.ConstantTimeCompare` pour l'utilisateur,
-  `bcrypt.CompareHashAndPassword` pour le mot de passe) ; nouvelle dépendance `golang.org/x/crypto`
-  (bcrypt), à noter dans `CLAUDE.md`. Au coût 14, un bcrypt prend environ 1 s de CPU : le serveur
+- **Mot de passe** : basic auth, utilisateur `gabriel`, hash bcrypt pris dans l'environnement comme
+  aujourd'hui pour Caddy (`CLAUDE_CHEF_UI_HASH`, format `$2…$`, coût 14) : **le mot de passe actuel
+  reste le même**. Le serveur refuse de démarrer sans hash valide (message clair). Comparaison en
+  temps constant (`subtle.ConstantTimeCompare` pour l'utilisateur, `bcrypt.CompareHashAndPassword`
+  pour le mot de passe) ; nouvelle dépendance `golang.org/x/crypto` (bcrypt), à noter dans
+  `CLAUDE.md`. Au coût 14, un bcrypt est coûteux (durée à mesurer dans la PR) : le serveur
   **garde** en mémoire l'empreinte du dernier couple accepté (HMAC-SHA-256 avec une clé aléatoire
   tirée au démarrage), comparée en temps constant, et ne fait qu'un bcrypt à la fois (une rafale
   de requêtes parallèles ne lance pas N calculs). Le blocage se revérifie une fois le verrou pris
@@ -1141,26 +1141,35 @@ puis une PR dotfiles que Gabriel fusionne.
   sont refusés. La PR de code se fusionne et se redéploie localement comme les autres ; la version
   suivante retire `-socket` (PR à part, après l'application de la PR dotfiles). Ordre : PR de code
   fusionnée, tag de la version mineure suivante (accord du chef), puis PR dotfiles qui :
-  - **arrête et désactive Caddy dans un script `run_onchange_before_`**, tant que l'unité existe
-    encore (un `.chezmoiremove` passe avant les scripts `after` : `systemctl --user disable --now`
-    y échouerait sur une unité absente, `set -eu` arrêterait le script avant le redémarrage, le
-    lien `wants` resterait cassé et Caddy tiendrait encore le port 8743) ; à défaut, `stop ||
-    true`, `rm -f` du lien `wants`, `daemon-reload`, et seulement ensuite redémarrer ;
+  - **arrête Caddy dans le script `after`, juste avant de redémarrer `claude-chef-ui`** (après le
+    `go install`, pour que la page ne soit pas coupée pendant la compilation) : `.chezmoiremove`
+    passe avant les scripts `after` et l'unité n'existe plus sur le disque, mais elle reste chargée
+    jusqu'au `daemon-reload`. Donc `systemctl --user stop claude-chef-ui-caddy.service 2>/dev/null
+    || true`, `rm -f` du lien `default.target.wants/claude-chef-ui-caddy.service`, puis
+    `daemon-reload` (un `disable --now` échouerait sur l'unité absente et `set -eu` arrêterait le
+    script avant le redémarrage, Caddy tenant encore le port 8743). Ces lignes ne coûtent rien sur
+    une machine neuve (`chezmoi init --apply`, portable) ; la PR qui retire `-socket` les supprime ;
+  - **réduit `enable` et `restart` à `claude-chef-ui.service` seul** (le script finit aujourd'hui
+    par `enable` puis `restart` des deux unités : une fois l'unité Caddy retirée, `enable`
+    échouerait, `set -eu` arrêterait le script avant le redémarrage et la page resterait coupée) ;
   - retire le Caddyfile de claude-chef-ui et l'unité `claude-chef-ui-caddy`, et les supprime aussi
-    du disque (`.chezmoiremove`, après l'arrêt ci-dessus : retirer un fichier de la source chezmoi
+    du disque (`.chezmoiremove` : retirer un fichier de la source chezmoi
     ne le supprime pas de la cible), avec l'ancien `caddy.env` (secret) ; Caddy lui-même reste (il
     sert encore `claude-proxy`) ;
   - change l'unité `claude-chef-ui` (`-listen`, `EnvironmentFile` du hash ; `caddy.env`, lu
     seulement par `claude-chef-ui-caddy` (ni `claude-proxy` ni le service `tailscale serve` de
     dotfiles#19, fusionnée le 04/12 à 22 h 33, ne le lisent), renommé en gardant le même secret) et
     monte la version ;
-  - dans `run_onchange_after_claude-chef-ui.sh.tmpl`, retire les trois lignes qui ne se
-    rendraient plus (`include` du Caddyfile, `include` de `claude-chef-ui-caddy.service`,
-    `lookPath "caddy"`) et `command -v caddy … || exit 0`, et fait pointer le hash de `caddy.env`
-    vers le fichier renommé ;
+  - dans `run_onchange_after_claude-chef-ui.sh.tmpl`, retire les deux `include` qui ne se rendraient
+    plus (Caddyfile, `claude-chef-ui-caddy.service`), et `lookPath "caddy"` et
+    `command -v caddy … || exit 0`, devenus inutiles (Caddy reste installé pour `claude-proxy`, mais
+    ce script n'en dépend plus) ; la ligne du secret hache `.secrets/encrypted_claude_chef_ui_hash`,
+    pas `caddy.env` : rien à y changer ;
   - le service `tailscale serve` (dotfiles#19) vise déjà `https+insecure://localhost:8743` : rien
     à y changer.
-  Gabriel fusionne, puis `chezmoi apply` dans la session qui a son accord. Vérification sans
+  Gabriel fusionne, puis, dans la session qui a son accord, un `chezmoi apply` **complet** après
+  un `chezmoi diff` (ou `chezmoi status`) qui ne montre que cette PR : avec des cibles, chezmoi ne
+  lance ni les scripts ni `.chezmoiremove`. Vérification sans
   connaître le mot de passe : `version=` dans le journal (le serveur refuse de démarrer sans hash
   valide, donc le hash a été lu) ; `ss -ltnp 'sport = :8743'` montre `claude-chef-ui` et pas
   Caddy ; l'émetteur du certificat est l'auto-signé du serveur, pas « Caddy Local Authority » ;
@@ -1243,10 +1252,10 @@ migré ; ces points attendent jusque-là) :
   bleu `chip run` des sessions « travaille », source de confusion. Non vérifié par la relecture :
   fuzz sous Firefox, clavier et lecteur d'écran sur le `summary`.
 
-## Après la phase 2
+## Ordre de la suite
 
 Ordre fixé par Gabriel le 04/12 au soir, après les étapes des projets, le favicon et les petits
-défauts :
+défauts (la phase 2 se clôt par le serveur sans Caddy et le bureau, après la phase 3) :
 
 - Écritures depuis la page (marquer vu, repousser, priorité, notes par conversation ;
   `later/vue-web-ecrire-depuis-page`).
@@ -1301,8 +1310,9 @@ exemple après dotfiles#19) réinstalle l'ancienne version par-dessus le build l
 les sessions, chef compris ; le serveur, lui, tombe à son prochain redémarrage. Réparation :
 `go install` des deux binaires depuis `main` (procédure ci-dessous), puis redémarrage. Donc, après
 un tel déploiement : PR de version (CHANGELOG), tag annoté sur le commit de fusion, PR dotfiles qui
-monte la version (Gabriel fusionne), puis `chezmoi apply`. D'ici là, aucun `chezmoi apply` complet.
-Au 04/12 au soir : base v3 déployée (`ac290fb`), version épinglée `v0.3.0`, `v0.4.0` en cours (#50).
+monte la version (Gabriel fusionne), puis `chezmoi apply`. Au 04/12 au soir : `v0.4.0` taguée
+(#50) et épinglée (dotfiles#21, fusionnée à 22 h 40), `chezmoi apply` fait ; la version épinglée
+suit la base v3.
 Procédure (avec socket, jusqu'au serveur sans Caddy, Tâche 2.12, qui la change) : prendre
 `resources/chef-ui-local` ;
 `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui ./cmd/chef-board` ;
@@ -1319,8 +1329,8 @@ passation : `92c379c` (#38 à #41).
    `4696c6b` déployé le 04/12 au soir (accord de Gabriel dans cette session) ; étape 3 de la 2.10
    faite.
 2. ~~**Frictions**~~ (`later/vue-web-frictions`) : #47 fusionnée et déployée le 04/12 au soir
-   (`ac290fb`, base v3) ; FRICTIONS.md importé `--as chef` (43 frictions) ; le chef supprime le
-   fichier et met à jour `chef.md` par PR dotfiles.
+   (`ac290fb`, base v3) ; FRICTIONS.md importé `--as chef` (43 frictions) ; le chef a retiré le
+   fichier et mis à jour `chef.md` (dotfiles#20, fusionnée).
 3. **Étapes des projets** (Tâche 2.11, `later/vue-web-projets-etapes`), une PR après les
    frictions.
 4. **Favicon** pour la page (`later/vue-web-favicon`), une PR.
