@@ -49,7 +49,8 @@ Agent du chef : `dot_claude/agents/chef.md` de la source chezmoi (`~/.local/shar
 - Purge par le serveur, au démarrage puis toutes les heures : points fermés depuis plus de
   30 jours (`closed_at`), lignes `done` de plus de 30 jours (`at`), nombres journalisés.
 - Noms des champs JSON (sortie de la CLI et API du serveur) : ceux de `chef.md` (`createdAt`,
-  `sessionId`, `closedAt`…), plus `project` et `updatedAt`. Les deux adaptateurs écrivent chacun
+  `sessionId`, `closedAt`…), plus `project`, `updatedAt` et `id` (chaque entrée du tableau ;
+  une ligne de session porte `name`). Les deux adaptateurs écrivent chacun
   leur sérialisation (doublon accepté : ils pourront diverger) ; chacun teste ses noms contre
   cette liste.
 - Page : aucune ressource externe ; texte inséré par `textContent` ; Inter servie par le binaire
@@ -125,11 +126,16 @@ Une tâche = une branche `phase-2-N-<sujet>` et une PR dans ce dépôt (la 2.7 a
 dotfiles), relisible seule. Ordre et parallélisme :
 
 ```
-2.0a (liens cliquables) ──► 2.0b (outils lisibles, messages entre sessions) ──► avant la 2.5
+2.0a (liens) ──► 2.0b (outils, messages) ──► 2.0c (tableaux Markdown) ──► avant la 2.5
 2.1 ──► 2.2 ─────────────────────────┐
   └───► 2.3 ──► 2.4 ──► 2.5 ──► 2.6 ─┴─► 2.7 ──► 2.8 (bascule)
+                                         └─► 2.0d et retouches (après la 2.7)
 2.9 (bureau, à partir du 07/12, à part)
 ```
+
+Priorité de Gabriel (04/12, relayée par le chef, décidée) : d'abord une page qui fonctionne,
+proche de la maquette v2, avec le tableau migré. L'ordre est donc 2.4 → 2.5 → 2.6 → 2.7 → 2.8 ;
+la 2.0d et les retouches (« Retouches après la 2.7 ») viennent après la 2.7.
 
 La 2.0a part tout de suite, à côté de la 2.1, puis la 2.0b (même `index.html`) ; les deux sont
 fusionnées avant que la 2.5 ne commence. La 2.2 vient aussitôt après la 2.1 (l'essai du mode
@@ -137,19 +143,21 @@ auto se fait tôt), en parallèle de la 2.3. La 2.4 suit la 2.3 (mêmes fichiers
 et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`). Seul
 `CHANGELOG.md` peut entrer en conflit entre branches parallèles : rebaser.
 
-| Tâche | Livre | Vérifié par |
-|---|---|---|
-| 2.0a | URL brutes cliquables dans le transcript | tests node |
-| 2.0b | Appels d'outils résumés et regroupés, messages entre sessions | tests Go et node, captures |
-| 2.1 | Domaine `board`, adaptateur `sqlitestore` (schéma, migrations, transactions, purge, sonde, ouverture paresseuse) | tests Go sur base temporaire |
-| 2.2 | CLI `chef-board` (commandes, import), essai du mode auto | tests de bout en bout, essai réel |
-| 2.3 | Serveur : `/api/board`, flux, purge, `-db`, police | tests `httptest` |
-| 2.4 | Sous-agents en cours dans `/api/sessions` | tests sur fichiers temporaires |
-| 2.5 | Page : style, disposition B, barre latérale, carte de session | tests node, captures |
-| 2.6 | Page : le tableau | tests node, captures |
-| 2.7 | Essai de l'import sur une copie, `v0.3.0`, PR dotfiles | essai local, relecture de Gabriel |
-| 2.8 | Bascule à la maison | Gabriel regarde la page |
-| 2.9 | Bureau | essai avec Gabriel |
+| Tâche | Livre | Vérifié par | État |
+|---|---|---|---|
+| 2.0a | URL brutes cliquables dans le transcript | tests node | fusionnée (#22) |
+| 2.0b | Appels d'outils résumés et regroupés, messages entre sessions | tests Go et node, captures | fusionnée (#24) |
+| 2.0c | Tableaux Markdown dans les messages | tests node | fusionnée (#27) |
+| 2.0d | Messages entre sessions repliés sur un résumé d'une ligne, notes du harnais | tests node, captures | après la 2.7 |
+| 2.1 | Domaine `board`, adaptateur `sqlitestore` (schéma, migrations, transactions, purge, sonde, ouverture paresseuse) | tests Go sur base temporaire | fusionnée (#23) |
+| 2.2 | CLI `chef-board` (commandes, import), essai du mode auto | tests de bout en bout, essai réel | fusionnée (#26) |
+| 2.3 | Serveur : `/api/board`, flux, purge, `-db`, police | tests `httptest` | fusionnée (#25) |
+| 2.4 | Sous-agents en cours dans `/api/sessions` | tests sur fichiers temporaires | fusionnée (#28) |
+| 2.5 | Page : style, disposition B, barre latérale, carte de session | tests node, captures | en cours |
+| 2.6 | Page : le tableau | tests node, captures | |
+| 2.7 | Essai de l'import sur une copie, `v0.3.0`, PR dotfiles | essai local, relecture de Gabriel | |
+| 2.8 | Bascule à la maison | Gabriel regarde la page | |
+| 2.9 | Bureau | essai avec Gabriel | |
 
 Après chaque tâche fusionnée qui touche le serveur : redéploiement local (règle
 `web-view-live-deploy`, accord du moment 1) : `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go
@@ -183,15 +191,15 @@ Règles de découpe : une URL commence à `http://` ou `https://` et s'arrête a
 finales restent hors du lien ; une `)` finale reste hors du lien sauf si l'URL contient une `(`
 non fermée.
 
-- [ ] **Étape 1 : tests node** : `https://github.com/o/r/pull/20.` → lien sans le point, point
+- [x] **Étape 1 : tests node** : `https://github.com/o/r/pull/20.` → lien sans le point, point
   en texte ; `(voir https://ex.org/a)` → parenthèse hors du lien ;
   `https://fr.wikipedia.org/wiki/Go_(langage)` → parenthèse gardée ; `https://x.org/_a_*b*` →
   un seul lien entier, sans italique ; `javascript:alert(1)` et `ftp://x` → texte ; URL dans du
   code en ligne → texte ; URL dans une commande `!` → lien dans le `<pre>` ; `<a>` créé avec
   `target` et `rel`. Échec attendu.
-- [ ] **Étape 2 : implémenter** ; `mise run test-js` vert ; CHANGELOG (« les URL des messages
+- [x] **Étape 2 : implémenter** ; `mise run test-js` vert ; CHANGELOG (« les URL des messages
   sont cliquables »).
-- [ ] **Étape 3 :** `mise run lint`, `mise run test` (le test Go `TestPageHasNoUnsafeSinks` reste
+- [x] **Étape 3 :** `mise run lint`, `mise run test` (le test Go `TestPageHasNoUnsafeSinks` reste
   vert) ; PR en brouillon `phase-2-0-links`, relecture indépendante, corrections en commits
   séparés, PR prête, rapport au chef ; redéploiement local après fusion, avec une ligne à Gabriel
   (cliquer l'URL d'une PR dans un transcript).
@@ -287,7 +295,7 @@ et « Rapport de <nom> » (`handback`) sont des blocs à part, texte rendu en ma
 1 200 caractères (6 premières lignes puis « Voir tout »). Tout passe par `textContent` et
 `createElement`.
 
-- [ ] **Étape 1 : tests Go** (fixtures inventées) : `TestSummarize` (une ligne par outil du
+- [x] **Étape 1 : tests Go** (fixtures inventées) : `TestSummarize` (une ligne par outil du
   tableau, dont MCP et un outil inconnu), `TestSummarizeDetailTruncated`,
   `TestParseSendMessageIsPeerOut`, `TestParseMixedToolsAndSendMessage` (Bash, SendMessage, Read
   dans une ligne → `tool`, `peer-out`, `tool`, seul le dernier porte `Offset`),
@@ -296,16 +304,27 @@ et « Rapport de <nom> » (`handback`) sont des blocs à part, texte rendu en ma
   `TestParseOtherMetaHidden`,
   `TestFollowResumeAfterMultiEventLine` (reprise à l'`Offset` sans doublon) ;
   `TestTranscriptEventJSON` (`tools`, `peer`, `handback`). Échec attendu.
-- [ ] **Étape 2 : implémenter** ; tests verts.
-- [ ] **Étape 3 : tests node** : trois `tool` de suite → un groupe « 3 outils : Bash ×2, Read
+- [x] **Étape 2 : implémenter** ; tests verts.
+- [x] **Étape 3 : tests node** : trois `tool` de suite → un groupe « 3 outils : Bash ×2, Read
   ×1 » replié ; un quatrième arrive → « 4 outils » ; un `tool` sans `tools` (fin de tâche) coupe
   le groupe et n'est pas compté ; un `peer-in` coupe le groupe et s'affiche avec son expéditeur ;
   un `handback` s'affiche « Rapport de … » ; un appel seul sans groupe ; `peer-out` long replié
   avec « Voir tout ». Implémenter ; `mise run test-js` vert.
-- [ ] **Étape 4 :** capture (méthode des contraintes globales) ; lint et tests ; CHANGELOG ;
+- [x] **Étape 4 :** capture (méthode des contraintes globales) ; lint et tests ; CHANGELOG ;
   PR en brouillon `phase-2-0b-tools-messages`, relecture indépendante, corrections en commits
   séparés, PR prête, rapport au chef ; redéploiement local après fusion, avec une ligne à Gabriel
   (ouvrir le transcript du chef : groupes d'outils, messages reçus et envoyés).
+
+### Tâche 2.0c : tableaux Markdown (faite, #27)
+
+Les tableaux Markdown des messages sont rendus (alignements, formatage dans les cellules) ; un
+tableau large défile horizontalement. Ses suites sont dans « Retouches après la 2.7 ».
+
+### Tâche 2.0d : messages entre sessions repliés, notes du harnais
+
+Demandes de Gabriel (04/12) : un message entre sessions se replie sur un résumé d'une ligne ;
+les notes du harnais sont retirées ou discrètes. Faite après la 2.7 (voir « Retouches après la
+2.7 »).
 
 ### Tâche 2.1 : domaine `board` et adaptateur `sqlitestore`
 
@@ -447,7 +466,7 @@ func (l *Lazy) Purge(ctx, before time.Time) (points, done int, err error)
   CLI). Le `Store` courant est protégé par un mutex : `Read` (requêtes HTTP) et `Purge` (horaire)
   tournent pendant que `Watch` ferme et rouvre.
 
-- [ ] **Étape 1 : tests du domaine.** `TestParseIDRejects` (`""`, `a/b`, `a\nb`, 129 octets),
+- [x] **Étape 1 : tests du domaine.** `TestParseIDRejects` (`""`, `a/b`, `a\nb`, 129 octets),
   `TestParseTitleRejectsNewline`, `TestParsePriorityRange` (0 et 4 refusés), `TestParseDue`
   (`2026-12-04` accepté ; `12/04`, `2026-02-30` refusés), et sur le faux `Store` :
   `TestOpenPointRefusesExisting` (`ErrExists`), `TestOpenPointDefaultWhere` (`claude attach
@@ -457,8 +476,8 @@ func (l *Lazy) Purge(ctx, before time.Time) (points, done int, err error)
   `TestSetSessionUpdatedAtOnlyOnStateChange` (`Now` seul ne bouge pas `UpdatedAt`),
   `TestSetChefWordSetsWordAt`, `TestSetChefEmptyWordClears`, `TestImportRefusesNonEmpty`. Les
   lancer : échec (paquet absent).
-- [ ] **Étape 2 : implémenter le domaine** ; tests verts.
-- [ ] **Étape 3 : tests de l'adaptateur** (base dans `t.TempDir()`, intervalle de sonde 20 ms) :
+- [x] **Étape 2 : implémenter le domaine** ; tests verts.
+- [x] **Étape 3 : tests de l'adaptateur** (base dans `t.TempDir()`, intervalle de sonde 20 ms) :
   - `TestResolvePath` (les quatre niveaux de priorité) ;
   - `TestOpenCreatesPrivateFiles` : dossier `0700`, `board.db`, et `-wal`, `-shm` en `0600`
     vérifiés **pendant que le `Store` est ouvert**, après une écriture ;
@@ -480,8 +499,8 @@ func (l *Lazy) Purge(ctx, before time.Time) (points, done int, err error)
     par la CLI puis une écriture → `changed` appelé, `Read` rend le tableau ;
   - `TestLazySeesDeletion` : base supprimée pendant `Watch` → `changed` appelé, `Read` rend
     l'erreur ; base recréée → `changed` puis tableau neuf.
-- [ ] **Étape 4 : implémenter `sqlitestore`** ; tests verts ; `mise run lint`, `mise run test`.
-- [ ] **Étape 5 :** PR en brouillon `phase-2-1-board-store` (pas d'entrée CHANGELOG : rien de
+- [x] **Étape 4 : implémenter `sqlitestore`** ; tests verts ; `mise run lint`, `mise run test`.
+- [x] **Étape 5 :** PR en brouillon `phase-2-1-board-store` (pas d'entrée CHANGELOG : rien de
   visible), relecture indépendante, corrections en commits séparés, PR prête, rapport au chef.
 
 ### Tâche 2.2 : CLI `chef-board`
@@ -543,15 +562,15 @@ toute autre entrée invalide (titre et texte absents, titre multiligne, valeur f
 date illisible) est listée dans `Invalid` et rien n'est écrit, pour corriger l'export à la main.
 Le rapport imprime le compte par collection et les trois listes.
 
-- [ ] **Étape 1 : tests unitaires** : `parse_test.go` : `TestParsePointOpen` (tous les champs),
+- [x] **Étape 1 : tests unitaires** : `parse_test.go` : `TestParsePointOpen` (tous les champs),
   `TestParseRejectsUnknownFlag`, `TestParseRejectsMissingID`, `TestParseQueueSplitsCommas`
   (`a,b` → `["a","b"]`), `TestParseStdinDash` (`--context -`), `TestParseWordEmptyClears`
   (`--word ""` distinct d'absent) ; `import_test.go` (fixtures inventées) :
   `TestImportReportsUnknownFields` (`foo` et `meta/chef.pageSha256` listés),
   `TestImportDerivesMissingTitle`, `TestImportInvalidListsAll` (deux entrées invalides → deux
   lignes dans `Invalid`), `TestImportPriorityAsText`. Échec attendu.
-- [ ] **Étape 2 : implémenter `Parse` et `ReadExport`** ; tests verts.
-- [ ] **Étape 3 : tests de bout en bout** (`cmd/chef-board/main_test.go`, `-db` dans
+- [x] **Étape 2 : implémenter `Parse` et `ReadExport`** ; tests verts.
+- [x] **Étape 3 : tests de bout en bout** (`cmd/chef-board/main_test.go`, `-db` dans
   `t.TempDir()`) :
   - `TestPointLifecycle` : `point open` → `list points --open --json` le montre avec
     `createdAt` ; `point close --as <autre>` → code 1 et message qui nomme l'auteur ;
@@ -568,9 +587,9 @@ Le rapport imprime le compte par collection et les trois listes.
   - `TestImportIsAllOrNothing` : une entrée invalide → code 1, base toujours vide, l'entrée
     nommée ;
   - `TestImportRefusesNonEmptyBase`.
-- [ ] **Étape 4 : implémenter** `Execute` et `cmd/chef-board` ; tests verts ; `mise run lint`,
+- [x] **Étape 4 : implémenter** `Execute` et `cmd/chef-board` ; tests verts ; `mise run lint`,
   `mise run test` ; README et CHANGELOG.
-- [ ] **Étape 5 :** PR en brouillon `phase-2-2-chef-board`, relecture indépendante, corrections
+- [x] **Étape 5 :** PR en brouillon `phase-2-2-chef-board`, relecture indépendante, corrections
   en commits séparés, PR prête, rapport au chef.
 - [ ] **Étape 6 : essai du mode auto**, dès la fusion (accord du moment 1) : installer
   `chef-board` (`GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/chef-board`) ;
@@ -633,15 +652,15 @@ Comportement :
   purge `Purge(now - 30 jours)` au démarrage puis toutes les heures, sans erreur si la base
   manque ; journal `purge du tableau` avec `points=` et `faits=`.
 
-- [ ] **Étape 1 : tests** (`board_test.go`, faux `BoardSource` en mémoire) : `TestBoardJSON`
+- [x] **Étape 1 : tests** (`board_test.go`, faux `BoardSource` en mémoire) : `TestBoardJSON`
   (champs et noms attendus, points fermés exclus, priorité absente si 0), `TestBoardError` (502
   et message), `TestBroadcasterKeepsLatest` (le diffuseur seul : trois publications sans lecture,
   l'abonné ne reçoit que la dernière), `TestBoardStreamSendsInitialAndChanges` (`: ouvert`, puis
   un `event: board`, puis un `event: error` après un `changed` qui fait échouer `Read`, puis un
   `event: board`), `TestBoardRoutesAbsentWithoutSource`, `TestFontsServed` (type, cache, corps non
   vide), `TestSecurityHeaders` mis à jour (`font-src 'self'`).
-- [ ] **Étape 2 : implémenter** ; tests verts ; `mise run lint`, `mise run test` ; CHANGELOG.
-- [ ] **Étape 3 :** PR en brouillon `phase-2-3-board-server`, relecture indépendante,
+- [x] **Étape 2 : implémenter** ; tests verts ; `mise run lint`, `mise run test` ; CHANGELOG.
+- [x] **Étape 3 :** PR en brouillon `phase-2-3-board-server`, relecture indépendante,
   corrections en commits séparés, PR prête, rapport au chef ; redéploiement local après fusion.
 
 ### Tâche 2.4 : sous-agents en cours
@@ -679,15 +698,15 @@ vivantes (`Live()`), triés par `startedAt` ; tableau vide sinon. Si `Running` r
 `[]` pour cette session, avertissement journalisé au changement d'état seulement (comme le
 `Lister`).
 
-- [ ] **Étape 1 : tests** (arbre dans `t.TempDir()`, `os.Chtimes` pour les âges) :
+- [x] **Étape 1 : tests** (arbre dans `t.TempDir()`, `os.Chtimes` pour les âges) :
   `TestRunningSubagents` (un en cours rendu avec ses champs, `StartedAt` de la première ligne),
   `TestRunningSubagentsSkipsFinished`, `TestRunningSubagentsSkipsStale` (pas de `finished`,
   jsonl de 16 min → absent), `TestRunningSubagentsUnknownFormat` (`meta.json` tronqué →
   `Unknown`, un seul avertissement sur deux appels), `TestRunningSubagentsNoDir` (aucun dossier →
   vide, pas d'erreur) ; côté `httpui` : `TestSessionsIncludeSubagents` (vivante : liste ;
   arrêtée : `[]`, `Running` pas appelé ; erreur : `[]`).
-- [ ] **Étape 2 : implémenter** ; tests verts ; lint et tests ; CHANGELOG.
-- [ ] **Étape 3 :** PR en brouillon `phase-2-4-subagents`, relecture indépendante, corrections
+- [x] **Étape 2 : implémenter** ; tests verts ; lint et tests ; CHANGELOG.
+- [x] **Étape 3 :** PR en brouillon `phase-2-4-subagents`, relecture indépendante, corrections
   en commits séparés, PR prête, rapport au chef ; redéploiement local après fusion.
 
 ### Tâche 2.5 : page, style et barre latérale
@@ -729,14 +748,14 @@ Rendu (d'après la maquette v2 et la conception, « La page ») :
 - Zone principale : `#tableau` (par défaut ; le contenu du tableau arrive à la 2.6, ici un
   emplacement) ou `#<sessionId>` (transcript restylé). Le fragment d'URL garde la vue.
 
-- [ ] **Étape 1 : tests node** : `stateOf` (ligne `you` l'emporte sur `busy` ; sans ligne
+- [x] **Étape 1 : tests node** : `stateOf` (ligne `you` l'emporte sur `busy` ; sans ligne
   `waiting`/`busy`/`idle` traduits ; session non vivante → `stopped` même avec une ligne `run`),
   `joinSessions` (rattachement par id court puis par nom ; chef épinglé par nom et par
   `chefSessionId` ; session arrêtée avec ligne `run` dans `ended` ; ligne orpheline marquée ;
   `done` dans `ended`), `repoAndWorktree` (`/home/x/Projects/r/.claude/worktrees/w` → `r · w`,
   sans worktree → `r`), `parisDay("2026-12-04T23:30:00Z") === "2026-12-05"`.
-- [ ] **Étape 2 : implémenter** ; `mise run test-js` vert.
-- [ ] **Étape 3 : captures** (méthode des contraintes globales) ; comparer à la maquette v2 ;
+- [x] **Étape 2 : implémenter** ; `mise run test-js` vert.
+- [x] **Étape 3 : captures** (méthode des contraintes globales) ; comparer à la maquette v2 ;
   décrire les captures dans la PR (les images, faites sur données inventées, peuvent y être
   jointes).
 - [ ] **Étape 4 :** lint et tests (`TestPageHasNoUnsafeSinks` vert) ; CHANGELOG ; PR en
@@ -880,6 +899,31 @@ bascule ») :
 - [ ] **Étape 2 :** essai avec Gabriel ; le chef du bureau démarre et verse son board existant
   (cas 2 ou 3 de son démarrage ; cas 2 impossible sans outils `claude-artifacts` : il le dit et
   s'arrête) ; Gabriel regarde la page.
+
+## Retouches après la 2.7
+
+Après la 2.7, par petites PR (la priorité de Gabriel est la page fonctionnelle avec le tableau
+migré ; ces points attendent jusque-là) :
+
+- **2.0d** (demandes de Gabriel du 04/12) : messages entre sessions repliés sur un résumé d'une
+  ligne ; notes du harnais retirées ou rendues discrètes.
+- Tableaux Markdown : plafonner colonnes × lignes dans `renderTable` (18 Kio de texte peuvent
+  donner 9 M nœuds) ; cellules en trop ; renommer le test de `page_test.mjs` dont le nom trompe.
+- `summarize` : masquer `Authorization` et `Bearer` dans le détail d'un appel Bash.
+- Résumés d'outils vides (154 constatés : outils MCP à tableaux, `AskUserQuestion`).
+- `a_https://x` devient un lien.
+- Sous-agent relancé (`revivedAt` et `finished`) : peut-être caché à tort, à constater.
+- Page à 400 px : `main { min-height: 85vh }` laisse un panneau vide sous un transcript court.
+- Sous-agents en cours dans l'en-tête du transcript (comme la maquette v2).
+- Heures du transcript en heure de Paris par `parisTime` (`timeOf` et l'étiquette d'un message
+  dans `showEvent`, aujourd'hui `toLocaleTimeString`, au fuseau du navigateur).
+- Contraste AA : `--faint` est à 3,8 et les pastilles claires à 4,1–4,3, pour du texte de 12 px.
+- L'âge à côté de `now` vient de `updatedAt`, qui n'est posé que quand l'état de la ligne change :
+  il peut dater un `now` plus récent.
+- La carte doit appeler `repoAndWorktree` au lieu de recomposer « dépôt · worktree » elle-même.
+- L'`aria-controls` de `#side-toggle` pointe vers son propre ancêtre (`#side`).
+- La pastille du tableau (`#board-badge`) n'a pas d'intitulé accessible.
+- `#title-cwd` est entièrement en mono (la carte, elle, met le dépôt en sans-serif).
 
 ## Après la phase 2
 

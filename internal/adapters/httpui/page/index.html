@@ -5,178 +5,296 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sessions Claude</title>
 <style>
-/* Couleurs : Catppuccin (licence MIT), Latte en clair, Mocha en sombre. */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 :root {
   color-scheme: light;
-  --red: #d20f39; --peach: #fe640b; --green: #40a02b; --teal: #179299;
-  --sapphire: #209fb5; --blue: #1e66f5; --lavender: #7287fd; --mauve: #8839ef;
-  --text: #4c4f69; --subtext1: #5c5f77; --subtext0: #6c6f85;
-  --overlay1: #8c8fa1; --overlay0: #9ca0b0;
-  --surface1: #bcc0cc; --surface0: #ccd0da;
-  --base: #eff1f5; --mantle: #e6e9ef; --crust: #dce0e8;
-  --tint: 12%;
+  /* Verre dépoli et fond : réglages à l'essai. backdrop-filter n'est jamais animé. */
+  --glass: rgb(255 255 255 / .5);
+  --glass-card: rgb(255 255 255 / .58);
+  /* Panneau qui couvre du contenu défilant (quotas) : opaque, pour rester lisible. */
+  --glass-cover: rgb(250 246 249);
+  --glass-edge: rgb(255 255 255 / .62);
+  --glass-blur: 12px;
+  --glass-saturate: 110%;
+  --ground-1: #f8ece5;
+  --ground-2: #f0ebf7;
+  --ground-3: #e6f1ea;
+
+  --ink: #1d1f24;
+  --muted: #5b5f67;
+  --faint: #7c8089;
+  --line: rgb(40 36 50 / .11);
+  --code-bg: rgb(40 36 60 / .06);
+  --badge-ink: #fff;
+  /* États : orange t'attend, bleu travaille, violet attend, vert fini, neutre au repos. */
+  --you: #c2410c;
+  --run: #1d5fd1;
+  --hold: #6a5acd;
+  --done: #237a4b;
+  --idle: #6b6f76;
+  --err: #b42318;
   /* Codelia est une police sous licence installée localement : nommée seulement, jamais fournie. */
   --mono: "Codelia", monospace;
-  --sans: system-ui, -apple-system, "Segoe UI", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --sans: "Inter", system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --red: #f38ba8; --peach: #fab387; --green: #a6e3a1; --teal: #94e2d5;
-    --sapphire: #74c7ec; --blue: #89b4fa; --lavender: #b4befe; --mauve: #cba6f7;
-    --text: #cdd6f4; --subtext1: #bac2de; --subtext0: #a6adc8;
-    --overlay1: #7f849c; --overlay0: #6c7086;
-    --surface1: #45475a; --surface0: #313244;
-    --base: #1e1e2e; --mantle: #181825; --crust: #11111b;
-    --tint: 16%;
+    --glass: rgb(24 26 33 / .58);
+    --glass-card: rgb(255 255 255 / .045);
+    --glass-cover: rgb(30 30 39);
+    --glass-edge: rgb(255 255 255 / .08);
+    --ground-1: #2a201c;
+    --ground-2: #221d2f;
+    --ground-3: #182520;
+
+    --ink: #e9e7e3;
+    --muted: #a3a7ae;
+    --faint: #80848d;
+    --line: rgb(255 255 255 / .09);
+    --code-bg: rgb(255 255 255 / .06);
+    --badge-ink: #1a1b1f;
+    --you: #ff9a62;
+    --run: #82b3ff;
+    --hold: #ada2ff;
+    --done: #6cc895;
+    --idle: #9a9ea6;
+    --err: #ff8a80;
   }
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body {
   display: grid;
-  grid-template-columns: minmax(17rem, 23rem) 1fr;
-  background: var(--base);
-  color: var(--text);
+  grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px;
+  background: linear-gradient(135deg, var(--ground-1), var(--ground-2) 45%, var(--ground-3)) fixed;
+  color: var(--ink);
   font: 15px/1.5 var(--sans);
 }
-:focus-visible { outline: 2px solid var(--mauve); outline-offset: 2px; }
-
-/* Liste des sessions */
-nav {
-  overflow-y: auto;
-  background: var(--mantle);
-  border-right: 1px solid var(--crust);
-  padding: 1.1rem .75rem 2rem;
+:focus-visible { outline: 2px solid var(--run); outline-offset: 2px; }
+a { color: var(--run); }
+.glass {
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .05);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
-nav h1 {
-  margin: 0 .6rem .9rem;
+
+/* Barre latérale */
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 10px;
+}
+.side-head { display: flex; gap: 6px; align-items: center; }
+.nav {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.nav:hover { background: var(--glass-card); }
+.nav[aria-current="true"] { background: var(--glass-card); border-color: var(--line); }
+.badge {
+  margin-left: auto;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--you);
+  color: var(--badge-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#side-toggle {
+  display: none;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--glass-card);
+  color: var(--muted);
+  font: inherit;
   font-size: 13px;
   font-weight: 600;
-  color: var(--subtext0);
+  cursor: pointer;
 }
-#usage { margin: 0 .6rem 1rem; }
-#usage[hidden] { display: none; }
-#usage.stale { opacity: .5; }
-.quota { margin: 0 0 .6rem; }
-.quota-head { display: flex; justify-content: space-between; gap: .5rem; font-size: 12.5px; color: var(--subtext1); }
-.quota-head .pct { font-variant-numeric: tabular-nums; font-weight: 600; }
-.bar { height: 6px; margin: .25rem 0; border-radius: 3px; background: var(--surface0); overflow: hidden; }
-.bar > span { display: block; height: 100%; background: var(--blue); }
-.bar.high > span { background: var(--peach); }
-.bar.full > span { background: var(--red); }
-.quota-reset, #usage-age { font-size: 12px; color: var(--overlay1); }
-#list-error {
-  margin: 0 .25rem .8rem;
+#side-toggle::after { content: " ▴"; }
+#side-toggle[aria-expanded="false"]::after { content: " ▾"; }
+.error {
   padding: .55rem .7rem;
-  border-radius: 8px;
-  color: var(--red);
-  background: color-mix(in srgb, var(--red) var(--tint), var(--mantle));
+  border-radius: 10px;
+  color: var(--err);
+  background: color-mix(in srgb, var(--err) 10%, transparent);
   font-size: 13px;
   white-space: pre-wrap;
 }
-#list-error:empty { display: none; }
-.session {
-  display: grid;
-  grid-template-columns: .55rem 1fr auto;
-  column-gap: .6rem;
-  align-items: baseline;
+.error:empty { display: none; }
+.pin {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 2px 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+.pin::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+/* Piste minmax(0, 1fr) : une piste auto prendrait la largeur du texte nowrap le plus long. */
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.cards:empty { display: none; }
+
+/* Carte de session */
+.you { --st: var(--you); }
+.run { --st: var(--run); }
+.hold { --st: var(--hold); }
+.done { --st: var(--done); }
+.idle, .stopped { --st: var(--idle); }
+.card {
+  display: block;
   width: 100%;
-  text-align: left;
-  font: inherit;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--glass-card);
   color: inherit;
-  background: none;
-  border: 0;
-  border-radius: 8px;
-  padding: .55rem .6rem;
-  margin: 0 0 2px;
-  cursor: pointer;
+  font: inherit;
+  text-align: left;
 }
-.session:hover { background: color-mix(in srgb, var(--surface0) 55%, var(--mantle)); }
-.session[aria-current="true"] { background: var(--surface0); }
-.dot {
-  width: .55rem;
-  height: .55rem;
-  border-radius: 50%;
-  background: var(--overlay0);
-  align-self: center;
+button.card { cursor: pointer; }
+button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line)); }
+.card[aria-current="true"] {
+  background: color-mix(in srgb, var(--st) 11%, var(--glass-card));
+  border-color: color-mix(in srgb, var(--st) 38%, var(--line));
 }
-.dot.waiting { background: var(--peach); }
-.dot.busy { background: var(--blue); }
-.dot.idle { background: var(--green); }
-.name {
-  font-weight: 600;
+.card > span { display: block; }
+.card > .l1 { display: flex; align-items: center; gap: 8px; }
+.n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.l1 .chip { margin-left: auto; }
+.where {
+  margin-top: 1px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.age { font-size: 12px; color: var(--overlay1); font-variant-numeric: tabular-nums; }
-.meta {
-  grid-column: 2 / 4;
-  display: flex;
-  gap: .5rem;
-  min-width: 0;
-  font-size: 12.5px;
-  color: var(--subtext0);
-}
-.status.waiting { color: var(--peach); font-weight: 600; }
-.status.busy { color: var(--blue); }
-.status.idle { color: var(--green); }
-.short, .cwd { font-family: var(--mono); font-size: 12px; color: var(--overlay1); }
-.cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
-.waiting-for {
-  grid-column: 2 / 4;
-  justify-self: start;
-  margin-top: .35rem;
-  padding: .15rem .5rem;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--peach) calc(var(--tint) + 6%), var(--mantle));
-  color: var(--text);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-details { margin-top: 1rem; }
-summary {
-  cursor: pointer;
-  padding: .35rem .6rem;
-  border-radius: 6px;
   font-size: 13px;
-  color: var(--subtext0);
+  color: var(--muted);
 }
-summary:hover { color: var(--text); }
-#done .session { opacity: .8; }
-#empty { padding: .5rem .6rem; color: var(--subtext0); }
+.where .wt { font: 12.5px var(--mono); }
+.now { margin-top: 4px; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.now > * + * { margin-left: 6px; }
+.age { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pr { font-size: 12.5px; font-weight: 600; color: var(--run); }
+.waiting-for { font-weight: 600; color: var(--you); }
+.off { font-size: 12px; font-style: italic; color: var(--faint); }
+.subs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--line);
+}
+.sub { display: flex; gap: 7px; align-items: baseline; font-size: 12.5px; color: var(--muted); }
+.sub::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--run);
+  transform: translateY(-1px);
+}
+.sub b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--ink); }
+.sub .age { margin-left: auto; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--st) 14%, transparent);
+  color: var(--st);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.chip.stopped { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st) 45%, transparent); }
+.ended summary {
+  padding: 6px 4px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ended summary:hover { color: var(--ink); }
+.ended .cards { margin-top: 4px; opacity: .85; }
+#empty { padding: .5rem .6rem; color: var(--muted); }
 
-/* Transcript */
+/* Quotas, en bas de la barre latérale */
+/* Collés en bas de la barre qui défile, sur toute sa largeur (marges négatives sur son padding) ;
+   le fond couvre les cartes qui passent dessous. */
+#usage {
+  position: sticky;
+  bottom: -12px;
+  margin: auto -10px -12px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 16px 16px;
+  background: var(--glass-cover);
+}
+#usage.stale > * { opacity: .5; }
+.quota { margin: 0 0 .55rem; }
+.quota-head { display: flex; justify-content: space-between; gap: .5rem; font-size: 12.5px; color: var(--muted); }
+.quota-head .pct { font-weight: 600; font-variant-numeric: tabular-nums; }
+.bar { height: 6px; margin: .25rem 0; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: 3px; background: var(--run); }
+.bar.high > span { background: var(--you); }
+.bar.full > span { background: var(--err); }
+.quota-reset, #usage-age { font-size: 12px; color: var(--faint); }
+
+/* Zone principale */
 main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-header {
+.view { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.view-head {
   display: flex;
   gap: 1rem;
   align-items: center;
-  padding: .9rem 1.75rem;
-  border-bottom: 1px solid var(--surface0);
+  padding: 1rem 1.6rem .8rem;
+  border-bottom: 1px solid var(--line);
 }
-.heading { flex: 1; min-width: 0; }
+.view-head h1 { margin: 0; font-size: 24px; letter-spacing: -.01em; }
+.heading { display: flex; flex: 1; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; min-width: 0; }
 #title-name {
-  display: block;
-  font-size: 17px;
-  font-weight: 600;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -.01em;
 }
-#title-cwd {
-  display: block;
-  font-family: var(--mono);
-  font-size: 12.5px;
-  color: var(--subtext0);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#title-cwd:empty { display: none; }
-#conn { font-size: 12.5px; color: var(--subtext0); white-space: nowrap; }
+#title-state:empty, #title-cwd:empty { display: none; }
+#title-cwd { min-width: 0; overflow-wrap: anywhere; font: 13px var(--mono); color: var(--muted); }
+#conn { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
 #conn:empty { display: none; }
 #conn::before {
   content: "";
@@ -185,25 +303,29 @@ header {
   height: .45rem;
   margin-right: .4rem;
   border-radius: 50%;
-  background: var(--overlay0);
+  background: var(--idle);
   vertical-align: .05em;
 }
-#conn[data-state="live"]::before { background: var(--green); }
-#conn[data-state="retry"]::before { background: var(--peach); }
+#conn[data-state="live"]::before { background: var(--done); }
+#conn[data-state="retry"]::before { background: var(--you); }
+#board-error { margin: 1rem 1.6rem 0; }
+#board { padding: 1rem 1.6rem 2rem; overflow-y: auto; }
+.placeholder { margin: 0; color: var(--muted); }
 
-#transcript { flex: 1; overflow-y: auto; padding: 1.5rem 1.75rem 3rem; }
+/* Transcript */
+#transcript { flex: 1; overflow-y: auto; padding: 1.3rem 1.6rem 3rem; }
 #transcript > * { max-width: 84ch; }
-.ev { margin: 0 0 1.25rem; }
+.ev { margin: 0 0 1.1rem; }
 .ev .label {
   display: flex;
   gap: .6rem;
   align-items: baseline;
-  margin-bottom: .3rem;
+  margin-bottom: .25rem;
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--subtext1);
+  color: var(--muted);
 }
-.ev .time { font-weight: 400; color: var(--overlay1); font-variant-numeric: tabular-nums; }
+.ev .time { font-weight: 400; color: var(--faint); font-variant-numeric: tabular-nums; }
 .ev .text {
   margin: 0;
   font-family: var(--mono);
@@ -211,9 +333,9 @@ header {
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: var(--text);
+  color: var(--ink);
 }
-.ev .text.md { white-space: normal; }
+.ev .text.md { white-space: normal; font-family: var(--sans); font-size: 15px; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
 .md p, .md ul, .md ol, .md blockquote, .md pre, .md .table-wrap { margin: .6em 0; }
@@ -221,132 +343,153 @@ header {
 .md ul, .md ol { padding-left: 1.6em; }
 .md li > ul, .md li > ol { margin: 0; }
 /* code et pre ont la police monospace du navigateur, ils n'héritent pas de .ev .text. */
-.md code, .md pre { font-family: var(--mono); }
-.md blockquote { padding-left: .8em; border-left: 3px solid var(--surface1); color: var(--subtext1); }
+.md code, .md pre { font-family: var(--mono); font-size: .9em; }
+.md blockquote { padding-left: .8em; border-left: 3px solid var(--line); color: var(--muted); }
 .md blockquote p { margin: .3em 0; }
-.md code { padding: .05em .3em; border-radius: 4px; background: var(--surface0); }
+.md code { padding: .05em .35em; border-radius: 5px; background: var(--code-bg); }
 .md pre {
   padding: .6rem .8rem;
   border-radius: 8px;
-  background: var(--mantle);
+  background: var(--code-bg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 /* Un tableau large défile dans son conteneur au lieu d'élargir la page. */
 .md .table-wrap { overflow-x: auto; }
 /* overflow-wrap: anywhere hérité du texte écraserait les colonnes au lieu de faire défiler. */
-.md table { border-collapse: collapse; font-size: .95em; overflow-wrap: normal; }
-.md th, .md td { padding: .3em .7em; border: 1px solid var(--surface1); vertical-align: top; text-align: left; }
-.md th { background: var(--mantle); font-weight: 700; }
-.ev.user .label { color: var(--lavender); }
+.md table { border-collapse: collapse; font-size: .93em; overflow-wrap: normal; }
+.md th, .md td { padding: .3em .7em; border: 1px solid var(--line); vertical-align: top; text-align: left; }
+.md th { background: var(--code-bg); font-weight: 700; }
+.ev.user .label { color: var(--run); }
 .ev.user .text {
-  padding: .7rem .9rem;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--lavender) var(--tint), var(--base));
+  padding: .6rem .9rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--run) 9%, var(--glass-card));
 }
-.ev.assistant .label { color: var(--mauve); }
-.ev.tool { margin-bottom: .8rem; padding-left: .8rem; border-left: 2px solid var(--teal); }
-.ev.tool .label { color: var(--teal); font-weight: 500; }
-.ev.tool .text { font-size: 12.5px; color: var(--subtext0); }
+.ev.assistant .text {
+  padding: .6rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--glass-card);
+}
+.ev.tool { margin-bottom: .8rem; padding-left: .8rem; border-left: 2px solid var(--line); }
+.ev.tool .label { font-weight: 500; }
+.ev.tool .text { font-size: 12.5px; color: var(--muted); }
 /* Appels d'outils : une ligne par appel, groupés quand ils se suivent. */
 .ev.calls {
   margin-bottom: .8rem;
   padding-left: .8rem;
-  border-left: 2px solid var(--teal);
+  border-left: 2px solid var(--line);
   font-family: var(--mono);
   font-size: 12.5px;
-  color: var(--subtext0);
+  color: var(--muted);
 }
 .calls details { margin: 0; }
 .calls summary {
   padding: .1rem .2rem;
-  font-size: inherit;
-  color: inherit;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
 }
+.calls summary:hover { color: var(--ink); }
 .calls details[open] > summary { white-space: normal; overflow-wrap: anywhere; }
-.calls .count, .calls .tool-name { color: var(--teal); font-weight: 600; }
-.calls .time { margin-right: .6rem; font-family: var(--sans); font-size: 12px; color: var(--overlay1); font-variant-numeric: tabular-nums; }
+.calls .count, .calls .tool-name { color: var(--ink); font-weight: 600; }
+.calls .time { margin-right: .6rem; font-family: var(--sans); font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .calls .list { padding: .1rem 0 .2rem 1rem; }
 .calls .detail {
   margin: .2rem 0 .5rem 1.1rem;
   padding: .5rem .7rem;
   max-height: 24rem;
   overflow: auto;
-  border-radius: 6px;
-  background: var(--mantle);
+  border-radius: 8px;
+  background: var(--code-bg);
   font: 12px/1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: var(--text);
+  color: var(--ink);
 }
 
 /* Messages entre sessions. */
 .ev.peer {
   padding: .6rem .9rem;
-  border-left: 3px solid var(--sapphire);
-  border-radius: 0 10px 10px 0;
-  background: color-mix(in srgb, var(--sapphire) calc(var(--tint) - 4%), var(--base));
+  border-left: 3px solid var(--hold);
+  border-radius: 0 12px 12px 0;
+  background: color-mix(in srgb, var(--hold) 8%, transparent);
 }
-.ev.peer .label { color: var(--sapphire); }
+.ev.peer .label { color: var(--hold); }
 .ev.peer-out {
-  border-left-color: var(--overlay1);
-  background: color-mix(in srgb, var(--overlay1) calc(var(--tint) - 4%), var(--base));
+  border-left-color: var(--faint);
+  background: color-mix(in srgb, var(--faint) 8%, transparent);
 }
-.ev.peer-out .label { color: var(--subtext1); }
+.ev.peer-out .label { color: var(--muted); }
 .more {
   margin-top: .4rem;
   padding: 0;
   border: 0;
   background: none;
+  color: var(--run);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  color: var(--blue);
   cursor: pointer;
 }
 .more:hover { text-decoration: underline; }
 
-.note {
-  margin: 0 0 1.25rem;
-  font-size: 13px;
-  font-style: italic;
-  color: var(--overlay1);
-}
+.note { margin: 0 0 1.1rem; font-size: 13px; font-style: italic; color: var(--faint); }
 
+/* Écran étroit : la barre latérale passe au-dessus, repliable ; la page défile en entier. */
 @media (max-width: 720px) {
-  body { grid-template-columns: 1fr; grid-template-rows: 42vh 1fr; }
-  nav { border-right: 0; border-bottom: 1px solid var(--crust); }
-  header, #transcript { padding-left: 1rem; padding-right: 1rem; }
+  html, body { height: auto; }
+  body { display: block; padding: 8px; }
+  aside { margin-bottom: 8px; overflow: visible; }
+  #usage { position: static; }
+  #side-toggle { display: inline-block; }
+  aside.folded > :not(.side-head) { display: none; }
+  main { min-height: 85vh; }
+  .view-head { padding: .8rem 1rem; }
+  #transcript, #board { padding-left: 1rem; padding-right: 1rem; overflow: visible; }
+  #board-error { margin: 1rem 1rem 0; }
 }
 </style>
 </head>
 <body>
-<nav>
-  <h1>Sessions Claude</h1>
+<aside id="side" class="glass">
+  <div class="side-head">
+    <a id="nav-board" class="nav" href="#tableau">Tableau<span id="board-badge" class="badge" hidden></span></a>
+    <button id="side-toggle" type="button" aria-expanded="true" aria-controls="side">Sessions</button>
+  </div>
+  <div id="list-error" class="error"></div>
+  <div id="chef"></div>
+  <div id="pin" class="pin" hidden>autres sessions</div>
+  <div id="live" class="cards"></div>
+  <details id="done-group" class="ended" hidden>
+    <summary id="done-summary">Terminées</summary>
+    <div id="done" class="cards"></div>
+  </details>
+  <div id="empty" hidden>Aucune session.</div>
   <div id="usage" hidden>
     <div id="usage-bars"></div>
     <div id="usage-age"></div>
   </div>
-  <div id="list-error"></div>
-  <div id="live"></div>
-  <details id="done-group">
-    <summary id="done-summary">Terminées</summary>
-    <div id="done"></div>
-  </details>
-  <div id="empty" hidden>Aucune session.</div>
-</nav>
+</aside>
 <main>
-  <header>
-    <div class="heading">
-      <span id="title-name"></span>
-      <span id="title-cwd"></span>
-    </div>
-    <span id="conn"></span>
-  </header>
-  <div id="transcript"></div>
+  <section id="board-view" class="glass view">
+    <header class="view-head"><h1>Tableau</h1></header>
+    <div id="board-error" class="error"></div>
+    <div id="board"><p class="placeholder">Le contenu du tableau s'affichera ici.</p></div>
+  </section>
+  <section id="session-view" class="glass view" hidden>
+    <header class="view-head">
+      <div class="heading">
+        <span id="title-name"></span>
+        <span id="title-state"></span>
+        <span id="title-cwd"></span>
+      </div>
+      <span id="conn"></span>
+    </header>
+    <div id="transcript"></div>
+  </section>
 </main>
 <script>
 "use strict";
@@ -359,20 +502,19 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-const STATUS = { waiting: "en attente", busy: "occupée", idle: "inactive" };
-const STATE = { done: "terminée", working: "en cours" };
 const KIND = { user: "Utilisateur", command: "Utilisateur", assistant: "Claude", tool: "Outil" };
 
+// Fragment de la vue du tableau ; tout autre fragment désigne une session.
+const BOARD_VIEW = "tableau";
+const viewOf = (hash) => (hash.slice(1) === BOARD_VIEW ? "" : hash.slice(1));
+
 let sessions = [];
+let board = null;
+let joined = { chef: null, live: [], ended: [] };
 let listText = null;
 let loaded = false;
-let selected = location.hash.slice(1);
+let selected = viewOf(location.hash);
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-// La page ne connaît pas $HOME : on raccourcit les dossiers personnels usuels.
-function shortCwd(cwd) {
-  return cwd.replace(/^\/home\/[^/]+(?=\/|$)/, "~").replace(/^\/root(?=\/|$)/, "~");
-}
 
 function age(iso, now = Date.now()) {
   const s = Math.max(0, (now - Date.parse(iso)) / 1000);
@@ -388,6 +530,29 @@ const STALE_AFTER_MS = 30 * 60 * 1000;
 const PARIS_DAY = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", year: "numeric", month: "numeric", day: "numeric" });
 const PARIS_TIME = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
 const PARIS_DATE = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "2-digit", month: "2-digit" });
+const PARIS_PARTS = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
+function parisParts(iso) {
+  return Object.fromEntries(PARIS_PARTS.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+}
+
+const validDate = (iso) => Number.isFinite(Date.parse(iso));
+
+// Jour civil de Paris, "AAAA-MM-JJ" : celui de « Fait aujourd'hui », pas le jour UTC. "" pour une
+// date illisible.
+function parisDay(iso) {
+  if (!validDate(iso)) return "";
+  const p = parisParts(iso);
+  return p.year + "-" + p.month + "-" + p.day;
+}
+
+function parisTime(iso) {
+  if (!validDate(iso)) return "";
+  const p = parisParts(iso);
+  return p.hour + ":" + p.minute;
+}
 
 function formatPercent(p) {
   return Math.round(p) + " %";
@@ -462,46 +627,182 @@ async function refreshUsage() {
   }
 }
 
-function sessionItem(s) {
-  const b = el("button", "session");
-  b.type = "button";
-  b.setAttribute("aria-current", String(s.sessionId === selected));
-  b.addEventListener("click", () => { location.hash = s.sessionId; });
+// État d'une carte : la ligne du tableau l'emporte, sinon claude agents ; une session qui ne tourne
+// plus est arrêtée quoi que dise sa ligne.
+const STATES = { you: "t'attend", run: "travaille", hold: "attend", done: "finie", idle: "au repos", stopped: "arrêtée" };
+const LINE_STATES = new Set(["you", "run", "hold", "done"]);
+const FROM_STATUS = new Map([["waiting", "you"], ["busy", "run"], ["idle", "idle"]]);
+const stateNamed = (key) => ({ key, label: STATES[key] });
 
-  const status = s.live ? s.status : "";
-  b.append(el("span", "dot " + status));
-  b.append(el("span", "name", s.name || "(sans nom)"));
-  const a = el("span", "age", age(s.startedAt));
-  a.dataset.startedAt = s.startedAt;
-  b.append(a);
+function stateOf(s, line) {
+  if (s && !s.live) return stateNamed("stopped");
+  if (line && LINE_STATES.has(line.state)) return stateNamed(line.state);
+  return stateNamed((s && FROM_STATUS.get(s.status)) || "idle");
+}
 
-  const meta = el("span", "meta");
-  const label = s.live ? (STATUS[s.status] || s.status) : (STATE[s.state] || s.state);
-  meta.append(el("span", "status " + status, label));
-  if (s.shortId) meta.append(el("span", "short", s.shortId));
-  // direction: rtl garde la fin du chemin visible ; l'isolat garde le texte dans l'ordre.
-  const cwd = el("span", "cwd");
-  cwd.append(el("bdi", "", shortCwd(s.cwd)));
-  meta.append(cwd);
-  b.append(meta);
+const lastPart = (path) => (path || "").replace(/\/+$/, "").split("/").pop();
 
-  if (s.waitingFor) b.append(el("span", "waiting-for", s.waitingFor));
+// Dépôt et worktree : derniers éléments du dossier et du worktree (celui de la ligne du tableau,
+// sinon celui du dossier s'il est sous .claude/worktrees) ; wt vide s'il n'y en a pas.
+function repoParts(cwd, worktree) {
+  const m = /^(.*)\/\.claude\/worktrees\/([^/]+)/.exec(cwd || "");
+  const repo = lastPart(m ? m[1] : cwd);
+  const wt = lastPart(worktree) || (m ? m[2] : "");
+  return { repo, wt: wt === repo ? "" : wt };
+}
+
+// « dépôt · worktree ».
+function repoAndWorktree(cwd, worktree) {
+  const { repo, wt } = repoParts(cwd, worktree);
+  return wt ? repo + " · " + wt : repo;
+}
+
+// Rattache les lignes du tableau aux sessions de claude agents (id court, sinon nom) et range les
+// cartes : celle du chef, les vivantes, les terminées (sessions arrêtées et lignes done).
+function joinSessions(agents, lines, chef) {
+  const free = new Set(agents);
+  const take = (match) => {
+    const a = agents.find((x) => free.has(x) && match(x));
+    if (a) free.delete(a);
+    return a;
+  };
+  const lineOf = new Map();
+  const unmatched = [];
+  for (const l of lines) {
+    const a = l.sessionId && take((x) => x.shortId === l.sessionId || x.sessionId === l.sessionId);
+    if (a) lineOf.set(a, l);
+    else unmatched.push(l);
+  }
+  const orphans = [];
+  // Par nom, une session vivante d'abord : une session arrêtée peut porter le même nom.
+  for (const l of unmatched) {
+    const a = take((x) => x.live && x.name === l.name) || take((x) => x.name === l.name);
+    if (a) lineOf.set(a, l);
+    else orphans.push(l);
+  }
+
+  // Un chefSessionId périmé (session arrêtée) ne l'emporte pas sur une session chef vivante.
+  const chefId = chef && chef.chefSessionId;
+  const isChefId = (a) => Boolean(chefId) && (a.shortId === chefId || a.sessionId === chefId);
+  const chefAgent =
+    agents.find((a) => a.live && isChefId(a)) ||
+    agents.find((a) => a.live && a.name === "chef") ||
+    agents.find(isChefId);
+  const card = (a, l) => {
+    const { repo, wt } = repoParts(a ? a.cwd : l.repo, l && l.worktree);
+    return {
+      name: a ? a.name || "(sans nom)" : l.name,
+      session: a,
+      line: l,
+      state: stateOf(a, l),
+      repo,
+      wt,
+      where: wt ? repo + " · " + wt : repo,
+      now: (l && l.now) || "",
+      nowAt: (l && l.updatedAt) || "",
+      pr: (l && l.pr) || "",
+      offView: !a,
+    };
+  };
+
+  const out = { chef: null, live: [], ended: [] };
+  for (const a of agents) {
+    const c = card(a, lineOf.get(a) || null);
+    if (a === chefAgent) {
+      // La ligne du chef vit dans meta/chef : son mot tient lieu de « now ».
+      if (!c.now && chef && chef.word) Object.assign(c, { now: chef.word, nowAt: chef.wordAt || "" });
+      out.chef = c;
+    } else {
+      (a.live && c.state.key !== "done" ? out.live : out.ended).push(c);
+    }
+  }
+  for (const l of orphans) {
+    const c = card(null, l);
+    (c.state.key === "done" ? out.ended : out.live).push(c);
+  }
+  return out;
+}
+
+const chip = (state) => el("span", "chip " + state.key, state.label);
+
+function ageSpan(iso) {
+  const a = el("span", "age", age(iso));
+  a.dataset.at = iso;
+  return a;
+}
+
+function prLabel(pr) {
+  const m = /\/pull\/(\d+)/.exec(pr);
+  // Espace insécable : « PR » et son numéro ne se séparent pas en fin de ligne.
+  return "PR\u00a0" + (m ? "#" + m[1] : pr);
+}
+
+// Carte : nom et état ; dépôt · worktree ; now et son âge, PR, waitingFor ; sous-agents en cours.
+// Une ligne sans session n'a pas de transcript : la carte n'est pas cliquable.
+function sessionCard(c) {
+  const id = c.session && c.session.sessionId;
+  const b = el(id ? "button" : "div", "card " + c.state.key);
+  if (id) {
+    b.type = "button";
+    b.setAttribute("aria-current", String(id === selected));
+    b.addEventListener("click", () => { location.hash = id; });
+  }
+  const l1 = el("span", "l1");
+  l1.append(el("span", "n", c.name), chip(c.state));
+  b.append(l1);
+  if (c.repo || c.wt) {
+    const where = el("span", "where");
+    where.append(document.createTextNode(c.wt ? c.repo + " · " : c.repo));
+    if (c.wt) where.append(el("span", "wt", c.wt));
+    b.append(where);
+  }
+
+  const now = el("span", "now");
+  if (c.now) now.append(el("span", "", c.now));
+  if (c.now && c.nowAt) now.append(ageSpan(c.nowAt));
+  if (c.pr) now.append(el("span", "pr", prLabel(c.pr)));
+  if (c.session && c.session.waitingFor) now.append(el("span", "waiting-for", c.session.waitingFor));
+  if (c.offView) now.append(el("span", "off", "hors de la vue agents"));
+  if (now.hasChildNodes()) b.append(now);
+
+  const subs = (c.session && c.session.subagents) || [];
+  if (subs.length) {
+    const box = el("span", "subs");
+    for (const s of subs) {
+      const row = el("span", "sub");
+      row.append(el("b", "", s.unknown ? "format inconnu" : s.description || s.type || "sous-agent"), ageSpan(s.startedAt));
+      box.append(row);
+    }
+    b.append(box);
+  }
   return b;
 }
 
+// Les cartes ne sont reconstruites que si ce qu'elles montrent a changé : un événement du tableau
+// qui ne touche que les points ne doit pas faire perdre le focus clavier.
+let shown = null;
+
 function renderList() {
-  const live = sessions.filter((s) => s.live);
-  const done = sessions.filter((s) => !s.live);
-  $("live").replaceChildren(...live.map(sessionItem));
-  $("done").replaceChildren(...done.map(sessionItem));
-  $("done-summary").textContent = "Terminées (" + done.length + ")";
-  $("done-group").hidden = done.length === 0;
-  $("empty").hidden = !loaded || sessions.length > 0;
+  joined = joinSessions(sessions, board ? board.sessions : [], board ? board.chef : {});
+  const key = JSON.stringify([selected, loaded, joined]);
+  if (key === shown) {
+    updateAges();
+    return;
+  }
+  shown = key;
+  const { chef, live, ended } = joined;
+  $("chef").replaceChildren(...(chef ? [sessionCard(chef)] : []));
+  $("pin").hidden = !chef || live.length === 0;
+  $("live").replaceChildren(...live.map(sessionCard));
+  $("done").replaceChildren(...ended.map(sessionCard));
+  $("done-summary").textContent = "Terminées (" + ended.length + ")";
+  $("done-group").hidden = ended.length === 0;
+  $("empty").hidden = !loaded || live.length + ended.length > 0 || chef !== null;
   updateTitle();
 }
 
 function updateAges() {
-  for (const a of document.querySelectorAll(".age")) a.textContent = age(a.dataset.startedAt);
+  for (const a of document.querySelectorAll(".age")) a.textContent = age(a.dataset.at);
 }
 
 // La liste n'est reconstruite que si elle a changé : la reconstruire perdrait un clic en cours
@@ -531,14 +832,56 @@ async function refreshList() {
 }
 
 function updateTitle() {
-  const s = sessions.find((x) => x.sessionId === selected);
-  if (!selected) {
-    $("title-name").textContent = "Choisis une session dans la liste.";
-  } else {
-    $("title-name").textContent = s ? (s.name || "(sans nom)") : selected;
-  }
-  $("title-cwd").textContent = s ? shortCwd(s.cwd) : "";
+  if (!selected) return;
+  const all = [joined.chef, ...joined.live, ...joined.ended];
+  const c = all.find((x) => x && x.session && x.session.sessionId === selected);
+  $("title-name").textContent = c ? c.name : selected;
+  $("title-state").replaceChildren(...(c ? [chip(c.state)] : []));
+  $("title-cwd").textContent = c ? c.where : "";
 }
+
+// Tableau du chef : poussé en entier par /api/board/stream. Son contenu arrive à la tâche 2.6 ;
+// ici, la pastille des points ouverts et les cartes de session.
+function renderBoard() {
+  const n = board ? board.points.filter((p) => p.open).length : 0;
+  $("board-badge").textContent = String(n);
+  $("board-badge").hidden = n === 0;
+}
+
+const CLOSED = 2;
+
+function openBoard() {
+  const es = new EventSource("/api/board/stream");
+  es.addEventListener("board", (e) => {
+    let b;
+    try { b = JSON.parse(e.data); } catch (_) { return; }
+    board = b;
+    $("board-error").textContent = "";
+    renderBoard();
+    renderList();
+  });
+  // Le serveur envoie « event: error » avec un message ; une coupure déclenche aussi « error », sans
+  // données. EventSource reprend seul une coupure, mais abandonne sur une réponse non 200.
+  es.addEventListener("error", (e) => {
+    if (e.data) {
+      let msg = e.data;
+      try { msg = JSON.parse(e.data).error || msg; } catch (_) { /* message brut */ }
+      $("board-error").textContent = "Tableau indisponible : " + msg;
+    } else if (es.readyState === CLOSED) {
+      es.close();
+      setTimeout(openBoard, 5000);
+    }
+  });
+}
+
+// Écran étroit : la barre latérale, au-dessus de la page, se replie ; elle se replie seule quand
+// une session est choisie, pour que le transcript vienne en haut.
+const NARROW = "(max-width: 720px)";
+function fold(folded) {
+  $("side-toggle").setAttribute("aria-expanded", String(!folded));
+  $("side").classList.toggle("folded", folded);
+}
+$("side-toggle").addEventListener("click", () => fold(!$("side").classList.contains("folded")));
 
 // Flux du transcript.
 const view = $("transcript");
@@ -1105,12 +1448,16 @@ function openStream() {
 }
 
 function select() {
-  selected = location.hash.slice(1);
+  selected = viewOf(location.hash);
   closeStream();
   lastId = null;
   clearView();
   setConn("");
+  $("board-view").hidden = Boolean(selected);
+  $("session-view").hidden = !selected;
+  $("nav-board").setAttribute("aria-current", String(!selected));
   renderList();
+  if (selected && window.matchMedia && window.matchMedia(NARROW).matches) fold(true);
   if (selected && !SESSION_ID.test(selected)) {
     note("Session inconnue.");
     return;
@@ -1119,6 +1466,8 @@ function select() {
 }
 
 window.addEventListener("hashchange", select);
+renderBoard();
+openBoard();
 refreshList();
 refreshUsage();
 select();
