@@ -1160,6 +1160,20 @@ test("tableau : un groupe de Plus tard daté à venir est replié comme les autr
   assert.deepEqual(texts(descendants(sec, "title")), []);
 });
 
+test("tableau : Plus tard, l'échéance suit le jour de Paris, pas le jour UTC", () => {
+  const p = page([ok("[]")]);
+  const b = sampleBoard();
+  b.later = [
+    { id: "d1", kind: "commitment", title: "Demain à Paris", due: "2026-12-06", project: "Jardin" },
+    { id: "i1", kind: "idea", title: "Idée", project: "Jardin" },
+  ];
+  p.board.on.board({ data: JSON.stringify(b) });
+  // 23:30Z le 05 : déjà le 06 à Paris.
+  p.get("renderBoard")(Date.parse("2026-12-05T23:30:00Z"));
+  const [sec] = descendants(p.byId["board-body"], "later");
+  assert.deepEqual(texts(descendants(sec, "title")), ["Demain à Paris"]);
+});
+
 test("tableau : un groupe de Plus tard tout échu n'a rien à déplier", () => {
   const sec = laterOnly([{ id: "d1", kind: "commitment", title: "En retard", due: "2026-12-01", project: "Jardin" }]);
   const [head] = descendants(sec, "grp");
