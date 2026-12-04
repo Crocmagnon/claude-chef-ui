@@ -5,7 +5,9 @@
 - La liste des sessions affiche les quotas de l'abonnement : session (5 h) et semaine, avec la
   remise à zéro en heure de Paris et l'âge de la donnée, grisée au-delà de 30 min. Source : le
   fichier `${XDG_STATE_HOME:-~/.local/state}/claude-usage/rate-limits.json`, écrit par la
-  statusline ; sans fichier ni fenêtre valide, le bloc est masqué.
+  statusline ; sans fichier ni fenêtre valide, le bloc est masqué. Un fichier illisible ou aux
+  dates aberrantes (millisecondes, futur) est refusé et journalisé ; la page garde alors le dernier
+  bloc connu, qui vieillit et se grise.
 - Le transcript montre aussi les messages tapés pendant un tour (mis en file) et les points
   d'étape de l'assistant (blocs `thinking` affichés par le terminal), qui manquaient.
 - Les messages de l'utilisateur et de Claude sont rendus en markdown : paragraphes, titres, blocs de
