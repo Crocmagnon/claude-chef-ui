@@ -1305,6 +1305,21 @@ let boardProblem = "";
 let boardKey = "";
 const boardKeyOf = (b) => parisDay(new Date().toISOString()) + JSON.stringify({ ...b, readAt: "" });
 
+const COLLECTIONS = ["points", "sessions", "resources", "later", "notes", "done", "rules"];
+const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+
+// Ce qui ne va pas dans la forme d'un tableau reçu, ou "" : un objet, des collections qui sont des
+// listes d'objets, chef un objet.
+function boardShapeError(b) {
+  if (!isObject(b)) return "le tableau n'est pas un objet JSON";
+  for (const c of COLLECTIONS) {
+    if (!Array.isArray(b[c])) return c + " n'est pas une liste";
+    if (!b[c].every(isObject)) return c + " contient autre chose que des objets";
+  }
+  if (!isObject(b.chef)) return "chef n'est pas un objet";
+  return "";
+}
+
 function renderBoardProblem() {
   const parts = [];
   if (boardProblem) {
@@ -1321,7 +1336,15 @@ function openBoard() {
   es.addEventListener("board", (e) => {
     if (boardSource !== es) return;
     let b;
-    try { b = JSON.parse(e.data); } catch (_) { return; }
+    try { b = JSON.parse(e.data); } catch (_) { b = undefined; }
+    // Hors contrat, le tableau précédent reste : le rendu, et la liste des sessions qui le lit,
+    // casseraient sinon.
+    const bad = boardShapeError(b);
+    if (bad) {
+      boardProblem = "Tableau indisponible : forme inattendue (" + bad + ")";
+      renderBoardProblem();
+      return;
+    }
     boardAt = new Date().toISOString();
     boardProblem = "";
     const key = boardKeyOf(b);

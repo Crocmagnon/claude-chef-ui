@@ -1107,6 +1107,33 @@ test("tableau : un changement de jour de Paris recalcule Fait aujourd'hui sans n
   assert.ok(folds.some((f) => f.children[0].textContent === "Jours précédents (7)"));
 });
 
+test("tableau : un tableau hors contrat est refusé, le précédent reste, le bandeau le dit", async () => {
+  const p = page([ok(`[${live}]`)]);
+  await p.tick();
+  const send = (b) => p.board.on.board({ data: JSON.stringify(b) });
+  send(sampleBoard());
+  const [grid] = p.byId["board-body"].children;
+  for (const [bad, why] of [
+    [{ ...sampleBoard(), points: {} }, /points/],
+    [{ ...sampleBoard(), chef: "x" }, /chef/],
+    [{ ...sampleBoard(), done: [null] }, /done/],
+    [[], /tableau/],
+    [null, /tableau/],
+  ]) {
+    assert.doesNotThrow(() => send(bad));
+    assert.match(p.byId["board-error"].textContent, /Tableau indisponible : forme inattendue/);
+    assert.match(p.byId["board-error"].textContent, why);
+    assert.equal(p.byId["board-body"].children[0], grid);
+    assert.equal(p.get("board.points.length"), 2);
+    assert.doesNotThrow(() => p.get("renderList")());
+  }
+  // Sans tableau précédent, rien n'est rendu et la liste des sessions vit.
+  const q = page([ok("[]")]);
+  q.board.on.board({ data: JSON.stringify({ ...sampleBoard(), later: 3 }) });
+  assert.equal(q.get("board"), null);
+  assert.match(q.byId["board-error"].textContent, /later/);
+});
+
 test("tableau : un point déplié le reste au tableau suivant", () => {
   const p = page([ok("[]")]);
   const send = (b) => p.board.on.board({ data: JSON.stringify(b) });
