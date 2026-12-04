@@ -721,8 +721,19 @@ messages de Gabriel. Effectifs relevés sur les transcripts locaux le 04/12 :
 
 ## Handoff
 
-État au 04/12 vers 14 h 16 (Paris), écrit par la session chef-ui-3 avant sa passation (contexte
-long).
+État au 04/12 vers 14 h 50 (Paris), écrit par la session chef-ui-4 : la phase 1 est terminée
+(relecture finale faite, ménage fait). La section reprend la passation de chef-ui-3, mise à jour.
+
+**Fait par chef-ui-4.**
+- #17 (`98a0a27`) : nits de la relecture du chef sur #15 (séquences nF et Fp, OSC non terminé,
+  attachment `task-notification` qui n'en est pas une ignoré).
+- #18 (`df35801`) : relecture finale de toute la phase depuis `d6b8e1b` (sous-agent opus) : aucun
+  bug ; constantes `sessions.Kind*`, trim de `<bash-input>`, code mort et docs ; et les deux
+  mineurs du chef sur #17 (retrait des échappements en une seule regex, OSC non terminé arrêté au
+  saut de ligne). Écartés, raisons dans la PR : `SessionID` en struct, helper commun de collecte de
+  texte, retrait du repli `poll <= 0`.
+- Ménage, sur les oui directs de Gabriel : branches locales et distantes des PR #8 à #18 supprimées,
+  worktree dotfiles `claude-usage` et sa branche retirés, `main` du clone principal avancé.
 
 **Fait par chef-ui-3.**
 - #11 (`811e598`) : tâche 1.6, quotas (`internal/domain/usage`, `internal/adapters/usagefile`,
@@ -739,10 +750,10 @@ long).
   de sous-agents : Claude Code les écrit surtout en `attachment` `queued_command` d'origine
   `task-notification` (925 en local le 04/12 contre 129 lignes `user`), que la vue masquait.
 
-**Fusion des PR.** La règle n'a pas changé : le chef fusionne les PR de code de ce dépôt (règle
-`web-view-merge`). Mais le mode auto refuse au chef une fusion faite de lui-même sous cette règle, depuis que rtk
-réécrit `gh pr merge` en `rtk gh pr merge` : Gabriel fusionne à la main (#14), ou demande
-explicitement au chef de le faire (#15), tant que l'exception n'est pas élargie.
+**Fusion des PR.** Le chef fusionne les PR de code de ce dépôt (règle `web-view-merge`) ; le mode
+auto le lui permet (une exception couvre `gh pr merge`, réécrit par rtk compris : le refus de #14
+venait de la forme de la commande). Pas de point de fusion à Gabriel pour ce dépôt : le rapport va
+au chef.
 
 **Essais de Gabriel.**
 - Quotas contre `/usage` (1.6, étape 6) : faits. Session 12 % = 12 % ; semaine 79 % (page) contre
@@ -754,39 +765,29 @@ explicitement au chef de le faire (#15), tant que l'exception n'est pas élargie
   restart, le fil ouvert de la 1.5 est clos ; fins de sous-agents corrigées dans #15. 1.8, étape 4 :
   essai fini par Gabriel, cochée.
 
-**Déploiement local.** `main` (`0c26da0`, avec #15) tourne, installé depuis le worktree
-`.claude/worktrees/chef-ui` ; chezmoi a `v0.2.0`. Ressource `resources/chef-ui-local` du tableau
-du chef au nom de chef-ui-3 : la session suivante la reprend à son nom (`merge` avec `ifVersion`).
-Règle inchangée : à chaque étape terminée (tests verts), `GOBIN=$HOME/.local/bin mise exec go@1.27
--- go install ./cmd/claude-chef-ui`, `systemctl --user restart claude-chef-ui`, `version=` dans
-`journalctl --user -u claude-chef-ui`, puis une ligne à Gabriel sur quoi regarder. L'accord de
-Gabriel pour ces redéploiements a été donné à chef-ui-3 : la session suivante le redemande dans
-sa propre session.
+**Déploiement local.** `main` (`df35801`, avec #18) tourne, installé depuis le worktree
+`.claude/worktrees/chef-ui` alors détaché sur ce commit ; chezmoi a `v0.2.0`. Ressource
+`resources/chef-ui-local` du tableau du chef au nom de chef-ui-4 : la session suivante la reprend à
+son nom (`merge` avec `ifVersion`). Règle inchangée : à chaque étape terminée (tests verts),
+`GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui`, `systemctl --user
+restart claude-chef-ui`, `version=` dans `journalctl --user -u claude-chef-ui`, puis une ligne à
+Gabriel sur quoi regarder. L'accord de Gabriel pour ces redéploiements est donné à chaque session
+dans sa propre session.
 
-**Pour démarrer.** Travailler dans le worktree `.claude/worktrees/chef-ui` (`git fetch` d'abord). Il
-est sur `plan-handoff-chef-ui-3` (cette passation) : en sortir par `git switch -c <branche>
-origin/main`, une branche par tâche ou par PR de suite. Vérifier avec `mise run lint`
-et `mise run test` (qui lance d'abord `mise run test-js`). Utiliser
-`superpowers:subagent-driven-development` ; le script `task-brief` ne reconnaît pas les titres
-« Tâche » : extraire le brief à la main (contraintes globales + section de la tâche).
+**Pour démarrer.** Travailler dans un worktree (`git fetch` d'abord), une branche par tâche ou
+par PR de suite depuis `origin/main`. Vérifier avec `mise run lint` et `mise run test` (qui lance
+d'abord `mise run test-js`). Une PR qui change du parsing ou le JS de la page est aussi fuzzée en
+relecture : 60 s, tous les cœurs (`go test -run '^$' -fuzz <Fuzz…> -fuzztime 60s -parallel
+$(nproc)`), dans un fichier `Fuzz…` jetable du paquet, retiré ensuite avec son `testdata/fuzz`.
+Propriétés utilisées pour `stripEscapes` : aucun ESC en sortie, texte sans ESC inchangé, sauts de
+ligne conservés, sortie sous-séquence de l'entrée, différentiel contre l'ancienne version.
 
-**Reste, dans l'ordre.**
-1. Petite PR des nits de la relecture du chef sur #15 :
-   - `parse.go:22` : `ansiTwo` laisse passer les séquences nF à intermédiaire hors `()*+`
-     (`ESC # 8`, `ESC % G`) et les Fp `:` `;` `<` `?` : seul l'ESC part (`a\x1b#8b` donne `a#8b`).
-   - `parse.go:18` : un OSC non terminé, ou coupé par un autre ESC, laisse `8;;http://x` à l'écran.
-   - `parse.go:259-264` : un attachment `task-notification` passe à `parseTagged` sans vérifier
-     qu'il commence par `<task-notification>`.
-   - Le plan annonce 772 attachments `task-notification` ; il y en a 925 le 04/12 (cosmétique).
-   Les doublons (même notification en ligne `user` et en attachment) ont été vérifiés par le chef :
-   occurrences distinctes, pas un double rendu.
-2. Relecture finale de toute la phase par un sous-agent relecteur indépendant, sur le modèle le
-   plus capable, avec le diff depuis `d6b8e1b` (commit initial) : correction, simplicité, DRY,
-   abstractions inutiles. Une PR pour ce qu'elle trouve.
-3. Ménage, sur un oui direct de Gabriel : worktree `.claude/worktrees/chef-ui` (une fois la session
-   arrêtée), branches locales et distantes des PR #8 à #15 et de cette passation, worktree dotfiles
-   `~/.local/share/chezmoi-wt/claude-usage` et sa branche `claude-chef-ui-usage`, `main` local du
-   clone principal resté au commit initial.
+**Reste.** Rien pour la phase 1. Ménage restant, sur un oui de Gabriel : la branche locale et
+distante `plan-phase-1-done` une fois #19 fusionnée ; le worktree `.claude/worktrees/chef-ui` une
+fois la session chef-ui-4 arrêtée (`git worktree remove --force` : il garde des fichiers non
+suivis, dont le registre `.superpowers/sdd/`, perdu avec lui ; ce qui compte est dans ce plan et
+les PR). Suite : la phase 3 (bascule du tableau de bord), décrite seulement par une ligne dans
+« Après la phase 1 » : la session suivante en écrit d'abord le plan.
 
 **Décisions de chef-ui-3 (à ne pas rejouer).**
 - Format du fichier des quotas et chemin `${XDG_STATE_HOME:-~/.local/state}/claude-usage/` fixés
@@ -824,6 +825,10 @@ l'interrompt pas).
   transcript finit par une ligne `continued-in` et le nouveau fichier n'est créé qu'au premier
   échange suivant : entre les deux, la vue reste « en attente du transcript ». Suivre
   `continued-in` serait une évolution, non décidée par Gabriel.
+- `<bash-input></bash-input>` (commande `!` vide) rend `! ` seul, alors que les sorties vides
+  (`<bash-stdout>`, `<local-command-stdout>`) sont masquées : suite possible, sans PR pour l'instant.
+- Compromis voulu : un OSC qui contient un saut de ligne s'arrête au saut, et sa fin reste visible
+  (`ESC ]0;a` + `\n` + `b` BEL `c` donne `\nb` BEL `c`) ; une séquence ne traverse jamais une ligne.
 
 Le registre local `.superpowers/sdd/2026-12-04-web-view-phase1-plans/progress.md` du worktree
-(non versionné) garde le détail des rulings et des relectures.
+(non versionné) garde le détail des rulings et des relectures, jusqu'au retrait du worktree.
