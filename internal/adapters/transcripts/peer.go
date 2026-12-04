@@ -46,14 +46,25 @@ func peerBody(body string, handback bool) (string, []string) {
 				body = body[len(m[0]):]
 			}
 		}
-		return strings.TrimSpace(body), notes
+		return trimBlankLines(body), notes
 	}
 	trimmed := strings.TrimRightFunc(body, unicode.IsSpace)
 	if text, ok := strings.CutSuffix(trimmed, "\n\n"+peerArtifactNote); ok {
 		body = text
 		notes = append(notes, peerArtifactNote)
 	}
-	return strings.TrimSpace(body), notes
+	return trimBlankLines(body), notes
+}
+
+// trimBlankLines retire les lignes blanches du début et les blancs de la fin, mais garde
+// l'indentation de la première ligne : elle peut ouvrir un bloc de code.
+func trimBlankLines(s string) string {
+	s = strings.TrimRightFunc(s, unicode.IsSpace)
+	lead := len(s) - len(strings.TrimLeftFunc(s, unicode.IsSpace))
+	if i := strings.LastIndexByte(s[:lead], '\n'); i >= 0 {
+		s = s[i+1:]
+	}
+	return s
 }
 
 // unframe rend le rapport d'un sous-agent sans son cadre ; ok=false si body n'a pas exactement la

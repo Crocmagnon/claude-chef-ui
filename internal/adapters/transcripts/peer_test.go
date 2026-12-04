@@ -124,6 +124,18 @@ func TestPeerInNotes(t *testing.T) {
 			wantNotes: []string{handbackFrame},
 		},
 		{
+			name:      "rapport qui commence par un bloc de code indenté : l'indentation reste",
+			body:      framed("\n    go test ./...\n\nfait\n"),
+			handback:  true,
+			wantText:  "    go test ./...\n\nfait",
+			wantNotes: []string{handbackFrame},
+		},
+		{
+			name:     "message qui commence par un bloc de code indenté : l'indentation reste",
+			body:     "\n \n    go test ./...\n\nfait  \n",
+			wantText: "    go test ./...\n\nfait",
+		},
+		{
 			name:      "rapport qui cite la note d'artifact de fin de message : elle reste",
 			body:      framed("Le harnais ajoute :\n\n" + peerArtifactNote),
 			handback:  true,
