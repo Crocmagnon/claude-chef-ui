@@ -4,7 +4,8 @@
 > (recommandé) ou `superpowers:executing-plans`, tâche par tâche. Les étapes se cochent (`- [ ]`).
 
 État : plan du 04/12 (session bascule-plan-2), relu par un sous-agent indépendant (corrections
-reprises), à faire approuver par Gabriel.
+reprises), fusionné par le chef le 04/12 (#20). D'après le chef, Gabriel a décidé que cette
+fusion suffit : il n'approuve pas le plan lui-même. La construction suit ce plan.
 
 **But :** la vue web locale remplace complètement la page artifact du chef : le tableau vit dans
 une base SQLite locale, écrite par une CLI `chef-board`, lue et poussée en direct par
