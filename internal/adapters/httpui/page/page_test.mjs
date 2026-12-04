@@ -1097,6 +1097,16 @@ test("tableau : les compteurs suivent même quand renderList ne reconstruit pas 
   assert.match(p.byId["board-figs"].textContent, /1 fait aujourd'hui/);
 });
 
+test("tableau : un changement de jour de Paris recalcule Fait aujourd'hui sans nouvel envoi", () => {
+  // Rendu au 5 décembre ; l'horloge réelle n'est pas ce jour-là : la boucle des âges le voit.
+  const p = boardPage();
+  assert.match(p.byId["board-figs"].textContent, /7 faits aujourd'hui/);
+  p.get("updateAges")();
+  assert.match(p.byId["board-figs"].textContent, /0 faits aujourd'hui/);
+  const folds = descendants(p.byId["board-body"], "fold");
+  assert.ok(folds.some((f) => f.children[0].textContent === "Jours précédents (7)"));
+});
+
 test("tableau : un point déplié le reste au tableau suivant", () => {
   const p = page([ok("[]")]);
   const send = (b) => p.board.on.board({ data: JSON.stringify(b) });

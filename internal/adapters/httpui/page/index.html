@@ -964,6 +964,8 @@ function renderList() {
 function updateAges() {
   for (const a of document.querySelectorAll(".age")) a.textContent = age(a.dataset.at);
   for (const a of document.querySelectorAll(".ago")) a.textContent = a.dataset.prefix + ago(a.dataset.at);
+  // Minuit à Paris : « Fait aujourd'hui » change de jour sans que le serveur envoie rien.
+  if (board && boardDay !== parisDay(new Date().toISOString())) renderBoard();
 }
 
 // La liste n'est reconstruite que si elle a changé : la reconstruire perdrait un clic en cours
@@ -1269,12 +1271,16 @@ function renderFigs(now = Date.now()) {
   );
 }
 
+// Jour de Paris du dernier rendu du tableau.
+let boardDay = "";
+
 function renderBoard(now = Date.now()) {
   const n = board ? board.points.filter((p) => p.open).length : 0;
   $("board-badge").textContent = String(n);
   $("board-badge").hidden = n === 0;
   renderFigs(now);
   if (!board) return;
+  boardDay = parisDay(new Date(now).toISOString());
   $("board-title").textContent = headline(n);
   const chef = board.chef || {};
   $("board-checked").replaceChildren(...(validDate(chef.checkedAt) ? [agoSpan("sessions vues ", chef.checkedAt)] : []));
