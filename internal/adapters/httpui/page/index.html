@@ -680,7 +680,8 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   aside { margin-bottom: 8px; overflow: visible; }
   #usage { position: static; }
   #side-toggle { display: inline-block; }
-  aside.folded > :not(.side-head) { display: none; }
+  /* Repliée, la liste garde son erreur visible : sinon un échec de /api/sessions passe inaperçu. */
+  aside.folded > :not(.side-head):not(#list-error) { display: none; }
   main { min-height: 85vh; }
   .view-head { padding: .8rem 1rem; }
   #transcript { padding-left: 1rem; padding-right: 1rem; overflow: visible; }
