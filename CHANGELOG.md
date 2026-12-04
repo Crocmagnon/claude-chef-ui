@@ -4,8 +4,10 @@
 
 - Le mot du chef porte son jour quand il n'est pas d'aujourd'hui : « le chef, hier 09:05 », puis
   « le chef, mer. 02/12 09:05 ».
-- Les ressources du tableau sont repliées en bas, « Ressources (N) », comme les consignes et les
-  notes.
+- Les ressources du tableau sont repliées, « Ressources (N) », comme les consignes et les notes,
+  au-dessus de « Plus tard ».
+- Chaque groupe de « Plus tard » est replié par défaut (« liseuses (4) ») et ne montre alors que
+  ses entrées datées ; un clic sur le groupe le déplie.
 
 ## v0.3.0 - 2026-12-04
 

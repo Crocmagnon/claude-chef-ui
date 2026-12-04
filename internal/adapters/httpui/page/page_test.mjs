@@ -960,7 +960,10 @@ const sampleBoard = () => ({
     { id: "p-a", session: "jardin", kind: "approval", title: "Redéployer", open: true, priority: 1, createdAt: "2026-12-05T10:00:00Z" },
   ],
   sessions: [], resources: [{ id: "r1", name: "Banc d'essai", holder: "atelier", queue: ["jardin"] }],
-  later: [1, 2, 3, 4].map((i) => ({ id: "l" + i, kind: "idea", title: "Idée " + i, project: "Cuisine" })),
+  later: [
+    ...[1, 2, 3].map((i) => ({ id: "l" + i, kind: "idea", title: "Idée " + i, project: "Cuisine" })),
+    { id: "l4", kind: "commitment", title: "Daté", due: "2026-12-10", project: "Cuisine" },
+  ],
   notes: [{ id: "n1", title: "Une note", text: "texte" }],
   done: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ id: "f" + i, title: "Fait " + i, at: at5(i) })),
   rules: [{ id: "c1", title: "Une consigne", given: "le 01/12" }],
@@ -1066,15 +1069,32 @@ test("tableau : Fait aujourd'hui montre 5 faits puis « Voir les 2 autres »", (
   assert.equal(descendants(again, "title").length, 7);
 });
 
-test("tableau : Plus tard groupé, 3 entrées puis « Voir 1 autre »", () => {
+test("tableau : Plus tard, chaque groupe replié ne montre que ses entrées datées", () => {
   const p = boardPage();
   const [sec] = descendants(p.byId["board-body"], "later");
   assert.deepEqual(texts(descendants(sec, "grp-name")), ["Cuisine"]);
-  assert.equal(descendants(sec, "title").length, 3);
-  assert.equal(descendants(sec, "more")[0].textContent, "Voir 1 autre");
+  assert.deepEqual(texts(descendants(sec, "grp-count")), ["4"]);
+  assert.deepEqual(texts(descendants(sec, "title")), ["Daté"]);
+  const [head] = descendants(sec, "grp");
+  assert.equal(head.tagName, "button");
+  assert.equal(head.attrs["aria-expanded"], "false");
+  head.listeners.click();
+  assert.equal(head.attrs["aria-expanded"], "true");
+  assert.deepEqual(texts(descendants(sec, "title")), ["Daté", "Idée 1", "Idée 2", "Idée 3"]);
+  // Un nouveau tableau garde le groupe déplié.
+  p.board.on.board({ data: JSON.stringify(sampleBoard()) });
+  p.get("renderBoard")(NOW5);
+  const [again] = descendants(p.byId["board-body"], "later");
+  assert.equal(descendants(again, "title").length, 4);
 });
 
-test("tableau : ressources, consignes, notes et jours précédents repliés en bas", () => {
+test("tableau : Ressources repliées au-dessus de Plus tard", () => {
+  const p = boardPage();
+  const col = descendants(p.byId["board-body"], "col")[1];
+  assert.deepEqual(plain(col.children.map((c) => c.className === "fold" ? c.children[0].textContent : c.className)), ["Ressources (1)", "pane later"]);
+});
+
+test("tableau : ressources, consignes, notes et jours précédents repliés", () => {
   const p = boardPage();
   const folds = descendants(p.byId["board-body"], "fold");
   assert.deepEqual(plain(folds.map((f) => f.children[0].textContent)), ["Ressources (1)", "Consignes (1)", "Notes (1)"]);

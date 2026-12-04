@@ -434,6 +434,17 @@ details[open] > summary.entry::before { content: "▾"; }
   font-size: 14.5px;
   font-weight: 700;
 }
+button.grp {
+  width: 100%;
+  border-width: 0 0 2px;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.grp::before { content: "▸"; color: var(--muted); }
+button.grp[aria-expanded="true"]::before { content: "▾"; }
 h2 + .grp { margin-top: 0; }
 .grp-name { min-width: 0; overflow-wrap: anywhere; }
 .grp-count {
@@ -1209,6 +1220,27 @@ function resourceRow(r) {
   return row;
 }
 
+// Un groupe de « Plus tard » replié ne montre que ses entrées datées.
+function laterGroup(parent, g) {
+  const key = "later:" + g.project;
+  const head = el("button", "grp");
+  head.type = "button";
+  head.append(el("span", "grp-name", g.project), el("span", "grp-count", String(g.items.length)));
+  const list = el("ul", "lst");
+  const fill = () => {
+    const open = boardOpen.has(key);
+    head.setAttribute("aria-expanded", String(open));
+    const rows = open ? g.items : g.items.filter((it) => it.due);
+    list.replaceChildren(...rows.map((it) => entry("later:" + it.id, it.title, [dueChip(it.due), when(it.when)], it.text)));
+  };
+  fill();
+  head.addEventListener("click", () => {
+    setOpen(key, !boardOpen.has(key));
+    fill();
+  });
+  parent.append(head, list);
+}
+
 function foldList(title, items, row) {
   if (!items.length) return null;
   const d = remembered(el("details", "fold"), "fold:" + title);
@@ -1233,15 +1265,11 @@ function boardBody(now) {
   left.append(waiting, today);
 
   const right = el("div", "col");
+  const res = foldList("Ressources", board.resources, resourceRow);
+  if (res) right.append(res);
   const later = section("later", "Plus tard", "par projet");
   const groups = groupLater(board.later);
-  for (const g of groups) {
-    const head = el("div", "grp");
-    head.append(el("span", "grp-name", g.project), el("span", "grp-count", String(g.items.length)));
-    later.append(head);
-    expandable(later, g.items, 3, "more:later:" + g.project, (it) =>
-      entry("later:" + it.id, it.title, [dueChip(it.due), when(it.when)], it.text));
-  }
+  for (const g of groups) laterGroup(later, g);
   if (!groups.length) later.append(el("p", "empty-note", "Rien de prévu."));
   right.append(later);
 
@@ -1249,7 +1277,6 @@ function boardBody(now) {
   grid.append(left, right);
   const folds = el("div", "folds");
   folds.append(...[
-    foldList("Ressources", board.resources, resourceRow),
     foldList("Consignes", board.rules, (r) => entry("rule:" + r.id, r.title, [when(r.given)], r.text)),
     foldList("Notes", board.notes, (n) => entry("note:" + n.id, n.title, [], n.text)),
     foldList("Jours précédents", days.earlier, doneRow(parisWhen)),
