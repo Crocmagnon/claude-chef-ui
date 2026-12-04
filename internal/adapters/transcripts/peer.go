@@ -108,13 +108,23 @@ func oneLine(s string) string {
 	if loc := headingOpen.FindStringIndex(line); loc != nil {
 		line = headingClose.ReplaceAllString(line[loc[1]:], "")
 	}
+	// plainInline est quadratique dans le pire cas : seul le début de la ligne compte.
+	if r := []rune(line); len(r) > plainMax {
+		line = string(r[:plainMax])
+	}
 	return cutRunes(plainInline(line), summaryMax)
 }
 
-var mdLink = regexp.MustCompile(`^\[([^\[\]\n]*)\]\(([^()\s]*)\)`)
+const plainMax = 4 * summaryMax
 
-// plainInline retire les marques Markdown en ligne que la page rend (gras, italique, code, lien,
-// échappement), avec les mêmes règles qu'elle : ce qu'elle laisse en texte reste tel quel.
+var (
+	mdLink   = regexp.MustCompile(`^\[([^\[\]\n]*)\]\(([^()\s]*)\)`)
+	urlStart = regexp.MustCompile(`^https?://[^\s<>"]+`)
+)
+
+// plainInline retire les marques Markdown en ligne que la page rend (gras, italique, code,
+// échappement), avec ses règles : ce qu'elle laisse en texte reste tel quel. D'un lien, il ne
+// garde que le texte.
 func plainInline(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); {
@@ -130,19 +140,24 @@ func plainInline(s string) string {
 				i += j + 2
 				continue
 			}
-		case c == 'h' && (i == 0 || !isWord(lastRune(s[:i]))) &&
-			(strings.HasPrefix(s[i:], "http://") || strings.HasPrefix(s[i:], "https://")):
-			end := strings.IndexFunc(s[i:], unicode.IsSpace)
-			if end < 0 {
-				end = len(s) - i
+		case c == 'h':
+			if u := urlAt(s, i); u != "" {
+				b.WriteString(u)
+				i += len(u)
+				continue
 			}
-			b.WriteString(s[i : i+end])
-			i += end
-			continue
-		case c == '[':
-			if m := mdLink.FindStringSubmatch(s[i:]); m != nil {
-				b.WriteString(plainInline(m[1]))
-				i += len(m[0])
+		case c == '[' || c == '!' && strings.HasPrefix(s[i:], "!["):
+			at := i
+			if c == '!' {
+				at++
+			}
+			if m := mdLink.FindStringSubmatch(s[at:]); m != nil {
+				if c == '!' {
+					b.WriteString(s[i : at+len(m[0])])
+				} else {
+					b.WriteString(plainInline(m[1]))
+				}
+				i = at + len(m[0])
 				continue
 			}
 		case c == '_' && strings.HasPrefix(s[i:], "__"):
@@ -155,7 +170,7 @@ func plainInline(s string) string {
 				d = "**"
 			}
 			start := i + len(d)
-			opens := start < len(s) && !unicode.IsSpace(rune(s[start])) && (c == '*' || i == 0 || !isWord(lastRune(s[:i])))
+			opens := start < len(s) && !unicode.IsSpace(firstRune(s[start:])) && (c == '*' || i == 0 || !isWord(lastRune(s[:i])))
 			if j := closeAt(s, start, d); opens && j >= 0 {
 				b.WriteString(plainInline(s[start:j]))
 				i = j + len(d)
@@ -171,12 +186,31 @@ func plainInline(s string) string {
 	return b.String()
 }
 
-// closeAt rend la position du délimiteur d qui ferme l'emphase ouverte avant from, ou -1.
+// closeAt rend la position du délimiteur d qui ferme l'emphase ouverte en from, ou -1. Comme
+// findClose dans la page, il saute échappements, code, URL et liens.
 func closeAt(s string, from int, d string) int {
-	for k := from + 1; k < len(s); k++ {
-		if s[k] == '`' {
+	for k := from; k < len(s); k++ {
+		switch {
+		case s[k] == '\\':
+			k++
+			continue
+		case s[k] == '`':
 			if j := strings.IndexByte(s[k+1:], '`'); j > 0 {
 				k += j + 1
+			}
+			continue
+		case s[k] == 'h':
+			if u := urlAt(s, k); u != "" {
+				k += len(u) - 1
+				continue
+			}
+		case s[k] == '[' || s[k] == '!' && strings.HasPrefix(s[k:], "!["):
+			at := k
+			if s[k] == '!' {
+				at++
+			}
+			if m := mdLink.FindStringIndex(s[at:]); m != nil {
+				k = at + m[1] - 1
 				continue
 			}
 		}
@@ -184,7 +218,7 @@ func closeAt(s string, from int, d string) int {
 			k++
 			continue
 		}
-		if !strings.HasPrefix(s[k:], d) || unicode.IsSpace(rune(s[k-1])) {
+		if !strings.HasPrefix(s[k:], d) || k == from || unicode.IsSpace(lastRune(s[:k])) {
 			continue
 		}
 		if d == "_" && k+1 < len(s) && isWord(firstRune(s[k+1:])) {
@@ -194,6 +228,35 @@ func closeAt(s string, from int, d string) int {
 	}
 	return -1
 }
+
+// urlAt rend l'URL http(s) qui commence en i, sans sa ponctuation finale, ou "" : les règles de
+// urlAt dans la page.
+func urlAt(s string, i int) string {
+	if i > 0 {
+		if r := lastRune(s[:i]); unicode.IsLetter(r) || unicode.IsNumber(r) {
+			return ""
+		}
+	}
+	full := urlStart.FindString(s[i:])
+	excess := strings.Count(full, ")") - strings.Count(full, "(")
+	end := len(full)
+	for end > 0 {
+		last, size := utf8.DecodeLastRuneInString(full[:end])
+		if last == ')' && excess > 0 {
+			excess--
+		} else if !strings.ContainsRune(urlTail, last) {
+			break
+		}
+		end -= size
+	}
+	u := full[:end]
+	if _, rest, _ := strings.Cut(u, "://"); rest == "" {
+		return ""
+	}
+	return u
+}
+
+const urlTail = ".,;:!?'\"`*_~\u2018\u2019\u201c\u201d\u00bb\u2026\u3002\uff0c\uff1b\uff1a\uff01\uff1f\uff09\u300d\u300f"
 
 func isASCIIPunct(c byte) bool {
 	return '!' <= c && c <= '/' || ':' <= c && c <= '@' || '[' <= c && c <= '`' || '{' <= c && c <= '~'

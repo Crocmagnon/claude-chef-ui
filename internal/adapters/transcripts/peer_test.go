@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
 )
@@ -159,6 +160,18 @@ func TestPeerInNotes(t *testing.T) {
 	}
 }
 
+func TestPeerSummaryLongLine(t *testing.T) {
+	line := peerLine(t, strings.Repeat("*a ", 50000), false)
+	start := time.Now()
+	got := parseLine(line, 99)
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("analyse en %v", d)
+	}
+	if len(got) != 1 || !strings.HasPrefix(got[0].Summary, "*a *a") {
+		t.Errorf("événements : %+v", got)
+	}
+}
+
 func TestPeerSummary(t *testing.T) {
 	long := strings.Repeat("é", 200)
 	tests := []struct {
@@ -184,6 +197,13 @@ func TestPeerSummary(t *testing.T) {
 		{"peer-in : * et _ isolés restent", peerLine(t, "a * b, *.go, snake_case_name, __x__", false), "a * b, *.go, snake_case_name, __x__"},
 		{"peer-in : \\* devient *", peerLine(t, `\*a\*`, false), "*a*"},
 		{"peer-in : titre et gras", peerLine(t, "## **Verdict** : ok", false), "Verdict : ok"},
+		{"peer-in : fermant après une lettre accentuée", peerLine(t, "**voilà** *déjà* _déjà_", false), "voilà déjà déjà"},
+		{"peer-in : espace insécable après l'ouvrant", peerLine(t, "*\u00a0a*", false), "*\u00a0a*"},
+		{"peer-in : un \\* ne ferme pas", peerLine(t, `*a\*b* **a\**`, false), "a*b **a**"},
+		{"peer-in : une URL ne ferme pas une emphase", peerLine(t, "*a https://x.org/b* c* http://", false), "a https://x.org/b c* http://"},
+		{"peer-in : une URL collée à une lettre garde ses marques", peerLine(t, "*xhttps://a.b/c*", false), "xhttps://a.b/c"},
+		{"peer-in : une image reste du texte", peerLine(t, "![img](x.png) ok", false), "![img](x.png) ok"},
+		{"peer-in : un lien ne contient pas de fermant", peerLine(t, "*[a*](b)*", false), "a*"},
 		{
 			"peer-out : champ summary",
 			[]byte(`{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
