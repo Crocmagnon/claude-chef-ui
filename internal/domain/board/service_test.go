@@ -523,6 +523,39 @@ func TestProjectStepsLifecycle(t *testing.T) {
 	}
 }
 
+func TestSetProjectStepTitleKeepsRankAndDone(t *testing.T) {
+	s, m, c := newProject(t)
+	ctx := context.Background()
+	for _, st := range []board.ProjectStep{
+		{ID: "e1", Title: "La page", Done: true},
+		{ID: "e2", Title: "La base"},
+		{ID: "e3", Title: "Le favicon"},
+	} {
+		if err := s.AddProjectStep(ctx, "p", st); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.tick()
+	if err := s.SetProjectStepTitle(ctx, "p", "e1", "La page de lecture"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetProjectStepTitle(ctx, "p", "e2", "La base locale"); err != nil {
+		t.Fatal(err)
+	}
+	got := m.d.projects["p"]
+	want := []board.ProjectStep{
+		{ID: "e1", Title: "La page de lecture", Done: true, Rank: 1},
+		{ID: "e2", Title: "La base locale", Rank: 2},
+		{ID: "e3", Title: "Le favicon", Rank: 3},
+	}
+	if !reflect.DeepEqual(got.Steps, want) {
+		t.Errorf("étapes = %+v\nwant %+v", got.Steps, want)
+	}
+	if !got.UpdatedAt.Equal(c.now) {
+		t.Errorf("updatedAt : %v, want %v", got.UpdatedAt, c.now)
+	}
+}
+
 func TestProjectStepsUpdateProjectDateOnEveryChange(t *testing.T) {
 	s, m, c := newProject(t)
 	ctx := context.Background()
@@ -535,6 +568,7 @@ func TestProjectStepsUpdateProjectDateOnEveryChange(t *testing.T) {
 	}{
 		{"cocher", func() error { return s.SetProjectStepDone(ctx, "p", "e1", true) }},
 		{"décocher", func() error { return s.SetProjectStepDone(ctx, "p", "e1", false) }},
+		{"renommer", func() error { return s.SetProjectStepTitle(ctx, "p", "e1", "B") }},
 		{"retirer", func() error { return s.RemoveProjectStep(ctx, "p", "e1") }},
 	} {
 		c.tick()
@@ -567,6 +601,10 @@ func TestProjectStepsRefusals(t *testing.T) {
 		}},
 		{"cocher, projet inconnu", board.ErrNotFound, func() error { return s.SetProjectStepDone(ctx, "inconnu", "e1", true) }},
 		{"cocher, étape inconnue", board.ErrNotFound, func() error { return s.SetProjectStepDone(ctx, "p", "e9", true) }},
+		{"renommer, projet inconnu", board.ErrNotFound, func() error { return s.SetProjectStepTitle(ctx, "inconnu", "e1", "B") }},
+		{"renommer, étape inconnue", board.ErrNotFound, func() error { return s.SetProjectStepTitle(ctx, "p", "e9", "B") }},
+		{"renommer, titre vide", nil, func() error { return s.SetProjectStepTitle(ctx, "p", "e1", "") }},
+		{"renommer, titre sur deux lignes", nil, func() error { return s.SetProjectStepTitle(ctx, "p", "e1", "a\nb") }},
 		{"retirer, projet inconnu", board.ErrNotFound, func() error { return s.RemoveProjectStep(ctx, "inconnu", "e1") }},
 		{"retirer, étape inconnue", board.ErrNotFound, func() error { return s.RemoveProjectStep(ctx, "p", "e9") }},
 		{"titre vide", nil, func() error { return s.AddProjectStep(ctx, "p", board.ProjectStep{ID: "e2"}) }},

@@ -57,6 +57,7 @@ var done = map[string]string{
 	"later add": "ajouté", "later edit": "corrigé", "later rm": "supprimé", "note set": "à jour",
 	"note rm": "supprimée", "done add": "ajouté", "rule set": "à jour", "rule rm": "supprimée",
 	"project set": "à jour", "project rm": "supprimé", "project step add": "ajoutée",
+	"project step set":  "renommée",
 	"project step done": "cochée", "project step undo": "décochée", "project step rm": "supprimée",
 	"friction add": "ajoutée", "friction rm": "supprimée",
 	"chef set": "à jour",
@@ -156,6 +157,8 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 	case "project step add":
 		return svc.AddProjectStep(ctx, id, board.ProjectStep{ID: board.ID(c.Step),
 			Title: board.Title(c.Values["title"]), Done: c.Done})
+	case "project step set":
+		return svc.SetProjectStepTitle(ctx, id, board.ID(c.Step), board.Title(c.Values["title"]))
 	case "project step done", "project step undo":
 		return svc.SetProjectStepDone(ctx, id, board.ID(c.Step), c.Verb == "step done")
 	case "project step rm":

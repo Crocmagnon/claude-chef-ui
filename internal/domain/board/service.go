@@ -402,6 +402,22 @@ func (s *Service) SetProjectStepDone(ctx context.Context, project, step ID, done
 	})
 }
 
+// SetProjectStepTitle change le titre de l'étape ; son rang et Done ne changent pas.
+func (s *Service) SetProjectStepTitle(ctx context.Context, project, step ID, title Title) error {
+	if err := checkTitle(title); err != nil {
+		return fmt.Errorf("étape %s du projet %s : %w", step, project, err)
+	}
+	return s.editProject(ctx, project, func(pr *Project) error {
+		i, err := stepIndex(*pr, step)
+		if err != nil {
+			return err
+		}
+		pr.Steps = slices.Clone(pr.Steps)
+		pr.Steps[i].Title = title
+		return nil
+	})
+}
+
 func (s *Service) RemoveProjectStep(ctx context.Context, project, step ID) error {
 	return s.editProject(ctx, project, func(pr *Project) error {
 		i, err := stepIndex(*pr, step)

@@ -254,6 +254,33 @@ func TestProjectLifecycle(t *testing.T) {
 		t.Errorf("projet recréé : %v", p)
 	}
 }
+func TestProjectStepSet(t *testing.T) {
+	b := newBoard(t)
+	b.ok("project", "set", "vue-web", "--title", "Vue web")
+	b.ok("project", "step", "add", "vue-web", "e1", "--title", "La page", "--done")
+	b.ok("project", "step", "add", "vue-web", "e2", "--title", "La base")
+	b.now = t0.Add(time.Minute)
+	if out := b.ok("project", "step", "set", "vue-web", "e1", "--title", "La page de lecture"); out != "project vue-web step e1 : renommée\n" {
+		t.Errorf("confirmation : %q", out)
+	}
+	b.stdin = "La base locale\n"
+	b.ok("project", "step", "set", "vue-web", "e2", "--title", "-")
+	b.stdin = ""
+	b.fails("--title manquante", "project", "step", "set", "vue-web", "e1")
+	b.fails("plusieurs lignes", "project", "step", "set", "vue-web", "e1", "--title", "a\nb")
+	b.fails("introuvable", "project", "step", "set", "vue-web", "e9", "--title", "X")
+	b.fails("introuvable", "project", "step", "set", "inconnu", "e1", "--title", "X")
+
+	p := b.get("projects", "vue-web")
+	wantSteps := []any{
+		map[string]any{"id": "e1", "title": "La page de lecture", "done": true},
+		map[string]any{"id": "e2", "title": "La base locale", "done": false},
+	}
+	if !reflect.DeepEqual(p["steps"], wantSteps) || p["updatedAt"] != "2026-12-04T09:01:00Z" {
+		t.Errorf("projet : %v", p)
+	}
+}
+
 func TestFrictionLifecycle(t *testing.T) {
 	b := newBoard(t)
 	b.fails("--as manquante", "friction", "add", "f1", "--text", "T")

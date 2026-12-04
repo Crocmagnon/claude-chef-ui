@@ -49,7 +49,7 @@ chef-board list points --open --json
 
 Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|priority|edit`,
 `session set|rm`, `resource set|rm`, `later add|edit|rm`, `note set|rm`, `done add`,
-`rule set|rm`, `project set|rm`, `project step add|done|undo|rm`, `friction add|rm|import`, `chef set`, puis `list <collection>
+`rule set|rm`, `project set|rm`, `project step add|set|done|undo|rm`, `friction add|rm|import`, `chef set`, puis `list <collection>
 [--open] [--today] [--json]`, `get <collection> <id> [--json]` et `import <export.json>`
 (`import -` lit l'export sur l'entrée standard). Les collections : `points`, `sessions`,
 `resources`, `later`, `notes`, `done`, `rules`, `projects`, `frictions`, `chef`.
@@ -64,8 +64,9 @@ Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|pr
 - `project set` crée (avec `--title`) ou fusionne un projet en cours : `--repo`, `--phase` et
   `--next` (une ligne). Son avancement se calcule sur ses étapes : `project step add <projet>
   <étape> --title … [--done]` en ajoute une à la fin (identifiant unique dans le projet, titre
-  d'une ligne), `project step done|undo <projet> <étape>` la coche ou la décoche sans la déplacer,
-  `project step rm <projet> <étape>` la retire ; `project rm` retire le projet et ses étapes.
+  d'une ligne), `project step set <projet> <étape> --title …` la renomme sans la déplacer ni la
+  cocher ou décocher, `project step done|undo <projet> <étape>` la coche ou la décoche sans la
+  déplacer, `project step rm <projet> <étape>` la retire ; `project rm` retire le projet et ses étapes.
   `--progress`, `--done-text` et `--left` n'existent plus. `list projects` donne fait/total,
   `get projects <id>` les étapes (✓ faite, ☐ à faire) ; dans le JSON, `steps` est la liste
   `[{id, title, done}]` dans l'ordre, `[]` sans étape.
