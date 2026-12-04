@@ -70,6 +70,10 @@ func set[T any](dst *T, v *T) {
 
 func (s *Service) nowUTC() time.Time { return s.now().UTC() }
 
+// Now rend l'heure de l'horloge du service, pour que les lectures datées (faits du jour) suivent
+// la même horloge que les écritures.
+func (s *Service) Now() time.Time { return s.nowUTC() }
+
 // OpenPoint ouvre le point p au nom de la session as. p.Session vide vaut as ; seul le chef ouvre
 // un point pour une autre session.
 func (s *Service) OpenPoint(ctx context.Context, as string, p Point) error {
@@ -153,7 +157,7 @@ func (s *Service) SetPriority(ctx context.Context, id ID, prio Priority) error {
 // SetSession crée ou fusionne la ligne ; UpdatedAt dit depuis quand l'état tient : il ne bouge
 // qu'à la création et quand State change.
 func (s *Service) SetSession(ctx context.Context, name ID, p SessionPatch) error {
-	if err := checkID(string(name)); err != nil {
+	if err := validate(checkID(string(name)), checkOptionalShortID(p.SessionID)); err != nil {
 		return err
 	}
 	if p.State != nil {
@@ -330,6 +334,9 @@ func (s *Service) RemoveRule(ctx context.Context, id ID) error {
 }
 
 func (s *Service) SetChef(ctx context.Context, p ChefPatch) error {
+	if err := checkOptionalShortID(p.SessionID); err != nil {
+		return err
+	}
 	return s.store.Update(ctx, func(tx Tx) error {
 		c, err := tx.Chef()
 		if err != nil {
@@ -356,9 +363,13 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 	return s.store.Read(ctx)
 }
 
-// Import verse snap tel quel dans une base vide, en une transaction : la validation de son
-// contenu revient à l'appelant, qui le lit d'un export.
+// Import verse snap dans une base vide, en une transaction, tout ou rien. L'appelant, qui le lit
+// d'un export, nomme chaque entrée invalide ; Import revalide pour ne jamais écrire une ligne
+// qu'une commande refuserait.
 func (s *Service) Import(ctx context.Context, snap Snapshot) error {
+	if err := validateSnapshot(snap); err != nil {
+		return fmt.Errorf("import refusé, rien n'est écrit : %w", err)
+	}
 	return s.store.Update(ctx, func(tx Tx) error {
 		empty, err := tx.Empty()
 		if err != nil {
@@ -378,6 +389,49 @@ func (s *Service) Import(ctx context.Context, snap Snapshot) error {
 			putChef(snap.Chef, tx),
 		)
 	})
+}
+
+func validateSnapshot(snap Snapshot) error {
+	var errs []error
+	entry := func(what string, id ID, err error) {
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s %q : %w", what, id, err))
+		}
+	}
+	for _, p := range snap.Points {
+		entry("point", p.ID, validate(checkID(string(p.ID)), checkKind(p.Kind), checkTitle(p.Title),
+			checkOptionalPriority(p.Priority), checkShortID(p.SessionID)))
+	}
+	for _, l := range snap.Sessions {
+		var state error
+		if l.State != "" {
+			_, state = ParseSessionState(string(l.State))
+		}
+		entry("session", l.Name, validate(checkID(string(l.Name)), state, checkShortID(l.SessionID)))
+	}
+	for _, r := range snap.Resources {
+		entry("ressource", r.ID, checkID(string(r.ID)))
+	}
+	for _, l := range snap.Later {
+		entry("plus tard", l.ID, validate(checkID(string(l.ID)), checkLaterKind(l.Kind), checkTitle(l.Title),
+			checkDue(l.Due)))
+	}
+	for _, n := range snap.Notes {
+		entry("note", n.ID, validate(checkID(string(n.ID)), checkTitle(n.Title)))
+	}
+	for _, d := range snap.Done {
+		var at error
+		if d.At.IsZero() {
+			// Sans date, la ligne ne serait jamais « faite aujourd'hui » ni purgée.
+			at = errors.New("at absent")
+		}
+		entry("fait", d.ID, validate(checkID(string(d.ID)), checkTitle(d.Title), at))
+	}
+	for _, r := range snap.Rules {
+		entry("consigne", r.ID, validate(checkID(string(r.ID)), checkTitle(r.Title)))
+	}
+	entry("meta", Chef, checkShortID(snap.Chef.ChefSessionID))
+	return errors.Join(errs...)
 }
 
 func putAll[V any](vs []V, put func(V) error) error {
@@ -460,6 +514,13 @@ func checkOptionalPriority(p Priority) error {
 func checkShortID(id sessions.ShortID) error {
 	_, err := sessions.ParseShortID(string(id))
 	return err
+}
+
+func checkOptionalShortID(id *sessions.ShortID) error {
+	if id == nil {
+		return nil
+	}
+	return checkShortID(*id)
 }
 
 func checkDue(d Due) error {

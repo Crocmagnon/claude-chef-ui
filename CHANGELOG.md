@@ -12,6 +12,11 @@
 - Les messages entre sessions s'affichent : reçus (« Message de … », ou « Rapport de … » pour le
   retour d'un sous-agent) et envoyés par `SendMessage` (« Message à … »), en markdown, repliés
   au-delà de 12 lignes ou 1 200 caractères avec « Voir tout ».
+- Nouvelle commande `chef-board` : écrit et lit le tableau de bord du chef dans une base SQLite
+  locale (`${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/board.db`, `CHEF_BOARD_DB` ou `-db`),
+  une commande par objet (points, sessions, ressources, plus tard, notes, faits, consignes, mot du
+  chef) qui valide, pose les dates et fusionne ; lecture en texte ou en JSON ; import unique de
+  l'export de la page artifact, tout ou rien, avec un rapport des champs non versés.
 - Les URL `http://` et `https://` des messages sont cliquables (ouverture dans un nouvel onglet),
   y compris dans les commandes `!` et `/` et dans la partie `(url)` d'un lien markdown ; la
   ponctuation finale reste hors du lien.

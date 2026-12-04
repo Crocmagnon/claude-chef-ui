@@ -437,3 +437,91 @@ func TestPurge(t *testing.T) {
 		t.Errorf("restent %v, want %v", ids, want)
 	}
 }
+
+// Seul board.db est supprimé, pendant qu'une connexion (le serveur) le tient : -wal et -shm
+// restent, avec des écritures pas encore reportées dans la base.
+func TestRemovedBaseWithStaleWAL(t *testing.T) {
+	path := tempPath(t)
+	old := open(t, path)
+	putNote(t, old, "ancienne")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	testStaleWAL(t, path, old.Close)
+}
+
+// Même cas sans connexion : -wal et -shm d'une base supprimée restent seuls (arrêt brutal).
+func TestRemovedBaseWithOrphanWAL(t *testing.T) {
+	path := tempPath(t)
+	old := open(t, path)
+	putNote(t, old, "ancienne")
+	saved := map[string][]byte{}
+	for _, name := range []string{path + "-wal", path + "-shm"} {
+		b, err := os.ReadFile(name)
+		if err != nil || len(b) == 0 {
+			t.Fatalf("%s : %d octets, %v (le test suppose des écritures dans le WAL)", name, len(b), err)
+		}
+		saved[name] = b
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	for name, b := range saved {
+		if err := os.WriteFile(name, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testStaleWAL(t, path, func() error { return nil })
+}
+
+// testStaleWAL : Open crée board.db vide avant que SQLite ne l'ouvre, et SQLite ignore et
+// supprime le WAL d'une base de zéro page au lieu de le rejouer.
+func testStaleWAL(t *testing.T, path string, closeOld func() error) {
+	t.Helper()
+	for _, name := range []string{path + "-wal", path + "-shm"} {
+		if _, err := os.Stat(name); err != nil {
+			t.Fatalf("%s : %v (le test suppose le WAL encore là)", name, err)
+		}
+	}
+
+	if _, err := OpenExisting(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("OpenExisting : %v, want base absente", err)
+	}
+	fresh := open(t, path)
+	readIDs := func(s *Store) []board.ID {
+		t.Helper()
+		snap, err := s.Read(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []board.ID
+		for _, n := range snap.Notes {
+			ids = append(ids, n.ID)
+		}
+		return ids
+	}
+	if ids := readIDs(fresh); len(ids) != 0 {
+		t.Fatalf("base neuve : %v, want vide (WAL périmé rejoué)", ids)
+	}
+	putNote(t, fresh, "nouvelle")
+
+	// L'ancienne connexion se ferme ensuite (arrêt du serveur) : elle ne doit pas toucher à la
+	// nouvelle base.
+	if err := closeOld(); err != nil {
+		t.Fatal(err)
+	}
+	if err := fresh.Close(); err != nil {
+		t.Fatal(err)
+	}
+	again := open(t, path)
+	if ids := readIDs(again); !reflect.DeepEqual(ids, []board.ID{"nouvelle"}) {
+		t.Errorf("après réouverture : %v, want [nouvelle]", ids)
+	}
+	var check string
+	if err := again.db.QueryRow(`PRAGMA integrity_check`).Scan(&check); err != nil || check != "ok" {
+		t.Errorf("integrity_check : %q, %v", check, err)
+	}
+}

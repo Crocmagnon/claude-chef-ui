@@ -1,0 +1,61 @@
+// Command chef-board écrit et lit le tableau de bord du chef, dans la base SQLite locale que
+// claude-chef-ui affiche.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+	_ "time/tzdata" // le jour, minuit et midi de Paris ne dépendent pas de la base de fuseaux de l'hôte
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/cli"
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/sqlitestore"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+)
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Getenv, time.Now, os.Stdin, os.Stdout, os.Stderr))
+}
+
+func run(args []string, getenv func(string) string, now func() time.Time, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("chef-board", flag.ContinueOnError)
+	// Les messages de flag sont en anglais : on les tait et on écrit les nôtres.
+	fs.SetOutput(io.Discard)
+	db := fs.String("db", "", "")
+	usage := cli.Usage() + "\n-db <base> : chemin de la base (sinon $CHEF_BOARD_DB, sinon ${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/board.db)\n"
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = io.WriteString(stderr, usage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "chef-board : option globale inconnue ou sans valeur : seule « -db <base> » existe, avant la commande\n%s", usage)
+		return 1
+	}
+	if err := execute(*db, fs.Args(), getenv, now, stdin, stdout); err != nil {
+		_, _ = fmt.Fprintf(stderr, "chef-board : %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func execute(db string, args []string, getenv func(string) string, now func() time.Time, stdin io.Reader, stdout io.Writer) (err error) {
+	c, err := cli.Parse(args)
+	if err != nil {
+		return err
+	}
+	path := sqlitestore.ResolvePath(db, getenv, getenv("HOME"))
+	if !filepath.IsAbs(path) && db == "" && getenv("CHEF_BOARD_DB") == "" {
+		return errors.New("HOME vide : donne le chemin de la base par -db ou CHEF_BOARD_DB")
+	}
+	store, err := sqlitestore.Open(path)
+	if err != nil {
+		return fmt.Errorf("base %s : %w", path, err)
+	}
+	defer func() { err = errors.Join(err, store.Close()) }()
+	return cli.Execute(context.Background(), c, board.New(store, now), stdin, stdout)
+}

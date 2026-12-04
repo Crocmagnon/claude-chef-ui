@@ -1,0 +1,287 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+var t0 = time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
+
+type result struct {
+	code        int
+	out, errOut string
+}
+
+type fixture struct {
+	t     *testing.T
+	db    string
+	env   map[string]string
+	now   time.Time
+	stdin string
+}
+
+func newBoard(t *testing.T) *fixture {
+	t.Helper()
+	return &fixture{t: t, db: dbPath(t, "board.db"), env: map[string]string{"HOME": t.TempDir()}, now: t0}
+}
+
+// run lance chef-board sur la base du test ; args commence par la commande.
+func (b *fixture) run(args ...string) result {
+	b.t.Helper()
+	if b.db != "" {
+		args = append([]string{"-db", b.db}, args...)
+	}
+	var out, errOut bytes.Buffer
+	code := run(args, func(k string) string { return b.env[k] }, func() time.Time { return b.now },
+		strings.NewReader(b.stdin), &out, &errOut)
+	return result{code, out.String(), errOut.String()}
+}
+
+func (b *fixture) ok(args ...string) string {
+	b.t.Helper()
+	r := b.run(args...)
+	if r.code != 0 {
+		b.t.Fatalf("%v : code %d, %s", args, r.code, r.errOut)
+	}
+	return r.out
+}
+
+func (b *fixture) fails(want string, args ...string) {
+	b.t.Helper()
+	r := b.run(args...)
+	if r.code != 1 || !strings.Contains(r.errOut, want) {
+		b.t.Errorf("%v : code %d, stderr %q, attendu code 1 et %q", args, r.code, r.errOut, want)
+	}
+}
+
+func (b *fixture) list(collection string, flags ...string) []map[string]any {
+	b.t.Helper()
+	var l []map[string]any
+	if err := json.Unmarshal([]byte(b.ok(append([]string{"list", collection, "--json"}, flags...)...)), &l); err != nil {
+		b.t.Fatal(err)
+	}
+	return l
+}
+
+func (b *fixture) get(collection, id string) map[string]any {
+	b.t.Helper()
+	args := []string{"get", collection, id, "--json"}
+	if id == "" {
+		args = slices.Delete(args, 2, 3)
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(b.ok(args...)), &m); err != nil {
+		b.t.Fatal(err)
+	}
+	return m
+}
+
+func openPoint(id, as string, more ...string) []string {
+	return append([]string{"point", "open", id, "--as", as, "--kind", "question", "--title", "Un titre",
+		"--context", "Le contexte"}, more...)
+}
+
+func TestPointLifecycle(t *testing.T) {
+	b := newBoard(t)
+	b.stdin = "ligne 1\n« ligne 2 » https://example.org/x\n"
+	b.ok("point", "open", "w-sujet", "--as", "w", "--kind", "question", "--title", "Un titre",
+		"--context", "-", "--session-id", "0123abcd")
+	b.stdin = ""
+	open := b.list("points", "--open")
+	if len(open) != 1 || open[0]["id"] != "w-sujet" || open[0]["createdAt"] != "2026-12-04T09:00:00Z" ||
+		open[0]["context"] != "ligne 1\n« ligne 2 » https://example.org/x" || open[0]["where"] != "claude attach 0123abcd" {
+		t.Fatalf("points ouverts : %v", open)
+	}
+
+	b.fails("auteur w", "point", "close", "w-sujet", "--as", "x", "--outcome", "non")
+	b.now = t0.Add(time.Hour)
+	b.ok("point", "close", "w-sujet", "--as", "chef", "--outcome", "répondu")
+	p := b.get("points", "w-sujet")
+	if p["open"] != false || p["closedAt"] != "2026-12-04T10:00:00Z" || p["outcome"] != "répondu" {
+		t.Errorf("point fermé : %v", p)
+	}
+	if l := b.list("points", "--open"); len(l) != 0 {
+		t.Errorf("points ouverts après fermeture : %v", l)
+	}
+	b.fails("déjà fermé", "point", "close", "w-sujet", "--as", "chef", "--outcome", "encore")
+}
+
+func TestPointOpenExistingSuggestsAnotherTopic(t *testing.T) {
+	b := newBoard(t)
+	b.ok(openPoint("w-sujet", "w")...)
+	b.fails("choisis un autre sujet", openPoint("w-sujet", "w")...)
+}
+
+func TestPointOpenForOtherSession(t *testing.T) {
+	b := newBoard(t)
+	b.ok(openPoint("w-a", "chef", "--session", "w")...)
+	if p := b.get("points", "w-a"); p["author"] != "chef" || p["session"] != "w" {
+		t.Errorf("point : %v", p)
+	}
+	b.fails("réservé", openPoint("w-b", "x", "--session", "w")...)
+}
+
+func TestRejectsBadValues(t *testing.T) {
+	b := newBoard(t)
+	b.ok(openPoint("p", "w")...)
+	b.fails("demande", "point", "open", "q", "--as", "w", "--kind", "demande", "--title", "T", "--context", "C")
+	b.fails("1 à 3", "point", "priority", "p", "4")
+	b.fails("plusieurs lignes", "point", "open", "r", "--as", "w", "--kind", "question", "--title", "a\nb", "--context", "C")
+	b.fails("AAAA-MM-JJ", "later", "add", "l", "--kind", "idea", "--title", "T", "--due", "12/04")
+	if l := b.list("points"); len(l) != 1 || l[0]["priority"] != nil {
+		t.Errorf("points : %v", l)
+	}
+	if l := b.list("later"); len(l) != 0 {
+		t.Errorf("plus tard : %v", l)
+	}
+}
+
+func TestSessionSetMerges(t *testing.T) {
+	b := newBoard(t)
+	b.ok("session", "set", "w", "--state", "run")
+	b.now = t0.Add(time.Minute)
+	b.ok("session", "set", "w", "--label", "travaille")
+	s := b.get("sessions", "w")
+	if s["state"] != "run" || s["label"] != "travaille" || s["updatedAt"] != "2026-12-04T09:00:00Z" {
+		t.Errorf("session : %v", s)
+	}
+}
+
+func TestListDoneToday(t *testing.T) {
+	b := newBoard(t)
+	b.now = time.Date(2026, 12, 5, 8, 0, 0, 0, time.FixedZone("CET", 3600))
+	b.ok("done", "add", "a", "--title", "À 00 h 30 Paris", "--at", "2026-12-04T23:30:00Z")
+	b.ok("done", "add", "b", "--title", "À 23 h Paris la veille", "--at", "2026-12-04T22:00:00Z")
+	l := b.list("done", "--today")
+	if len(l) != 1 || l[0]["id"] != "a" {
+		t.Errorf("faits du jour : %v", l)
+	}
+	if out := b.ok("list", "done", "--today"); !strings.HasPrefix(out, "a ") ||
+		strings.Count(out, "\n") != 1 {
+		t.Errorf("sortie texte : %q", out)
+	}
+	if len(b.list("done")) != 2 {
+		t.Error("list done sans --today devrait tout lister")
+	}
+}
+
+func TestDbFlagAndEnv(t *testing.T) {
+	b := newBoard(t)
+	fromEnv := dbPath(t, "env.db")
+	b.env["CHEF_BOARD_DB"] = fromEnv
+	b.db = ""
+	b.ok("note", "set", "n", "--title", "Dans la base de l'environnement")
+	if _, err := os.Stat(fromEnv); err != nil {
+		t.Fatal(err)
+	}
+	b.db = dbPath(t, "flag.db")
+	if l := b.list("notes"); len(l) != 0 {
+		t.Errorf("-db n'a pas pris le pas sur CHEF_BOARD_DB : %v", l)
+	}
+	b.db = ""
+	if l := b.list("notes"); len(l) != 1 {
+		t.Errorf("notes de la base de l'environnement : %v", l)
+	}
+}
+
+// fieldNames : ceux de chef.md, plus id, project et updatedAt.
+var fieldNames = []string{
+	"id", "author", "session", "sessionId", "kind", "title", "context", "where", "priority", "open",
+	"createdAt", "closedAt", "outcome", "name", "repo", "worktree", "pr", "state", "label", "now",
+	"updatedAt", "holder", "queue", "note", "text", "when", "due", "project", "at", "given", "word",
+	"wordAt", "checkedAt", "chefSessionId", "reminders",
+}
+
+func TestJSONFieldNames(t *testing.T) {
+	b := newBoard(t)
+	b.ok(openPoint("p", "w", "--where", "ici", "--session-id", "0123abcd")...)
+	b.ok("point", "priority", "p", "1")
+	b.ok("point", "close", "p", "--as", "w", "--outcome", "fait")
+	b.ok("session", "set", "s", "--state", "you", "--label", "L", "--now", "N", "--pr", "https://example.org/pr/1",
+		"--repo", "r", "--worktree", "wt", "--session-id", "0123abcd")
+	b.ok("resource", "set", "res", "--name", "Port", "--holder", "s", "--queue", "a,b", "--note", "N")
+	b.ok("later", "add", "l", "--kind", "commitment", "--title", "T", "--text", "X", "--when", "W",
+		"--due", "2026-12-24", "--project", "P")
+	b.ok("note", "set", "n", "--title", "T", "--text", "X")
+	b.ok("done", "add", "d", "--title", "T", "--text", "X", "--at", "2026-12-04")
+	b.ok("rule", "set", "r", "--title", "T", "--text", "X", "--given", "G")
+	b.ok("chef", "set", "--word", "Mot", "--checked", "--session-id", "0123abcd", "--reminders", "R")
+	for coll, id := range map[string]string{"points": "p", "sessions": "s", "resources": "res", "later": "l",
+		"notes": "n", "done": "d", "rules": "r", "chef": ""} {
+		m := b.get(coll, id)
+		if len(m) < 3 {
+			t.Errorf("%s : trop peu de champs : %v", coll, m)
+		}
+		for k := range m {
+			if !slices.Contains(fieldNames, k) {
+				t.Errorf("%s : champ %q hors de la liste", coll, k)
+			}
+		}
+	}
+	if d := b.get("done", "d"); d["at"] != "2026-12-04T11:00:00Z" {
+		t.Errorf("done --at AAAA-MM-JJ : midi de Paris attendu, lu %v", d["at"])
+	}
+}
+
+func writeExport(t *testing.T, s string) string {
+	t.Helper()
+	f := filepath.Join(t.TempDir(), "export.json")
+	if err := os.WriteFile(f, []byte(s), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestImportIsAllOrNothing(t *testing.T) {
+	b := newBoard(t)
+	f := writeExport(t, `{
+		"notes": [{"id": "bonne", "data": {"title": "Valide"}}],
+		"later": [{"id": "mauvaise", "data": {"kind": "idea", "due": "demain"}}]
+	}`)
+	r := b.run("import", f)
+	if r.code != 1 || !strings.Contains(r.errOut, "later/mauvaise") {
+		t.Errorf("import : code %d, stderr %q", r.code, r.errOut)
+	}
+	if l := b.list("notes"); len(l) != 0 {
+		t.Errorf("notes importées malgré l'erreur : %v", l)
+	}
+
+	f = writeExport(t, `{"notes": [{"id": "bonne", "data": {"text": "Titre tiré\nsuite", "foo": 1}}]}`)
+	out := b.ok("import", f)
+	for _, want := range []string{"notes : 1 dans l'export, 1 dans la base", "notes/bonne.foo", "notes/bonne.title"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("rapport sans %q : %q", want, out)
+		}
+	}
+	if n := b.get("notes", "bonne"); n["title"] != "Titre tiré" {
+		t.Errorf("note : %v", n)
+	}
+}
+
+func TestImportRefusesNonEmptyBase(t *testing.T) {
+	b := newBoard(t)
+	b.ok("note", "set", "n", "--title", "Déjà là")
+	b.fails("pas vide", "import", writeExport(t, `{"notes": [{"id": "m", "data": {"title": "T"}}]}`))
+}
+
+func TestUnknownGlobalFlagInFrench(t *testing.T) {
+	b := newBoard(t)
+	b.db = ""
+	r := b.run("-base", "x", "list", "points")
+	if r.code != 1 || !strings.Contains(r.errOut, "option globale") || strings.Contains(r.errOut, "flag provided") ||
+		!strings.Contains(r.errOut, "usage") {
+		t.Errorf("code %d, stderr %q", r.code, r.errOut)
+	}
+}
+
+// dbPath place la base dans un dossier que chef-board crée en 0700 : celui de t.TempDir() est en
+// 0755, que Open refuse.
+func dbPath(t *testing.T, name string) string {
+	return filepath.Join(t.TempDir(), "state", name)
+}
