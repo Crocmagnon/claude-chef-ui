@@ -9,7 +9,7 @@
 :root {
   color-scheme: light;
   --red: #d20f39; --peach: #fe640b; --green: #40a02b; --teal: #179299;
-  --blue: #1e66f5; --lavender: #7287fd; --mauve: #8839ef;
+  --sapphire: #209fb5; --blue: #1e66f5; --lavender: #7287fd; --mauve: #8839ef;
   --text: #4c4f69; --subtext1: #5c5f77; --subtext0: #6c6f85;
   --overlay1: #8c8fa1; --overlay0: #9ca0b0;
   --surface1: #bcc0cc; --surface0: #ccd0da;
@@ -23,7 +23,7 @@
   :root {
     color-scheme: dark;
     --red: #f38ba8; --peach: #fab387; --green: #a6e3a1; --teal: #94e2d5;
-    --blue: #89b4fa; --lavender: #b4befe; --mauve: #cba6f7;
+    --sapphire: #74c7ec; --blue: #89b4fa; --lavender: #b4befe; --mauve: #cba6f7;
     --text: #cdd6f4; --subtext1: #bac2de; --subtext0: #a6adc8;
     --overlay1: #7f849c; --overlay0: #6c7086;
     --surface1: #45475a; --surface0: #313244;
@@ -242,6 +242,67 @@ header {
 .ev.tool { margin-bottom: .8rem; padding-left: .8rem; border-left: 2px solid var(--teal); }
 .ev.tool .label { color: var(--teal); font-weight: 500; }
 .ev.tool .text { font-size: 12.5px; color: var(--subtext0); }
+/* Appels d'outils : une ligne par appel, groupés quand ils se suivent. */
+.ev.calls {
+  margin-bottom: .8rem;
+  padding-left: .8rem;
+  border-left: 2px solid var(--teal);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--subtext0);
+}
+.calls details { margin: 0; }
+.calls summary {
+  padding: .1rem .2rem;
+  font-size: inherit;
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calls details[open] > summary { white-space: normal; overflow-wrap: anywhere; }
+.calls .count, .calls .tool-name { color: var(--teal); font-weight: 600; }
+.calls .time { margin-right: .6rem; font-family: var(--sans); font-size: 12px; color: var(--overlay1); font-variant-numeric: tabular-nums; }
+.calls .list { padding: .1rem 0 .2rem 1rem; }
+.calls .detail {
+  margin: .2rem 0 .5rem 1.1rem;
+  padding: .5rem .7rem;
+  max-height: 24rem;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--mantle);
+  font: 12px/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+/* Messages entre sessions. */
+.ev.peer {
+  padding: .6rem .9rem;
+  border-left: 3px solid var(--sapphire);
+  border-radius: 0 10px 10px 0;
+  background: color-mix(in srgb, var(--sapphire) calc(var(--tint) - 4%), var(--base));
+}
+.ev.peer .label { color: var(--sapphire); }
+.ev.peer-out {
+  border-left-color: var(--overlay1);
+  background: color-mix(in srgb, var(--overlay1) calc(var(--tint) - 4%), var(--base));
+}
+.ev.peer-out .label { color: var(--subtext1); }
+.more {
+  margin-top: .4rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue);
+  cursor: pointer;
+}
+.more:hover { text-decoration: underline; }
+
 .note {
   margin: 0 0 1.25rem;
   font-size: 13px;
@@ -527,6 +588,8 @@ const WORD = /[\p{L}\p{N}_]/u;
 const LINK = /\[([^[\]\n]*)\]\(([^()\s]*)\)/y;
 const URL_START = /https?:\/\/[^\s<>"]+/y;
 const URL_TAIL = /[.,;:!?'"`*_~\u2018\u2019\u201c\u201d\u00bb\u2026\u3002\uff0c\uff1b\uff1a\uff01\uff1f\uff09\u300d\u300f]/;
+// Lettre ou chiffre (Unicode) en fin de chaîne : sur deux unités, pour les caractères hors BMP.
+const LETTER_BEFORE = /[\p{L}\p{N}]$/u;
 const isBlockStart = (l) => FENCE.test(l) || HEADING.test(l) || isItem(l) || QUOTE.test(l);
 
 const count = (s, c) => s.split(c).length - 1;
@@ -534,7 +597,7 @@ const count = (s, c) => s.split(c).length - 1;
 // urlAt rend l'URL http(s) qui commence en i, sans sa ponctuation finale, ou "". Une ) finale n'en
 // fait partie que si l'URL contient une ( non fermée. Elle ne commence pas collée à une lettre ou un chiffre.
 function urlAt(t, i) {
-  if (i > 0 && /[A-Za-z0-9]/.test(t[i - 1])) return "";
+  if (i > 0 && LETTER_BEFORE.test(t.slice(Math.max(0, i - 2), i))) return "";
   URL_START.lastIndex = i;
   const m = URL_START.exec(t);
   if (!m) return "";
@@ -773,6 +836,117 @@ function renderMarkdown(text) {
   return out;
 }
 
+// Grandit un élément déjà affiché, en gardant le bas du transcript en vue si on y était.
+function grow(fn) {
+  const stick = atBottom();
+  fn();
+  if (stick) view.scrollTop = view.scrollHeight;
+}
+
+function timeOf(ev) {
+  return ev.at ? el("span", "time", new Date(ev.at).toLocaleTimeString("fr-FR")) : null;
+}
+
+// Un appel d'outil : « heure → nom · résumé » sur une ligne, dépliable sur son détail. L'heure vient
+// en tête : une ligne trop longue est coupée à la fin.
+function toolCall(c, ev) {
+  const d = el("details", "call");
+  const s = el("summary");
+  const t = timeOf(ev);
+  if (t) s.append(t);
+  s.append(el("span", "tool-name", "→ " + c.name));
+  if (c.summary) s.append(el("span", "tool-summary", " · " + c.summary));
+  d.append(s);
+  if (c.detail) d.append(el("pre", "detail", c.detail));
+  return d;
+}
+
+// « N outils : Bash ×6, Read ×3 » : N compte les appels, les noms vont du plus au moins fréquent.
+function toolCount(calls) {
+  const n = new Map();
+  for (const c of calls) n.set(c.name, (n.get(c.name) || 0) + 1);
+  const parts = [...n].sort((a, b) => b[1] - a[1]).map(([name, k]) => name + " ×" + k);
+  return calls.length + " outils : " + parts.join(", ");
+}
+
+// Suite d'appels d'outils en cours : elle grandit tant qu'elle est le dernier élément du transcript.
+let toolRun = null;
+
+function showTools(ev) {
+  const continues = toolRun && view.lastChild === toolRun.box;
+  if (!continues) toolRun = { box: el("div", "ev calls"), at: ev, calls: [], list: null, head: null };
+  const run = toolRun;
+  const nodes = ev.tools.map((c) => toolCall(c, ev));
+  const add = () => {
+    run.calls.push(...ev.tools);
+    if (run.calls.length === 1) {
+      run.box.append(...nodes);
+      return;
+    }
+    // Un appel seul s'affiche sans groupe ; dès le deuxième, il passe dans le groupe.
+    if (!run.list) {
+      const s = el("summary");
+      run.head = el("span", "count");
+      const t = timeOf(run.at);
+      if (t) s.append(t);
+      s.append(run.head);
+      run.list = el("div", "list");
+      run.list.append(...run.box.children);
+      const group = el("details", "group");
+      group.append(s, run.list);
+      run.box.replaceChildren(group);
+    }
+    run.list.append(...nodes);
+    run.head.textContent = toolCount(run.calls);
+  };
+  if (continues) {
+    grow(add);
+  } else {
+    add();
+    append(run.box);
+  }
+}
+
+const FOLD_LINES = 12;
+const FOLD_CHARS = 1200;
+const FOLD_SHOWN = 6;
+
+// Message entre sessions : au-delà de 12 lignes ou 1 200 caractères, les 6 premières lignes puis
+// « Voir tout ».
+function showPeer(ev) {
+  let title;
+  if (ev.handback) title = ev.peer ? "Rapport de " + ev.peer : "Rapport d'un sous-agent";
+  else if (ev.kind === "peer-in") title = ev.peer ? "Message de " + ev.peer : "Message d'une autre session";
+  else title = "Message à " + (ev.peer || "une autre session");
+  const div = el("div", "ev peer " + ev.kind + (ev.handback ? " handback" : ""));
+  const label = el("div", "label");
+  label.append(el("span", "", title));
+  const t = timeOf(ev);
+  if (t) label.append(t);
+  const body = el("div", "text md");
+  div.append(label, body);
+  const text = ev.text || "";
+  const lines = text.split("\n");
+  if (lines.length <= FOLD_LINES && text.length <= FOLD_CHARS) {
+    body.append(renderMarkdown(text));
+  } else {
+    let head = lines.slice(0, FOLD_SHOWN).join("\n");
+    const chars = Array.from(head);
+    if (chars.length > FOLD_CHARS) head = chars.slice(0, FOLD_CHARS).join("") + "…";
+    body.append(renderMarkdown(head));
+    const more = el("button", "more", "Voir tout");
+    more.type = "button";
+    more.addEventListener("click", () => {
+      grow(() => {
+        body.replaceChildren(renderMarkdown(text));
+        more.remove();
+      });
+    });
+    div.append(more);
+  }
+  append(div);
+}
+
 function showEvent(ev) {
   if (ev.kind === "reset") {
     clearView();
@@ -799,6 +973,14 @@ function showEvent(ev) {
       return;
   }
   hasContent = true;
+  if (ev.kind === "tool" && ev.tools && ev.tools.length) {
+    showTools(ev);
+    return;
+  }
+  if (ev.kind === "peer-in" || ev.kind === "peer-out") {
+    showPeer(ev);
+    return;
+  }
   const div = el("div", "ev " + (ev.kind === "command" ? "user command" : ev.kind));
   const label = el("div", "label");
   label.append(el("span", "", KIND[ev.kind] || ev.kind));

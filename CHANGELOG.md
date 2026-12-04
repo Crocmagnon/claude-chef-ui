@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Chaque appel d'outil dit ce qu'il fait, comme le terminal (« → Bash · Lance les tests »,
+  « → Read · chemin du fichier », « serveur · outil » et ses premiers arguments pour un outil MCP),
+  et se déplie sur son détail (la commande entière, ou l'entrée JSON, tronquée au-delà de 4 Kio).
+  Les appels qui se suivent se regroupent en une ligne repliée « 9 outils : Bash ×6, Read ×3 »,
+  mise à jour en direct ; une fin de tâche ou un message la coupe.
+- Les messages entre sessions s'affichent : reçus (« Message de … », ou « Rapport de … » pour le
+  retour d'un sous-agent) et envoyés par `SendMessage` (« Message à … »), en markdown, repliés
+  au-delà de 12 lignes ou 1 200 caractères avec « Voir tout ».
 - Les URL `http://` et `https://` des messages sont cliquables (ouverture dans un nouvel onglet),
   y compris dans les commandes `!` et `/` et dans la partie `(url)` d'un lien markdown ; la
   ponctuation finale reste hors du lien.

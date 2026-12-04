@@ -16,14 +16,24 @@ const (
 	KindUnknown   EventKind = "unknown"
 	KindTruncated EventKind = "truncated"
 	KindReset     EventKind = "reset"
+	KindPeerIn    EventKind = "peer-in"  // message reçu d'une autre session
+	KindPeerOut   EventKind = "peer-out" // message envoyé par SendMessage
 )
+
+// ToolCall est un appel d'outil : Summary tient sur une ligne, Detail en donne l'entrée complète.
+type ToolCall struct{ Name, Summary, Detail string }
 
 type Event struct {
 	Kind    EventKind
 	At      time.Time // zéro pour "truncated" et "reset"
-	Text    string    // vide pour "unknown", "truncated", "reset"
+	Text    string    // vide pour "unknown", "truncated", "reset" et les appels d'outils
 	Skipped int       // seulement pour "truncated"
-	Offset  int64     // octet qui suit la ligne ; 0 pour "truncated" et "reset" (pas d'id SSE)
+	// Octet qui suit la ligne ; 0 pour "truncated" et "reset", et pour les événements d'une ligne
+	// qui en donne plusieurs, sauf le dernier (pas d'id SSE).
+	Offset   int64
+	Peer     string     // peer-in : expéditeur ; peer-out : destinataire
+	Handback bool       // peer-in : retour d'un sous-agent
+	Tools    []ToolCall // tool : un par appel ; vide pour les autres (fin de tâche, sortie de !, contexte compacté)
 }
 
 type FollowOptions struct {

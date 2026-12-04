@@ -15,7 +15,7 @@ class Text {
 class Node {
   constructor(tagName = "") {
     this.tagName = tagName; this.children = []; this.dataset = {}; this.attrs = {}; this.hidden = false;
-    this.style = {}; this.classes = new Set();
+    this.style = {}; this.classes = new Set(); this.listeners = {}; this.open = false;
     this.classList = { toggle: (c, on) => (on ? this.classes.add(c) : this.classes.delete(c)) };
   }
   get textContent() { return this.children.map((c) => c.textContent).join(""); }
@@ -24,7 +24,7 @@ class Node {
   // Comme le vrai DOM, ajouter un fragment ajoute ses enfants.
   append(...n) { this.children.push(...n.flatMap((c) => (c.tagName === "#fragment" ? c.children : [c]))); }
   replaceChildren(...n) { this.children = []; this.append(...n); }
-  addEventListener() {}
+  addEventListener(type, fn) { this.listeners[type] = fn; }
   hasChildNodes() { return this.children.length > 0; }
   get lastChild() { return this.children.at(-1); }
   remove() { for (const n of all) n.children = n.children.filter((c) => c !== this); }
@@ -187,6 +187,7 @@ const cases = {
     "_https://x.org/a_",
     '<p><em><a href="https://x.org/a" target="_blank" rel="noopener noreferrer">https://x.org/a</a></em></p>'],
   "http après une lettre reste du texte": ["xhttps://evil.com 1http://a", "<p>xhttps://evil.com 1http://a</p>"],
+  "http après une lettre ou un chiffre non ASCII reste du texte": ["éhttps://x.org/a ٣http://b", "<p>éhttps://x.org/a ٣http://b</p>"],
   "backtick, … et ponctuation pleine chasse finaux hors du lien": [
     "http://h/a` http://h/b… http://h/c。 http://h/d）」",
     '<p><a href="http://h/a" target="_blank" rel="noopener noreferrer">http://h/a</a>` <a href="http://h/b" target="_blank" rel="noopener noreferrer">http://h/b</a>… <a href="http://h/c" target="_blank" rel="noopener noreferrer">http://h/c</a>。 <a href="http://h/d" target="_blank" rel="noopener noreferrer">http://h/d</a>）」</p>'],
@@ -412,4 +413,128 @@ test("markdown : une longue suite de ) finales reste linéaire", () => {
   const out = md("http://a" + tail);
   assert.ok(performance.now() - start < 1000);
   assert.equal(out, '<p><a href="http://a" target="_blank" rel="noopener noreferrer">http://a</a>' + tail + "</p>");
+});
+
+// Appels d'outils et messages entre sessions.
+const transcriptPage = () => {
+  const p = page([ok("[]")], "#" + ID);
+  p.send = (ev) => p.sources[0].onmessage({ lastEventId: "", data: JSON.stringify(ev) });
+  return p;
+};
+const call = (name, summary = "", detail = "") => ({ name, summary, detail });
+const tools = (...calls) => ({ kind: "tool", at: "2026-12-04T10:00:00Z", tools: calls });
+// descendants rend les nœuds sous n dont la classe contient cls, dans l'ordre du document.
+const descendants = (n, cls) =>
+  (n.children || []).flatMap((c) => [...((c.className || "").split(" ").includes(cls) ? [c] : []), ...descendants(c, cls)]);
+const groupHead = (n) => descendants(n, "count")[0].textContent;
+
+test("outils : trois tool de suite forment un groupe replié, qui suit les suivants", () => {
+  const p = transcriptPage();
+  p.send(tools(call("Bash", "Liste", "ls")));
+  p.send(tools(call("Read", "/a")));
+  p.send(tools(call("Bash", "Compile", "make")));
+  const [box, ...rest] = p.byId.transcript.children;
+  assert.equal(rest.length, 0);
+  assert.equal(groupHead(box), "3 outils : Bash ×2, Read ×1");
+  const [group] = descendants(box, "group");
+  assert.equal(group.tagName, "details");
+  assert.equal(group.open, false);
+  const calls = descendants(box, "call");
+  assert.equal(calls.length, 3);
+  // L'heure vient en tête : une ligne trop longue est coupée à la fin, l'heure reste visible.
+  assert.deepEqual(group.children[0].children.map((n) => n.className), ["time", "count"]);
+  assert.deepEqual(calls[0].children[0].children.map((n) => n.className), ["time", "tool-name", "tool-summary"]);
+  assert.equal(calls[0].children[0].children[1].textContent, "→ Bash");
+  assert.equal(calls[0].children[0].children[2].textContent, " · Liste");
+  assert.equal(ser(calls[0].children[1]), "<pre>ls</pre>");
+
+  p.send(tools(call("Bash", "Teste")));
+  assert.equal(p.byId.transcript.children.length, 1);
+  assert.equal(groupHead(box), "4 outils : Bash ×3, Read ×1");
+  p.send(tools(call("Read", "/b"), call("Read", "/c")));
+  assert.equal(groupHead(box), "6 outils : Bash ×3, Read ×3");
+  p.send(tools(call("Read", "/d")));
+  assert.equal(groupHead(box), "7 outils : Read ×4, Bash ×3");
+  assert.equal(descendants(box, "call").length, 7);
+});
+
+test("outils : une fin de tâche coupe le groupe et n'est pas comptée", () => {
+  const p = transcriptPage();
+  p.send(tools(call("Bash")));
+  p.send(tools(call("Read")));
+  p.send({ kind: "tool", text: "— tâche terminée —" });
+  p.send(tools(call("Grep", "x")));
+  const [group, done, single] = p.byId.transcript.children;
+  assert.equal(p.byId.transcript.children.length, 3);
+  assert.equal(groupHead(group), "2 outils : Bash ×1, Read ×1");
+  assert.equal(done.className, "ev tool");
+  assert.equal(done.children[1].textContent, "— tâche terminée —");
+  assert.equal(descendants(single, "group").length, 0);
+  assert.equal(descendants(single, "call").length, 1);
+});
+
+test("outils : un appel seul s'affiche sans groupe, dépliable sur son détail", () => {
+  const p = transcriptPage();
+  p.send(tools(call("Edit", "/src/a.go", "{\n  \"file_path\": \"/src/a.go\"\n}")));
+  const [box] = p.byId.transcript.children;
+  assert.equal(descendants(box, "group").length, 0);
+  const [c] = descendants(box, "call");
+  assert.equal(c.tagName, "details");
+  assert.equal(c.children[0].tagName, "summary");
+  assert.equal(c.children[0].children[0].className, "time");
+  assert.match(c.children[0].textContent, /→ Edit · \/src\/a\.go$/);
+  assert.equal(c.children[1].tagName, "pre");
+  assert.equal(c.children[1].textContent, "{\n  \"file_path\": \"/src/a.go\"\n}");
+});
+
+test("messages : un peer-in coupe le groupe et s'affiche avec son expéditeur", () => {
+  const p = transcriptPage();
+  p.send(tools(call("Bash")));
+  p.send(tools(call("Bash")));
+  p.send({ kind: "peer-in", peer: "chef", text: "**go** https://x.org/a" });
+  p.send(tools(call("Read")));
+  const [group, msg, single] = p.byId.transcript.children;
+  assert.equal(p.byId.transcript.children.length, 3);
+  assert.equal(groupHead(group), "2 outils : Bash ×2");
+  assert.equal(msg.className, "ev peer peer-in");
+  assert.equal(msg.children[0].children[0].textContent, "Message de chef");
+  assert.equal(ser(msg.children[1]),
+    '<div><p><strong>go</strong> <a href="https://x.org/a" target="_blank" rel="noopener noreferrer">https://x.org/a</a></p></div>');
+  assert.equal(descendants(single, "group").length, 0);
+  assert.equal(descendants(single, "call").length, 1);
+});
+
+test("messages : un retour de sous-agent s'affiche « Rapport de … »", () => {
+  const p = transcriptPage();
+  p.send({ kind: "peer-in", peer: "relecture", handback: true, text: "rien à signaler" });
+  const [msg] = p.byId.transcript.children;
+  assert.equal(msg.className, "ev peer peer-in handback");
+  assert.equal(msg.children[0].children[0].textContent, "Rapport de relecture");
+});
+
+test("messages : un peer-out long est replié avec « Voir tout »", () => {
+  const p = transcriptPage();
+  const lines = Array.from({ length: 20 }, (_, i) => "ligne " + (i + 1));
+  p.send({ kind: "peer-out", peer: "worker-1", text: lines.join("\n") });
+  const [msg] = p.byId.transcript.children;
+  assert.equal(msg.className, "ev peer peer-out");
+  assert.equal(msg.children[0].children[0].textContent, "Message à worker-1");
+  const body = msg.children[1];
+  assert.match(body.textContent, /ligne 6$/);
+  const [more] = descendants(msg, "more");
+  assert.equal(more.textContent, "Voir tout");
+  more.listeners.click();
+  assert.match(body.textContent, /ligne 20$/);
+  assert.equal(descendants(msg, "more").length, 0);
+
+  const q = transcriptPage();
+  q.send({ kind: "peer-out", peer: "chef", text: "court" });
+  assert.equal(descendants(q.byId.transcript.children[0], "more").length, 0);
+});
+
+test("messages : le repli ne coupe pas un emoji à cheval sur 1 200 caractères", () => {
+  const p = transcriptPage();
+  p.send({ kind: "peer-in", peer: "chef", text: "a".repeat(1199) + "😀" + "b".repeat(10) });
+  const [msg] = p.byId.transcript.children;
+  assert.equal(msg.children[1].textContent, "a".repeat(1199) + "😀…");
 });
