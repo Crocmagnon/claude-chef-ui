@@ -55,6 +55,12 @@ func TestSummarize(t *testing.T) {
 		{"Inconnu", `{"count":3}`,
 			sessions.ToolCall{Name: "Inconnu", Summary: "", Detail: "{\n  \"count\": 3\n}"}},
 		{"Read", ``, sessions.ToolCall{Name: "Read"}},
+		{"B", `{"x":"0\r0"}`, sessions.ToolCall{Name: "B", Summary: "0", Detail: "{\n  \"x\": \"0\\r0\"\n}"}},
+		{"B", "{\"x\":\"a\u2028b\u2029c\u0085d\"}", sessions.ToolCall{Name: "B", Summary: "a", Detail: "{\n  \"x\": \"a\u2028b\u2029c\u0085d\"\n}"}},
+		{"Bash", `{"command":"make","description":"   "}`,
+			sessions.ToolCall{Name: "Bash", Summary: "make", Detail: "make"}},
+		{"Agent", `{"description":"Relis\nle code","subagent_type":"Explore"}`,
+			sessions.ToolCall{Name: "Agent", Summary: "Relis (Explore)", Detail: "{\n  \"description\": \"Relis\\nle code\",\n  \"subagent_type\": \"Explore\"\n}"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

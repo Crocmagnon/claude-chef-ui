@@ -49,7 +49,7 @@ func summarize(name string, input json.RawMessage) sessions.ToolCall {
 	var summary string
 	switch name {
 	case "Bash":
-		summary = str("description")
+		summary = firstLine(str("description"))
 		if summary == "" {
 			summary = str("command")
 		}
@@ -66,7 +66,7 @@ func summarize(name string, input json.RawMessage) sessions.ToolCall {
 	case "WebSearch", "ToolSearch":
 		summary = str("query")
 	case "Agent", "Task":
-		summary = join(str("description"), " (", str("subagent_type"), ")")
+		summary = join(firstLine(str("description")), " (", firstLine(str("subagent_type")), ")")
 	case "Skill":
 		summary = str("skill")
 	default:
@@ -141,10 +141,14 @@ func indented(input json.RawMessage) string {
 	return cutBytes(b.String(), detailMax, detailMark)
 }
 
+// firstLine rend la première ligne non vide de s ; une fin de ligne est \r, \n, U+0085, U+2028
+// ou U+2029.
 func firstLine(s string) string {
 	s = strings.TrimSpace(s)
-	line, _, _ := strings.Cut(s, "\n")
-	return strings.TrimSpace(line)
+	if i := strings.IndexAny(s, "\r\n\u0085  "); i >= 0 {
+		s = s[:i]
+	}
+	return strings.TrimSpace(s)
 }
 
 // cutRunes coupe s à n caractères, « … » compris.
