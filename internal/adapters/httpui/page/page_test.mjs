@@ -187,6 +187,7 @@ const cases = {
     "_https://x.org/a_",
     '<p><em><a href="https://x.org/a" target="_blank" rel="noopener noreferrer">https://x.org/a</a></em></p>'],
   "http après une lettre reste du texte": ["xhttps://evil.com 1http://a", "<p>xhttps://evil.com 1http://a</p>"],
+  "http après une lettre ou un chiffre non ASCII reste du texte": ["éhttps://x.org/a ٣http://b", "<p>éhttps://x.org/a ٣http://b</p>"],
   "backtick, … et ponctuation pleine chasse finaux hors du lien": [
     "http://h/a` http://h/b… http://h/c。 http://h/d）」",
     '<p><a href="http://h/a" target="_blank" rel="noopener noreferrer">http://h/a</a>` <a href="http://h/b" target="_blank" rel="noopener noreferrer">http://h/b</a>… <a href="http://h/c" target="_blank" rel="noopener noreferrer">http://h/c</a>。 <a href="http://h/d" target="_blank" rel="noopener noreferrer">http://h/d</a>）」</p>'],
@@ -525,4 +526,11 @@ test("messages : un peer-out long est replié avec « Voir tout »", () => {
   const q = transcriptPage();
   q.send({ kind: "peer-out", peer: "chef", text: "court" });
   assert.equal(descendants(q.byId.transcript.children[0], "more").length, 0);
+});
+
+test("messages : le repli ne coupe pas un emoji à cheval sur 1 200 caractères", () => {
+  const p = transcriptPage();
+  p.send({ kind: "peer-in", peer: "chef", text: "a".repeat(1199) + "😀" + "b".repeat(10) });
+  const [msg] = p.byId.transcript.children;
+  assert.equal(msg.children[1].textContent, "a".repeat(1199) + "😀…");
 });

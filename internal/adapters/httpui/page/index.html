@@ -588,6 +588,8 @@ const WORD = /[\p{L}\p{N}_]/u;
 const LINK = /\[([^[\]\n]*)\]\(([^()\s]*)\)/y;
 const URL_START = /https?:\/\/[^\s<>"]+/y;
 const URL_TAIL = /[.,;:!?'"`*_~\u2018\u2019\u201c\u201d\u00bb\u2026\u3002\uff0c\uff1b\uff1a\uff01\uff1f\uff09\u300d\u300f]/;
+// Lettre ou chiffre (Unicode) en fin de chaîne : sur deux unités, pour les caractères hors BMP.
+const LETTER_BEFORE = /[\p{L}\p{N}]$/u;
 const isBlockStart = (l) => FENCE.test(l) || HEADING.test(l) || isItem(l) || QUOTE.test(l);
 
 const count = (s, c) => s.split(c).length - 1;
@@ -595,7 +597,7 @@ const count = (s, c) => s.split(c).length - 1;
 // urlAt rend l'URL http(s) qui commence en i, sans sa ponctuation finale, ou "". Une ) finale n'en
 // fait partie que si l'URL contient une ( non fermée. Elle ne commence pas collée à une lettre ou un chiffre.
 function urlAt(t, i) {
-  if (i > 0 && /[A-Za-z0-9]/.test(t[i - 1])) return "";
+  if (i > 0 && LETTER_BEFORE.test(t.slice(Math.max(0, i - 2), i))) return "";
   URL_START.lastIndex = i;
   const m = URL_START.exec(t);
   if (!m) return "";
@@ -928,7 +930,8 @@ function showPeer(ev) {
     body.append(renderMarkdown(text));
   } else {
     let head = lines.slice(0, FOLD_SHOWN).join("\n");
-    if (head.length > FOLD_CHARS) head = head.slice(0, FOLD_CHARS) + "…";
+    const chars = Array.from(head);
+    if (chars.length > FOLD_CHARS) head = chars.slice(0, FOLD_CHARS).join("") + "…";
     body.append(renderMarkdown(head));
     const more = el("button", "more", "Voir tout");
     more.type = "button";
