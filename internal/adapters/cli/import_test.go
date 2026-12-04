@@ -177,6 +177,43 @@ func TestImportRefusesDuplicateEmptyKey(t *testing.T) {
 	}
 }
 
+func TestImportMergesDeployedIntoNote(t *testing.T) {
+	snap, rep := readExport(t, `{"resources": [
+		{"id": "a", "data": {"name": "Serveur A", "note": "Port 8080", "deployed": "v1.2.3"}},
+		{"id": "b", "data": {"name": "Serveur B", "deployed": "v2.0.0"}},
+		{"id": "c", "data": {"name": "Serveur C", "note": "Libre", "deployed": ""}},
+		{"id": "d", "data": {"name": "Serveur D", "note": "Libre"}}
+	]}`)
+	if len(rep.Invalid) != 0 {
+		t.Fatalf("invalides : %v", rep.Invalid)
+	}
+	if len(snap.Resources) != 4 {
+		t.Fatalf("ressources : %+v", snap.Resources)
+	}
+	for i, want := range []string{"Port 8080\ndéployé : v1.2.3", "déployé : v2.0.0", "Libre", "Libre"} {
+		if got := snap.Resources[i].Note; got != want {
+			t.Errorf("note %d : %q, attendu %q", i, got, want)
+		}
+	}
+	if len(rep.Unknown) != 0 {
+		t.Errorf("inconnus : %v", rep.Unknown)
+	}
+	if !slices.Equal(rep.Derived, []string{"resources/a.deployed", "resources/b.deployed"}) {
+		t.Errorf("tirés : %v", rep.Derived)
+	}
+}
+
+func TestImportDeployedMustBeText(t *testing.T) {
+	_, rep := readExport(t, `{"resources": [{"id": "a", "data": {"name": "Serveur A", "deployed": 3}}]}`)
+	if len(rep.Invalid) != 1 || !strings.HasPrefix(rep.Invalid[0], "resources/a : ") ||
+		!strings.Contains(rep.Invalid[0], "deployed : texte attendu") {
+		t.Errorf("invalides : %v", rep.Invalid)
+	}
+	if len(rep.Unknown) != 0 {
+		t.Errorf("inconnus : %v", rep.Unknown)
+	}
+}
+
 func TestImportEmptyAtIsInvalid(t *testing.T) {
 	_, rep := readExport(t, `{"done": [{"id": "d", "data": {"title": "T", "at": ""}}]}`)
 	if len(rep.Invalid) != 1 || !strings.Contains(rep.Invalid[0], "at absent") {
