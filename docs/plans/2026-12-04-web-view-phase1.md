@@ -634,7 +634,8 @@ pure `renderMarkdown(text)` du script de `index.html` rend un `DocumentFragment`
   - Bornes : `*` et `**` ouvrants sont suivis d'un non-espace, fermants précédés d'un non-espace
     (`*.go et *.md` reste tel quel) ; `_` n'ouvre ni ne ferme jamais à l'intérieur d'un mot
     (`snake_case_name`, `a_b_c.go` restent tels quels) ; un délimiteur sans fermeture reste tel
-    quel. Limite acceptée : `*` peut ouvrir et fermer dans un mot ou entre deux ponctuations
+    quel. Limites acceptées : les délimiteurs imbriqués sont approximatifs (`**a *b***`) ; une ligne
+    qui commence par ` ```x``` y ` perd son texte ; `*` peut ouvrir et fermer dans un mot ou entre deux ponctuations
     (`a*b*c`, `foo*.go et bar*.md`, `src/**/*.go et lib/**/*.ts` donnent de l'italique ou du gras),
     comme les règles de bord de CommonMark dans plusieurs de ces cas ; à reprendre si l'essai
     réel le montre gênant.
@@ -702,7 +703,7 @@ messages de Gabriel. Effectifs relevés sur les transcripts locaux le 04/12 :
 - [x] **Étape 3 :** `mise run lint` et `mise run test` verts ; PR en brouillon (branche
   `phase-1-8-tagged-lines`), relecture indépendante, corrections en commits séparés ; le chef
   fusionne ; redéploiement local.
-- [ ] **Étape 4 :** Gabriel compare la vue et le terminal sur une session qui a des `!`, des `/` et
+- [x] **Étape 4 :** Gabriel compare la vue et le terminal sur une session qui a des `!`, des `/` et
   des sous-agents.
 
 ## Après la phase 1
@@ -732,10 +733,15 @@ long).
   "rate_limits": …}`) et `claudeChefUi.version` vaut `v0.2.0` ; `chezmoi apply` fait le 04/12
   (statusline puis `--include=scripts`) avec l'accord direct de Gabriel.
 - #14 (`ceb83b5`) : tâche 1.8, lignes `user` à balises.
-- #15 (relue par le chef : approuvée avec nits ; fusion par Gabriel, tête `95b2363`) : kind `command` pour `!` et `/` (rendu en `<pre>`
+- #15 (relue par le chef : approuvée avec nits, tête `95b2363` ; à fusionner) : kind `command` pour `!` et `/` (rendu en `<pre>`
   sans markdown), retrait OSC, échappements à deux caractères et ESC isolés, et **bug** des fins
   de sous-agents : Claude Code les écrit surtout en `attachment` `queued_command` d'origine
   `task-notification` (772 en local contre 129 lignes `user`), que la vue masquait.
+
+**Fusion des PR.** La règle n'a pas changé : le chef fusionne les PR de code de ce dépôt (règle
+`web-view-merge`). Mais le mode auto refuse au chef `gh pr merge` depuis que rtk la réécrit en
+`rtk gh pr merge` : Gabriel fusionne donc à la main (#14, #15, #16) tant que l'exception n'est
+pas élargie.
 
 **Essais de Gabriel.**
 - Quotas contre `/usage` (1.6, étape 6) : faits. Session 12 % = 12 % ; semaine 79 % (page) contre
@@ -745,8 +751,7 @@ long).
 - Firefox (1.7, étape 5, point `chef-ui-3-essai-firefox-balises` fermé à la demande de Gabriel) :
   markdown d'un vrai transcript bon, y compris `!` et `/` ; « reconnexion… » très bref après un
   restart, le fil ouvert de la 1.5 est clos ; fins de sous-agents corrigées dans #15. 1.8, étape 4 :
-  un coup d'œil de Gabriel aux fins de sous-agents après le déploiement de #15 reste utile, sans
-  point ouvert.
+  essai fini par Gabriel, cochée.
 
 **Déploiement local.** `95b2363` (branche de #15) tourne, installé depuis le worktree
 `.claude/worktrees/chef-ui` ; chezmoi a `v0.2.0`. Ressource `resources/chef-ui-local` du tableau
@@ -757,16 +762,16 @@ Règle inchangée : à chaque étape terminée (tests verts), `GOBIN=$HOME/.loca
 Gabriel pour ces redéploiements a été donné à chef-ui-3 : la session suivante le redemande dans
 sa propre session.
 
-**Pour démarrer.** Travailler dans le worktree `.claude/worktrees/chef-ui` (`git fetch` d'abord) :
-ne plus toucher à #15 (`tagged-lines-followups`) ; une branche neuve partie de `origin/main`
+**Pour démarrer.** Travailler dans le worktree `.claude/worktrees/chef-ui` (`git fetch` d'abord). Il
+est sur `plan-handoff-chef-ui-3` (cette passation) : en sortir par `git switch -c <branche>
+origin/main`. Ne plus toucher à #15 (`tagged-lines-followups`) ; une branche neuve partie de `origin/main`
 (après la fusion de #15) par tâche ou par PR de suite. Vérifier avec `mise run lint`
 et `mise run test` (qui lance d'abord `mise run test-js`). Utiliser
 `superpowers:subagent-driven-development` ; le script `task-brief` ne reconnaît pas les titres
 « Tâche » : extraire le brief à la main (contraintes globales + section de la tâche).
 
 **Reste, dans l'ordre.**
-1. Après la fusion de #15 : redéployer `main` et dire à Gabriel de regarder les fins de
-   sous-agents (ligne « Outil » avec le résumé).
+1. Après la fusion de #15 : redéployer `main` (la 1.8 est close, étape 4 cochée).
 2. Petite PR des nits de la relecture du chef sur #15 :
    - `parse.go:22` : `ansiTwo` laisse passer les séquences nF à intermédiaire hors `()*+`
      (`ESC # 8`, `ESC % G`) et les Fp `:` `;` `<` `?` : seul l'ESC part (`a\x1b#8b` donne `a#8b`).
