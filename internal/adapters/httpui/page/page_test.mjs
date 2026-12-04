@@ -77,7 +77,8 @@ function ser(n) {
   if (n instanceof Text) return n.data.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
   const kids = n.children.map(ser).join("");
   if (n.tagName === "#fragment") return kids;
-  const attrs = Object.entries(n.attrs).map(([k, v]) => ` ${k}="${v}"`).join("");
+  const attrs = Object.entries(n.attrs).map(([k, v]) => ` ${k}="${v}"`).join("") +
+    (n.style.textAlign ? ` style="text-align: ${n.style.textAlign}"` : "");
   return n.tagName === "br" ? "<br>" : `<${n.tagName}${attrs}>${kids}</${n.tagName}>`;
 }
 const md = (text) => ser(page([ok("[]")]).get("renderMarkdown")(text));
@@ -202,7 +203,9 @@ const cases = {
     "http://h/a<b>c http://h/d\"e",
     '<p><a href="http://h/a" target="_blank" rel="noopener noreferrer">http://h/a</a>&lt;b>c <a href="http://h/d" target="_blank" rel="noopener noreferrer">http://h/d</a>"e</p>'],
   "tableau, règle, HTML brut restent du texte": [
-    "| a | b |\n|---|---|\n---\n<b>x</b>", "<p>| a | b |<br>|---|---|<br>---<br>&lt;b>x&lt;/b></p>"],
+    "| a | b |\n|---|---|\n---\n<b>x</b>",
+    "<div><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody></tbody></table></div><p>---<br>&lt;b>x&lt;/b></p>"],
+  "règle et HTML brut restent du texte": ["a\n---\n<b>x</b>", "<p>a<br>---<br>&lt;b>x&lt;/b></p>"],
 };
 for (const [name, [input, want]] of Object.entries(cases)) {
   test("markdown : " + name, () => assert.equal(md(input), want));
@@ -537,4 +540,55 @@ test("messages : le repli ne coupe pas un emoji à cheval sur 1 200 caractères"
   p.send({ kind: "peer-in", peer: "chef", text: "a".repeat(1199) + "😀" + "b".repeat(10) });
   const [msg] = p.byId.transcript.children;
   assert.equal(msg.children[1].textContent, "a".repeat(1199) + "😀…");
+});
+
+// Tableaux GFM.
+const wrap = (inner) => `<div><table>${inner}</table></div>`;
+const row = (tag, cells, aligns = []) =>
+  "<tr>" + cells.map((c, i) => `<${tag}${aligns[i] ? ` style="text-align: ${aligns[i]}"` : ""}>${c}</${tag}>`).join("") + "</tr>";
+const table = (head, rows, aligns) =>
+  wrap(`<thead>${row("th", head, aligns)}</thead><tbody>${rows.map((r) => row("td", r, aligns)).join("")}</tbody>`);
+
+const tables = {
+  "simple, 3 colonnes": [
+    "| a | b | c |\n|---|---|---|\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |",
+    table(["a", "b", "c"], [["1", "2", "3"], ["4", "5", "6"]])],
+  "sans | de bord": ["a | b\n--- | ---\n1 | 2", table(["a", "b"], [["1", "2"]])],
+  "alignements": [
+    "| g | d | c | n |\n|:--|--:|:-:|---|\n| 1 | 2 | 3 | 4 |",
+    table(["g", "d", "c", "n"], [["1", "2", "3", "4"]], ["left", "right", "center", ""])],
+  "\\| dans une cellule": ["| a | b |\n|---|---|\n| x\\|y | z |", table(["a", "b"], [["x|y", "z"]])],
+  "\\| dans du code en ligne": [
+    "| a | b |\n|---|---|\n| `x\\|y` | z |", table(["a", "b"], [["<code>x|y</code>", "z"]])],
+  "gras, code, lien, URL brute": [
+    "| a | b |\n|---|---|\n| **g** `c` | [t](http://h/p) http://h/q |",
+    table(["a", "b"], [[
+      "<strong>g</strong> <code>c</code>",
+      't (<a href="http://h/p" target="_blank" rel="noopener noreferrer">http://h/p</a>) <a href="http://h/q" target="_blank" rel="noopener noreferrer">http://h/q</a>']])],
+  "ligne courte : cellules vides": ["| a | b | c |\n|---|---|---|\n| 1 |", table(["a", "b", "c"], [["1", "", ""]])],
+  "ligne longue : excédent ignoré": ["| a | b |\n|---|---|\n| 1 | 2 | 3 | 4 |", table(["a", "b"], [["1", "2"]])],
+  "séparation au mauvais nombre de cellules": [
+    "| a | b |\n|---|\n| 1 | 2 |", "<p>| a | b |<br>|---|<br>| 1 | 2 |</p>"],
+  "séparation invalide": ["| a | b |\n| x | y |\n| 1 | 2 |", "<p>| a | b |<br>| x | y |<br>| 1 | 2 |</p>"],
+  "sans | dans l'en-tête": ["a\n|---|", "<p>a<br>|---|</p>"],
+  "suivi d'un paragraphe après une ligne vide": [
+    "| a |\n|---|\n| 1 |\n\nFin", table(["a"], [["1"]]) + "<p>Fin</p>"],
+  "s'arrête à une ligne sans |": ["| a |\n|---|\n| 1 |\nFin", table(["a"], [["1"]]) + "<p>Fin</p>"],
+  "s'arrête à un titre ou une liste": [
+    "| a |\n|---|\n| 1 |\n# T\n- x | y",
+    table(["a"], [["1"]]) + "<h4>T</h4><ul><li>x | y</li></ul>"],
+  "interrompt un paragraphe": ["Avant\n| a |\n|---|\n| 1 |", "<p>Avant</p>" + table(["a"], [["1"]])],
+  "dans un bloc de code": ["```\n| a |\n|---|\n```", "<pre>| a |\n|---|</pre>"],
+};
+for (const [name, [input, want]] of Object.entries(tables)) {
+  test("tableau : " + name, () => assert.equal(md(input), want));
+}
+
+test("tableau : le conteneur défile horizontalement", () => {
+  assert.match(html, /\.table-wrap\s*\{[^}]*overflow-x:\s*auto/);
+});
+
+test("tableau : le conteneur porte la classe table-wrap", () => {
+  const out = page([ok("[]")]).get("renderMarkdown")("| a |\n|---|\n| 1 |");
+  assert.equal(out.children[0].className, "table-wrap");
 });

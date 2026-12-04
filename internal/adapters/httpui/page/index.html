@@ -216,7 +216,7 @@ header {
 .ev .text.md { white-space: normal; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
-.md p, .md ul, .md ol, .md blockquote, .md pre { margin: .6em 0; }
+.md p, .md ul, .md ol, .md blockquote, .md pre, .md .table-wrap { margin: .6em 0; }
 .md h4 { margin: .9em 0 .4em; font-size: 1.08em; font-weight: 700; }
 .md ul, .md ol { padding-left: 1.6em; }
 .md li > ul, .md li > ol { margin: 0; }
@@ -232,6 +232,12 @@ header {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Un tableau large défile dans son conteneur au lieu d'élargir la page. */
+.md .table-wrap { overflow-x: auto; }
+/* overflow-wrap: anywhere hérité du texte écraserait les colonnes au lieu de faire défiler. */
+.md table { border-collapse: collapse; font-size: .95em; overflow-wrap: normal; }
+.md th, .md td { padding: .3em .7em; border: 1px solid var(--surface1); vertical-align: top; text-align: left; }
+.md th { background: var(--mantle); font-weight: 700; }
 .ev.user .label { color: var(--lavender); }
 .ev.user .text {
   padding: .7rem .9rem;
@@ -592,6 +598,61 @@ const URL_TAIL = /[.,;:!?'"`*_~\u2018\u2019\u201c\u201d\u00bb\u2026\u3002\uff0c\
 const LETTER_BEFORE = /[\p{L}\p{N}]$/u;
 const isBlockStart = (l) => FENCE.test(l) || HEADING.test(l) || isItem(l) || QUOTE.test(l);
 
+const PIPE = /(?:^|[^\\])\|/;
+const SEP_CELL = /^\s*:?-+:?\s*$/;
+
+// Cellules d'une ligne de tableau : coupée aux | non échappés, | de bord facultatifs ; \| devient |.
+function cells(line) {
+  const out = [];
+  let cur = "";
+  const t = line.trim();
+  for (let k = t.startsWith("|") ? 1 : 0; k < t.length; k++) {
+    if (t[k] === "\\" && t[k + 1] === "|") {
+      cur += "|";
+      k++;
+    } else if (t[k] === "|") {
+      out.push(cur.trim());
+      cur = "";
+    } else {
+      cur += t[k];
+    }
+  }
+  if (cur.trim() !== "" || !t.endsWith("|") || t.endsWith("\\|")) out.push(cur.trim());
+  return out;
+}
+
+// Alignements de la ligne de séparation, ou null si ce n'en est pas une du bon nombre de cellules.
+function alignments(sep, n) {
+  if (!PIPE.test(sep)) return null;
+  const c = cells(sep);
+  if (c.length !== n || !c.every((x) => SEP_CELL.test(x))) return null;
+  return c.map((x) => (x.startsWith(":") ? (x.endsWith(":") ? "center" : "left") : x.endsWith(":") ? "right" : ""));
+}
+
+const tableAt = (lines, i) => PIPE.test(lines[i]) && i + 1 < lines.length && alignments(lines[i + 1], cells(lines[i]).length);
+
+function renderTable(head, aligns, rows) {
+  const wrap = el("div", "table-wrap");
+  const table = el("table");
+  const fill = (parent, tag, row) => {
+    const tr = el("tr");
+    aligns.forEach((a, k) => {
+      const c = el(tag);
+      if (a) c.style.textAlign = a;
+      inline(c, row[k] || "");
+      tr.append(c);
+    });
+    parent.append(tr);
+  };
+  const thead = el("thead");
+  fill(thead, "th", head);
+  const tbody = el("tbody");
+  rows.forEach((r) => fill(tbody, "td", r));
+  table.append(thead, tbody);
+  wrap.append(table);
+  return wrap;
+}
+
 const count = (s, c) => s.split(c).length - 1;
 
 // urlAt rend l'URL http(s) qui commence en i, sans sa ponctuation finale, ou "". Une ) finale n'en
@@ -827,9 +888,15 @@ function renderMarkdown(text) {
         top.list.append(top.item);
         inline(top.item, m[3]);
       }
+    } else if (tableAt(lines, i)) {
+      const head = cells(line);
+      const aligns = alignments(lines[i + 1], head.length);
+      const rows = [];
+      for (i += 2; i < lines.length && PIPE.test(lines[i]) && !isBlockStart(lines[i]); i++) rows.push(cells(lines[i]));
+      out.append(renderTable(head, aligns, rows));
     } else {
       const para = [];
-      for (; i < lines.length && lines[i].trim() !== "" && (para.length === 0 || !isBlockStart(lines[i])); i++) para.push(lines[i]);
+      for (; i < lines.length && lines[i].trim() !== "" && (para.length === 0 || !(isBlockStart(lines[i]) || tableAt(lines, i))); i++) para.push(lines[i]);
       out.append(paragraph(para));
     }
   }
