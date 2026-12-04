@@ -208,6 +208,7 @@ header {
 .md p, .md ul, .md ol, .md blockquote, .md pre { margin: .6em 0; }
 .md h4 { margin: .9em 0 .4em; font-size: 1.08em; font-weight: 700; }
 .md ul, .md ol { padding-left: 1.6em; }
+.md li > ul, .md li > ol { margin: 0; }
 .md blockquote { padding-left: .8em; border-left: 3px solid var(--surface1); color: var(--subtext1); }
 .md blockquote p { margin: .3em 0; }
 .md code { padding: .05em .3em; border-radius: 4px; background: var(--surface0); }
@@ -421,7 +422,7 @@ function clearView() {
 const FENCE = /^ *```/;
 const FENCE_END = /^ *```\s*$/;
 const HEADING = /^#{1,6} +/;
-const ITEM = /^\s*(?:[-*+]|(\d+)\.) (.*)$/;
+const ITEM = /^(\s*)(?:[-*+]|(\d+)\.) (.*)$/;
 const QUOTE = /^>(?: |$)/;
 // Règle horizontale : reste du texte, ce n'est pas un élément de liste.
 const RULE = /^ *([-*_])(?: *\1){2,} *$/;
@@ -569,24 +570,41 @@ function renderMarkdown(text) {
       if (para.length) quote.append(paragraph(para));
       out.append(quote);
     } else if (isItem(line)) {
-      const first = ITEM.exec(line);
-      const ordered = first[1] !== undefined;
-      const list = el(ordered ? "ol" : "ul");
-      if (ordered) list.setAttribute("start", first[1]);
-      let item = null;
+      // Une pile de niveaux : un élément plus indenté que le précédent ouvre une liste dans celui-ci,
+      // un élément moins indenté referme les niveaux plus profonds.
+      const levels = [];
+      const open = (parent, indent, start) => {
+        const list = el(start === undefined ? "ul" : "ol");
+        if (start !== undefined) list.setAttribute("start", start);
+        parent.append(list);
+        levels.push({ indent, ordered: start !== undefined, list, item: null });
+      };
       for (; i < lines.length && lines[i].trim() !== "" && !FENCE.test(lines[i]) && !HEADING.test(lines[i]) && !QUOTE.test(lines[i]); i++) {
         const m = isItem(lines[i]) ? ITEM.exec(lines[i]) : null;
-        if (m && (m[1] !== undefined) !== ordered) break;
-        if (m) {
-          item = el("li");
-          list.append(item);
-          inline(item, m[2]);
-        } else {
+        if (!m) {
+          const item = levels[levels.length - 1].item;
           item.append(el("br"));
-          inline(item, lines[i]);
+          inline(item, lines[i].trimStart());
+          continue;
         }
+        const indent = m[1].length;
+        const ordered = m[2] !== undefined;
+        while (levels.length > 1 && indent < levels[levels.length - 1].indent) levels.pop();
+        let top = levels[levels.length - 1];
+        if (!top) {
+          open(out, indent, m[2]);
+        } else if (indent > top.indent) {
+          open(top.item, indent, m[2]);
+        } else if (ordered !== top.ordered) {
+          if (levels.length === 1) break;
+          levels.pop();
+          open(levels[levels.length - 1].item, indent, m[2]);
+        }
+        top = levels[levels.length - 1];
+        top.item = el("li");
+        top.list.append(top.item);
+        inline(top.item, m[3]);
       }
-      out.append(list);
     } else {
       const para = [];
       for (; i < lines.length && lines[i].trim() !== "" && (para.length === 0 || !isBlockStart(lines[i])); i++) para.push(lines[i]);

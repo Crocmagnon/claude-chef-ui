@@ -115,7 +115,14 @@ const cases = {
   "bloc de code non fermé": ["```\na\n\n- b", "<pre>a\n\n- b</pre>"],
   "~~~ est du texte": ["~~~\na\n~~~", "<p>~~~<br>a<br>~~~</p>"],
   "listes non ordonnées": ["- a\n* b\n+ c", "<ul><li>a</li><li>b</li><li>c</li></ul>"],
-  "un élément indenté reste au même niveau": ["- a\n  - b", "<ul><li>a</li><li>b</li></ul>"],
+  "un élément indenté forme une liste imbriquée": [
+    "- **a** :\n  - b\n  - c\n- d", "<ul><li><strong>a</strong> :<ul><li>b</li><li>c</li></ul></li><li>d</li></ul>"],
+  "trois niveaux, ordonnés et non ordonnés mêlés": [
+    "1. a\n   - b\n     1. c\n2. d",
+    '<ol start="1"><li>a<ul><li>b<ol start="1"><li>c</li></ol></li></ul></li><li>d</li></ol>'],
+  "retour de deux niveaux d'un coup": ["- a\n  - b\n    - c\n- d", "<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li><li>d</li></ul>"],
+  "une ligne sans marqueur continue l'élément imbriqué": ["- a\n  - b\n    suite", "<ul><li>a<ul><li>b<br>suite</li></ul></li></ul>"],
+  "changement de type dans un sous-niveau": ["- a\n  - b\n  1. c", '<ul><li>a<ul><li>b</li></ul><ol start="1"><li>c</li></ol></li></ul>'],
   "liste ordonnée qui commence à 3": ["3. a\n7. b", '<ol start="3"><li>a</li><li>b</li></ol>'],
   "3.14 est du texte": ["3.14 est pi", "<p>3.14 est pi</p>"],
   "-x est du texte": ["-x", "<p>-x</p>"],
