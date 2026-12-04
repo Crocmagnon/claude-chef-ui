@@ -625,8 +625,8 @@ vue tourne sur `https://localhost:8743` ; essai réel de Gabriel concluant (1.5,
    et `claudeChefUi.version` à `v0.2.0`), `chezmoi apply` avec l'accord de Gabriel, puis
    vérification par Gabriel contre `/usage`.
 3. Relecture finale de toute la phase par un sous-agent relecteur indépendant, sur le modèle le
-   plus capable, avec le diff depuis le commit initial : correction, simplicité, DRY, abstractions
-   inutiles.
+   plus capable, avec le diff depuis `d6b8e1b` (commit initial) : correction, simplicité, DRY,
+   abstractions inutiles.
 4. Ménage, seulement sur un oui explicite de Gabriel, un à un : dans ce dépôt, les worktrees
    `phase-1-2` et `phase-1-3` (branches inutilisées), tous les worktrees `agent-*` et le worktree
    de la session d'implémentation ; dans le dépôt dotfiles, le worktree `claude-chef-ui` (#9
