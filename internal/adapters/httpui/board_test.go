@@ -68,7 +68,8 @@ func TestBoardJSON(t *testing.T) {
 			{ID: "vue-web", Title: "Vue web", Repo: "claude-chef-ui", Phase: "Phase 2", ProgressDone: 3, ProgressTotal: 7, DoneText: "2.0 à 2.8", Left: "la page", Next: "2.10b", UpdatedAt: t0},
 			{ID: "debut", Title: "Pas commencé", ProgressTotal: 4},
 		},
-		Chef: board.ChefMeta{Word: "Bonjour", WordAt: t0, CheckedAt: t0, ChefSessionID: "ffff0000", Reminders: "18 h : relance", UpdatedAt: t0},
+		Frictions: []board.Friction{{ID: "fr", At: t0, Author: "essai", Text: "Le hook relance tout", CreatedAt: t0, UpdatedAt: t0}},
+		Chef:      board.ChefMeta{Word: "Bonjour", WordAt: t0, CheckedAt: t0, ChefSessionID: "ffff0000", Reminders: "18 h : relance", UpdatedAt: t0},
 	}
 	rec := get(t, boardHandler(t, &fakeBoard{snap: snap}), "/api/board", nil)
 	if rec.Code != http.StatusOK {
@@ -103,7 +104,8 @@ func TestBoardJSON(t *testing.T) {
 			map[string]any{"id": "vue-web", "title": "Vue web", "repo": "claude-chef-ui", "phase": "Phase 2", "progressDone": 3.0, "progressTotal": 7.0, "doneText": "2.0 à 2.8", "left": "la page", "next": "2.10b", "updatedAt": at},
 			map[string]any{"id": "debut", "title": "Pas commencé", "progressDone": 0.0, "progressTotal": 4.0},
 		},
-		"chef": map[string]any{"word": "Bonjour", "wordAt": at, "checkedAt": at, "chefSessionId": "ffff0000", "reminders": "18 h : relance", "updatedAt": at},
+		"frictions": []any{map[string]any{"id": "fr", "at": at, "author": "essai", "text": "Le hook relance tout", "createdAt": at, "updatedAt": at}},
+		"chef":      map[string]any{"word": "Bonjour", "wordAt": at, "checkedAt": at, "chefSessionId": "ffff0000", "reminders": "18 h : relance", "updatedAt": at},
 	}
 	for k, w := range want {
 		if !reflect.DeepEqual(got[k], w) {
@@ -123,7 +125,7 @@ func TestBoardJSONEmptyCollections(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects"} {
+	for _, k := range []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects", "frictions"} {
 		if l, ok := got[k].([]any); !ok || len(l) != 0 {
 			t.Errorf("%s = %#v, attendu une liste vide", k, got[k])
 		}

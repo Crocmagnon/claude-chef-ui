@@ -45,6 +45,12 @@ type Tx interface {
 	PutProject(Project) error
 	DeleteProject(ID) (bool, error)
 
+	Friction(ID) (Friction, bool, error)
+	PutFriction(Friction) error
+	DeleteFriction(ID) (bool, error)
+	// AnyFriction : la collection des frictions a au moins une ligne.
+	AnyFriction() (bool, error)
+
 	// Chef rend la valeur zéro tant que rien n'a été écrit.
 	Chef() (ChefMeta, error)
 	PutChef(ChefMeta) error

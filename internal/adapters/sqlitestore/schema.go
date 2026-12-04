@@ -104,6 +104,16 @@ CREATE TABLE projects (
 	updated_at TEXT NOT NULL
 ) STRICT;
 `,
+	`
+CREATE TABLE frictions (
+	id TEXT PRIMARY KEY,
+	at TEXT NOT NULL,
+	author TEXT NOT NULL,
+	text TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+) STRICT;
+`,
 }
 
 // schemaVersion est la version que ce binaire connaît.
@@ -193,7 +203,8 @@ type table[V any] struct {
 }
 
 // tableNames : les tables du tableau, schema_version exclue.
-var tableNames = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects", "chef"}
+var tableNames = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects",
+	"frictions", "chef"}
 
 var pointsT = table[board.Point]{
 	name: "points",
@@ -305,6 +316,20 @@ var projectsT = table[board.Project]{
 		err = scan(&p.ID, &p.Title, &p.Repo, &p.Phase, &p.ProgressDone, &p.ProgressTotal, &p.DoneText,
 			&p.Left, &p.Next, textTime{&p.UpdatedAt})
 		return p, err
+	},
+}
+
+// Les frictions sont lues de la plus récente à la plus ancienne, l'ordre de la page.
+var frictionsT = table[board.Friction]{
+	name:  "frictions",
+	cols:  []string{"id", "at", "author", "text", "created_at", "updated_at"},
+	order: "at DESC, id DESC",
+	values: func(f board.Friction) []any {
+		return []any{f.ID, ts(f.At), f.Author, f.Text, ts(f.CreatedAt), ts(f.UpdatedAt)}
+	},
+	scan: func(scan func(...any) error) (f board.Friction, err error) {
+		err = scan(&f.ID, textTime{&f.At}, &f.Author, &f.Text, textTime{&f.CreatedAt}, textTime{&f.UpdatedAt})
+		return f, err
 	},
 }
 

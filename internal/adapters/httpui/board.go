@@ -105,6 +105,15 @@ type projectJSON struct {
 	UpdatedAt     string `json:"updatedAt,omitempty"`
 }
 
+type frictionJSON struct {
+	ID        string `json:"id"`
+	At        string `json:"at,omitempty"`
+	Author    string `json:"author,omitempty"`
+	Text      string `json:"text,omitempty"`
+	CreatedAt string `json:"createdAt,omitempty"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
 type chefJSON struct {
 	Word          string `json:"word,omitempty"`
 	WordAt        string `json:"wordAt,omitempty"`
@@ -124,8 +133,10 @@ type boardJSON struct {
 	Done      []doneJSON        `json:"done"`
 	Rules     []ruleJSON        `json:"rules"`
 	Projects  []projectJSON     `json:"projects"`
-	Chef      chefJSON          `json:"chef"`
-	ReadAt    string            `json:"readAt"`
+	// Frictions : de la plus récente à la plus ancienne, l'ordre de la lecture.
+	Frictions []frictionJSON `json:"frictions"`
+	Chef      chefJSON       `json:"chef"`
+	ReadAt    string         `json:"readAt"`
 }
 
 // stamp rend une date RFC 3339 en UTC, vide pour la date zéro (le champ est alors omis).
@@ -146,6 +157,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		Done:      make([]doneJSON, 0, len(s.Done)),
 		Rules:     make([]ruleJSON, 0, len(s.Rules)),
 		Projects:  make([]projectJSON, 0, len(s.Projects)),
+		Frictions: make([]frictionJSON, 0, len(s.Frictions)),
 		Chef: chefJSON{
 			Word: s.Chef.Word, WordAt: stamp(s.Chef.WordAt), CheckedAt: stamp(s.Chef.CheckedAt),
 			ChefSessionID: string(s.Chef.ChefSessionID), Reminders: s.Chef.Reminders,
@@ -202,6 +214,12 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 			ID: string(p.ID), Title: string(p.Title), Repo: p.Repo, Phase: string(p.Phase),
 			ProgressDone: p.ProgressDone, ProgressTotal: p.ProgressTotal, DoneText: p.DoneText, Left: p.Left,
 			Next: string(p.Next), UpdatedAt: stamp(p.UpdatedAt),
+		})
+	}
+	for _, f := range s.Frictions {
+		out.Frictions = append(out.Frictions, frictionJSON{
+			ID: string(f.ID), At: stamp(f.At), Author: f.Author, Text: f.Text, CreatedAt: stamp(f.CreatedAt),
+			UpdatedAt: stamp(f.UpdatedAt),
 		})
 	}
 	return out
