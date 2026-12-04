@@ -209,6 +209,8 @@ header {
 .md h4 { margin: .9em 0 .4em; font-size: 1.08em; font-weight: 700; }
 .md ul, .md ol { padding-left: 1.6em; }
 .md li > ul, .md li > ol { margin: 0; }
+/* code et pre ont la police monospace du navigateur, ils n'héritent pas de .ev .text. */
+.md code, .md pre { font-family: var(--mono); }
 .md blockquote { padding-left: .8em; border-left: 3px solid var(--surface1); color: var(--subtext1); }
 .md blockquote p { margin: .3em 0; }
 .md code { padding: .05em .3em; border-radius: 4px; background: var(--surface0); }
