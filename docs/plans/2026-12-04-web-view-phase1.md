@@ -766,7 +766,7 @@ au chef.
   essai fini par Gabriel, cochée.
 
 **Déploiement local.** `main` (`df35801`, avec #18) tourne, installé depuis le worktree
-`.claude/worktrees/chef-ui` détaché sur `origin/main` ; chezmoi a `v0.2.0`. Ressource
+`.claude/worktrees/chef-ui` alors détaché sur ce commit ; chezmoi a `v0.2.0`. Ressource
 `resources/chef-ui-local` du tableau du chef au nom de chef-ui-4 : la session suivante la reprend à
 son nom (`merge` avec `ifVersion`). Règle inchangée : à chaque étape terminée (tests verts),
 `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui`, `systemctl --user
@@ -777,11 +777,17 @@ dans sa propre session.
 **Pour démarrer.** Travailler dans un worktree (`git fetch` d'abord), une branche par tâche ou
 par PR de suite depuis `origin/main`. Vérifier avec `mise run lint` et `mise run test` (qui lance
 d'abord `mise run test-js`). Une PR qui change du parsing ou le JS de la page est aussi fuzzée en
-relecture (60 s, tous les cœurs, fichier de fuzz jetable non versionné).
+relecture : 60 s, tous les cœurs (`go test -run '^$' -fuzz <Fuzz…> -fuzztime 60s -parallel
+$(nproc)`), dans un fichier `Fuzz…` jetable du paquet, retiré ensuite avec son `testdata/fuzz`.
+Propriétés utilisées pour `stripEscapes` : aucun ESC en sortie, texte sans ESC inchangé, sauts de
+ligne conservés, sortie sous-séquence de l'entrée, différentiel contre l'ancienne version.
 
-**Reste.** Rien pour la phase 1. Ménage restant : le worktree `.claude/worktrees/chef-ui`, une fois
-la session chef-ui-4 arrêtée (`git worktree remove`, sur un oui de Gabriel). Suite : la phase 3
-(bascule du tableau de bord), voir « Après la phase 1 ».
+**Reste.** Rien pour la phase 1. Ménage restant, sur un oui de Gabriel : la branche locale et
+distante `plan-phase-1-done` une fois #19 fusionnée ; le worktree `.claude/worktrees/chef-ui` une
+fois la session chef-ui-4 arrêtée (`git worktree remove --force` : il garde des fichiers non
+suivis, dont le registre `.superpowers/sdd/`, perdu avec lui ; ce qui compte est dans ce plan et
+les PR). Suite : la phase 3 (bascule du tableau de bord), décrite seulement par une ligne dans
+« Après la phase 1 » : la session suivante en écrit d'abord le plan.
 
 **Décisions de chef-ui-3 (à ne pas rejouer).**
 - Format du fichier des quotas et chemin `${XDG_STATE_HOME:-~/.local/state}/claude-usage/` fixés
@@ -819,10 +825,10 @@ l'interrompt pas).
   transcript finit par une ligne `continued-in` et le nouveau fichier n'est créé qu'au premier
   échange suivant : entre les deux, la vue reste « en attente du transcript ». Suivre
   `continued-in` serait une évolution, non décidée par Gabriel.
-- `<bash-input></bash-input>` (commande `!` vide) rend `! ` seul, alors que les autres balises
-  vides sont masquées : suite possible, sans PR pour l'instant.
+- `<bash-input></bash-input>` (commande `!` vide) rend `! ` seul, alors que les sorties vides
+  (`<bash-stdout>`, `<local-command-stdout>`) sont masquées : suite possible, sans PR pour l'instant.
 - Compromis voulu : un OSC qui contient un saut de ligne s'arrête au saut, et sa fin reste visible
   (`ESC ]0;a` + `\n` + `b` BEL `c` donne `\nb` BEL `c`) ; une séquence ne traverse jamais une ligne.
 
 Le registre local `.superpowers/sdd/2026-12-04-web-view-phase1-plans/progress.md` du worktree
-(non versionné) garde le détail des rulings et des relectures.
+(non versionné) garde le détail des rulings et des relectures, jusqu'au retrait du worktree.
