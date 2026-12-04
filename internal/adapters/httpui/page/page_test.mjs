@@ -595,6 +595,15 @@ test("tableau : le conteneur défile horizontalement", () => {
   assert.match(html, /\.table-wrap\s*\{[^}]*overflow-x:\s*auto/);
 });
 
+// Une piste de grille auto prend le min-content du texte nowrap le plus large : un nom long ferait
+// sortir les pastilles de la barre latérale. Les pistes sont donc minmax(0, 1fr).
+test("barre latérale : les grilles de cartes et de sous-agents ne s'élargissent pas", () => {
+  for (const sel of ["\\.cards", "\\.subs"]) {
+    assert.match(html, new RegExp("\\n" + sel + "\\s*\\{[^}]*grid-template-columns:\\s*minmax\\(0,\\s*1fr\\)"), sel);
+  }
+  assert.match(html, /\n#title-name\s*\{[^}]*min-width:\s*0/);
+});
+
 test("tableau : le conteneur porte la classe table-wrap", () => {
   const out = page([ok("[]")]).get("renderMarkdown")("| a |\n|---|\n| 1 |");
   assert.equal(out.children[0].className, "table-wrap");

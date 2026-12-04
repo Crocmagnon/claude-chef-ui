@@ -157,7 +157,8 @@ aside {
   color: var(--faint);
 }
 .pin::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.cards { display: grid; gap: 7px; }
+/* Piste minmax(0, 1fr) : une piste auto prendrait la largeur du texte nowrap le plus long. */
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
 .cards:empty { display: none; }
 
 /* Carte de session */
@@ -204,6 +205,7 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
 .off { font-size: 12px; font-style: italic; color: var(--faint); }
 .subs {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   margin-top: 6px;
   padding-top: 5px;
@@ -282,6 +284,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .view-head h1 { margin: 0; font-size: 24px; letter-spacing: -.01em; }
 .heading { display: flex; flex: 1; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; min-width: 0; }
 #title-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
