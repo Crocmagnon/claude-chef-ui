@@ -668,10 +668,36 @@ Dans `index.html`, `NO_OFFSET` sort du commentaire qui décrit `hasContent` et `
   `Follow`. Lancer et montrer l'échec.
 - [x] **Étape 2 :** implémenter (`renderMarkdown`, CSS, `server.go`, `NO_OFFSET`) ; CHANGELOG.
 - [x] **Étape 3 :** `mise run lint` et `mise run test` verts.
-- [ ] **Étape 4 :** PR en brouillon, relecture indépendante, corrections en commits séparés, PR
+- [x] **Étape 4 :** PR en brouillon, relecture indépendante, corrections en commits séparés, PR
   prête ; le chef fusionne. Pas de tag : la 1.7 sort avec la 1.6 en `v0.2.0`.
 - [ ] **Étape 5 :** après le déploiement de `v0.2.0`, Gabriel vérifie sous Firefox le rendu
   markdown d'un vrai transcript et que « reconnexion… » ne dure plus après un restart.
+
+### Tâche 1.8 : lignes à balises du transcript
+
+Décision de Gabriel (04/12, réponse au chef) : après la 1.6, hors
+`v0.2.0`, avec le rendu ci-dessous ; la forme courte du terminal est confirmée. Aujourd'hui, des
+lignes `user` (ni `isMeta` ni `isVisibleInTranscriptOnly`) s'affichent en XML brut comme des
+messages de Gabriel. Effectifs relevés sur les transcripts locaux le 04/12 :
+
+| Ligne `user` dont le texte commence par | Effectif | Événement |
+|---|---|---|
+| `<task-notification>` (fin d'une tâche ou d'un sous-agent en arrière-plan, `origin.kind: "task-notification"`) | 129 | `tool`, texte de `<summary>` |
+| `<bash-input>` (commande `!`) | 39 | `user`, `! <commande>` |
+| `<bash-stdout>` avec `<bash-stderr>` (sortie d'une commande `!`) | 39 | `tool`, sortie et erreurs jointes, vides omises |
+| `<command-name>` avec `<command-args>` et `<command-message>` (commande `/`) | 21 | `user`, `<command-name> <command-args>` |
+| `<local-command-stdout>` | 16 | `tool`, son texte |
+
+- [ ] **Étape 1 : tests qui échouent** (`transcripts`) : une ligne de fixture par cas du tableau,
+  textes neutres, plus une balise inconnue (reste un message `user`, inchangé) et une balise sans
+  fermeture.
+- [ ] **Étape 2 :** implémenter dans `parseLine` ; table « Règles de parseLine » de la 1.3 et
+  CHANGELOG mis à jour.
+- [ ] **Étape 3 :** `mise run lint` et `mise run test` verts ; PR en brouillon (branche
+  `phase-1-8-tagged-lines`), relecture indépendante, corrections en commits séparés ; le chef
+  fusionne ; redéploiement local.
+- [ ] **Étape 4 :** Gabriel compare la vue et le terminal sur une session qui a des `!`, des `/` et
+  des sous-agents.
 
 ## Après la phase 1
 
@@ -687,51 +713,90 @@ Dans `index.html`, `NO_OFFSET` sort du commentaire qui décrit `hasContent` et `
 
 ## Handoff
 
-État au 04/12, écrit par la session d'implémentation envoyée par le chef.
+État au 04/12 vers 13 h 34 (Paris), écrit par la session de reprise avant sa
+passation (contexte long, le travail passe aux quotas).
 
-**Fait.** Tâches 1.1 à 1.5 : PR #1 à #6 fusionnées (squash, par le chef). `v0.1.0` est taguée sur
-`f5c006b` (#4, qui contient déjà #5) et déployée par le dépôt chezmoi de Gabriel
-(`Crocmagnon/dotfiles` : #8 pour le déploiement, #9 pour le restart). `main` contient en plus #6
-(correctifs de relecture, sous `## Unreleased` du CHANGELOG), qui ne tourne pas encore : elle
-partira avec `v0.2.0`. La vue tourne sur `https://localhost:8743` ; essai réel de Gabriel
-concluant (1.5, étape 5).
+**Fait depuis la reprise.**
+- #8 (`f48625f`) : messages tapés pendant un tour (`attachment` `queued_command` d'origine
+  `human`) et points d'étape (`thinking` non vide en `thinkingDisplay: "updates"`), absents de la
+  vue en `v0.1.0`.
+- #10 (`57d4866`) : suites de relecture de #8 (`attachment` décodé seulement pour les lignes
+  `attachment`, `thinking` seulement sur une ligne `assistant`).
+- #9 (`d7f4f27`) : tâche 1.7, markdown (grammaire ci-dessus, listes imbriquées ajoutées sur retour
+  de Gabriel), commentaire SSE `: ouvert`, nits de #6. Deux relectures du chef : boucle infinie
+  des liens, coût quadratique, police du code, tous corrigés.
+- Ménage des worktrees et branches fusionnées (voir 4 ci-dessous).
+- Tâche 1.8 ajoutée (lignes à balises), décidée par Gabriel.
 
-**Pour démarrer.** `git fetch`, puis partir de `origin/main` (le `main` local du clone principal
-est resté au commit initial), une branche par tâche (`phase-1-7-markdown`, puis `phase-1-6-usage`).
-Vérifier avec `mise run lint` et `mise run test` (Go et test node de la page).
+**Déploiement local en direct.** Gabriel veut voir chaque étape : à chaque étape terminée (tests
+verts), la session qui travaille sur la vue réinstalle depuis son worktree
+(`GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui`, puis
+`systemctl --user restart claude-chef-ui`), vérifie `version=` dans `journalctl --user -u
+claude-chef-ui` (Go y met le commit, pas besoin de `-ldflags`), et dit à Gabriel quoi regarder sur
+`https://localhost:8743`. chezmoi garde la version taguée (`v0.1.0` jusqu'à `v0.2.0`) ; unités et
+Caddyfile passent toujours par les dotfiles. Ressource `resources/chef-ui-local` du tableau du
+chef : un seul déployeur à la fois ; à la passation, elle est au nom de la session de reprise, avec
+`d7f4f27` déployé (`main`, avec #10) : la session suivante la reprend à son nom.
+L'accord de Gabriel pour redéployer et pour le `chezmoi apply` de `v0.2.0` a été donné dans la
+session de reprise : la session suivante le redemande à Gabriel dans sa propre session.
+
+**Pour démarrer.** Branche `phase-1-6-usage` (cette PR, partie de `d7f4f27`), dans le worktree
+`.claude/worktrees/chef-ui`. Vérifier avec `mise run lint` et `mise run test`. Utiliser
+`superpowers:subagent-driven-development` ; le script `task-brief` ne reconnaît pas les titres
+« Tâche » : extraire le brief à la main (contraintes globales + section de la tâche).
 
 **Reste, dans l'ordre.**
-0. Fait par la session de reprise : messages tapés pendant un tour et points d'étape `thinking`
-   absents de la vue (bug de la v0.1.0), PR #8.
-1. Tâche 1.7 (markdown, commentaire SSE initial, nits de #6) : une PR, sans tag.
-2. Tâche 1.6 (quotas) : PR de ce dépôt ; puis PR où `## Unreleased` devient `## v0.2.0` dans le
-   CHANGELOG, et tag `v0.2.0` après sa fusion ; puis PR dotfiles (statusline, et `claudeChefUi.version` à
-   `v0.2.0`), `chezmoi apply` avec l'accord de Gabriel ; puis vérifications par Gabriel : quotas
-   contre `/usage`, et sous Firefox le markdown et « reconnexion… » (1.7, étape 5).
-3. Relecture finale de toute la phase par un sous-agent relecteur indépendant, sur le modèle le
+1. Tâche 1.6 (quotas), sur cette branche : étapes 1 à 3 ; puis PR `v0.2.0` (CHANGELOG) et tag ;
+   PR dotfiles (statusline, `claudeChefUi.version`) ; `chezmoi apply` avec l'accord direct de
+   Gabriel ; vérification des quotas contre `/usage`.
+2. Vérifications par Gabriel sous Firefox (1.7, étape 5) : markdown d'un vrai transcript, et
+   « reconnexion… » après un restart.
+3. Tâche 1.8 (lignes à balises), hors `v0.2.0`.
+4. Relecture finale de toute la phase par un sous-agent relecteur indépendant, sur le modèle le
    plus capable, avec le diff depuis `d6b8e1b` (commit initial) : correction, simplicité, DRY,
    abstractions inutiles.
-4. Ménage : fait le 04/12 avec l'accord direct de Gabriel (worktrees et branches fusionnées de ce
-   dépôt, locales et distantes, `refs/remotes/pr3`, worktree `claude-chef-ui` des dotfiles). Restent
-   le worktree `.claude/worktrees/chef-ui` et les branches des PR en cours, à retirer après la
-   relecture finale.
+5. Ménage : fait le 04/12 avec l'accord direct de Gabriel (worktrees `phase-1-2`, `phase-1-3`,
+   `agent-*` ; branches locales et distantes des PR #1 à #7 ; `refs/remotes/pr3`, tête de #3 ;
+   worktree `claude-chef-ui` des dotfiles). La branche locale `origin` signalée n'existait déjà
+   plus. Restent le worktree `.claude/worktrees/chef-ui`, les branches de #8 à #10 et celles à
+   venir, et le `main` local du clone principal resté au commit initial : à traiter après la
+   relecture finale, sur un oui de Gabriel.
+
+**À revoir à l'essai (limites acceptées).**
+- Markdown (voir la grammaire de la 1.7) :
+  - `*` s'ouvre et se ferme dans un mot ou entre ponctuations (`foo*.go et bar*.md`) ;
+  - délimiteurs imbriqués approximatifs (`**a *b***`) ;
+  - une ligne qui commence par ` ```x``` y ` perd son texte ;
+  - imbrication : toute indentation plus grande imbrique, un élément entre deux niveaux ouvre une
+    liste sœur, une tabulation compte pour un espace, et une clôture dans un élément imbriqué
+    termine toute la liste ;
+  - clôtures indentées d'espaces acceptées partout, tabulations non.
+- Nits laissés de #10 : `thinkingDisplay` et `block.Thinking` restent décodés en types stricts (une
+  forme inattendue fait encore échouer toute la ligne, comme `IsMeta` et les autres booléens) ;
+  jamais observé.
+- Un garde-fou de temps pour les tests de la page est écarté : la boucle est synchrone,
+  le timeout de `node:test` ne l'interrompt pas.
 
 **Décisions à ne pas rejouer.**
 - Une branche et une PR en brouillon par tâche ; corrections de relecture en commits séparés ; le
-  chef fusionne les PR de ce dépôt, Gabriel celles des dotfiles.
+  chef fusionne les PR de ce dépôt après sa relecture et une CI verte, Gabriel celles des dotfiles.
 - Le dépôt est public : aucun nom de session, cwd, id ou texte de transcript réel dans les commits
   et les PR.
 - Le mot de passe n'apparaît jamais dans une commande : les vérifications authentifiées sont faites
   par Gabriel. Ne jamais afficher le hash chiffré ni `caddy.env` rendu (pas de `chezmoi cat`/`diff`
   sur lui, pas de `-v`, exclure `.secrets` des `git diff`/`show`).
 - Codelia : par son nom seulement (`"Codelia", monospace`), jamais de fichier, `@font-face` ni lien.
+  `code` et `pre` ne l'héritent pas : la règle `.md code, .md pre` est nécessaire.
 - `chezmoi apply`, unités systemd et tout ce qui touche la machine hors dépôt : accord direct de
   Gabriel dans la session qui agit ; un accord relayé ne compte pas.
-- Toute modification du JS de la page passe par un test node (`mise run test-js`) et une relecture.
+- Toute modification du JS de la page passe par un test node (`mise run test-js`) et une relecture ;
+  un rendu se vérifie aussi dans Chromium sans interface (`chromium --headless=new --screenshot`
+  sur une copie de `index.html` qui appelle `showEvent`, hors dépôt).
+- Horodatages des points et lignes du tableau : prendre l'heure avec `date -u`.
 
-**Fils ouverts.** Cause exacte du délai « reconnexion… » sous Firefox non établie (1.5). Si le
-commentaire initial de la 1.7 ne suffit pas : comparer avec Chrome, puis essayer un vrai événement
-(`retry:` ou un `event:` vide) au lieu d'un commentaire.
+**Fils ouverts.** Cause exacte du délai « reconnexion… » sous Firefox non établie (1.5) ; le
+commentaire `: ouvert` est une hypothèse. S'il ne suffit pas : comparer avec Chrome, puis essayer un
+vrai événement (`retry:` ou un `event:` vide).
 
-Ce plan suffit pour reprendre : le registre local de la session d'implémentation (briefs, rapports
-des sous-agents) n'est pas versionné et partira au ménage.
+Ce plan suffit pour reprendre : le registre local `.superpowers/sdd/` (briefs, rapports) n'est pas
+versionné.
