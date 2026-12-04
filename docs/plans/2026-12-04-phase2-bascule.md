@@ -148,7 +148,7 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 | 2.0a | URL brutes cliquables dans le transcript | tests node | fusionnée (#22) |
 | 2.0b | Appels d'outils résumés et regroupés, messages entre sessions | tests Go et node, captures | fusionnée (#24) |
 | 2.0c | Tableaux Markdown dans les messages | tests node | fusionnée (#27) |
-| 2.0d | Messages entre sessions repliés sur un résumé d'une ligne, notes du harnais | tests node, captures | après la 2.7 |
+| 2.0d | Messages entre sessions repliés sur un résumé d'une ligne, notes du harnais | tests node, captures | #38 prête, chez le chef |
 | 2.1 | Domaine `board`, adaptateur `sqlitestore` (schéma, migrations, transactions, purge, sonde, ouverture paresseuse) | tests Go sur base temporaire | fusionnée (#23) |
 | 2.2 | CLI `chef-board` (commandes, import), essai du mode auto | tests de bout en bout, essai réel | fusionnée (#26) |
 | 2.3 | Serveur : `/api/board`, flux, purge, `-db`, police | tests `httptest` | fusionnée (#25) |
@@ -156,9 +156,9 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 | 2.5 | Page : style, disposition B, barre latérale, carte de session | tests node, captures | fusionnée (#29) |
 | 2.6 | Page : le tableau | tests node, captures | fusionnée (#30) |
 | 2.7 | Essai de l'import sur une copie, `v0.3.0`, PR dotfiles | essai local, relecture de Gabriel | faite (#31, #32, tag `v0.3.0`, dotfiles#15) |
-| 2.8 | Bascule à la maison | Gabriel regarde la page | étapes 1 à 4 faites ; 5 en cours |
+| 2.8 | Bascule à la maison | Gabriel regarde la page | étapes 1 à 5 faites ; 6 (suppression de l'artifact) une semaine après |
 | 2.9 | Bureau | essai avec Gabriel | |
-| 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | après la 2.0d et « Plus tard » replié |
+| 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | 2.10a : #39 prête, chez le chef ; 2.10b ensuite |
 
 Après chaque tâche fusionnée qui touche le serveur : redéploiement local (règle
 `web-view-live-deploy`, accord du moment 1) : `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go
@@ -898,7 +898,7 @@ bascule ») :
   Fait le 04/12 : gel à 18:40:25 (Paris), import de 220 documents (points 63, sessions 2,
   resources 3, later 20, notes 13, done 102, rules 16, meta 1), aucun document postérieur au gel
   à rejouer (`meta/chef` modifié pour la dernière fois à 18:34:26).
-- [ ] **Étape 5 :** Gabriel regarde la page (point `trial`). L'artifact reste figé une semaine.
+- [x] **Étape 5 :** Gabriel regarde la page (point `trial`). L'artifact reste figé une semaine.
 - [ ] **Étape 6 :** une semaine après, sur le oui de Gabriel (point `approval`), suppression de
   la page artifact puis de `~/.claude/chef/dashboard.html` (PR dotfiles si le fichier vient de
   chezmoi), une à la fois.
@@ -987,10 +987,11 @@ migré ; ces points attendent jusque-là) :
   « Ressources (N) », comme consignes et notes : #35.
 - **« Plus tard » trop long** (Gabriel, 04/12) : il poussait les ressources en bas. Ressources
   au-dessus de « Plus tard », chaque groupe replié par défaut (« liseuses (4) »), ses entrées
-  datées visibles dans tous les cas : #36.
+  datées visibles dans tous les cas : #36. Puis Gabriel : replié, seulement les entrées dont
+  l'échéance est atteinte (aujourd'hui ou avant, jour de Paris) : #40.
 - ~~**« Plus tard » non groupé**~~ : les données, pas la page ; le chef a posé un `project` sur les
   20 entrées.
-- **2.0d** (demandes de Gabriel du 04/12 ; puis la 2.10, avant les mineurs ci-dessous) : messages entre sessions repliés sur un résumé d'une
+- **2.0d** (demandes de Gabriel du 04/12 ; #38 ; puis la 2.10, avant les mineurs ci-dessous) : messages entre sessions repliés sur un résumé d'une
   ligne ; notes du harnais retirées ou rendues discrètes.
 - Tableaux Markdown : plafonner colonnes × lignes dans `renderTable` (18 Kio de texte peuvent
   donner 9 M nœuds) ; cellules en trop ; renommer le test de `page_test.mjs` dont le nom trompe.
@@ -1027,50 +1028,66 @@ migré ; ces points attendent jusque-là) :
 
 ## Handoff
 
-Passation de la session `phase2-build` (04/12, soir), qui a construit les tâches 2.0a à 2.8.
-La suite reprend dans le même worktree (`.claude/worktrees/phase2-build`, repartir de
-`origin/main`), sous le même nom de session (`phase2-build`, ligne `sessions/phase2-build`).
+Deuxième passation de la session `phase2-build` (04/12, nuit ; id précédent `ad095f04`). La
+suite reprend dans le même worktree (`.claude/worktrees/phase2-build`, repartir de `origin/main`),
+sous le même nom (`phase2-build`, ligne `sessions/phase2-build`), avec un nouvel id à poser sur
+la ligne : l'`id` court (8 caractères) de son entrée dans `claude agents --json` (même cwd).
+Lancement (fish) :
 
-**But** : finir la phase 2 par petites PR, dans l'ordre de « Retouches après la 2.7 ».
+```
+cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/phase2-build; and claude -n phase2-build "Tu es la suite de phase2-build. Lis la section ## Handoff de docs/plans/2026-12-04-phase2-bascule.md (git fetch, repars de origin/main) et le journal .superpowers/sdd/2026-12-04-phase2-bascule/progress.md, puis reprends les fils ouverts."
+```
 
-**Façon de travailler** (inchangée) :
+**But** : finir la phase 2 par petites PR. Vision de Gabriel (règle du chef
+`rules/vision-chef-ui`) : « j'ai besoin de visibilité, c'est le maître mot » ; elle tranche les
+choix de conception et l'ordre.
 
-- Développement piloté par sous-agents : une branche et une PR en brouillon par retouche,
-  relecture indépendante, corrections en commits séparés. CI verte, PR prête, puis
-  `SendMessage` au chef avec la tête et le verdict : c'est lui qui fusionne en squash.
-- Après chaque fusion qui touche le serveur :
-  - prendre `resources/chef-ui-local` ;
-  - `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui ./cmd/chef-board`,
-    `systemctl --user restart claude-chef-ui`, puis `version=` dans `journalctl --user -u claude-chef-ui` ;
-  - écrire la version dans la note de la ressource (`chef-board resource set chef-ui-local
-    --note "…déployé : <sha> …"`), puis une ligne pour Gabriel, vérifiée sur la page déployée.
-- La ligne `sessions/phase2-build` passe par `chef-board session set phase2-build …`, mise à
-  jour dans le même tour que chaque message au chef.
-- L'artifact est gelé depuis 18:40:25 : ne plus y écrire.
-- Consigne du chef sur les limites de ressources (mémoire), dans chaque brief de sous-agent :
-  `.superpowers/sdd/2026-12-04-phase2-bascule/resource-limits.md`.
-- `.superpowers/` est ignoré par git et n'existe que dans ce worktree : ne pas le supprimer sans
-  copier le dossier SDD.
+**Façon de travailler** (inchangée) : une branche et une PR en brouillon par retouche (sous-agent
+implémenteur pour les grosses, moi pour les petites), relecture indépendante, corrections en
+commits séparés, CI verte, PR prête, puis `SendMessage` au chef avec URL, tête et verdict : il
+relit à son tour et fusionne (squash) ; il fait fusionner par Gabriel ce que son mode auto refuse.
+Ligne `chef-board session set phase2-build …` dans le même tour que chaque message au chef.
+Points pour Gabriel : `chef-board point open phase2-build-<sujet> …`, fermés par moi une fois
+répondus. Limites de ressources : `.superpowers/sdd/2026-12-04-phase2-bascule/resource-limits.md`
+dans chaque brief, **un seul gros processus par scope** `systemd-run` (deux node tués par
+l'OOM vers 18:58, Paris, origine non établie).
+
+**Redéploiement** : Gabriel a donné son accord directement à `phase2-build` le 04/12 pour toute
+la suite de la phase 2 ; une nouvelle session le lui redemande dans sa propre session (un accord
+relayé ne compte pas). Procédure (celle de « Découpage », complétée ici) : prendre `resources/chef-ui-local`,
+`go install` des deux binaires, **`chef-board list chef >/dev/null`** (migration v2 dès #39),
+`systemctl --user restart claude-chef-ui`, `version=` dans le journal, vérifier la page servie par
+`curl -s --unix-socket /run/user/1000/claude-chef-ui/ui.sock http://x/` (le port HTTPS demande
+une authentification), note de la ressource, libérer, ligne pour Gabriel au chef. Déployé à la
+passation : `b2c8bd8` (#36).
 
 **Fils ouverts** :
 
-- #33 (date du mot du chef, `retouche-date-mot-chef`) : relue par la session `review-33`, le chef
-  fusionne (vérifier avec `gh pr view 33`). Ensuite, redéployer.
-- Point `trial` `phase2-build-bascule-page` ouvert (Gabriel regarde la page) : la suite le reprend.
-  Gabriel a déjà relevé deux choses : ressources à replier et « Plus tard » sans groupes. Le
-  `project` des entrées « plus tard » revient au chef : le lui rappeler si
-  `chef-board list later --json` en montre encore sans.
-- Prochaine PR : « Ressources repliées », puis la 2.0d (brief prêt dans
-  `.superpowers/sdd/2026-12-04-phase2-bascule/task-2.0d-brief.md`), puis les mineurs (liste
-  dans « Retouches après la 2.7 »).
-- 2.8, étape 6 : supprimer l'artifact une semaine après, sur le oui de Gabriel.
-- Hors périmètre, à signaler au chef, pas à traiter ici : la règle de fusion de
-  `settings.json.tmpl` (dotfiles) cite encore rtk.
+- Prêtes, chez le chef (relecture `review-batch`, fusion au fil des verdicts, #39 en dernier) :
+  #40 (« Plus tard » : seulement les échéances atteintes, décision de Gabriel), #38 (2.0d,
+  messages entre sessions repliés), #39 (2.10a, projets : domaine, base v2, CLI, API), #41
+  (« Ressources exclusives » comme l'artifact, correction de Gabriel sur #35). Toutes touchent
+  `CHANGELOG.md` : rebaser les suivantes après chaque fusion si GitHub signale un conflit, puis
+  redéployer.
+- dotfiles#16 (`chef-board list chef` avant le redémarrage) : fusionnée par Gabriel ; ne pas
+  lancer `chezmoi apply`, il s'appliquera au prochain apply de Gabriel, au prochain tag.
+- Après la fusion de #39 et son déploiement : dire au chef que la CLI `project` est en place (il
+  met à jour `chef.md` par PR dotfiles et remplit le projet vue web), puis la 2.10b (page,
+  section « Tâche 2.10 », étape 2).
+- Ensuite les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
+  résumé de son rapport (`<session>/subagents/agent-<id>.meta.json`, champ `description`, 854
+  rapports sur 866 ; touche au suivi des fichiers de l'adaptateur `transcripts`), proposée au chef
+  pour après la 2.10.
+- Le point `trial` `phase2-build-bascule-page` est fermé (Gabriel a fait ses retours).
+- 2.8, étape 6 : supprimer l'artifact gelé une semaine après, sur le oui de Gabriel. D'ici là,
+  ne plus y écrire (gelé depuis le 04/12 18:40:25 UTC).
+- Ménage à proposer à Gabriel (suppression, son oui d'abord) : les worktrees de sous-agents des
+  PR déjà fusionnées sous `.claude/worktrees/agent-*` (`git worktree list`).
 
-**Ne pas refaire** :
+**Ne pas refaire** : le relevé des notes du harnais et le passage sur les vrais transcripts de la
+2.0d (comptes dans #38) ; la lecture du rendu de l'artifact gelé (décrit dans #41) ; l'enquête
+sur l'OOM de 18:58.
 
-- l'import et le rattrapage d'après le gel (faits, rien à rejouer) ;
-- l'application de dotfiles#15 (faite, `v0.3.0` en service) ;
-- le tag `v0.3.0` (posé).
-
-Le journal SDD (`.superpowers/sdd/2026-12-04-phase2-bascule/progress.md`) a l'historique complet.
+Le journal SDD (`.superpowers/sdd/2026-12-04-phase2-bascule/progress.md`) a l'historique
+complet. `.superpowers/` est ignoré par git et n'existe que dans ce worktree : ne pas le supprimer
+sans copier le dossier SDD.
