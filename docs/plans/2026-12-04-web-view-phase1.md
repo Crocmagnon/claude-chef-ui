@@ -733,15 +733,15 @@ long).
   "rate_limits": …}`) et `claudeChefUi.version` vaut `v0.2.0` ; `chezmoi apply` fait le 04/12
   (statusline puis `--include=scripts`) avec l'accord direct de Gabriel.
 - #14 (`ceb83b5`) : tâche 1.8, lignes `user` à balises.
-- #15 (relue par le chef : approuvée avec nits, tête `95b2363` ; à fusionner) : kind `command` pour `!` et `/` (rendu en `<pre>`
+- #15 (`0c26da0`, relue par le chef : approuvée avec nits) : kind `command` pour `!` et `/` (rendu en `<pre>`
   sans markdown), retrait OSC, échappements à deux caractères et ESC isolés, et **bug** des fins
   de sous-agents : Claude Code les écrit surtout en `attachment` `queued_command` d'origine
   `task-notification` (772 en local contre 129 lignes `user`), que la vue masquait.
 
 **Fusion des PR.** La règle n'a pas changé : le chef fusionne les PR de code de ce dépôt (règle
-`web-view-merge`). Mais le mode auto refuse au chef `gh pr merge` depuis que rtk la réécrit en
-`rtk gh pr merge` : Gabriel fusionne donc à la main (#14, #15, #16) tant que l'exception n'est
-pas élargie.
+`web-view-merge`). Mais le mode auto refuse au chef une fusion faite de lui-même sous cette règle, depuis que rtk
+réécrit `gh pr merge` en `rtk gh pr merge` : Gabriel fusionne à la main (#14), ou demande
+explicitement au chef de le faire (#15), tant que l'exception n'est pas élargie.
 
 **Essais de Gabriel.**
 - Quotas contre `/usage` (1.6, étape 6) : faits. Session 12 % = 12 % ; semaine 79 % (page) contre
@@ -753,7 +753,7 @@ pas élargie.
   restart, le fil ouvert de la 1.5 est clos ; fins de sous-agents corrigées dans #15. 1.8, étape 4 :
   essai fini par Gabriel, cochée.
 
-**Déploiement local.** `95b2363` (branche de #15) tourne, installé depuis le worktree
+**Déploiement local.** `main` (`0c26da0`, avec #15) tourne, installé depuis le worktree
 `.claude/worktrees/chef-ui` ; chezmoi a `v0.2.0`. Ressource `resources/chef-ui-local` du tableau
 du chef au nom de chef-ui-3 : la session suivante la reprend à son nom (`merge` avec `ifVersion`).
 Règle inchangée : à chaque étape terminée (tests verts), `GOBIN=$HOME/.local/bin mise exec go@1.27
@@ -764,15 +764,13 @@ sa propre session.
 
 **Pour démarrer.** Travailler dans le worktree `.claude/worktrees/chef-ui` (`git fetch` d'abord). Il
 est sur `plan-handoff-chef-ui-3` (cette passation) : en sortir par `git switch -c <branche>
-origin/main`. Ne plus toucher à #15 (`tagged-lines-followups`) ; une branche neuve partie de `origin/main`
-(après la fusion de #15) par tâche ou par PR de suite. Vérifier avec `mise run lint`
+origin/main`, une branche par tâche ou par PR de suite. Vérifier avec `mise run lint`
 et `mise run test` (qui lance d'abord `mise run test-js`). Utiliser
 `superpowers:subagent-driven-development` ; le script `task-brief` ne reconnaît pas les titres
 « Tâche » : extraire le brief à la main (contraintes globales + section de la tâche).
 
 **Reste, dans l'ordre.**
-1. Après la fusion de #15 : redéployer `main` (la 1.8 est close, étape 4 cochée).
-2. Petite PR des nits de la relecture du chef sur #15 :
+1. Petite PR des nits de la relecture du chef sur #15 :
    - `parse.go:22` : `ansiTwo` laisse passer les séquences nF à intermédiaire hors `()*+`
      (`ESC # 8`, `ESC % G`) et les Fp `:` `;` `<` `?` : seul l'ESC part (`a\x1b#8b` donne `a#8b`).
    - `parse.go:18` : un OSC non terminé, ou coupé par un autre ESC, laisse `8;;http://x` à l'écran.
@@ -781,10 +779,10 @@ et `mise run test` (qui lance d'abord `mise run test-js`). Utiliser
    - Le plan annonce 772 attachments `task-notification` ; il y en a 925 le 04/12 (cosmétique).
    Les doublons (même notification en ligne `user` et en attachment) ont été vérifiés par le chef :
    occurrences distinctes, pas un double rendu.
-3. Relecture finale de toute la phase par un sous-agent relecteur indépendant, sur le modèle le
+2. Relecture finale de toute la phase par un sous-agent relecteur indépendant, sur le modèle le
    plus capable, avec le diff depuis `d6b8e1b` (commit initial) : correction, simplicité, DRY,
    abstractions inutiles. Une PR pour ce qu'elle trouve.
-4. Ménage, sur un oui direct de Gabriel : worktree `.claude/worktrees/chef-ui` (une fois la session
+3. Ménage, sur un oui direct de Gabriel : worktree `.claude/worktrees/chef-ui` (une fois la session
    arrêtée), branches locales et distantes des PR #8 à #15 et de cette passation, worktree dotfiles
    `~/.local/share/chezmoi-wt/claude-usage` et sa branche `claude-chef-ui-usage`, `main` local du
    clone principal resté au commit initial.
