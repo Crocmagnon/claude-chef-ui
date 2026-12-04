@@ -1596,4 +1596,7 @@ test("transcript : les heures sont celles de Paris, quel que soit le fuseau du n
   p.send(tools(call("Bash")));
   const times = descendants(p.byId.transcript, "time").map((n) => n.textContent);
   assert.deepEqual(times, ["23:15:30", "11:00:00"]);
+  const clock = p.get("parisClock");
+  assert.equal(clock("2026-07-01T22:15:30Z"), "00:15:30");
+  assert.equal(clock("n'importe"), "");
 });
