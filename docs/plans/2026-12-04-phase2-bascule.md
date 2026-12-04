@@ -916,6 +916,10 @@ bascule ») :
 
 ### Tâche 2.10 : projets en cours
 
+**Objectif premier** (vision de Gabriel pour claude-chef-ui, 04/12 au soir) : « j'ai besoin de
+visibilité, c'est le maître mot ». Le bloc doit lui faire voir d'un coup d'œil où en est chaque
+projet ; ce critère tranche les choix de conception ci-dessous et l'ordre des retouches.
+
 Demande de Gabriel (04/12, décidée avec le chef ; forme retenue par Gabriel, à ne pas lui
 redemander) : un bloc « Projets » sur la page, qui montre pour chaque projet en cours où on en
 est et ce qu'il reste (exemple : le build de la vue web). Le tient le chef, ou la session qui
