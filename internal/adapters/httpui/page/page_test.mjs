@@ -1019,6 +1019,7 @@ const sampleBoard = () => ({
   later: [
     ...[1, 2, 3].map((i) => ({ id: "l" + i, kind: "idea", title: "Idée " + i, project: "Cuisine" })),
     { id: "l4", kind: "commitment", title: "Daté", due: "2026-12-10", project: "Cuisine" },
+    { id: "l5", kind: "commitment", title: "Échu", due: "2026-12-05", project: "Cuisine" },
   ],
   notes: [{ id: "n1", title: "Une note", text: "texte" }],
   done: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ id: "f" + i, title: "Fait " + i, at: at5(i) })),
@@ -1125,35 +1126,62 @@ test("tableau : Fait aujourd'hui montre 5 faits puis « Voir les 2 autres »", (
   assert.equal(descendants(again, "title").length, 7);
 });
 
-test("tableau : Plus tard, chaque groupe replié ne montre que ses entrées datées", () => {
+test("tableau : Plus tard, chaque groupe replié ne montre que ses échéances atteintes", () => {
   const p = boardPage();
   const [sec] = descendants(p.byId["board-body"], "later");
   assert.deepEqual(texts(descendants(sec, "grp-name")), ["Cuisine"]);
-  assert.deepEqual(texts(descendants(sec, "grp-count")), ["4"]);
-  assert.deepEqual(texts(descendants(sec, "title")), ["Daté"]);
+  assert.deepEqual(texts(descendants(sec, "grp-count")), ["5"]);
+  // Échue le jour même (Paris) : visible ; datée à venir : cachée.
+  assert.deepEqual(texts(descendants(sec, "title")), ["Échu"]);
   const [head] = descendants(sec, "grp");
   assert.equal(head.tagName, "button");
   assert.equal(head.attrs["aria-expanded"], "false");
   head.listeners.click();
   assert.equal(head.attrs["aria-expanded"], "true");
-  assert.deepEqual(texts(descendants(sec, "title")), ["Daté", "Idée 1", "Idée 2", "Idée 3"]);
+  assert.deepEqual(texts(descendants(sec, "title")), ["Échu", "Daté", "Idée 1", "Idée 2", "Idée 3"]);
   // Un nouveau tableau garde le groupe déplié.
   p.board.on.board({ data: JSON.stringify(sampleBoard()) });
   p.get("renderBoard")(NOW5);
   const [again] = descendants(p.byId["board-body"], "later");
-  assert.equal(descendants(again, "title").length, 4);
+  assert.equal(descendants(again, "title").length, 5);
 });
 
-test("tableau : un groupe de Plus tard tout daté n'a rien à déplier", () => {
+const laterOnly = (later) => {
   const p = page([ok("[]")]);
   const b = sampleBoard();
-  b.later = [{ id: "d1", kind: "commitment", title: "Daté seul", due: "2026-12-10", project: "Jardin" }];
+  b.later = later;
   p.board.on.board({ data: JSON.stringify(b) });
   p.get("renderBoard")(NOW5);
   const [sec] = descendants(p.byId["board-body"], "later");
+  return sec;
+};
+
+test("tableau : un groupe de Plus tard daté à venir est replié comme les autres", () => {
+  const sec = laterOnly([{ id: "d1", kind: "commitment", title: "À venir", due: "2026-12-06", project: "Jardin" }]);
+  const [head] = descendants(sec, "grp");
+  assert.equal(head.tagName, "button");
+  assert.deepEqual(texts(descendants(sec, "title")), []);
+});
+
+test("tableau : Plus tard, l'échéance suit le jour de Paris, pas le jour UTC", () => {
+  const p = page([ok("[]")]);
+  const b = sampleBoard();
+  b.later = [
+    { id: "d1", kind: "commitment", title: "Demain à Paris", due: "2026-12-06", project: "Jardin" },
+    { id: "i1", kind: "idea", title: "Idée", project: "Jardin" },
+  ];
+  p.board.on.board({ data: JSON.stringify(b) });
+  // 23:30Z le 05 : déjà le 06 à Paris.
+  p.get("renderBoard")(Date.parse("2026-12-05T23:30:00Z"));
+  const [sec] = descendants(p.byId["board-body"], "later");
+  assert.deepEqual(texts(descendants(sec, "title")), ["Demain à Paris"]);
+});
+
+test("tableau : un groupe de Plus tard tout échu n'a rien à déplier", () => {
+  const sec = laterOnly([{ id: "d1", kind: "commitment", title: "En retard", due: "2026-12-01", project: "Jardin" }]);
   const [head] = descendants(sec, "grp");
   assert.equal(head.tagName, "div");
-  assert.deepEqual(texts(descendants(sec, "title")), ["Daté seul"]);
+  assert.deepEqual(texts(descendants(sec, "title")), ["En retard"]);
 });
 
 test("tableau : Ressources exclusives toujours visibles, au-dessus de Plus tard", () => {

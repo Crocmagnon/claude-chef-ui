@@ -17,7 +17,8 @@
   « libre ») ; un clic sur la ligne déplie la file d'attente et la note. Un nom ou un titulaire
   coupé se lit entier au survol ; sans ressource, le bloc affiche « Aucune ressource suivie. ».
 - Chaque groupe de « Plus tard » est replié par défaut (« liseuses (4) ») et ne montre alors que
-  ses entrées datées ; un clic sur le groupe le déplie.
+  ses entrées dont l'échéance est atteinte (aujourd'hui ou avant, jour de Paris) ; un clic sur le
+  groupe le déplie.
 - Les messages entre sessions (« Message de … », « Message à … », « Rapport de … ») sont repliés
   sur une ligne : le correspondant, l'heure et un résumé (le `summary` du `SendMessage` pour un
   message envoyé, sinon la première ligne du texte, sans les `#` d'un titre ni les marques en
