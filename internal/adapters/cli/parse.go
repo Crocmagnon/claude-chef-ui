@@ -41,7 +41,11 @@ type spec struct {
 	bools    []string
 }
 
-var collections = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "chef"}
+// stdinTexts : les options de texte libre, seules à pouvoir se lire sur l'entrée standard.
+var stdinTexts = []string{"title", "context", "where", "outcome", "label", "now", "note", "text", "when",
+	"given", "word", "reminders"}
+
+var collections =[]string{"points", "sessions", "resources", "later", "notes", "done", "rules", "chef"}
 
 var specs = map[string]spec{
 	"point open": {
@@ -193,7 +197,11 @@ func Parse(args []string) (Command, error) {
 			if _, dup := c.Values[name]; dup {
 				return fail("--%s donnée deux fois", name)
 			}
-			if value == "-" && name != "queue" {
+			if value == "-" {
+				if !slices.Contains(stdinTexts, name) {
+					return fail("--%s ne se lit pas sur l'entrée standard : seuls les textes (%s) le peuvent",
+						name, strings.Join(stdinTexts, ", "))
+				}
 				if c.Stdin != "" {
 					return fail("--%s et --%s lisent toutes deux l'entrée standard : une seule par commande", c.Stdin, name)
 				}
