@@ -4,6 +4,11 @@
 
 - Les tableaux Markdown des messages sont rendus (alignements, formatage dans les cellules ; un
   tableau large défile horizontalement).
+- `GET /api/sessions` donne, pour chaque session vivante, ses sous-agents en cours
+  (`subagents` : `description`, `type`, `startedAt`, `unknown`), triés par début, lus dans
+  `subagents/agent-*.meta.json`. En cours : ni `finished` ni `stoppedByUser`, et un jsonl modifié
+  depuis moins de 15 min (un sous-agent tué n'apparaît plus). Un `meta.json` illisible ou au
+  format inattendu donne une entrée `unknown`, journalisée une fois par fichier.
 - Chaque appel d'outil dit ce qu'il fait, comme le terminal (« → Bash · Lance les tests »,
   « → Read · chemin du fichier », « serveur · outil » et ses premiers arguments pour un outil MCP),
   et se déplie sur son détail (la commande entière, ou l'entrée JSON, tronquée au-delà de 4 Kio).

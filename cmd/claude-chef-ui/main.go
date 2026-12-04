@@ -67,10 +67,12 @@ func run() error {
 	defer purging.Wait()
 	defer stopBoard()
 	purging.Go(func() { purgeEvery(boardCtx, boardDB, time.Hour) })
+	files := transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond, 15*time.Minute)
 	srv := &http.Server{
 		Handler: httpui.New(boardCtx, httpui.Deps{
 			Lister:      claudecli.New(claude, 2*time.Second, 10*time.Second),
-			Transcripts: transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond),
+			Transcripts: files,
+			Subagents:   files,
 			Usage:       usagefile.New(usagePath(home)),
 			Board:       boardDB,
 			Backlog:     300,

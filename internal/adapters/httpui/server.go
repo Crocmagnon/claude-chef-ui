@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -43,16 +44,22 @@ type server struct {
 	lister      sessions.Lister
 	transcripts sessions.Transcripts
 	usage       usage.Reader
+	subagents   sessions.Subagents
 	backlog     int
 	board       BoardSource
 	boards      *broadcaster
+
+	mu              sync.Mutex
+	subagentsFailed map[sessions.SessionID]bool // sessions dont l'échec de Running est déjà journalisé
 }
 
-// Deps sont les sources que New sert ; seul Board est facultatif.
+// Deps sont les sources que New sert ; Board et Subagents sont facultatifs.
 type Deps struct {
 	Lister      sessions.Lister
 	Transcripts sessions.Transcripts
 	Usage       usage.Reader
+	// Subagents nil : listes de sous-agents vides.
+	Subagents sessions.Subagents
 	// Board nil : pas de routes du tableau (404).
 	Board BoardSource
 	// Backlog : au plus autant d'événements déjà écrits envoyés à l'ouverture d'un transcript.
@@ -62,7 +69,7 @@ type Deps struct {
 // New rend le gestionnaire HTTP : la page, la police, la liste des sessions, les quotas d'usage,
 // le flux d'un transcript et le tableau du chef, suivi jusqu'à la fin de ctx.
 func New(ctx context.Context, d Deps) http.Handler {
-	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, backlog: d.Backlog, board: d.Board}
+	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.page)
 	mux.HandleFunc("GET /api/sessions", s.sessions)
@@ -112,16 +119,24 @@ func (s *server) page(w http.ResponseWriter, _ *http.Request) {
 }
 
 type sessionJSON struct {
-	SessionID  string `json:"sessionId"`
-	ShortID    string `json:"shortId"`
-	Name       string `json:"name"`
-	Cwd        string `json:"cwd"`
-	Kind       string `json:"kind"`
-	State      string `json:"state"`
-	Status     string `json:"status"`
-	WaitingFor string `json:"waitingFor"`
-	StartedAt  string `json:"startedAt"`
-	Live       bool   `json:"live"`
+	SessionID  string         `json:"sessionId"`
+	ShortID    string         `json:"shortId"`
+	Name       string         `json:"name"`
+	Cwd        string         `json:"cwd"`
+	Kind       string         `json:"kind"`
+	State      string         `json:"state"`
+	Status     string         `json:"status"`
+	WaitingFor string         `json:"waitingFor"`
+	StartedAt  string         `json:"startedAt"`
+	Live       bool           `json:"live"`
+	Subagents  []subagentJSON `json:"subagents"`
+}
+
+type subagentJSON struct {
+	Description string `json:"description"`
+	Type        string `json:"type"`
+	StartedAt   string `json:"startedAt"`
+	Unknown     bool   `json:"unknown"`
 }
 
 func (s *server) sessions(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +148,7 @@ func (s *server) sessions(w http.ResponseWriter, r *http.Request) {
 	}
 	sessions.Sort(list)
 	out := make([]sessionJSON, 0, len(list))
+	failed := map[sessions.SessionID]bool{}
 	for _, x := range list {
 		out = append(out, sessionJSON{
 			SessionID:  string(x.ID),
@@ -145,9 +161,45 @@ func (s *server) sessions(w http.ResponseWriter, r *http.Request) {
 			WaitingFor: x.WaitingFor,
 			StartedAt:  x.StartedAt.Format(time.RFC3339),
 			Live:       x.Live(),
+			Subagents:  s.runningSubagents(r.Context(), x, failed),
 		})
 	}
+	// Un client parti n'a rien appris de l'état des sous-agents : l'état précédent reste.
+	if r.Context().Err() == nil {
+		s.mu.Lock()
+		s.subagentsFailed = failed
+		s.mu.Unlock()
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// runningSubagents rend les sous-agents d'une session vivante, triés par début ; jamais nil.
+// Un échec donne une liste vide, journalisé seulement s'il ne l'était pas à la requête précédente
+// (failed se remplit pour la suivante).
+func (s *server) runningSubagents(ctx context.Context, x sessions.Session, failed map[sessions.SessionID]bool) []subagentJSON {
+	out := []subagentJSON{}
+	if s.subagents == nil || !x.Live() {
+		return out
+	}
+	list, err := s.subagents.Running(ctx, x.ID)
+	if err != nil {
+		if ctx.Err() != nil {
+			return out
+		}
+		failed[x.ID] = true
+		s.mu.Lock()
+		known := s.subagentsFailed[x.ID]
+		s.mu.Unlock()
+		if !known {
+			slog.Warn("sous-agents illisibles", "session", x.ID, "erreur", err)
+		}
+		return out
+	}
+	slices.SortStableFunc(list, func(a, b sessions.Subagent) int { return a.StartedAt.Compare(b.StartedAt) })
+	for _, a := range list {
+		out = append(out, subagentJSON{Description: a.Description, Type: a.Type, StartedAt: a.StartedAt.Format(time.RFC3339), Unknown: a.Unknown})
+	}
+	return out
 }
 
 type windowJSON struct {

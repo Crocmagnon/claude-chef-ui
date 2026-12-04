@@ -86,3 +86,15 @@ func Sort(s []Session) {
 type Lister interface {
 	List(ctx context.Context) ([]Session, error)
 }
+
+// Subagent est un sous-agent en cours d'une session.
+type Subagent struct {
+	Description, Type string
+	StartedAt         time.Time
+	Unknown           bool // meta.json illisible ou au format inattendu
+}
+
+// Subagents rend les sous-agents en cours d'une session.
+type Subagents interface {
+	Running(ctx context.Context, id SessionID) ([]Subagent, error)
+}

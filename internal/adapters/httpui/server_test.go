@@ -108,21 +108,123 @@ func TestSessionsJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []map[string]any{
-		{"sessionId": "22222222-2222-2222-2222-222222222222", "shortId": "bbbbbbbb", "name": "vivante", "cwd": "/home/u/b", "kind": "background", "state": "working", "status": "waiting", "waitingFor": "permission", "startedAt": "2026-12-04T10:00:00Z", "live": true},
-		{"sessionId": "11111111-1111-1111-1111-111111111111", "shortId": "aaaaaaaa", "name": "finie", "cwd": "/home/u/a", "kind": "background", "state": "done", "status": "", "waitingFor": "", "startedAt": "2026-12-04T11:00:00Z", "live": false},
+		{"sessionId": "22222222-2222-2222-2222-222222222222", "shortId": "bbbbbbbb", "name": "vivante", "cwd": "/home/u/b", "kind": "background", "state": "working", "status": "waiting", "waitingFor": "permission", "startedAt": "2026-12-04T10:00:00Z", "live": true, "subagents": []any{}},
+		{"sessionId": "11111111-1111-1111-1111-111111111111", "shortId": "aaaaaaaa", "name": "finie", "cwd": "/home/u/a", "kind": "background", "state": "done", "status": "", "waitingFor": "", "startedAt": "2026-12-04T11:00:00Z", "live": false, "subagents": []any{}},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%d sessions, attendu %d", len(got), len(want))
 	}
 	for i := range want {
 		for k, v := range want[i] {
-			if got[i][k] != v {
+			if !reflect.DeepEqual(got[i][k], v) {
 				t.Errorf("session %d, %s = %v, attendu %v", i, k, got[i][k], v)
 			}
 		}
 		if len(got[i]) != len(want[i]) {
 			t.Errorf("session %d : champs %v", i, got[i])
 		}
+	}
+}
+
+type fakeSubagents struct {
+	running map[sessions.SessionID][]sessions.Subagent
+	err     error
+
+	mu    sync.Mutex
+	calls []sessions.SessionID
+}
+
+func (f *fakeSubagents) Running(ctx context.Context, id sessions.SessionID) ([]sessions.Subagent, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, id)
+	f.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return f.running[id], f.err
+}
+
+func sessionsByID(t *testing.T, h http.Handler) map[string]map[string]any {
+	t.Helper()
+	rec := get(t, h, "/api/sessions", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	var list []map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]map[string]any{}
+	for _, s := range list {
+		out[s["sessionId"].(string)] = s
+	}
+	return out
+}
+
+func TestSessionsIncludeSubagents(t *testing.T) {
+	const live, stopped = sessions.SessionID("22222222-2222-2222-2222-222222222222"), sessions.SessionID("11111111-1111-1111-1111-111111111111")
+	t0 := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	l := &fakeLister{sessions: []sessions.Session{
+		{ID: live, Status: "busy", StartedAt: t0},
+		{ID: stopped, State: "done", StartedAt: t0},
+	}}
+	sub := &fakeSubagents{running: map[sessions.SessionID][]sessions.Subagent{
+		live: {
+			{Description: "Deuxième", Type: "general-purpose", StartedAt: t0.Add(2 * time.Minute)},
+			{StartedAt: t0.Add(time.Minute), Unknown: true},
+		},
+		stopped: {{Description: "jamais lu", Type: "Explore", StartedAt: t0}},
+	}}
+
+	got := sessionsByID(t, New(t.Context(), Deps{Lister: l, Transcripts: &fakeTranscripts{}, Subagents: sub, Backlog: 300}))
+	want := []any{
+		map[string]any{"description": "", "type": "", "startedAt": "2026-12-04T10:01:00Z", "unknown": true},
+		map[string]any{"description": "Deuxième", "type": "general-purpose", "startedAt": "2026-12-04T10:02:00Z", "unknown": false},
+	}
+	if !reflect.DeepEqual(got[string(live)]["subagents"], want) {
+		t.Errorf("vivante : %v, attendu %v", got[string(live)]["subagents"], want)
+	}
+	if !reflect.DeepEqual(got[string(stopped)]["subagents"], []any{}) {
+		t.Errorf("arrêtée : %v, attendu []", got[string(stopped)]["subagents"])
+	}
+	if !reflect.DeepEqual(sub.calls, []sessions.SessionID{live}) {
+		t.Errorf("Running appelé pour %v, attendu seulement la vivante", sub.calls)
+	}
+
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	failing := &fakeSubagents{err: errors.New("disque illisible")}
+	h := New(t.Context(), Deps{Lister: l, Transcripts: &fakeTranscripts{}, Subagents: failing, Backlog: 300})
+	for range 2 {
+		got = sessionsByID(t, h)
+		if !reflect.DeepEqual(got[string(live)]["subagents"], []any{}) {
+			t.Errorf("erreur : %v, attendu []", got[string(live)]["subagents"])
+		}
+	}
+	if n := strings.Count(buf.String(), "disque illisible"); n != 1 {
+		t.Errorf("%d avertissements sur deux appels en échec, attendu 1 :\n%s", n, buf.String())
+	}
+}
+
+func TestSessionsSubagentsClientGoneDoesNotHideNextError(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	l := &fakeLister{sessions: []sessions.Session{{ID: validID, Status: "busy"}}}
+	h := New(t.Context(), Deps{Lister: l, Transcripts: &fakeTranscripts{}, Subagents: &fakeSubagents{err: errors.New("disque illisible")}, Backlog: 300})
+
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	req := httptest.NewRequestWithContext(gone, http.MethodGet, "/api/sessions", nil)
+	req.Host = "localhost:8743"
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	sessionsByID(t, h)
+
+	if n := strings.Count(buf.String(), "disque illisible"); n != 1 {
+		t.Errorf("%d avertissements, attendu 1 (l'erreur qui suit un client parti) :\n%s", n, buf.String())
 	}
 }
 
