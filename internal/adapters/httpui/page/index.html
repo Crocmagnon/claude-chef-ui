@@ -525,7 +525,43 @@ const isItem = (l) => ITEM.test(l) && !RULE.test(l);
 const PUNCT = /[!-/:-@[-`{-~]/;
 const WORD = /[\p{L}\p{N}_]/u;
 const LINK = /\[([^[\]\n]*)\]\(([^()\s]*)\)/y;
+const URL_START = /https?:\/\/[^\s<>"]+/y;
+const URL_TAIL = /[.,;:!?'"\u2018\u2019\u201c\u201d\u00bb]/;
 const isBlockStart = (l) => FENCE.test(l) || HEADING.test(l) || isItem(l) || QUOTE.test(l);
+
+const count = (s, c) => s.split(c).length - 1;
+
+// urlAt rend l'URL http(s) qui commence en i, sans sa ponctuation finale, ou "". Une ) finale n'en
+// fait partie que si l'URL contient une ( non fermée.
+function urlAt(t, i) {
+  URL_START.lastIndex = i;
+  const m = URL_START.exec(t);
+  if (!m) return "";
+  let u = m[0];
+  for (;;) {
+    const last = u[u.length - 1];
+    if (URL_TAIL.test(last) || (last === ")" && count(u, ")") > count(u, "("))) u = u.slice(0, -1);
+    else break;
+  }
+  return /^https?:\/\/./.test(u) ? u : "";
+}
+
+// linkify ajoute à parent le texte, avec un <a> pour chaque URL http(s).
+function linkify(parent, text) {
+  let from = 0;
+  for (let i = text.indexOf("http"); i >= 0; i = text.indexOf("http", i + 1)) {
+    const u = i < from ? "" : urlAt(text, i);
+    if (!u) continue;
+    if (i > from) parent.append(document.createTextNode(text.slice(from, i)));
+    const a = el("a", "", u);
+    a.setAttribute("href", u);
+    a.setAttribute("target", "_blank");
+    a.setAttribute("rel", "noopener noreferrer");
+    parent.append(a);
+    from = i + u.length;
+  }
+  if (from < text.length) parent.append(document.createTextNode(text.slice(from)));
+}
 
 // Cherche le délimiteur fermant d, à partir de from (le contenu n'est jamais vide), en sautant
 // échappements et code en ligne.
@@ -537,7 +573,14 @@ function findClose(t, from, d) {
       if (j > k + 1) k = j;
       continue;
     }
-    // Un lien est sauté en entier, comme dans inline : sinon le mémo de inline change le résultat.
+    // Un lien et une URL sont sautés en entier, comme dans inline : sinon le mémo de inline change le résultat.
+    if (t[k] === "h") {
+      const u = urlAt(t, k);
+      if (u) {
+        k += u.length - 1;
+        continue;
+      }
+    }
     if (t[k] === "[" || (t[k] === "!" && t[k + 1] === "[")) {
       LINK.lastIndex = t[k] === "!" ? k + 1 : k;
       if (LINK.exec(t)) {
@@ -559,7 +602,7 @@ function inline(parent, t) {
   const none = {};
   let buf = "";
   const flush = () => {
-    if (buf) parent.append(document.createTextNode(buf));
+    if (buf) linkify(parent, buf);
     buf = "";
   };
   let i = 0;
@@ -576,6 +619,15 @@ function inline(parent, t) {
         flush();
         parent.append(el("code", "", t.slice(i + 1, j)));
         i = j + 1;
+        continue;
+      }
+    }
+    if (c === "h") {
+      const u = urlAt(t, i);
+      if (u) {
+        flush();
+        linkify(parent, u);
+        i += u.length;
         continue;
       }
     }
@@ -752,6 +804,10 @@ function showEvent(ev) {
     const body = el("div", "text md");
     body.append(renderMarkdown(ev.text || ""));
     div.append(body);
+  } else if (ev.kind === "command") {
+    const pre = el("pre", "text");
+    linkify(pre, ev.text || "");
+    div.append(pre);
   } else {
     div.append(el("pre", "text", ev.text || ""));
   }

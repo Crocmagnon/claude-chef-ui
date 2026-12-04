@@ -146,7 +146,7 @@ const cases = {
   "a_b_c.go": ["a_b_c.go", "<p>a_b_c.go</p>"],
   "délimiteurs sans fermeture": ["**x et `y et _z", "<p>**x et `y et _z</p>"],
   "un \\* devient *": ["\\*a\\* \\b", "<p>*a* \\b</p>"],
-  "un lien devient du texte": ["[doc](http://h/p) et ![i](u)", "<p>doc (http://h/p) et ![i](u)</p>"],
+  "un lien devient du texte": ["[doc](http://h/p) et ![i](u)", '<p>doc (<a href="http://h/p" target="_blank" rel="noopener noreferrer">http://h/p</a>) et ![i](u)</p>'],
   "un [ dans le texte d'un lien n'en fait pas partie": ["[a [b](c)", "<p>[a b (c)</p>"],
   "une image dans un lien reste du texte": ["[![b](i)](l)", "<p>[![b](i)](l)</p>"],
   "un ( dans l'url d'un lien n'en fait pas partie": ["[a](b(c)", "<p>[a](b(c)</p>"],
@@ -162,6 +162,34 @@ const cases = {
   "CRLF": ["a\r\nb\r\n\r\nc", "<p>a<br>b</p><p>c</p>"],
   "chaîne vide": ["", ""],
   "sept # restent du texte": ["####### sept", "<p>####### sept</p>"],
+  "une URL devient un lien sans le point final": [
+    "https://github.com/o/r/pull/20.",
+    '<p><a href="https://github.com/o/r/pull/20" target="_blank" rel="noopener noreferrer">https://github.com/o/r/pull/20</a>.</p>'],
+  "une ) finale reste hors du lien": [
+    "(voir https://ex.org/a)",
+    '<p>(voir <a href="https://ex.org/a" target="_blank" rel="noopener noreferrer">https://ex.org/a</a>)</p>'],
+  "une ) fermant une ( de l'URL reste dans le lien": [
+    "https://fr.wikipedia.org/wiki/Go_(langage)",
+    '<p><a href="https://fr.wikipedia.org/wiki/Go_(langage)" target="_blank" rel="noopener noreferrer">https://fr.wikipedia.org/wiki/Go_(langage)</a></p>'],
+  "ponctuation et guillemets finaux hors du lien": [
+    "\"http://h/a\", http://h/b?! 'http://h/c';",
+    '<p>"<a href="http://h/a" target="_blank" rel="noopener noreferrer">http://h/a</a>", <a href="http://h/b" target="_blank" rel="noopener noreferrer">http://h/b</a>?! \'<a href="http://h/c" target="_blank" rel="noopener noreferrer">http://h/c</a>\';</p>'],
+  "une URL avec * et _ n'est pas coupée": [
+    "https://x.org/_a_*b*",
+    '<p><a href="https://x.org/_a_*b*" target="_blank" rel="noopener noreferrer">https://x.org/_a_*b*</a></p>'],
+  "une URL ne ferme pas une emphase": [
+    "*a https://x.org/b* c*",
+    '<p><em>a <a href="https://x.org/b*" target="_blank" rel="noopener noreferrer">https://x.org/b*</a> c</em></p>'],
+  "l'URL d'un lien markdown est cliquable": [
+    "[doc](http://h/p)",
+    '<p>doc (<a href="http://h/p" target="_blank" rel="noopener noreferrer">http://h/p</a>)</p>'],
+  "javascript: et ftp:// restent du texte": ["javascript:alert(1) ftp://x", "<p>javascript:alert(1) ftp://x</p>"],
+  "http:// seul reste du texte": ["http:// et https://.", "<p>http:// et https://.</p>"],
+  "une URL en code en ligne reste du texte": ["`https://x.org/a`", "<p><code>https://x.org/a</code></p>"],
+  "une URL dans un bloc de code reste du texte": ["```\nhttps://x.org/a\n```", "<pre>https://x.org/a</pre>"],
+  "une URL s'arrête à < > et \"": [
+    "http://h/a<b>c http://h/d\"e",
+    '<p><a href="http://h/a" target="_blank" rel="noopener noreferrer">http://h/a</a>&lt;b>c <a href="http://h/d" target="_blank" rel="noopener noreferrer">http://h/d</a>"e</p>'],
   "tableau, règle, HTML brut restent du texte": [
     "| a | b |\n|---|---|\n---\n<b>x</b>", "<p>| a | b |<br>|---|---|<br>---<br>&lt;b>x&lt;/b></p>"],
 };
@@ -357,4 +385,13 @@ test("quotas : la re-rendu sur erreur bascule le grisé quand la donnée dépass
   resp.status = 500;
   await p.get("refreshUsage")();
   assert.equal(p.byId.usage.classes.has("stale"), true);
+});
+
+test("command : une URL de la commande est un lien dans le pre", () => {
+  const p = page([ok("[]")], "#" + ID);
+  const text = "! curl https://x.org/a.";
+  p.sources[0].onmessage({ lastEventId: "", data: JSON.stringify({ kind: "command", text }) });
+  const [ev] = p.byId.transcript.children;
+  assert.equal(ser(ev.children[1]),
+    '<pre>! curl <a href="https://x.org/a" target="_blank" rel="noopener noreferrer">https://x.org/a</a>.</pre>');
 });
