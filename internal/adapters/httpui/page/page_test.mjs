@@ -1587,4 +1587,5 @@ test("tableau : les rappels du chef s'affichent sous son mot, liens cliquables",
   assert.deepEqual(r.children.filter((c) => c.tagName === "a").map((a) => a.attrs.href), ["https://x.example/a"]);
   assert.equal(shown({ reminders: "Seul" }).length, 1);
   assert.equal(shown({ word: "Mot" }).length, 0);
+  assert.equal(shown({ word: "Mot", reminders: " \n " }).length, 0);
 });

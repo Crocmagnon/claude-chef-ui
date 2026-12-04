@@ -1536,7 +1536,7 @@ function renderBoard(now = Date.now()) {
     p.append(el("small", "", t ? "le chef, " + t : "le chef"));
     word.push(p);
   }
-  if (chef.reminders) {
+  if (chef.reminders && chef.reminders.trim()) {
     const r = el("p", "reminders", "");
     r.append(el("b", "", "Rappels du chef"));
     linkify(r, chef.reminders);
