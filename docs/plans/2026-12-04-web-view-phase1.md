@@ -732,7 +732,7 @@ long).
   "rate_limits": …}`) et `claudeChefUi.version` vaut `v0.2.0` ; `chezmoi apply` fait le 04/12
   (statusline puis `--include=scripts`) avec l'accord direct de Gabriel.
 - #14 (`ceb83b5`) : tâche 1.8, lignes `user` à balises.
-- #15 (en relecture chez le chef, tête `95b2363`) : kind `command` pour `!` et `/` (rendu en `<pre>`
+- #15 (relue par le chef : approuvée avec nits ; fusion par Gabriel, tête `95b2363`) : kind `command` pour `!` et `/` (rendu en `<pre>`
   sans markdown), retrait OSC, échappements à deux caractères et ESC isolés, et **bug** des fins
   de sous-agents : Claude Code les écrit surtout en `attachment` `queued_command` d'origine
   `task-notification` (772 en local contre 129 lignes `user`), que la vue masquait.
@@ -758,8 +758,8 @@ Gabriel pour ces redéploiements a été donné à chef-ui-3 : la session suivan
 sa propre session.
 
 **Pour démarrer.** Travailler dans le worktree `.claude/worktrees/chef-ui` (`git fetch` d'abord) :
-sur la branche de #15 (`tagged-lines-followups`) tant qu'elle n'est pas fusionnée, puis sur une
-branche neuve partie de `origin/main` par tâche ou par PR de suite. Vérifier avec `mise run lint`
+ne plus toucher à #15 (`tagged-lines-followups`) ; une branche neuve partie de `origin/main`
+(après la fusion de #15) par tâche ou par PR de suite. Vérifier avec `mise run lint`
 et `mise run test` (qui lance d'abord `mise run test-js`). Utiliser
 `superpowers:subagent-driven-development` ; le script `task-brief` ne reconnaît pas les titres
 « Tâche » : extraire le brief à la main (contraintes globales + section de la tâche).
@@ -767,10 +767,19 @@ et `mise run test` (qui lance d'abord `mise run test-js`). Utiliser
 **Reste, dans l'ordre.**
 1. Après la fusion de #15 : redéployer `main` et dire à Gabriel de regarder les fins de
    sous-agents (ligne « Outil » avec le résumé).
-2. Relecture finale de toute la phase par un sous-agent relecteur indépendant, sur le modèle le
+2. Petite PR des nits de la relecture du chef sur #15 :
+   - `parse.go:22` : `ansiTwo` laisse passer les séquences nF à intermédiaire hors `()*+`
+     (`ESC # 8`, `ESC % G`) et les Fp `:` `;` `<` `?` : seul l'ESC part (`a\x1b#8b` donne `a#8b`).
+   - `parse.go:18` : un OSC non terminé, ou coupé par un autre ESC, laisse `8;;http://x` à l'écran.
+   - `parse.go:259-264` : un attachment `task-notification` passe à `parseTagged` sans vérifier
+     qu'il commence par `<task-notification>`.
+   - Le plan annonce 772 attachments `task-notification` ; il y en a 925 le 04/12 (cosmétique).
+   Les doublons (même notification en ligne `user` et en attachment) ont été vérifiés par le chef :
+   occurrences distinctes, pas un double rendu.
+3. Relecture finale de toute la phase par un sous-agent relecteur indépendant, sur le modèle le
    plus capable, avec le diff depuis `d6b8e1b` (commit initial) : correction, simplicité, DRY,
    abstractions inutiles. Une PR pour ce qu'elle trouve.
-3. Ménage, sur un oui direct de Gabriel : worktree `.claude/worktrees/chef-ui` (une fois la session
+4. Ménage, sur un oui direct de Gabriel : worktree `.claude/worktrees/chef-ui` (une fois la session
    arrêtée), branches locales et distantes des PR #8 à #15 et de cette passation, worktree dotfiles
    `~/.local/share/chezmoi-wt/claude-usage` et sa branche `claude-chef-ui-usage`, `main` local du
    clone principal resté au commit initial.
