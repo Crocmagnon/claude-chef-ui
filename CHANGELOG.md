@@ -11,11 +11,15 @@
 - Les messages entre sessions (« Message de … », « Message à … », « Rapport de … ») sont repliés
   sur une ligne : le correspondant, l'heure et un résumé (le `summary` du `SendMessage` pour un
   message envoyé, sinon la première ligne du texte, sans les `#` d'un titre ni les marques en
-  ligne : gras, italique, code, lien). Dépliés, ils montrent le texte entier en
-  markdown ; « Voir tout » disparaît. Les notes que Claude Code ajoute à ces messages (cadre d'un
-  rapport de sous-agent, avertissement de motifs suspects en tête d'un rapport, note sur le contenu
-  d'artifact écrit par d'autres) sont retirées du texte et du résumé, sur leurs formes exactes, et
-  restent lisibles dans un repli discret « note du système ».
+  ligne : gras, italique, code, lien). Sur un écran étroit, un nom de correspondant long est
+  coupé avant l'heure et le résumé, et se lit entier au survol ou une fois déplié. Dépliés, ils
+  montrent le texte entier en markdown ; « Voir tout » disparaît. Les notes que Claude Code
+  ajoute à ces messages (cadre d'un rapport de sous-agent, avertissement de motifs suspects en
+  tête d'un rapport, note sur le contenu d'artifact écrit par d'autres) sont retirées du texte et
+  du résumé, sur leurs formes exactes, et restent lisibles dans un repli discret « note du
+  système ».
+- Le markdown rend un bloc de code indenté (quatre espaces ou une tabulation), sauf juste après
+  une liste, où l'indentation continue souvent un élément.
 
 ## v0.3.0 - 2026-12-04
 

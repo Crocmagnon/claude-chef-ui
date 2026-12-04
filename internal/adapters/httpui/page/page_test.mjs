@@ -538,6 +538,8 @@ test("messages : un peer-in coupe le groupe et s'affiche replié sur son expédi
   assert.equal(head.tagName, "summary");
   assert.deepEqual(head.children.map((n) => n.className), ["peer-title", "time", "peer-summary"]);
   assert.equal(head.children[0].textContent, "Message de chef");
+  // Un nom long est coupé sur une ligne étroite : le survol le rend entier.
+  assert.equal(head.children[0].attrs.title, "Message de chef");
   // Le résumé est du texte brut : pas de markdown ni de lien dans la ligne repliée.
   assert.equal(ser(head.children[2]), "<span>**go** https://x.org/a</span>");
   assert.equal(msg.children.length, 1);

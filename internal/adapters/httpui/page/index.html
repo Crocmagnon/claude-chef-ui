@@ -601,7 +601,16 @@ h2 + .grp { margin-top: 0; }
   white-space: nowrap;
   cursor: pointer;
 }
-.ev.peer[open] > summary { margin-bottom: .4rem; }
+.ev.peer[open] > summary { margin-bottom: .4rem; white-space: normal; }
+/* Un nom long est coupé avant d'atteindre l'heure et le résumé ; déplié, il s'affiche entier. */
+.peer-title {
+  display: inline-block;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+.ev.peer[open] .peer-title { display: inline; }
 /* Déplié, le texte entier suit : le résumé ferait doublon. */
 .ev.peer[open] .peer-summary { display: none; }
 .ev.peer > summary .time, .peer-summary { margin-left: .6rem; }
@@ -1942,7 +1951,9 @@ function showPeer(ev) {
   else title = "Message à " + (ev.peer || "une autre session");
   const d = el("details", "ev peer " + ev.kind + (ev.handback ? " handback" : ""));
   const head = el("summary", "label");
-  head.append(el("span", "peer-title", title));
+  const name = el("span", "peer-title", title);
+  name.setAttribute("title", title);
+  head.append(name);
   const t = timeOf(ev);
   if (t) head.append(t);
   if (ev.summary) head.append(el("span", "peer-summary", ev.summary));
