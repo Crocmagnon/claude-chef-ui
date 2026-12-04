@@ -524,7 +524,7 @@ func (l *Lazy) Purge(ctx, before time.Time) (points, done int, err error)
   type ImportReport struct {
   	Counts map[string]int  // par collection de l'export
   	Unknown []string        // "later/x.foo", champs non versés
-  	Derived []string        // "notes/y.title", titres tirés du texte
+  	Derived []string        // "notes/y.title", champs tirés d'un autre champ (titre depuis le texte, deployed versé dans la note)
   	Invalid []string        // "later/z : titre et texte absents" ; non vide ⇒ rien d'importé
   }
   func ReadExport(r io.Reader) (board.Snapshot, ImportReport, error)
@@ -557,7 +557,7 @@ Import (`import <fichier.json>`) : `cli.ReadExport` convertit l'export de l'arti
 versés ; champs inconnus (dont `pageSha256`) listés dans `Unknown` ; `priority` nombre ou texte
 `"1"`–`"3"` ; `queue` liste ou texte (virgules) ; `reminders` texte ou liste (jointe par `\n`) ;
 une date est RFC 3339 ou `AAAA-MM-JJ` (minuit Paris) ; un titre absent est tiré de la première
-ligne non vide de `text` (coupée à 60 caractères) et listé dans `Derived`. **Tout ou rien** :
+ligne non vide de `text` (coupée à 60 caractères) et listé dans `Derived` ; le `deployed` d'une ressource, s'il est non vide, est versé dans `note` (« déployé : <valeur> », après la note et un saut de ligne si elle existe) et listé dans `Derived` aussi ; un `deployed` qui n'est pas un texte rend l'entrée invalide. **Tout ou rien** :
 toute autre entrée invalide (titre et texte absents, titre multiligne, valeur fermée inconnue,
 date illisible) est listée dans `Invalid` et rien n'est écrit, pour corriger l'export à la main.
 Le rapport imprime le compte par collection et les trois listes.

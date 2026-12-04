@@ -19,7 +19,8 @@ type ImportReport struct {
 	Counts map[string]int // entrées par collection de l'export
 	// Unknown : champs ou collections non versés ("later/x.foo").
 	Unknown []string
-	// Derived : titres tirés de la première ligne du texte ("notes/y.title").
+	// Derived : champs tirés d'un autre champ (titre depuis le texte "notes/y.title", déployé
+	// dans la note "resources/r.deployed").
 	Derived []string
 	// Invalid : entrées refusées ("later/z : titre et texte absents") ; non vide, rien n'est importé.
 	Invalid []string
@@ -377,10 +378,20 @@ func (e *entry) session() board.SessionLine {
 }
 
 func (e *entry) resource() board.Resource {
-	return board.Resource{
+	r := board.Resource{
 		ID: e.id(), Name: e.str("name"), Holder: e.str("holder"), Queue: e.list("queue"),
 		Note: e.str("note"), UpdatedAt: e.date("updatedAt"),
 	}
+	// Le domaine n'a pas de champ « déployé » : sa valeur rejoint la note.
+	if deployed := e.str("deployed"); strings.TrimSpace(deployed) != "" {
+		line := "déployé : " + deployed
+		if strings.TrimSpace(r.Note) != "" {
+			line = r.Note + "\n" + line
+		}
+		r.Note = line
+		e.rep.Derived = append(e.rep.Derived, e.path+".deployed")
+	}
+	return r
 }
 
 func (e *entry) later() board.LaterItem {
