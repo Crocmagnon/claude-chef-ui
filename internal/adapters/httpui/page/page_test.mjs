@@ -262,3 +262,54 @@ test("quotas : 204 masque le bloc, une erreur le laisse tel quel", async () => {
   await e.tick();
   assert.equal(e.byId.usage.hidden, false);
 });
+
+test("quotas : une erreur re-rend le dernier snapshot pour faire avancer l'âge", async () => {
+  const written = new Date(Date.now() - 5 * 60000).toISOString();
+  const body = JSON.stringify({ fiveHour: { usedPercent: 10, resetsAt: new Date(Date.now() + 3600e3).toISOString() }, sevenDay: null, writtenAt: written });
+  const resp = ok(body);
+  const p = page([ok("[]")], "", resp);
+  await p.tick();
+  assert.equal(p.byId["usage-age"].textContent, "mis à jour il y a 5 min");
+  p.byId["usage-age"].textContent = "figé";
+  resp.status = 500;
+  await p.get("refreshUsage")();
+  assert.equal(p.byId["usage-age"].textContent, "mis à jour il y a 5 min");
+  p.byId["usage-age"].textContent = "figé";
+  resp.status = 200;
+  resp.body = "pas du json";
+  await p.get("refreshUsage")();
+  assert.equal(p.byId["usage-age"].textContent, "mis à jour il y a 5 min");
+});
+
+test("quotas : sans snapshot précédent, une erreur ne change rien", async () => {
+  const p = page([ok("[]")], "", { status: 500, body: "" });
+  p.get("$")("usage").hidden = true;
+  await p.tick();
+  assert.equal(p.byId.usage.hidden, true);
+  assert.equal(p.get("$")("usage-age").textContent, "");
+});
+
+test("quotas : une fenêtre à resetsAt non fini n'est pas affichée", () => {
+  const p = usageFns();
+  p.get("renderUsage")({ fiveHour: { usedPercent: 9, resetsAt: "n'importe quoi" }, sevenDay: { usedPercent: 9, resetsAt: iso(60) }, writtenAt: iso(-1) }, NOW);
+  const bars = ser(p.byId["usage-bars"]);
+  assert.match(bars, /Semaine/);
+  assert.doesNotMatch(bars, /Session|Invalid/);
+});
+
+test("quotas : un writtenAt non fini masque le bloc", () => {
+  const p = usageFns();
+  p.get("renderUsage")({ fiveHour: { usedPercent: 9, resetsAt: iso(60) }, sevenDay: null, writtenAt: "?" }, NOW);
+  assert.equal(p.byId.usage.hidden, true);
+});
+
+test("quotas : les seuils portent sur la valeur arrondie affichée", () => {
+  const p = usageFns();
+  const barClass = (pct) => {
+    p.get("renderUsage")({ fiveHour: { usedPercent: pct, resetsAt: iso(60) }, sevenDay: null, writtenAt: iso(-1) }, NOW);
+    return p.byId["usage-bars"].children[0].children[1].className;
+  };
+  assert.equal(barClass(99.6), "bar full");
+  assert.equal(barClass(79.5), "bar high");
+  assert.equal(barClass(79.4), "bar");
+});
