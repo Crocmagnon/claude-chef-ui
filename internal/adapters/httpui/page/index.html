@@ -1036,7 +1036,9 @@ const laterRank = (it) => (it.due ? 0 : LATER_RANK.get(it.kind) ?? 3);
 function groupLater(items) {
   const groups = new Map();
   for (const it of items) {
-    const k = it.project || "";
+    // Un projet nommé « Autres » rejoint le groupe sans projet : deux groupes du même nom
+    // partageraient aussi leur dépli.
+    const k = it.project && it.project !== OTHERS ? it.project : "";
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(it);
   }

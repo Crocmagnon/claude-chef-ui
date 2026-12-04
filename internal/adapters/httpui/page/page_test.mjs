@@ -899,6 +899,17 @@ test("tableau : groupLater, groupes alphabétiques, Autres en dernier, datées p
   assert.deepEqual(plain(groupLater([])), []);
 });
 
+test("tableau : groupLater, un projet nommé « Autres » rejoint le groupe sans projet", () => {
+  const groupLater = fns().get("groupLater");
+  const got = groupLater([
+    { id: "a", kind: "idea", project: "Autres" },
+    { id: "b", kind: "commitment" },
+    { id: "c", kind: "idea", project: "Zinc" },
+  ]);
+  assert.deepEqual(plain(got.map((g) => g.project)), ["Zinc", "Autres"]);
+  assert.deepEqual(ids(got[1].items), ["b", "a"]);
+});
+
 test("tableau : headline", () => {
   const headline = fns().get("headline");
   assert.equal(headline(0), "Rien ne t'attend");
