@@ -1,0 +1,345 @@
+package sqlitestore
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+)
+
+// migrations[i] fait passer la base de la version i à i+1. On n'en modifie jamais une publiée :
+// un changement de schéma en ajoute une.
+var migrations = []string{
+	`
+CREATE TABLE points (
+	id TEXT PRIMARY KEY,
+	author TEXT NOT NULL,
+	session TEXT NOT NULL,
+	session_id TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	title TEXT NOT NULL,
+	context TEXT NOT NULL,
+	"where" TEXT NOT NULL,
+	priority INTEGER NOT NULL,
+	open INTEGER NOT NULL,
+	created_at TEXT NOT NULL,
+	closed_at TEXT NOT NULL,
+	outcome TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE sessions (
+	name TEXT PRIMARY KEY,
+	session_id TEXT NOT NULL,
+	repo TEXT NOT NULL,
+	worktree TEXT NOT NULL,
+	pr TEXT NOT NULL,
+	state TEXT NOT NULL,
+	label TEXT NOT NULL,
+	now TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE resources (
+	id TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	holder TEXT NOT NULL,
+	queue TEXT NOT NULL,
+	note TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE later (
+	id TEXT PRIMARY KEY,
+	kind TEXT NOT NULL,
+	title TEXT NOT NULL,
+	text TEXT NOT NULL,
+	"when" TEXT NOT NULL,
+	due TEXT NOT NULL,
+	project TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE notes (
+	id TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	text TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE done (
+	id TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	text TEXT NOT NULL,
+	at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE rules (
+	id TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	text TEXT NOT NULL,
+	given TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE chef (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	word TEXT NOT NULL,
+	word_at TEXT NOT NULL,
+	checked_at TEXT NOT NULL,
+	chef_session_id TEXT NOT NULL,
+	reminders TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+) STRICT;
+`,
+}
+
+// schemaVersion est la version que ce binaire connaît.
+var schemaVersion = len(migrations)
+
+type queryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// readVersion rend 0 pour une base sans table schema_version (neuve ou vide).
+func readVersion(ctx context.Context, q queryer) (int, error) {
+	var exists bool
+	err := q.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'schema_version')`).Scan(&exists)
+	if err != nil || !exists {
+		return 0, err
+	}
+	var v int
+	if err := q.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_version`).Scan(&v); err != nil {
+		return 0, fmt.Errorf("lecture de schema_version : %w", err)
+	}
+	return v, nil
+}
+
+// migrate relit la version et migre dans une même transaction IMMEDIATE : deux binaires qui
+// ouvrent une base neuve en même temps migrent l'un après l'autre, le second ne trouvant rien à
+// faire.
+func migrate(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	v, err := readVersion(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if v > schemaVersion {
+		return tooNew(v)
+	}
+	if v == schemaVersion {
+		return nil
+	}
+	if v == 0 {
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE schema_version (version INTEGER NOT NULL) STRICT`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_version (version) VALUES (0)`); err != nil {
+			return err
+		}
+	}
+	for i := v; i < schemaVersion; i++ {
+		if _, err := tx.ExecContext(ctx, migrations[i]); err != nil {
+			return fmt.Errorf("migration vers la version %d : %w", i+1, err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE schema_version SET version = ?`, schemaVersion); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func tooNew(v int) error {
+	return &messageError{
+		msg: fmt.Sprintf("base en version %d, ce binaire connaît %d : mets à jour claude-chef-ui", v, schemaVersion),
+		err: board.ErrSchemaTooNew,
+	}
+}
+
+// messageError donne son propre message à une erreur qu'il enveloppe.
+type messageError struct {
+	msg string
+	err error
+}
+
+func (e *messageError) Error() string { return e.msg }
+func (e *messageError) Unwrap() error { return e.err }
+
+// table relie une entité du domaine à sa table : cols[0] est la clé primaire, values et scan
+// suivent l'ordre de cols.
+type table[V any] struct {
+	name   string
+	cols   []string
+	order  string
+	values func(V) []any
+	scan   func(scan func(...any) error) (V, error)
+}
+
+// tableNames : les tables du tableau, schema_version exclue.
+var tableNames = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "chef"}
+
+var pointsT = table[board.Point]{
+	name: "points",
+	cols: []string{"id", "author", "session", "session_id", "kind", "title", "context", `"where"`,
+		"priority", "open", "created_at", "closed_at", "outcome", "updated_at"},
+	order: "created_at, id",
+	values: func(p board.Point) []any {
+		return []any{p.ID, p.Author, p.Session, p.SessionID, p.Kind, p.Title, p.Context, p.Where,
+			p.Priority, p.Open, ts(p.CreatedAt), ts(p.ClosedAt), p.Outcome, ts(p.UpdatedAt)}
+	},
+	scan: func(scan func(...any) error) (p board.Point, err error) {
+		err = scan(&p.ID, &p.Author, &p.Session, &p.SessionID, &p.Kind, &p.Title, &p.Context, &p.Where,
+			&p.Priority, &p.Open, textTime{&p.CreatedAt}, textTime{&p.ClosedAt}, &p.Outcome,
+			textTime{&p.UpdatedAt})
+		return p, err
+	},
+}
+
+var sessionsT = table[board.SessionLine]{
+	name:  "sessions",
+	cols:  []string{"name", "session_id", "repo", "worktree", "pr", "state", "label", "now", "updated_at"},
+	order: "name",
+	values: func(l board.SessionLine) []any {
+		return []any{l.Name, l.SessionID, l.Repo, l.Worktree, l.PR, l.State, l.Label, l.Now, ts(l.UpdatedAt)}
+	},
+	scan: func(scan func(...any) error) (l board.SessionLine, err error) {
+		err = scan(&l.Name, &l.SessionID, &l.Repo, &l.Worktree, &l.PR, &l.State, &l.Label, &l.Now,
+			textTime{&l.UpdatedAt})
+		return l, err
+	},
+}
+
+var resourcesT = table[board.Resource]{
+	name:  "resources",
+	cols:  []string{"id", "name", "holder", "queue", "note", "updated_at"},
+	order: "id",
+	values: func(r board.Resource) []any {
+		return []any{r.ID, r.Name, r.Holder, encodeList(r.Queue), r.Note, ts(r.UpdatedAt)}
+	},
+	scan: func(scan func(...any) error) (r board.Resource, err error) {
+		err = scan(&r.ID, &r.Name, &r.Holder, textList{&r.Queue}, &r.Note, textTime{&r.UpdatedAt})
+		return r, err
+	},
+}
+
+var laterT = table[board.LaterItem]{
+	name:  "later",
+	cols:  []string{"id", "kind", "title", "text", `"when"`, "due", "project", "created_at", "updated_at"},
+	order: "created_at, id",
+	values: func(l board.LaterItem) []any {
+		return []any{l.ID, l.Kind, l.Title, l.Text, l.When, l.Due, l.Project, ts(l.CreatedAt), ts(l.UpdatedAt)}
+	},
+	scan: func(scan func(...any) error) (l board.LaterItem, err error) {
+		err = scan(&l.ID, &l.Kind, &l.Title, &l.Text, &l.When, &l.Due, &l.Project,
+			textTime{&l.CreatedAt}, textTime{&l.UpdatedAt})
+		return l, err
+	},
+}
+
+var notesT = table[board.Note]{
+	name:  "notes",
+	cols:  []string{"id", "title", "text", "updated_at"},
+	order: "id",
+	values: func(n board.Note) []any {
+		return []any{n.ID, n.Title, n.Text, ts(n.UpdatedAt)}
+	},
+	scan: func(scan func(...any) error) (n board.Note, err error) {
+		err = scan(&n.ID, &n.Title, &n.Text, textTime{&n.UpdatedAt})
+		return n, err
+	},
+}
+
+var doneT = table[board.DoneItem]{
+	name:  "done",
+	cols:  []string{"id", "title", "text", "at", "updated_at"},
+	order: "at, id",
+	values: func(d board.DoneItem) []any {
+		return []any{d.ID, d.Title, d.Text, ts(d.At), ts(d.UpdatedAt)}
+	},
+	scan: func(scan func(...any) error) (d board.DoneItem, err error) {
+		err = scan(&d.ID, &d.Title, &d.Text, textTime{&d.At}, textTime{&d.UpdatedAt})
+		return d, err
+	},
+}
+
+var rulesT = table[board.Rule]{
+	name:  "rules",
+	cols:  []string{"id", "title", "text", "given", "updated_at"},
+	order: "id",
+	values: func(r board.Rule) []any {
+		return []any{r.ID, r.Title, r.Text, r.Given, ts(r.UpdatedAt)}
+	},
+	scan: func(scan func(...any) error) (r board.Rule, err error) {
+		err = scan(&r.ID, &r.Title, &r.Text, &r.Given, textTime{&r.UpdatedAt})
+		return r, err
+	},
+}
+
+// La meta du chef tient sur une seule ligne, de clé chefKey.
+const chefKey = 1
+
+var chefT = table[board.ChefMeta]{
+	name:  "chef",
+	cols:  []string{"id", "word", "word_at", "checked_at", "chef_session_id", "reminders", "updated_at"},
+	order: "id",
+	values: func(c board.ChefMeta) []any {
+		return []any{chefKey, c.Word, ts(c.WordAt), ts(c.CheckedAt), c.ChefSessionID, c.Reminders, ts(c.UpdatedAt)}
+	},
+	scan: func(scan func(...any) error) (c board.ChefMeta, err error) {
+		var key int
+		err = scan(&key, &c.Word, textTime{&c.WordAt}, textTime{&c.CheckedAt}, &c.ChefSessionID,
+			&c.Reminders, textTime{&c.UpdatedAt})
+		return c, err
+	},
+}
+
+func get[V any](ctx context.Context, tx *sql.Tx, t table[V], key any) (V, bool, error) {
+	q := "SELECT " + strings.Join(t.cols, ", ") + " FROM " + t.name + " WHERE " + t.cols[0] + " = ?"
+	v, err := t.scan(tx.QueryRowContext(ctx, q, key).Scan)
+	if errors.Is(err, sql.ErrNoRows) {
+		var zero V
+		return zero, false, nil
+	}
+	if err != nil {
+		return v, false, fmt.Errorf("%s : %w", t.name, err)
+	}
+	return v, true, nil
+}
+
+func all[V any](ctx context.Context, tx *sql.Tx, t table[V]) ([]V, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT "+strings.Join(t.cols, ", ")+" FROM "+t.name+" ORDER BY "+t.order)
+	if err != nil {
+		return nil, fmt.Errorf("%s : %w", t.name, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []V
+	for rows.Next() {
+		v, err := t.scan(rows.Scan)
+		if err != nil {
+			return nil, fmt.Errorf("%s : %w", t.name, err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func put[V any](ctx context.Context, tx *sql.Tx, t table[V], v V) error {
+	q := "INSERT OR REPLACE INTO " + t.name + " (" + strings.Join(t.cols, ", ") + ") VALUES (" +
+		strings.TrimSuffix(strings.Repeat("?, ", len(t.cols)), ", ") + ")"
+	if _, err := tx.ExecContext(ctx, q, t.values(v)...); err != nil {
+		return fmt.Errorf("%s : %w", t.name, err)
+	}
+	return nil
+}
+
+func del[V any](ctx context.Context, tx *sql.Tx, t table[V], key board.ID) (bool, error) {
+	r, err := tx.ExecContext(ctx, "DELETE FROM "+t.name+" WHERE "+t.cols[0]+" = ?", key)
+	if err != nil {
+		return false, fmt.Errorf("%s : %w", t.name, err)
+	}
+	n, err := r.RowsAffected()
+	return n > 0, err
+}

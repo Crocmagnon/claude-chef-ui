@@ -1,0 +1,468 @@
+package board
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
+)
+
+// Service porte les règles d'écriture du tableau : il valide, pose les dates et fusionne les
+// correctifs, chaque commande dans une seule transaction.
+type Service struct {
+	store Store
+	now   func() time.Time
+}
+
+func New(store Store, now func() time.Time) *Service {
+	return &Service{store: store, now: now}
+}
+
+// Les correctifs ne changent que leurs champs non nil.
+type (
+	PointEdit struct {
+		Title          *Title
+		Context, Where *string
+	}
+	SessionPatch struct {
+		SessionID          *sessions.ShortID
+		Repo, Worktree, PR *string
+		State              *SessionState
+		Label, Now         *string
+	}
+	ResourcePatch struct {
+		Name, Holder *string
+		Queue        *[]string
+		Note         *string
+	}
+	LaterPatch struct {
+		Kind       *LaterKind
+		Title      *Title
+		Text, When *string
+		Due        *Due
+		Project    *string
+	}
+	NotePatch struct {
+		Title *Title
+		Text  *string
+	}
+	RulePatch struct {
+		Title       *Title
+		Text, Given *string
+	}
+	ChefPatch struct {
+		// Word "" efface le mot et sa date.
+		Word *string
+		// Checked pose CheckedAt à maintenant.
+		Checked   bool
+		SessionID *sessions.ShortID
+		Reminders *string
+	}
+)
+
+func set[T any](dst *T, v *T) {
+	if v != nil {
+		*dst = *v
+	}
+}
+
+func (s *Service) nowUTC() time.Time { return s.now().UTC() }
+
+// OpenPoint ouvre le point p au nom de la session as. p.Session vide vaut as ; seul le chef ouvre
+// un point pour une autre session.
+func (s *Service) OpenPoint(ctx context.Context, as string, p Point) error {
+	if err := validate(checkID(string(p.ID)), checkID(as), checkKind(p.Kind), checkTitle(p.Title),
+		checkOptionalPriority(p.Priority), checkShortID(p.SessionID)); err != nil {
+		return err
+	}
+	if p.Session == "" {
+		p.Session = as
+	}
+	if p.Session != as && as != Chef {
+		return fmt.Errorf("point %s pour la session %s ouvert par %s : %w", p.ID, p.Session, as, ErrNotAuthor)
+	}
+	if p.Where == "" && p.SessionID != "" {
+		p.Where = "claude attach " + string(p.SessionID)
+	}
+	now := s.nowUTC()
+	p.Author, p.Open, p.CreatedAt, p.UpdatedAt = as, true, now, now
+	p.ClosedAt, p.Outcome = time.Time{}, ""
+	return s.store.Update(ctx, func(tx Tx) error {
+		if _, found, err := tx.Point(p.ID); err != nil {
+			return err
+		} else if found {
+			return fmt.Errorf("point %s : %w", p.ID, ErrExists)
+		}
+		return tx.PutPoint(p)
+	})
+}
+
+// editOpenPoint applique fn au point ouvert id, si as en est l'auteur ou le chef.
+func (s *Service) editOpenPoint(ctx context.Context, id ID, as string, fn func(*Point, time.Time)) error {
+	return s.store.Update(ctx, func(tx Tx) error {
+		p, err := mustGet(tx.Point, "point", id)
+		if err != nil {
+			return err
+		}
+		if as != p.Author && as != Chef {
+			return fmt.Errorf("point %s, auteur %s, traité par %s : %w", id, p.Author, as, ErrNotAuthor)
+		}
+		if !p.Open {
+			return fmt.Errorf("point %s : %w", id, ErrClosed)
+		}
+		now := s.nowUTC()
+		fn(&p, now)
+		p.UpdatedAt = now
+		return tx.PutPoint(p)
+	})
+}
+
+func (s *Service) ClosePoint(ctx context.Context, id ID, as, outcome string) error {
+	return s.editOpenPoint(ctx, id, as, func(p *Point, now time.Time) {
+		p.Open, p.ClosedAt, p.Outcome = false, now, outcome
+	})
+}
+
+func (s *Service) EditPoint(ctx context.Context, id ID, as string, e PointEdit) error {
+	if err := checkOptionalTitle(e.Title); err != nil {
+		return err
+	}
+	return s.editOpenPoint(ctx, id, as, func(p *Point, _ time.Time) {
+		set(&p.Title, e.Title)
+		set(&p.Context, e.Context)
+		set(&p.Where, e.Where)
+	})
+}
+
+func (s *Service) SetPriority(ctx context.Context, id ID, prio Priority) error {
+	if _, err := ParsePriority(int(prio)); err != nil {
+		return err
+	}
+	return s.store.Update(ctx, func(tx Tx) error {
+		p, err := mustGet(tx.Point, "point", id)
+		if err != nil {
+			return err
+		}
+		p.Priority, p.UpdatedAt = prio, s.nowUTC()
+		return tx.PutPoint(p)
+	})
+}
+
+// SetSession crée ou fusionne la ligne ; UpdatedAt dit depuis quand l'état tient : il ne bouge
+// qu'à la création et quand State change.
+func (s *Service) SetSession(ctx context.Context, name ID, p SessionPatch) error {
+	if err := checkID(string(name)); err != nil {
+		return err
+	}
+	if p.State != nil {
+		if _, err := ParseSessionState(string(*p.State)); err != nil {
+			return err
+		}
+	}
+	return s.store.Update(ctx, func(tx Tx) error {
+		l, found, err := tx.Session(name)
+		if err != nil {
+			return err
+		}
+		if !found || (p.State != nil && *p.State != l.State) {
+			l.UpdatedAt = s.nowUTC()
+		}
+		l.Name = name
+		set(&l.SessionID, p.SessionID)
+		set(&l.Repo, p.Repo)
+		set(&l.Worktree, p.Worktree)
+		set(&l.PR, p.PR)
+		set(&l.State, p.State)
+		set(&l.Label, p.Label)
+		set(&l.Now, p.Now)
+		return tx.PutSession(l)
+	})
+}
+
+func (s *Service) RemoveSession(ctx context.Context, name ID) error {
+	return s.remove(ctx, "session", name, Tx.DeleteSession)
+}
+
+func (s *Service) SetResource(ctx context.Context, id ID, p ResourcePatch) error {
+	if err := checkID(string(id)); err != nil {
+		return err
+	}
+	return s.store.Update(ctx, func(tx Tx) error {
+		r, _, err := tx.Resource(id)
+		if err != nil {
+			return err
+		}
+		r.ID = id
+		set(&r.Name, p.Name)
+		set(&r.Holder, p.Holder)
+		set(&r.Queue, p.Queue)
+		set(&r.Note, p.Note)
+		r.UpdatedAt = s.nowUTC()
+		return tx.PutResource(r)
+	})
+}
+
+func (s *Service) RemoveResource(ctx context.Context, id ID) error {
+	return s.remove(ctx, "ressource", id, Tx.DeleteResource)
+}
+
+func (s *Service) AddLater(ctx context.Context, l LaterItem) error {
+	if err := validate(checkID(string(l.ID)), checkLaterKind(l.Kind), checkTitle(l.Title), checkDue(l.Due)); err != nil {
+		return err
+	}
+	now := s.nowUTC()
+	l.CreatedAt, l.UpdatedAt = now, now
+	return s.store.Update(ctx, func(tx Tx) error {
+		if _, found, err := tx.Later(l.ID); err != nil {
+			return err
+		} else if found {
+			return fmt.Errorf("plus tard %s : %w", l.ID, ErrExists)
+		}
+		return tx.PutLater(l)
+	})
+}
+
+func (s *Service) EditLater(ctx context.Context, id ID, p LaterPatch) error {
+	var errs []error
+	if p.Kind != nil {
+		errs = append(errs, checkLaterKind(*p.Kind))
+	}
+	if p.Title != nil {
+		errs = append(errs, checkTitle(*p.Title))
+	}
+	if p.Due != nil {
+		errs = append(errs, checkDue(*p.Due))
+	}
+	if err := validate(errs...); err != nil {
+		return err
+	}
+	return s.store.Update(ctx, func(tx Tx) error {
+		l, err := mustGet(tx.Later, "plus tard", id)
+		if err != nil {
+			return err
+		}
+		set(&l.Kind, p.Kind)
+		set(&l.Title, p.Title)
+		set(&l.Text, p.Text)
+		set(&l.When, p.When)
+		set(&l.Due, p.Due)
+		set(&l.Project, p.Project)
+		l.UpdatedAt = s.nowUTC()
+		return tx.PutLater(l)
+	})
+}
+
+func (s *Service) RemoveLater(ctx context.Context, id ID) error {
+	return s.remove(ctx, "plus tard", id, Tx.DeleteLater)
+}
+
+// SetNote crée ou fusionne la note ; la création exige un titre.
+func (s *Service) SetNote(ctx context.Context, id ID, p NotePatch) error {
+	if err := validate(checkID(string(id)), checkOptionalTitle(p.Title)); err != nil {
+		return err
+	}
+	return s.store.Update(ctx, func(tx Tx) error {
+		n, found, err := tx.Note(id)
+		if err != nil {
+			return err
+		}
+		if !found && p.Title == nil {
+			return fmt.Errorf("note %s : titre requis à la création", id)
+		}
+		n.ID = id
+		set(&n.Title, p.Title)
+		set(&n.Text, p.Text)
+		n.UpdatedAt = s.nowUTC()
+		return tx.PutNote(n)
+	})
+}
+
+func (s *Service) RemoveNote(ctx context.Context, id ID) error {
+	return s.remove(ctx, "note", id, Tx.DeleteNote)
+}
+
+// AddDone ajoute une ligne faite ; At vaut maintenant s'il est zéro.
+func (s *Service) AddDone(ctx context.Context, d DoneItem) error {
+	if err := validate(checkID(string(d.ID)), checkTitle(d.Title)); err != nil {
+		return err
+	}
+	now := s.nowUTC()
+	if d.At.IsZero() {
+		d.At = now
+	}
+	d.At, d.UpdatedAt = d.At.UTC(), now
+	return s.store.Update(ctx, func(tx Tx) error {
+		if _, found, err := tx.Done(d.ID); err != nil {
+			return err
+		} else if found {
+			return fmt.Errorf("fait %s : %w", d.ID, ErrExists)
+		}
+		return tx.PutDone(d)
+	})
+}
+
+// SetRule crée ou fusionne la consigne ; la création exige un titre.
+func (s *Service) SetRule(ctx context.Context, id ID, p RulePatch) error {
+	if err := validate(checkID(string(id)), checkOptionalTitle(p.Title)); err != nil {
+		return err
+	}
+	return s.store.Update(ctx, func(tx Tx) error {
+		r, found, err := tx.Rule(id)
+		if err != nil {
+			return err
+		}
+		if !found && p.Title == nil {
+			return fmt.Errorf("consigne %s : titre requis à la création", id)
+		}
+		r.ID = id
+		set(&r.Title, p.Title)
+		set(&r.Text, p.Text)
+		set(&r.Given, p.Given)
+		r.UpdatedAt = s.nowUTC()
+		return tx.PutRule(r)
+	})
+}
+
+func (s *Service) RemoveRule(ctx context.Context, id ID) error {
+	return s.remove(ctx, "consigne", id, Tx.DeleteRule)
+}
+
+func (s *Service) SetChef(ctx context.Context, p ChefPatch) error {
+	return s.store.Update(ctx, func(tx Tx) error {
+		c, err := tx.Chef()
+		if err != nil {
+			return err
+		}
+		now := s.nowUTC()
+		if p.Word != nil {
+			c.Word, c.WordAt = *p.Word, now
+			if c.Word == "" {
+				c.WordAt = time.Time{}
+			}
+		}
+		if p.Checked {
+			c.CheckedAt = now
+		}
+		set(&c.ChefSessionID, p.SessionID)
+		set(&c.Reminders, p.Reminders)
+		c.UpdatedAt = now
+		return tx.PutChef(c)
+	})
+}
+
+func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
+	return s.store.Read(ctx)
+}
+
+// Import verse snap tel quel dans une base vide, en une transaction : la validation de son
+// contenu revient à l'appelant, qui le lit d'un export.
+func (s *Service) Import(ctx context.Context, snap Snapshot) error {
+	return s.store.Update(ctx, func(tx Tx) error {
+		empty, err := tx.Empty()
+		if err != nil {
+			return err
+		}
+		if !empty {
+			return ErrNotEmpty
+		}
+		return errors.Join(
+			putAll(snap.Points, tx.PutPoint),
+			putAll(snap.Sessions, tx.PutSession),
+			putAll(snap.Resources, tx.PutResource),
+			putAll(snap.Later, tx.PutLater),
+			putAll(snap.Notes, tx.PutNote),
+			putAll(snap.Done, tx.PutDone),
+			putAll(snap.Rules, tx.PutRule),
+			putChef(snap.Chef, tx),
+		)
+	})
+}
+
+func putAll[V any](vs []V, put func(V) error) error {
+	for _, v := range vs {
+		if err := put(v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func putChef(c ChefMeta, tx Tx) error {
+	if c == (ChefMeta{}) {
+		return nil
+	}
+	return tx.PutChef(c)
+}
+
+func (s *Service) remove(ctx context.Context, what string, id ID, del func(Tx, ID) (bool, error)) error {
+	return s.store.Update(ctx, func(tx Tx) error {
+		found, err := del(tx, id)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return fmt.Errorf("%s %s : %w", what, id, ErrNotFound)
+		}
+		return nil
+	})
+}
+
+func mustGet[V any](get func(ID) (V, bool, error), what string, id ID) (V, error) {
+	v, found, err := get(id)
+	if err == nil && !found {
+		err = fmt.Errorf("%s %s : %w", what, id, ErrNotFound)
+	}
+	return v, err
+}
+
+// Les valeurs typées peuvent aussi naître d'une conversion qui ne passe pas par Parse… : le
+// service les revalide avant d'écrire.
+func validate(errs ...error) error { return errors.Join(errs...) }
+
+func checkID(s string) error {
+	_, err := ParseID(s)
+	return err
+}
+
+func checkKind(k PointKind) error {
+	_, err := ParsePointKind(string(k))
+	return err
+}
+
+func checkLaterKind(k LaterKind) error {
+	_, err := ParseLaterKind(string(k))
+	return err
+}
+
+func checkTitle(t Title) error {
+	_, err := ParseTitle(string(t))
+	return err
+}
+
+func checkOptionalTitle(t *Title) error {
+	if t == nil {
+		return nil
+	}
+	return checkTitle(*t)
+}
+
+// checkOptionalPriority accepte aussi 0 : pas encore triée.
+func checkOptionalPriority(p Priority) error {
+	if p == 0 {
+		return nil
+	}
+	_, err := ParsePriority(int(p))
+	return err
+}
+
+func checkShortID(id sessions.ShortID) error {
+	_, err := sessions.ParseShortID(string(id))
+	return err
+}
+
+func checkDue(d Due) error {
+	_, err := ParseDue(string(d))
+	return err
+}

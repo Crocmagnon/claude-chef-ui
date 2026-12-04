@@ -1,0 +1,203 @@
+// Package board porte le tableau de bord du chef : entités, valeurs fermées, règles d'écriture
+// (Service) et port Store que l'adaptateur de stockage implémente.
+package board
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
+)
+
+var (
+	ErrExists       = errors.New("existe déjà : choisis un autre identifiant")
+	ErrNotFound     = errors.New("introuvable")
+	ErrNotAuthor    = errors.New("réservé à l'auteur du point ou au chef")
+	ErrClosed       = errors.New("point déjà fermé")
+	ErrNotEmpty     = errors.New("la base n'est pas vide : l'import ne se fait que sur une base neuve")
+	ErrSchemaTooNew = errors.New("base plus récente que ce binaire")
+)
+
+// Chef est le nom de session du chef : il peut traiter les points des autres sessions.
+const Chef = "chef"
+
+const maxIDBytes = 128
+
+// ID identifie une ligne du tableau (et nomme une session) : non vide, au plus 128 octets, sans
+// '/' ni caractère de contrôle.
+type ID string
+
+func ParseID(s string) (ID, error) {
+	switch {
+	case s == "":
+		return "", errors.New("identifiant vide")
+	case len(s) > maxIDBytes:
+		return "", fmt.Errorf("identifiant de plus de %d octets : %q", maxIDBytes, s)
+	case strings.ContainsRune(s, '/'):
+		return "", fmt.Errorf("identifiant avec '/' : %q", s)
+	case strings.ContainsFunc(s, unicode.IsControl):
+		return "", fmt.Errorf("identifiant avec un caractère de contrôle : %q", s)
+	}
+	return ID(s), nil
+}
+
+type PointKind string
+
+var pointKinds = []string{"question", "decision", "approval", "pr", "trial"}
+
+func ParsePointKind(s string) (PointKind, error) {
+	v, err := parseClosed("kind", s, pointKinds)
+	return PointKind(v), err
+}
+
+type SessionState string
+
+var sessionStates = []string{"run", "you", "hold", "done"}
+
+func ParseSessionState(s string) (SessionState, error) {
+	v, err := parseClosed("state", s, sessionStates)
+	return SessionState(v), err
+}
+
+type LaterKind string
+
+var laterKinds = []string{"commitment", "idea"}
+
+func ParseLaterKind(s string) (LaterKind, error) {
+	v, err := parseClosed("kind", s, laterKinds)
+	return LaterKind(v), err
+}
+
+func parseClosed(field, s string, allowed []string) (string, error) {
+	if !slices.Contains(allowed, s) {
+		return "", fmt.Errorf("%s invalide : %q (valeurs : %s)", field, s, strings.Join(allowed, ", "))
+	}
+	return s, nil
+}
+
+// Priority va de 1 (la plus haute) à 3 ; 0 : pas encore triée.
+type Priority int
+
+func ParsePriority(n int) (Priority, error) {
+	if n < 1 || n > 3 {
+		return 0, fmt.Errorf("priorité invalide : %d (de 1 à 3)", n)
+	}
+	return Priority(n), nil
+}
+
+// Title tient sur une ligne.
+type Title string
+
+func ParseTitle(s string) (Title, error) {
+	switch {
+	case s == "":
+		return "", errors.New("titre vide")
+	case strings.ContainsAny(s, "\n\r"):
+		return "", fmt.Errorf("titre sur plusieurs lignes : %q (le détail va dans le texte)", s)
+	}
+	return Title(s), nil
+}
+
+// Due est une date sans heure, "AAAA-MM-JJ", ou vide.
+type Due string
+
+const dueLayout = "2006-01-02"
+
+func ParseDue(s string) (Due, error) {
+	if s == "" {
+		return "", nil
+	}
+	// time.Parse refuse un jour hors du mois (2026-02-30) et exige les zéros de tête.
+	if _, err := time.Parse(dueLayout, s); err != nil {
+		return "", fmt.Errorf("échéance invalide : %q (format AAAA-MM-JJ)", s)
+	}
+	return Due(s), nil
+}
+
+type Point struct {
+	ID              ID
+	Author, Session string
+	SessionID       sessions.ShortID
+	Kind            PointKind
+	Title           Title
+	Context, Where  string
+	Priority        Priority
+	Open            bool
+	CreatedAt       time.Time
+	ClosedAt        time.Time
+	Outcome         string
+	UpdatedAt       time.Time
+}
+
+type SessionLine struct {
+	Name               ID
+	SessionID          sessions.ShortID
+	Repo, Worktree, PR string
+	State              SessionState
+	Label, Now         string
+	UpdatedAt          time.Time // depuis quand l'état tient
+}
+
+type Resource struct {
+	ID           ID
+	Name, Holder string
+	Queue        []string
+	Note         string
+	UpdatedAt    time.Time
+}
+
+type LaterItem struct {
+	ID                   ID
+	Kind                 LaterKind
+	Title                Title
+	Text, When           string
+	Due                  Due
+	Project              string
+	CreatedAt, UpdatedAt time.Time
+}
+
+type Note struct {
+	ID        ID
+	Title     Title
+	Text      string
+	UpdatedAt time.Time
+}
+
+type DoneItem struct {
+	ID        ID
+	Title     Title
+	Text      string
+	At        time.Time
+	UpdatedAt time.Time
+}
+
+type Rule struct {
+	ID          ID
+	Title       Title
+	Text, Given string
+	UpdatedAt   time.Time
+}
+
+type ChefMeta struct {
+	Word              string
+	WordAt, CheckedAt time.Time
+	ChefSessionID     sessions.ShortID
+	Reminders         string
+	UpdatedAt         time.Time
+}
+
+// Snapshot est le tableau entier.
+type Snapshot struct {
+	Points    []Point
+	Sessions  []SessionLine
+	Resources []Resource
+	Later     []LaterItem
+	Notes     []Note
+	Done      []DoneItem
+	Rules     []Rule
+	Chef      ChefMeta
+}
