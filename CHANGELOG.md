@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Nouvelle collection `frictions` au tableau, à la place de `FRICTIONS.md` : une friction a un
+  jour, un auteur et un texte d'une ligne, et ne se purge jamais. `chef-board friction add <id>
+  --as <session> --text … [--at …]` la note, `chef-board friction rm <id>` la retire, et
+  `chef-board friction import <FRICTIONS.md | -> --as <auteur>` verse une fois le fichier existant
+  (tout ou rien, la ligne fautive nommée). `list frictions`, `get frictions <id>`, `/api/board` et
+  le flux les portent, la plus récente d'abord. Sur la page, un repli « Frictions (N) » entre
+  « Notes » et « Jours précédents » : jour, auteur et texte, liens cliquables ; sans friction, pas
+  de repli. La base passe en version 3 au premier appel de `chef-board`.
 - Nouvelle collection `projects` au tableau : un projet en cours a un titre, un dépôt, une phase,
   un avancement (fait/total), ce qui est fait, ce qu'il reste et sa prochaine étape.
   `chef-board project set <id> [--title …] [--repo …] [--phase …] [--progress <fait>/<total>]

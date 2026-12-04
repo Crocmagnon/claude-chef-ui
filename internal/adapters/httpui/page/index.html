@@ -488,6 +488,9 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .res-item[open] > .res .chip { flex-shrink: 1; min-width: 0; max-width: none; white-space: normal; overflow-wrap: anywhere; }
 .res-note { margin: 0 0 6px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .entry .when { max-width: 40%; white-space: normal; text-align: right; overflow-wrap: anywhere; }
+/* Friction : jour et auteur en tête ; le texte prend le reste. */
+.friction .when { order: -2; white-space: nowrap; text-align: left; }
+.friction .who { order: -1; max-width: 30%; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .folds { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0 1.6rem; }
 .fold > summary { padding: 6px 2px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
 .fold > summary:hover { color: var(--ink); }
@@ -1389,6 +1392,16 @@ function foldList(title, items, row) {
 
 const doneRow = (stamp) => (d) => entry("done:" + d.id, d.title, [when(stamp(d.at))], d.text);
 
+// Une friction : jour de Paris, auteur, texte. Le serveur les envoie la plus récente d'abord.
+function frictionRow(f) {
+  const li = el("li");
+  const row = el("div", "entry friction");
+  row.append(el("span", "when", validDate(f.at) ? PARIS_DATE.format(new Date(f.at)) : ""), el("span", "who", f.author),
+    linkified("span", "title", f.text));
+  li.append(row);
+  return li;
+}
+
 function boardBody(now) {
   const days = doneToday(board.done, now);
   const left = el("div", "col");
@@ -1431,6 +1444,7 @@ function boardBody(now) {
   folds.append(...[
     foldList("Consignes", board.rules, (r) => entry("rule:" + r.id, r.title, [when(r.given)], r.text)),
     foldList("Notes", board.notes, (n) => entry("note:" + n.id, n.title, [], n.text)),
+    foldList("Frictions", board.frictions, frictionRow),
     foldList("Jours précédents", days.earlier, doneRow(parisWhen)),
   ].filter(Boolean));
   return [grid, folds];
@@ -1507,7 +1521,7 @@ let boardProblem = "";
 let boardKey = "";
 const boardKeyOf = (b) => parisDay(new Date().toISOString()) + JSON.stringify({ ...b, readAt: "" });
 
-const COLLECTIONS = ["points", "sessions", "resources", "later", "notes", "done", "rules", "projects"];
+const COLLECTIONS = ["points", "sessions", "resources", "later", "notes", "done", "rules", "projects", "frictions"];
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 
 // Ce qui ne va pas dans la forme d'un tableau reçu, ou "" : un objet, des collections qui sont des

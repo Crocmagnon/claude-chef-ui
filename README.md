@@ -47,10 +47,10 @@ chef-board list points --open --json
 
 Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|priority|edit`,
 `session set|rm`, `resource set|rm`, `later add|edit|rm`, `note set|rm`, `done add`,
-`rule set|rm`, `project set|rm`, `chef set`, puis `list <collection> [--open] [--today] [--json]`,
-`get <collection> <id> [--json]` et `import <export.json>` (`import -` lit l'export sur
-l'entrée standard). Les collections : `points`, `sessions`, `resources`, `later`, `notes`,
-`done`, `rules`, `projects`, `chef`.
+`rule set|rm`, `project set|rm`, `friction add|rm|import`, `chef set`, puis `list <collection>
+[--open] [--today] [--json]`, `get <collection> <id> [--json]` et `import <export.json>`
+(`import -` lit l'export sur l'entrée standard). Les collections : `points`, `sessions`,
+`resources`, `later`, `notes`, `done`, `rules`, `projects`, `frictions`, `chef`.
 
 - Les options non données ne changent rien (fusion) ; les dates sont posées par la CLI.
 - Un texte libre donné `-` (`--context -`, `--text -`…) se lit sur l'entrée standard, un seul par
@@ -63,6 +63,14 @@ l'entrée standard). Les collections : `points`, `sessions`, `resources`, `later
   `--next` (une ligne), `--progress <fait>/<total>` (les deux ensemble, `0 ≤ fait ≤ total` ;
   `--progress 0/0` efface l'avancement), `--done-text` (ce qui est fait) et `--left` (ce qu'il
   reste). Dans le JSON, l'avancement est `progressDone` et `progressTotal`.
+- `friction add <id> --as <session> --text …` note une friction (une ligne), datée de maintenant
+  ou de `--at` (comme `done add`) ; `friction rm <id>` la retire. Une friction ne se purge jamais ;
+  `list frictions` les donne de la plus récente à la plus ancienne.
+- `friction import <FRICTIONS.md | -> --as <auteur>` verse, une seule fois (la collection
+  `frictions` doit être vide), un fichier dont chaque ligne est `- AAAA-MM-JJ : texte` ou
+  `- AAAA-MM-JJ (précision) : texte` ; titres `# …` et lignes vides ignorés. La précision reste en
+  tête du texte, la date vaut midi à Paris, l'identifiant est `fm-<jour>-<rang dans le jour>`.
+  Une autre ligne fait tout refuser, avec son numéro.
 - La sortie texte donne une ligne par entrée, dates en heure de Paris ; la sortie JSON garde les
   noms de champs du tableau (`createdAt`, `sessionId`…), dates en RFC 3339 UTC, champs vides omis.
 - Toute erreur sort en code 1 avec un message qui dit quoi corriger.
