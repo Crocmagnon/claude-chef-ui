@@ -421,8 +421,8 @@ La page (un seul fichier, CSS et JS en ligne) :
   réelle), `curl -N --unix-socket … http://localhost/api/sessions/<sessionId vivant>/transcript`
   (flux qui avance pendant un tour), et `kill -TERM` du serveur pendant ce flux (arrêt en moins
   de 5 s, `curl` se termine). Noter le résultat dans la PR.
-- [ ] **Étape 6 :** entrée `CHANGELOG.md` `## v0.1.0`, commit, PR ; après fusion, tag `v0.1.0`
-  sur `main` et `git push origin v0.1.0`.
+- [x] **Étape 6 :** entrée `CHANGELOG.md` `## v0.1.0`, commit, PR ; après fusion, tag `v0.1.0`
+  sur `main` et `git push origin v0.1.0`. Fait le 04/12 : tag annoté sur `f5c006b`.
 
 ### Tâche 1.5 : déploiement par chezmoi (maison)
 
@@ -442,8 +442,9 @@ conformité : hors de cette phase.
 - Créer : `dot_config/systemd/user/claude-chef-ui.service` : `ExecStart=%h/.local/bin/claude-chef-ui
   -socket %t/claude-chef-ui/ui.sock`, `RuntimeDirectory=claude-chef-ui`,
   `RuntimeDirectoryMode=0700`, `Restart=on-failure` ; `[Install] WantedBy=default.target`.
-- Créer : `dot_config/systemd/user/claude-chef-ui-caddy.service` : `After=` et `Requires=`
-  `claude-chef-ui.service`, `EnvironmentFile=%h/.config/claude-chef-ui/caddy.env`,
+- Créer : `dot_config/systemd/user/claude-chef-ui-caddy.service` : `After=` et `Wants=`
+  `claude-chef-ui.service` (pas `Requires=` : voir l'essai réel ci-dessous),
+  `EnvironmentFile=%h/.config/claude-chef-ui/caddy.env`,
   `Environment=CLAUDE_CHEF_UI_SOCKET=%t/claude-chef-ui/ui.sock`,
   `ExecStart=/usr/bin/caddy run --config %h/.config/caddy/claude-chef-ui.Caddyfile --adapter caddyfile`,
   `Restart=on-failure` ; `[Install] WantedBy=default.target`.
@@ -454,6 +455,7 @@ conformité : hors de cette phase.
   	admin off
   	auto_https disable_redirects
   	skip_install_trust
+  	grace_period 2s
   }
 
   https://localhost:8743 {
@@ -473,16 +475,16 @@ conformité : hors de cette phase.
 - Modifier : `.chezmoiignore` : ajouter seulement `.config/systemd/user/claude-chef-ui*.service` et
   `.config/claude-chef-ui` au bloc des desktops perso Arch (`.config/caddy` y est déjà).
 
-- [ ] **Étape 1 :** Gabriel génère le hash (`caddy hash-password`, dans son terminal) et le dépose
+- [x] **Étape 1 :** Gabriel génère le hash (`caddy hash-password`, dans son terminal) et le dépose
   dans `.secrets/encrypted_claude_chef_ui_hash` ; la session ne voit pas le mot de passe.
-- [ ] **Étape 2 :** fichiers ci-dessus ; `chezmoi diff` ne montre que ces cibles.
-- [ ] **Étape 3 :** PR dans le dépôt chezmoi ; après fusion, `chezmoi apply` (par Gabriel ou avec
-  son accord).
-- [ ] **Étape 4 : certificat.** `tls internal` émet un certificat de site qui vit 12 h : accepter
+- [x] **Étape 2 :** fichiers ci-dessus ; `chezmoi diff` ne montre que ces cibles.
+- [x] **Étape 3 :** PR dans le dépôt chezmoi ; après fusion, `chezmoi apply` (par Gabriel ou avec
+  son accord). Fait le 04/12 : dotfiles #8, apply par la session avec l'accord de Gabriel.
+- [x] **Étape 4 : certificat.** `tls internal` émet un certificat de site qui vit 12 h : accepter
   une exception dans le navigateur serait à refaire deux fois par jour. Gabriel importe une fois
   l'autorité de Caddy (`~/.local/share/caddy/pki/authorities/local/root.crt`) dans son navigateur
   (Firefox : Paramètres → Certificats → Autorités → Importer, « identifier des sites web »).
-- [ ] **Étape 5 : vérification réelle**, notée dans la PR. Par la session :
+- [x] **Étape 5 : vérification réelle**, notée dans la PR. Par la session :
   - `systemctl --user is-enabled claude-chef-ui claude-chef-ui-caddy` → `enabled` ; `is-active` →
     `active` ;
   - `stat -c %a $XDG_RUNTIME_DIR/claude-chef-ui $XDG_RUNTIME_DIR/claude-chef-ui/ui.sock` → `700`, `600` ;
@@ -497,6 +499,19 @@ conformité : hors de cette phase.
   police rend le transcript, puis recommencer avec la protection renforcée contre le pistage
   désactivée pour `https://localhost:8743` (bouclier de la barre d'adresse) ; noter les deux
   résultats.
+
+  **Résultats (04/12).** Par la session : unités `enabled` et `active`, `700`/`600`, seulement
+  `127.0.0.1:8743`, `401` et sa ligne dans le journal. Par Gabriel : liste, transcript en direct,
+  reprise sans doublon (`from` = dernier id, vu dans le journal), Codelia rendue avec la protection
+  renforcée active (elle reste quand la police monospace par défaut de Firefox est changée).
+  Deux défauts trouvés :
+  - **Restart lent (67 s)** : avec `Requires=`, systemd arrêtait Caddy d'abord ; Caddy, sans
+    `grace_period`, attendait sans limite que le navigateur ferme son flux SSE, et le backend qui
+    l'aurait fermé n'était arrêté qu'après. Corrigé par dotfiles #9 (`grace_period 2s`, `Wants=`).
+  - **« reconnexion… » jusqu'au premier octet** : Firefox ne reçoit les en-têtes du flux repris
+    qu'avec le premier octet du corps (le `: ping` de 15 s si la session est calme), alors que
+    `curl` les reçoit en 6 ms en direct comme à travers Caddy (HTTP/1.1 et HTTP/2). Cause exacte non
+    établie ; correctif prévu à la tâche 1.7 (commentaire SSE initial).
 
 ### Tâche 1.6 (option, repoussable) : quotas d'usage
 
@@ -548,6 +563,25 @@ convient puisque le quota est celui du compte.
 - [ ] **Étape 4 :** vérification réelle par Gabriel : les pourcentages de la page égalent ceux de
   `/usage` dans une session.
 
+### Tâche 1.7 : markdown dans le transcript, et suites de l'essai
+
+Demandes de Gabriel pendant l'essai réel (04/12), avant la 1.6 (même fichier de page).
+
+- **Markdown** : les textes `user` et `assistant` s'affichent en markdown simple (titres, gras,
+  italique, code en ligne, blocs de code, listes, citations ; liens affichés comme texte, sans
+  `href` cliquable). Rendu en DOM seulement (`createElement`, `textContent`), jamais `innerHTML` :
+  `TestPageHasNoUnsafeSinks` reste vrai. Code en `"Codelia", monospace`. Les cas couverts par le
+  test node de la page (`page/page_test.mjs`) : chaque construction, du HTML brut affiché comme
+  texte, un bloc de code non fermé.
+- **Commentaire SSE initial** : le serveur écrit `: ouvert` juste après les en-têtes, pour que le
+  navigateur ait un premier octet sans attendre un message ou le ping (voir l'essai de la 1.5).
+  Test : le client lit ce commentaire avant tout appel à `Follow`.
+- **Nits de la relecture de #6** : le faux nœud du test node gagne `setAttribute`, chaque scénario
+  vérifie que `list-error` est vide et, pour « sessions puis [] », que la liste a eu un enfant ;
+  entrée CHANGELOG pour le correctif de `lastId` après `reset`/`truncated` (bug de la v0.1.0) ;
+  `NO_OFFSET` déplacé hors du commentaire qui décrit `hasContent` et `placeholder`.
+- Sortie : avec la 1.6 en `v0.2.0`, ou seule en `v0.1.1` si la 1.6 attend.
+
 ## Après la phase 1
 
 - Phase 2 : terminal `claude attach` (PTY, WebSocket, xterm.js embarqué), badge « t'attend ». Le
@@ -556,3 +590,41 @@ convient puisque le quota est celui du compte.
 - Essai sur l'hôte du bureau avec Gabriel (à partir du 07/12) : `bind` sur l'adresse du port
   NATé, linger, et sa décision de conformité.
 - Ce plan, une fois copié dans `claude-chef-ui`, y est tenu à jour ; ici, un renvoi.
+
+## Handoff
+
+État au 04/12 (session `chef-ui`, envoyée par le chef).
+
+**Fait.** Tâches 1.1 à 1.5 : PR #1 à #6 fusionnées (squash, par le chef), `v0.1.0` taguée sur
+`f5c006b` et déployée (dotfiles #8, puis #9 pour le restart). La vue tourne sur
+`https://localhost:8743` ; essai réel de Gabriel concluant (voir 1.5, étape 5).
+
+**Reste, dans l'ordre.**
+1. Tâche 1.7 (markdown, commentaire SSE initial, nits de #6) : une PR.
+2. Tâche 1.6 (quotas) : PR du dépôt, puis PR chezmoi (statusline, et `claudeChefUi.version` à la
+   version taguée), puis vérification par Gabriel contre `/usage`.
+3. Relecture finale de toute la phase par le modèle le plus capable, simplicité et DRY compris.
+4. Ménage, seulement sur un oui explicite de Gabriel, un à un : worktrees `phase-1-2`, `phase-1-3`
+   (branches inutilisées, sur `a81f14b`) et `agent-*` de ce dépôt ; worktree `claude-chef-ui` du
+   dépôt chezmoi (dotfiles #9 fusionnée).
+
+**Décisions à ne pas rejouer.**
+- Une branche et une PR en brouillon par tâche ; corrections de relecture en commits séparés ; le
+  chef fusionne les PR de ce dépôt, Gabriel celles des dotfiles.
+- Le dépôt est public : aucun nom de session, cwd, id ou texte de transcript réel dans les commits
+  et les PR.
+- Le mot de passe n'apparaît jamais dans une commande : les vérifications authentifiées sont faites
+  par Gabriel. Ne jamais afficher le hash chiffré ni `caddy.env` rendu (pas de `chezmoi cat`/`diff`
+  sur lui, pas de `-v`, exclure `.secrets` des `git diff`/`show`).
+- Codelia : par son nom seulement (`"Codelia", monospace`), jamais de fichier, `@font-face` ni lien.
+- `chezmoi apply`, unités systemd et tout ce qui touche la machine hors dépôt : accord direct de
+  Gabriel dans la session qui agit ; un accord relayé ne compte pas.
+- La 1.6 sort en `v0.2.0` avec le relèvement de version dans chezmoi.
+- Toute modification du JS de la page passe par un test node (`mise run test-js`) et une relecture.
+
+**Fils ouverts.** Cause exacte du délai « reconnexion… » sous Firefox non établie (voir 1.5) : si
+le commentaire initial de la 1.7 ne suffit pas, regarder ce que Firefox attend avant de livrer la
+réponse à `EventSource`.
+
+**Artefacts.** Registre SDD (décisions, briefs, rapports) dans le worktree de la session `chef-ui` :
+`.superpowers/sdd/2026-12-04-web-view-phase1/progress.md` (ignoré par git).
