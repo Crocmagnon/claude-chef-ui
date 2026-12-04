@@ -58,14 +58,16 @@ func (f *File) Read(context.Context) (usage.Snapshot, error) {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return usage.Snapshot{}, fmt.Errorf("%s : %w", f.path, err)
 	}
-	if raw.WrittenAt <= 0 {
+	if raw.WrittenAt < 1 {
 		return usage.Snapshot{}, fmt.Errorf("%s : written_at absent", f.path)
 	}
 	now := f.now()
-	writtenAt := time.Unix(int64(raw.WrittenAt), 0)
-	if writtenAt.After(now.Add(maxWrittenAtSkew)) {
+	// La comparaison se fait en flottants : convertir une valeur hors de portée en int64 dépend de
+	// la plateforme.
+	if raw.WrittenAt > float64(now.Add(maxWrittenAtSkew).Unix()) {
 		return usage.Snapshot{}, fmt.Errorf("%s : written_at non plausible (%v)", f.path, raw.WrittenAt)
 	}
+	writtenAt := time.Unix(int64(raw.WrittenAt), 0)
 	five, err := f.window(raw.RateLimits.FiveHour, now)
 	if err != nil {
 		return usage.Snapshot{}, fmt.Errorf("%s : five_hour : %w", f.path, err)
@@ -85,10 +87,10 @@ func (f *File) window(w *windowJSON, now time.Time) (*usage.Window, error) {
 	if w == nil {
 		return nil, nil
 	}
-	resets := time.Unix(int64(w.ResetsAt), 0)
-	if resets.After(now.Add(maxResetsAhead)) {
+	if w.ResetsAt > float64(now.Add(maxResetsAhead).Unix()) {
 		return nil, fmt.Errorf("resets_at non plausible (%v)", w.ResetsAt)
 	}
+	resets := time.Unix(int64(w.ResetsAt), 0)
 	if !resets.After(now) {
 		return nil, nil
 	}

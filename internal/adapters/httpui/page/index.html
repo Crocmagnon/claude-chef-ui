@@ -355,9 +355,10 @@ function quota(label, w, now) {
   return q;
 }
 
-// Une date illisible n'afficherait que « Invalid Date » : la fenêtre est écartée, et le bloc
-// entier si c'est l'horodatage de l'écriture.
-const validWindow = (w) => w && Number.isFinite(Date.parse(w.resetsAt));
+// Une date illisible n'afficherait que « Invalid Date » et une remise à zéro passée ne dit plus rien
+// (comme côté serveur) : la fenêtre est écartée, et le bloc entier si l'horodatage de l'écriture
+// est illisible.
+const validWindow = (w, now) => w && Date.parse(w.resetsAt) > now;
 
 function renderUsage(u, now = Date.now()) {
   if (!Number.isFinite(Date.parse(u.writtenAt))) {
@@ -365,8 +366,8 @@ function renderUsage(u, now = Date.now()) {
     return;
   }
   const bars = [];
-  if (validWindow(u.fiveHour)) bars.push(quota("Session (5 h)", u.fiveHour, now));
-  if (validWindow(u.sevenDay)) bars.push(quota("Semaine", u.sevenDay, now));
+  if (validWindow(u.fiveHour, now)) bars.push(quota("Session (5 h)", u.fiveHour, now));
+  if (validWindow(u.sevenDay, now)) bars.push(quota("Semaine", u.sevenDay, now));
   $("usage-bars").replaceChildren(...bars);
   $("usage-age").textContent = usageAge(u.writtenAt, now);
   $("usage").classList.toggle("stale", usageStale(u.writtenAt, now));

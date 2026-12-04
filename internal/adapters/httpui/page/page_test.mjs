@@ -313,3 +313,36 @@ test("quotas : les seuils portent sur la valeur arrondie affichée", () => {
   assert.equal(barClass(79.5), "bar high");
   assert.equal(barClass(79.4), "bar");
 });
+
+test("quotas : une fenêtre déjà remise à zéro n'est pas affichée", () => {
+  const p = usageFns();
+  p.get("renderUsage")({ fiveHour: { usedPercent: 9, resetsAt: iso(-1) }, sevenDay: { usedPercent: 9, resetsAt: iso(60) }, writtenAt: iso(-1) }, NOW);
+  const bars = ser(p.byId["usage-bars"]);
+  assert.match(bars, /Semaine/);
+  assert.doesNotMatch(bars, /Session/);
+});
+
+test("quotas : snapshot, puis 204, puis 500 : le bloc reste masqué", async () => {
+  const body = JSON.stringify({ fiveHour: { usedPercent: 10, resetsAt: new Date(Date.now() + 3600e3).toISOString() }, sevenDay: null, writtenAt: new Date().toISOString() });
+  const resp = ok(body);
+  const p = page([ok("[]")], "", resp);
+  await p.tick();
+  assert.equal(p.byId.usage.hidden, false);
+  resp.status = 204;
+  await p.get("refreshUsage")();
+  assert.equal(p.byId.usage.hidden, true);
+  resp.status = 500;
+  await p.get("refreshUsage")();
+  assert.equal(p.byId.usage.hidden, true);
+});
+
+test("quotas : la re-rendu sur erreur bascule le grisé quand la donnée dépasse 30 min", async () => {
+  const body = JSON.stringify({ fiveHour: { usedPercent: 10, resetsAt: new Date(Date.now() + 3600e3).toISOString() }, sevenDay: null, writtenAt: new Date(Date.now() - 45 * 60000).toISOString() });
+  const resp = ok(body);
+  const p = page([ok("[]")], "", resp);
+  await p.tick();
+  p.byId.usage.classes.delete("stale");
+  resp.status = 500;
+  await p.get("refreshUsage")();
+  assert.equal(p.byId.usage.classes.has("stale"), true);
+});

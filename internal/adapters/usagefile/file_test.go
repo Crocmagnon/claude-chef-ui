@@ -108,10 +108,17 @@ func TestReadInvalidJSON(t *testing.T) {
 }
 
 func TestReadMissingWrittenAt(t *testing.T) {
-	f := write(t, fmt.Sprintf(`{"rate_limits": {"five_hour": %s}}`, window(7, now.Add(time.Hour))))
-	_, err := f.Read(context.Background())
-	if err == nil || errors.Is(err, usage.ErrNoUsage) {
-		t.Errorf("err = %v, want une erreur ordinaire", err)
+	w := window(7, now.Add(time.Hour))
+	for name, content := range map[string]string{
+		"absent":   fmt.Sprintf(`{"rate_limits": {"five_hour": %s}}`, w),
+		"fraction": fmt.Sprintf(`{"written_at": 0.5, "rate_limits": {"five_hour": %s}}`, w),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := write(t, content).Read(context.Background())
+			if err == nil || errors.Is(err, usage.ErrNoUsage) {
+				t.Errorf("err = %v, want une erreur ordinaire", err)
+			}
+		})
 	}
 }
 
@@ -124,6 +131,9 @@ func TestReadImplausibleEpochs(t *testing.T) {
 			now.UnixMilli(), ok),
 		"resets_at trop lointain": fmt.Sprintf(`{"written_at": %d, "rate_limits": {"five_hour": %s}}`,
 			now.Unix(), window(7, now.Add(9*24*time.Hour))),
+		"written_at absurde": fmt.Sprintf(`{"written_at": 1e300, "rate_limits": {"five_hour": %s}}`, ok),
+		"resets_at absurde": fmt.Sprintf(`{"written_at": %d, "rate_limits": {"five_hour": {"used_percentage": 7, "resets_at": 1e300}}}`,
+			now.Unix()),
 		"resets_at en millisecondes": fmt.Sprintf(`{"written_at": %d, "rate_limits": {"five_hour": {"used_percentage": 7, "resets_at": %d}}}`,
 			now.Unix(), now.Add(time.Hour).UnixMilli()),
 	} {
