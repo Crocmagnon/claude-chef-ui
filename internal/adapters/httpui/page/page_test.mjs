@@ -37,6 +37,8 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }) {
   all = [];
   const byId = {};
   const timers = [];
+  // Les autres timers (reconnexions), avec leur délai : ils ne se mêlent pas à ceux de la liste.
+  const delayed = [];
   const sources = [];
   const copied = [];
   const make = (tag) => { const n = new Node(tag); all.push(n); return n; };
@@ -64,15 +66,15 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }) {
       addEventListener(type, fn) { this.on[type] = fn; }
       close() {}
     },
-    // Les timers de /api/usage (60 s) ne se mêlent pas à ceux de la liste.
-    setTimeout: (f, delay) => { if (delay !== 60000) timers.push(f); },
+    // Seuls les timers de la liste (3 s) vont dans timers ; ceux de /api/usage (60 s) sont ignorés.
+    setTimeout: (f, delay) => { if (delay === 3000) timers.push(f); else if (delay !== 60000) delayed.push({ f, delay }); },
     clearTimeout() {},
   };
   vm.createContext(ctx);
   vm.runInContext(script, ctx);
   const tick = () => new Promise((r) => setImmediate(r));
   return {
-    byId, sources, tick, copied,
+    byId, sources, tick, copied, delayed,
     // Le flux du transcript ouvert en dernier ; celui du tableau s'ouvre aussi au chargement.
     get tx() { return sources.filter((x) => x.url.includes("/transcript")).at(-1); },
     get board() { return sources.find((x) => x.url === "/api/board/stream"); },
@@ -1038,9 +1040,24 @@ test("tableau : un board puis un error, bandeau visible, points gardés, âge co
 
 test("tableau : un flux coupé affiche le bandeau et rouvre le flux", () => {
   const p = boardPage();
-  p.board.on.error({});
+  const first = p.board;
+  let closed = false;
+  first.close = () => { closed = true; };
+  first.on.error({});
   assert.match(p.byId["board-error"].textContent, /coupé.*dernier tableau reçu à l'instant/);
   assert.equal(descendants(p.byId["board-body"], "pt").length, 2);
+  assert.equal(closed, true);
+  const boards = () => p.sources.filter((s) => s.url === "/api/board/stream");
+  assert.equal(boards().length, 1);
+  const reopen = p.delayed.filter((t) => t.delay === 2000);
+  assert.equal(reopen.length, 1);
+  reopen[0].f();
+  assert.equal(boards().length, 2);
+  // L'ancien flux ne compte plus ; le nouveau efface le bandeau.
+  first.on.board({ data: JSON.stringify({ ...sampleBoard(), points: [] }) });
+  assert.equal(descendants(p.byId["board-body"], "pt").length, 2);
+  boards()[1].on.board({ data: JSON.stringify(sampleBoard()) });
+  assert.equal(p.byId["board-error"].textContent, "");
 });
 
 test("tableau : des dates absentes ou illisibles n'affichent rien et ne cassent pas le rendu", () => {
