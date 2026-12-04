@@ -24,16 +24,16 @@ func main() {
 
 func run(args []string, getenv func(string) string, now func() time.Time, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("chef-board", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	db := fs.String("db", "", "chemin de la base (sinon $CHEF_BOARD_DB, sinon ${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/board.db)")
-	fs.Usage = func() {
-		_, _ = io.WriteString(stderr, cli.Usage()+"\n")
-		fs.PrintDefaults()
-	}
+	// Les messages de flag sont en anglais : on les tait et on écrit les nôtres.
+	fs.SetOutput(io.Discard)
+	db := fs.String("db", "", "")
+	usage := cli.Usage() + "\n-db <base> : chemin de la base (sinon $CHEF_BOARD_DB, sinon ${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/board.db)\n"
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
+			_, _ = io.WriteString(stderr, usage)
 			return 0
 		}
+		_, _ = fmt.Fprintf(stderr, "chef-board : option globale inconnue ou sans valeur : seule « -db <base> » existe, avant la commande\n%s", usage)
 		return 1
 	}
 	if err := execute(*db, fs.Args(), getenv, now, stdin, stdout); err != nil {
