@@ -95,7 +95,17 @@ func indent(s string) string {
 	return reportIndent + strings.ReplaceAll(s, "\n", "\n"+reportIndent)
 }
 
-// oneLine rend le résumé d'un message : sa première ligne non vide, coupée à summaryMax.
+var (
+	headingOpen  = regexp.MustCompile(`^#{1,6}[ \t]+`)
+	headingClose = regexp.MustCompile(`[ \t]+#+[ \t]*$`)
+)
+
+// oneLine rend le résumé d'un message : sa première ligne non vide, sans les # d'un titre
+// Markdown, coupée à summaryMax.
 func oneLine(s string) string {
-	return cutRunes(firstLine(s), summaryMax)
+	line := firstLine(s)
+	if loc := headingOpen.FindStringIndex(line); loc != nil {
+		line = headingClose.ReplaceAllString(line[loc[1]:], "")
+	}
+	return cutRunes(line, summaryMax)
 }

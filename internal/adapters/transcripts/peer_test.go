@@ -173,6 +173,12 @@ func TestPeerSummary(t *testing.T) {
 		{"peer-in : fin de ligne \\r", peerLine(t, "un\rdeux", false), "un"},
 		{"peer-in : coupe à 160 caractères", peerLine(t, long, false), strings.Repeat("é", 159) + "…"},
 		{"rapport : première ligne après le cadre et l'avertissement", peerLine(t, framed(exampleWarning+"\n\nRapport final\ndétail"), true), "Rapport final"},
+		{"rapport : titre Markdown sans ses #", peerLine(t, framed("## Titre\n\ndétail"), true), "Titre"},
+		{"peer-in : titre Markdown fermé par des #", peerLine(t, "### Titre ##\nsuite", false), "Titre"},
+		{"peer-in : titre de niveau 6 après une tabulation", peerLine(t, "######\tTitre", false), "Titre"},
+		{"peer-in : #tag sans espace reste", peerLine(t, "#tag du jour", false), "#tag du jour"},
+		{"peer-in : sept # ne font pas un titre", peerLine(t, "####### pas un titre", false), "####### pas un titre"},
+		{"peer-in : # final collé au texte reste", peerLine(t, "# C#", false), "C#"},
 		{
 			"peer-out : champ summary",
 			[]byte(`{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
