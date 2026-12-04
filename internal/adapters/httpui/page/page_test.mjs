@@ -616,6 +616,15 @@ test("carte : la ligne now se coupe n'importe où", () => {
   assert.match(html, /\n\.now\s*\{[^}]*overflow-wrap:\s*anywhere/);
 });
 
+test("tableau du chef : un titre d'entrée passe à la ligne au lieu d'être tronqué", () => {
+  const rule = html.match(/\n\.entry \.title \{([^}]*)\}/)[1];
+  assert.match(rule, /white-space:\s*normal/);
+  assert.match(rule, /overflow-wrap:\s*anywhere/);
+  assert.doesNotMatch(rule, /ellipsis|nowrap/);
+  const when = html.match(/\n\.entry \.when \{([^}]*)\}/)[1];
+  assert.doesNotMatch(when, /ellipsis/);
+});
+
 test("tableau : le conteneur porte la classe table-wrap", () => {
   const out = page([ok("[]")]).get("renderMarkdown")("| a |\n|---|\n| 1 |");
   assert.equal(out.children[0].className, "table-wrap");
