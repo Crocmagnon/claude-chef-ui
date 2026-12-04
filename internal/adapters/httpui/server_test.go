@@ -264,7 +264,7 @@ func TestTranscriptEventJSON(t *testing.T) {
 		{Kind: "peer-in", At: at, Peer: "relecture", Handback: true, Text: "rapport", Offset: 300},
 		{Kind: "peer-in", At: at, Peer: "chef", Text: "bonjour", Offset: 400},
 	}}
-	got := sseBlocks(get(t, New(&fakeLister{}, tr, nil, 300), "/api/sessions/"+validID+"/transcript", nil).Body.String())
+	got := sseBlocks(get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: tr, Backlog: 300}), "/api/sessions/"+validID+"/transcript", nil).Body.String())
 	want := []string{
 		`data: {"kind":"tool","at":"2026-12-04T10:00:00Z","tools":[{"name":"Bash","summary":"Liste","detail":"ls"},{"name":"Read","summary":"/x","detail":""}]}`,
 		`data: {"kind":"peer-out","at":"2026-12-04T10:00:00Z","text":"fait","peer":"chef"}`,
