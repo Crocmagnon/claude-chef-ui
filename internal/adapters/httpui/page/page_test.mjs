@@ -703,6 +703,14 @@ test("heure et jour de Paris", () => {
   assert.equal(p.get("parisTime")("2026-12-04T08:05:00Z"), "09:05");
 });
 
+test("heure et jour de Paris : une date vide ou illisible donne une chaîne vide", () => {
+  const p = fns();
+  for (const iso of ["", "pas une date", undefined]) {
+    assert.equal(p.get("parisDay")(iso), "");
+    assert.equal(p.get("parisTime")(iso), "");
+  }
+});
+
 test("carte : nom, état, dépôt · worktree, now, PR, sous-agents", () => {
   const p = fns();
   const s = agent({ name: "w", cwd: "/home/x/Projects/r/.claude/worktrees/w", status: "busy", subagents: [

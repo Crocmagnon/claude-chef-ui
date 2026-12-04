@@ -520,13 +520,18 @@ function parisParts(iso) {
   return Object.fromEntries(PARIS_PARTS.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
 }
 
-// Jour civil de Paris, "AAAA-MM-JJ" : celui de « Fait aujourd'hui », pas le jour UTC.
+const validDate = (iso) => Number.isFinite(Date.parse(iso));
+
+// Jour civil de Paris, "AAAA-MM-JJ" : celui de « Fait aujourd'hui », pas le jour UTC. "" pour une
+// date illisible.
 function parisDay(iso) {
+  if (!validDate(iso)) return "";
   const p = parisParts(iso);
   return p.year + "-" + p.month + "-" + p.day;
 }
 
 function parisTime(iso) {
+  if (!validDate(iso)) return "";
   const p = parisParts(iso);
   return p.hour + ":" + p.minute;
 }
