@@ -158,7 +158,8 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 | 2.7 | Essai de l'import sur une copie, `v0.3.0`, PR dotfiles | essai local, relecture de Gabriel | faite (#31, #32, tag `v0.3.0`, dotfiles#15) |
 | 2.8 | Bascule à la maison | Gabriel regarde la page | étapes 1 à 5 faites ; 6 : artifact supprimé le 04/12, reste `dashboard.html` |
 | 2.9 | Bureau | essai avec Gabriel | |
-| 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | 2.10a fusionnée (#39), déployée ; 2.10b fusionnée (#43), déploiement en attente d'accord |
+| 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | 2.10a fusionnée (#39), déployée ; 2.10b fusionnée (#43), déployée ; étape 3 chez le chef |
+| 2.11 | Étapes des projets, compteur calculé | tests Go et node, captures, essai réel | après les frictions |
 
 Après chaque tâche fusionnée qui touche le serveur : redéploiement local (règle
 `web-view-live-deploy`, accord du moment 1) : `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go
@@ -978,6 +979,58 @@ qui n'a que des projets passe pour vide et un import l'écrase).
   qui met à jour `chef.md` (relue par Gabriel) ; il ouvre un point `trial` pour que Gabriel
   regarde la page.
 
+### Tâche 2.11 : étapes des projets
+
+Décision de Gabriel (04/12 au soir, après avoir vu le bloc « Projets » ;
+`later/vue-web-projets-etapes`, relayée par le chef ; design arrêté, ne pas le redemander). L'indicateur 11/12 trompait : il ne
+comptait que les tâches du plan, alors que « Reste » listait encore le bureau, des retouches et une
+phase entière. Un projet porte désormais une **liste d'étapes**, chacune faite ou à faire, à la
+place des textes libres « Fait » et « Reste » ; le compteur fait/total se **calcule** sur cette
+liste et ne se saisit plus. Après les frictions (la migration de la base suit la leur), avant le
+favicon. Une PR, branche `projets-etapes`.
+
+Ce que Gabriel a choisi :
+
+```
+Vue web du chef   ▓▓▓▓▓▓░░░░ 6/10
+Finitions de la page tableau · Ensuite : frictions
+ ✓ Page de lecture des sessions   ✓ Base locale et commande chef-board   …
+ ☐ Frictions notées et affichées   ☐ Favicon   ☐ Accès depuis le bureau (dès le 7/12)   …
+```
+
+Les libellés lus par Gabriel (étapes, phase, textes de la page) nomment les choses en clair, sans
+numéro de phase ou de tâche des plans (règle du chef `rules/parler-sans-numeros`) : un numéro
+peut suivre entre parenthèses dans un texte technique, jamais seul. Données de test et migration :
+les libellés du projet `vue-web` tels qu'ils sont dans la base (déjà réécrits par le chef).
+
+- **Domaine** : `ProjectStep` = `ID` (unique dans le projet, même forme que les autres ids),
+  `Title` (une ligne, requis), `Done`, rang (ordre d'ajout). `Project.Steps` ; `ProgressDone`,
+  `ProgressTotal`, `DoneText` et `Left` disparaissent de `Project` et de `ProjectPatch` ; fait et
+  total se calculent sur `Steps`. Opérations : ajouter une étape (à la fin), la cocher, la
+  décocher, la retirer ; chacune met à jour `updatedAt` du projet ; projet ou étape inconnus :
+  erreur nommée. Import et `Snapshot` portent les étapes.
+- **Base** : migration suivante (nouvelle table `project_steps`, clé `(project_id, id)`, rang ;
+  les migrations publiées ne changent pas). Elle convertit les projets existants : chaque morceau
+  de `done_text` séparé par « ; » devient une étape faite, chaque morceau de `left_text` une étape
+  à faire, dans l'ordre, point final retiré, ids `e1`, `e2`… ; puis elle retire les colonnes
+  `progress_done`, `progress_total`, `done_text`, `left_text`. Test : une base de la version
+  précédente avec le projet `vue-web` réel (libellés de la base) passe sans perte de libellé.
+  Après le déploiement, le chef ajuste les étapes par la CLI (un morceau peut en contenir deux,
+  comme « … dans la page. Puis écrire depuis la page »).
+- **CLI** : `chef-board project step add <projet> <étape> --title … [--done]`,
+  `project step done <projet> <étape>`, `project step undo <projet> <étape>`,
+  `project step rm <projet> <étape>`. `project set` perd `--progress`, `--done-text` et `--left`
+  (refusés comme option inconnue). `get projects <id>` montre les étapes. Usage, README.
+- **API** : chaque projet porte `steps` (`[{id, title, done}]`, `[]` et jamais `null`, dans
+  l'ordre du rang) ; plus de `progressDone`, `progressTotal`, `doneText`, `left`.
+- **Page** : la barre et « 6/10 » se calculent sur les étapes (rien si aucune étape) ; le dépli
+  montre les étapes faites (✓) puis celles qui restent (☐), chacune dans l'ordre du rang, texte
+  par `textContent` ; « Ensuite » reste visible. Tests node d'abord, captures clair et sombre à
+  1400 et 400 px.
+- Tests Go d'abord (domaine, base temporaire, migration, bout en bout de la CLI, API) ; CHANGELOG.
+- Déploiement : même ordre que les migrations précédentes (`chef-board list chef` puis
+  redémarrage) ; accord direct de Gabriel.
+
 ## Retouches après la 2.7
 
 Après la 2.7, par petites PR (la priorité de Gabriel est la page fonctionnelle avec le tableau
@@ -1048,8 +1101,7 @@ Troisième passation de la session `phase2-build` (04/12, soir ; id précédent 
 suite reprend dans le même worktree (`.claude/worktrees/phase2-build`, repartir de `origin/main`),
 sous le même nom (`phase2-build`, ligne `sessions/phase2-build`), avec un nouvel id à poser sur
 la ligne : l'`id` court (8 caractères) de son entrée dans `claude agents --json` (même cwd). Le
-chef arrête cette session et lance la suite (consigne `rules/handoffs`). Le chef lance la suite
-seulement après la fusion de #44. Lancement (fish) :
+chef arrête cette session et lance la suite (consigne `rules/handoffs`). Lancement (fish) :
 
 ```
 cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/phase2-build; and claude -n phase2-build "Tu es la suite de phase2-build. Lis la section ## Handoff (« Troisième passation ») de docs/plans/2026-12-04-phase2-bascule.md (git fetch, repars de origin/main) et le journal .superpowers/sdd/2026-12-04-phase2-bascule/progress.md, puis reprends les fils ouverts."
@@ -1057,7 +1109,10 @@ cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/phase2-buil
 
 **But** : finir la phase 2 par petites PR. Vision de Gabriel (règle du chef
 `rules/vision-chef-ui`) : « j'ai besoin de visibilité, c'est le maître mot » ; elle tranche les
-choix de conception et l'ordre.
+choix de conception et l'ordre. Règle `rules/parler-sans-numeros` : ce que Gabriel lit (lignes
+« pour Gabriel », points, étapes et phase d'un projet, textes de la page) nomme les choses en
+clair, sans numéro de phase ou de tâche des plans ; un numéro peut suivre entre parenthèses dans
+un texte technique, jamais seul.
 
 **Façon de travailler** (inchangée) : une branche et une PR en brouillon par retouche (sous-agent
 implémenteur pour les grosses, moi pour les petites), relecture indépendante (un sous-agent qui
@@ -1083,9 +1138,9 @@ passation : `92c379c` (#38 à #41).
 
 **Fils ouverts**, dans l'ordre :
 
-1. #43 (2.10b, bloc « Projets ») et #44 (plan, avec cette passation) : fusionnées le 04/12.
-   Point `approval` `phase2-build-deploy-4696c6b` ouvert pour le déploiement de `4696c6b` ; puis
-   déployer, puis prévenir le chef pour l'étape 3 de la 2.10.
+1. #43 (2.10b, bloc « Projets ») et #44 (plan, avec cette passation) : fusionnées le 04/12 ;
+   `4696c6b` déployé le 04/12 au soir (accord de Gabriel dans cette session) ; le chef a l'étape 3
+   de la 2.10.
 2. **Frictions** (demande de Gabriel du 04/12 au soir, `later/vue-web-frictions`, relayée par le
    chef ; design arrêté, ne pas le redemander), une PR, à la place de FRICTIONS.md : collection
    `frictions` (date, auteur, texte d'une ligne) dans le domaine et la base (migration v3 : même
@@ -1096,16 +1151,19 @@ passation : `92c379c` (#38 à #41).
    `- AAAA-MM-JJ : texte`, pas d'auteur ; 6 portent une précision entre parenthèses après la date,
    « (soir) » ×5 et « (23 h 45) » ×1, que l'import doit accepter) : l'import existant refuse une
    base non vide, donc probablement une commande dédiée ; c'est le chef qui lance l'import et
-   supprime le fichier après le déploiement, puis met à jour `chef.md` par PR dotfiles.
-3. **Favicon** pour la page (`later/vue-web-favicon`), une PR.
-4. Puis les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
+   supprime le fichier après le déploiement, puis met à jour `chef.md` par PR dotfiles. #47,
+   en relecture.
+3. **Étapes des projets** (Tâche 2.11, `later/vue-web-projets-etapes`), une PR après les
+   frictions.
+4. **Favicon** pour la page (`later/vue-web-favicon`), une PR.
+5. Puis les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
    résumé de son rapport (`<session>/subagents/agent-<id>.meta.json`, champ `description`),
    proposée au chef pour après la 2.10.
-5. **2.9 bureau** (à partir du 07/12, section « Tâche 2.9 ») : attend la décision et la date de
+6. **2.9 bureau** (à partir du 07/12, section « Tâche 2.9 ») : attend la décision et la date de
    Gabriel.
-6. ~~2.8, étape 6 : supprimer l'artifact gelé~~ : supprimé le 04/12 au soir, sur le oui de
+7. ~~2.8, étape 6 : supprimer l'artifact gelé~~ : supprimé le 04/12 au soir, sur le oui de
    Gabriel.
-7. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
+8. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
    sous `.claude/worktrees/agent-*` (13 au 04/12, `git worktree list`).
 
 **Pinailles laissées de côté** (relectures du 04/12, à ne pas rouvrir sans raison) : nom d'un
