@@ -25,8 +25,8 @@
   arrêtée), `dépôt · worktree`, ce qu'elle fait d'après le tableau avec son âge, sa PR, ses
   sous-agents en cours. Une ligne du tableau sans session dans `claude agents` reste affichée,
   marquée « hors de la vue agents ». La zone principale montre le tableau (`#tableau`, par défaut)
-  ou le transcript de la session choisie. À 400 px, la
-  barre latérale passe au-dessus et se replie.
+  ou le transcript de la session choisie. À 400 px, la barre latérale passe au-dessus et se
+  replie.
 - Les tableaux Markdown des messages sont rendus (alignements, formatage dans les cellules ; un
   tableau large défile horizontalement).
 - `GET /api/sessions` donne, pour chaque session vivante, ses sous-agents en cours

@@ -602,6 +602,9 @@ Le rapport imprime le compte par collection et les trois listes.
   `chef-board session rm essai-chef-board`, puis rapporter chaque résultat. La session qui
   construit refait les mêmes commandes elle-même. Ensuite `claude rm` de la session d'essai
   (couvert par l'accord du moment 1). Résultat noté dans la PR et au chef.
+  Fait le 04/12 : la session de fond `essai-chef-board`, en mode auto, a lancé les quatre
+  commandes sans refus (code 0), la session qui construit aussi ; session supprimée. Pas
+  d'exception du mode auto à demander. Résultat en commentaire sur #26.
   **Si le mode auto refuse** : ouvrir un point `decision` pour Gabriel **dans la base de
   l'artifact du chef** (`db_write`, la bascule n'a pas eu lieu) : exception du mode auto pour
   `chef-board`, par une PR dotfiles qu'il relit ; repli sur l'approche socket seulement s'il
@@ -912,7 +915,8 @@ Après la 2.7, par petites PR (la priorité de Gabriel est la page fonctionnelle
 migré ; ces points attendent jusque-là) :
 
 - **En premier** : le mot du chef n'est daté qu'à l'heure (`le chef, HH:MM`) ; un vieux mot a l'air
-  d'être du jour. Ajouter le jour quand ce n'est pas aujourd'hui (touche l'anti-objectif).
+  d'être du jour. Ajouter le jour quand ce n'est pas aujourd'hui (anti-objectif « une page qui ment » :
+  un tableau périmé sans que son âge se voie).
 - **2.0d** (demandes de Gabriel du 04/12) : messages entre sessions repliés sur un résumé d'une
   ligne ; notes du harnais retirées ou rendues discrètes.
 - Tableaux Markdown : plafonner colonnes × lignes dans `renderTable` (18 Kio de texte peuvent

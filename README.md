@@ -1,7 +1,8 @@
 # claude-chef-ui
 
 Petit serveur web local qui liste les sessions Claude Code (`claude agents --json --all`) et
-affiche leur transcript en direct. Il n'écoute que sur un socket Unix (mode `0600`) ; un reverse
+affiche leur transcript en direct, ainsi que le tableau de bord de la session chef (base SQLite
+locale écrite par `chef-board`). Il n'écoute que sur un socket Unix (mode `0600`) ; un reverse
 proxy (Caddy) porte TLS et authentification.
 
 ## Construire et lancer
@@ -68,4 +69,5 @@ une, rien n'est écrit.
 ## Développement
 
 `mise run lint` et `mise run test`. Le plan en cours :
-[docs/plans/2026-12-04-web-view-phase1.md](docs/plans/2026-12-04-web-view-phase1.md).
+[docs/plans/2026-12-04-phase2-bascule.md](docs/plans/2026-12-04-phase2-bascule.md) (phase 1 :
+[docs/plans/2026-12-04-web-view-phase1.md](docs/plans/2026-12-04-web-view-phase1.md)).
