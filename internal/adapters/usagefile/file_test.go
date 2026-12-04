@@ -108,9 +108,63 @@ func TestReadInvalidJSON(t *testing.T) {
 }
 
 func TestReadMissingWrittenAt(t *testing.T) {
-	f := write(t, fmt.Sprintf(`{"rate_limits": {"five_hour": %s}}`, window(7, now.Add(time.Hour))))
-	_, err := f.Read(context.Background())
-	if err == nil || errors.Is(err, usage.ErrNoUsage) {
-		t.Errorf("err = %v, want une erreur ordinaire", err)
+	w := window(7, now.Add(time.Hour))
+	for name, content := range map[string]string{
+		"absent":   fmt.Sprintf(`{"rate_limits": {"five_hour": %s}}`, w),
+		"fraction": fmt.Sprintf(`{"written_at": 0.5, "rate_limits": {"five_hour": %s}}`, w),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := write(t, content).Read(context.Background())
+			if err == nil || errors.Is(err, usage.ErrNoUsage) {
+				t.Errorf("err = %v, want une erreur ordinaire", err)
+			}
+		})
+	}
+}
+
+func TestReadImplausibleEpochs(t *testing.T) {
+	ok := window(7, now.Add(time.Hour))
+	for name, content := range map[string]string{
+		"written_at dans le futur": fmt.Sprintf(`{"written_at": %d, "rate_limits": {"five_hour": %s}}`,
+			now.Add(6*time.Minute).Unix(), ok),
+		"written_at en millisecondes": fmt.Sprintf(`{"written_at": %d, "rate_limits": {"five_hour": %s}}`,
+			now.UnixMilli(), ok),
+		"resets_at trop lointain": fmt.Sprintf(`{"written_at": %d, "rate_limits": {"five_hour": %s}}`,
+			now.Unix(), window(7, now.Add(9*24*time.Hour))),
+		"written_at absurde": fmt.Sprintf(`{"written_at": 1e300, "rate_limits": {"five_hour": %s}}`, ok),
+		"resets_at absurde": fmt.Sprintf(`{"written_at": %d, "rate_limits": {"five_hour": {"used_percentage": 7, "resets_at": 1e300}}}`,
+			now.Unix()),
+		"resets_at en millisecondes": fmt.Sprintf(`{"written_at": %d, "rate_limits": {"five_hour": {"used_percentage": 7, "resets_at": %d}}}`,
+			now.Unix(), now.Add(time.Hour).UnixMilli()),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := write(t, content).Read(context.Background())
+			if err == nil || errors.Is(err, usage.ErrNoUsage) {
+				t.Errorf("err = %v, want une erreur ordinaire", err)
+			}
+		})
+	}
+}
+
+func TestReadPlausibleLimits(t *testing.T) {
+	f := write(t, fmt.Sprintf(`{"written_at": %d, "rate_limits": {"five_hour": %s}}`,
+		now.Add(4*time.Minute).Unix(), window(7, now.Add(7*24*time.Hour))))
+	if _, err := f.Read(context.Background()); err != nil {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestReadFloatEpochs(t *testing.T) {
+	f := write(t, fmt.Sprintf(`{"written_at": %d.5, "rate_limits": {"five_hour": {"used_percentage": 7, "resets_at": %d.0}}}`,
+		now.Add(-time.Minute).Unix(), now.Add(time.Hour).Unix()))
+	got, err := f.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := now.Add(-time.Minute); !got.WrittenAt.Equal(want) {
+		t.Errorf("WrittenAt = %v, want %v", got.WrittenAt, want)
+	}
+	if want := now.Add(time.Hour); !got.FiveHour.ResetsAt.Equal(want) {
+		t.Errorf("ResetsAt = %v, want %v", got.FiveHour.ResetsAt, want)
 	}
 }

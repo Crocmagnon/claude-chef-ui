@@ -346,7 +346,8 @@ function quota(label, w, now) {
   const q = el("div", "quota");
   const head = el("div", "quota-head");
   head.append(el("span", "", label), el("span", "pct", formatPercent(w.usedPercent)));
-  const bar = el("div", "bar" + (w.usedPercent >= 100 ? " full" : w.usedPercent >= 80 ? " high" : ""));
+  const shown = Math.round(w.usedPercent);
+  const bar = el("div", "bar" + (shown >= 100 ? " full" : shown >= 80 ? " high" : ""));
   const fill = el("span");
   fill.style.width = Math.min(100, Math.max(0, w.usedPercent)) + "%";
   bar.append(fill);
@@ -354,26 +355,43 @@ function quota(label, w, now) {
   return q;
 }
 
+// Une date illisible n'afficherait que « Invalid Date » et une remise à zéro passée ne dit plus rien
+// (comme côté serveur) : la fenêtre est écartée, et le bloc entier si l'horodatage de l'écriture
+// est illisible.
+const validWindow = (w, now) => w && Date.parse(w.resetsAt) > now;
+
 function renderUsage(u, now = Date.now()) {
+  if (!Number.isFinite(Date.parse(u.writtenAt))) {
+    $("usage").hidden = true;
+    return;
+  }
   const bars = [];
-  if (u.fiveHour) bars.push(quota("Session (5 h)", u.fiveHour, now));
-  if (u.sevenDay) bars.push(quota("Semaine", u.sevenDay, now));
+  if (validWindow(u.fiveHour, now)) bars.push(quota("Session (5 h)", u.fiveHour, now));
+  if (validWindow(u.sevenDay, now)) bars.push(quota("Semaine", u.sevenDay, now));
   $("usage-bars").replaceChildren(...bars);
   $("usage-age").textContent = usageAge(u.writtenAt, now);
   $("usage").classList.toggle("stale", usageStale(u.writtenAt, now));
   $("usage").hidden = bars.length === 0;
 }
 
-// Une erreur réseau ou serveur laisse le bloc tel quel : pas de bruit pour une donnée accessoire.
+// Sur erreur réseau ou serveur, le dernier snapshot est re-rendu : l'âge et le grisé avancent, sans
+// bruit pour une donnée accessoire.
+let lastUsage = null;
 async function refreshUsage() {
   try {
     const r = await fetch("/api/usage");
     if (r.status === 204) {
+      lastUsage = null;
       $("usage").hidden = true;
     } else if (r.ok) {
-      renderUsage(await r.json());
+      lastUsage = await r.json();
+      renderUsage(lastUsage);
+    } else if (lastUsage) {
+      renderUsage(lastUsage);
     }
-  } catch (_) { /* bloc inchangé */ } finally {
+  } catch (_) {
+    if (lastUsage) renderUsage(lastUsage);
+  } finally {
     setTimeout(refreshUsage, 60000);
   }
 }
