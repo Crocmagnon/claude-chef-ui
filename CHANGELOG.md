@@ -6,6 +6,8 @@
   les déplie affiche le nombre de sessions non terminées, chef compris : « Sessions (3) ».
 - Le tableau affiche les rappels du chef (`chef-board chef set --reminders …`) sous son mot,
   liens cliquables ; rien quand il n'y en a pas.
+- Les heures du transcript (messages, appels d'outils, messages entre sessions) sont en heure
+  de Paris, quel que soit le fuseau du navigateur, comme le reste de la page.
 
 ## v0.5.0 - 2026-12-04
 

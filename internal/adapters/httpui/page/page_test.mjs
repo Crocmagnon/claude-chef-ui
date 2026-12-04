@@ -1589,3 +1589,11 @@ test("tableau : les rappels du chef s'affichent sous son mot, liens cliquables",
   assert.equal(shown({ word: "Mot" }).length, 0);
   assert.equal(shown({ word: "Mot", reminders: " \n " }).length, 0);
 });
+
+test("transcript : les heures sont celles de Paris, quel que soit le fuseau du navigateur", () => {
+  const p = transcriptPage();
+  p.send({ kind: "user", at: "2026-12-04T22:15:30Z", text: "u" });
+  p.send(tools(call("Bash")));
+  const times = descendants(p.byId.transcript, "time").map((n) => n.textContent);
+  assert.deepEqual(times, ["23:15:30", "11:00:00"]);
+});
