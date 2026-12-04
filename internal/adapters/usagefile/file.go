@@ -51,6 +51,9 @@ func (f *File) Read(context.Context) (usage.Snapshot, error) {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return usage.Snapshot{}, fmt.Errorf("%s : %w", f.path, err)
 	}
+	if raw.WrittenAt <= 0 {
+		return usage.Snapshot{}, fmt.Errorf("%s : written_at absent", f.path)
+	}
 	now := f.now()
 	snap := usage.Snapshot{
 		FiveHour:  f.window(raw.RateLimits.FiveHour, now),

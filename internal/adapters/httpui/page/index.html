@@ -321,18 +321,18 @@ function age(iso, now = Date.now()) {
 const STALE_AFTER_MS = 30 * 60 * 1000;
 const PARIS_DAY = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", year: "numeric", month: "numeric", day: "numeric" });
 const PARIS_TIME = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
-const PARIS_WEEKDAY = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "short" });
+const PARIS_DATE = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "2-digit", month: "2-digit" });
 
 function formatPercent(p) {
   return Math.round(p) + " %";
 }
 
-// Heure de remise à zéro en heure de Paris ; le jour s'ajoute s'il diffère d'aujourd'hui.
+// Heure de remise à zéro en heure de Paris ; le jour et la date s'ajoutent s'ils diffèrent d'aujourd'hui.
 function formatReset(iso, now = Date.now()) {
   const d = new Date(iso);
   const time = PARIS_TIME.format(d);
   if (PARIS_DAY.format(d) === PARIS_DAY.format(now)) return time;
-  return PARIS_WEEKDAY.format(d) + " " + time;
+  return PARIS_DATE.format(d) + " " + time;
 }
 
 function usageAge(iso, now = Date.now()) {

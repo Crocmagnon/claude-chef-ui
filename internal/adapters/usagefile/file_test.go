@@ -106,3 +106,11 @@ func TestReadInvalidJSON(t *testing.T) {
 		t.Errorf("err = %v, want une erreur ordinaire", err)
 	}
 }
+
+func TestReadMissingWrittenAt(t *testing.T) {
+	f := write(t, fmt.Sprintf(`{"rate_limits": {"five_hour": %s}}`, window(7, now.Add(time.Hour))))
+	_, err := f.Read(context.Background())
+	if err == nil || errors.Is(err, usage.ErrNoUsage) {
+		t.Errorf("err = %v, want une erreur ordinaire", err)
+	}
+}

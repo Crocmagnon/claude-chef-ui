@@ -207,8 +207,10 @@ test("quotas : remise à zéro en heure de Paris, avec le jour s'il diffère", (
   const f = usageFns().get("formatReset");
   assert.equal(f("2026-12-04T13:30:00Z", NOW), "14:30");
   // 23:30 UTC est déjà le lendemain à Paris.
-  assert.equal(f("2026-12-04T23:30:00Z", NOW), "sam. 00:30");
-  assert.equal(f("2026-12-06T08:00:00Z", NOW), "dim. 09:00");
+  assert.equal(f("2026-12-04T23:30:00Z", NOW), "sam. 05/12 00:30");
+  assert.equal(f("2026-12-06T08:00:00Z", NOW), "dim. 06/12 09:00");
+  // Même jour de semaine, une semaine plus tard : la date lève l'ambiguïté.
+  assert.equal(f("2026-12-11T08:00:00Z", NOW), "ven. 11/12 09:00");
 });
 
 test("quotas : âge de la donnée", () => {
@@ -247,8 +249,10 @@ test("quotas : donnée ancienne grisée, barre à largeur du pourcentage", () =>
 test("quotas : 204 masque le bloc, une erreur le laisse tel quel", async () => {
   const body = JSON.stringify({ fiveHour: { usedPercent: 10, resetsAt: new Date(Date.now() + 3600e3).toISOString() }, sevenDay: null, writtenAt: new Date().toISOString() });
   const p = page([ok("[]")], "", ok(body));
+  p.get("$")("usage").hidden = true;
   await p.tick();
   assert.equal(p.byId.usage.hidden, false);
+  assert.ok(p.byId["usage-bars"].hasChildNodes());
   const q = page([ok("[]")]);
   q.get("$")("usage").hidden = false;
   await q.tick();

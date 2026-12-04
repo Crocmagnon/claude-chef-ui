@@ -186,7 +186,7 @@ func TestSecurityHeaders(t *testing.T) {
 		"Referrer-Policy":         "no-referrer",
 		"X-Content-Type-Options":  "nosniff",
 	}
-	h := New(&fakeLister{}, &fakeTranscripts{}, nil, 300)
+	h := New(&fakeLister{}, &fakeTranscripts{}, &fakeUsage{err: usage.ErrNoUsage}, 300)
 	for _, c := range []struct {
 		target string
 		header map[string]string
@@ -194,6 +194,7 @@ func TestSecurityHeaders(t *testing.T) {
 	}{
 		{"/", nil, http.StatusOK},
 		{"/api/sessions", nil, http.StatusOK},
+		{"/api/usage", nil, http.StatusNoContent},
 		{"/api/sessions/" + validID + "/transcript", nil, http.StatusOK},
 		{"/api/sessions", map[string]string{"Origin": "https://evil.example"}, http.StatusForbidden},
 		{"/api/sessions/nope/transcript", nil, http.StatusBadRequest},
