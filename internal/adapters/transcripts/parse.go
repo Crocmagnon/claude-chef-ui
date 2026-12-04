@@ -19,9 +19,9 @@ const (
 //   - CSI (couleurs…) ;
 //   - nF (intermédiaires puis finale : tput sgr0 donne ESC ( B), Fp et Fe (ESC =, ESC 7, ST
 //     orphelin ESC \…). Un ESC devant une espace ou une ponctuation de 0x20 à 0x2F forme une
-//     séquence nF et mange le caractère suivant, comme dans un terminal ; Fs (ESC suivi d'une
-//     minuscule) est exclu : la minuscule reste ;
-//   - tout autre ESC, isolé ou malformé, seul.
+//     séquence nF et mange le caractère suivant, comme dans un terminal ; Fs (ESC suivi d'un
+//     caractère de 0x60 à 0x7E, dont les minuscules) est exclu : ce caractère reste ;
+//   - tout autre ESC, isolé, seul (un CSI malformé perd ESC [ par la branche Fe).
 var ansiEscape = regexp.MustCompile(`\x1b(?:\][^\x07\x1b\n]*(?:\x07|\x1b\\)?|\[[0-?]*[ -/]*[@-~]|[ -/]+[0-~]|[0-_])?`)
 
 func stripEscapes(s string) string {
