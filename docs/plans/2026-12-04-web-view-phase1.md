@@ -200,7 +200,7 @@ ne sont pas documentées en entier, un type fermé casserait à la première nou
 - [x] **Étape 5 : implémenter** `ParseSessionID` (`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`),
   `ParseShortID` (`^([0-9a-f]{8})?$`) et `Sort` (`slices.SortStableFunc`).
 - [x] **Étape 6 :** `mise run lint` et `mise run test` → verts ; CI verte sur la PR.
-- [ ] **Étape 7 :** commit, PR en brouillon, prête après relecture.
+- [x] **Étape 7 :** commit, PR en brouillon, prête après relecture.
 
 ### Tâche 1.2 : adaptateur `claudecli`
 

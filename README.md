@@ -11,7 +11,7 @@ go build -o claude-chef-ui ./cmd/claude-chef-ui
 ./claude-chef-ui -socket "$XDG_RUNTIME_DIR/claude-chef-ui/ui.sock"
 ```
 
-(Le binaire arrive avec la tâche 1.5 du plan.)
+(Le binaire arrive avec la tâche 1.4 du plan.)
 
 ## Développement
 

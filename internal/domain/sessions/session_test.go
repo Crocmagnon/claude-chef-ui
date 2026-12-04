@@ -58,9 +58,11 @@ func TestSort(t *testing.T) {
 		{Name: "busy", Status: "busy", StartedAt: now.Add(-2 * time.Hour)},
 		{Name: "waiting", Status: "waiting", StartedAt: now.Add(-3 * time.Hour)},
 		{Name: "done ancienne", State: "done", StartedAt: now.Add(-24 * time.Hour)},
+		{Name: "foo", Status: "foo", StartedAt: now.Add(-4 * time.Hour)},
+		{Name: "busy récente", Status: "busy", StartedAt: now},
 	}
 	sessions.Sort(in)
-	want := []string{"waiting", "busy", "idle", "done récente", "done ancienne"}
+	want := []string{"waiting", "busy récente", "busy", "idle", "foo", "done récente", "done ancienne"}
 	for i, s := range in {
 		if s.Name != want[i] {
 			t.Errorf("position %d : got %q, want %q", i, s.Name, want[i])

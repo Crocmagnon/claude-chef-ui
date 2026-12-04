@@ -19,6 +19,7 @@ var (
 // SessionID est un UUID en minuscules, 36 caractères.
 type SessionID string
 
+// ParseSessionID accepte un UUID en minuscules.
 func ParseSessionID(s string) (SessionID, error) {
 	if !sessionIDRe.MatchString(s) {
 		return "", fmt.Errorf("identifiant de session invalide : %q", s)
@@ -30,6 +31,7 @@ func ParseSessionID(s string) (SessionID, error) {
 // pour une session interactive.
 type ShortID string
 
+// ParseShortID accepte 8 caractères hexadécimaux minuscules, ou "" (session interactive).
 func ParseShortID(s string) (ShortID, error) {
 	if !shortIDRe.MatchString(s) {
 		return "", fmt.Errorf("identifiant court invalide : %q", s)
