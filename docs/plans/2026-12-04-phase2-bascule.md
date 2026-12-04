@@ -1276,6 +1276,15 @@ lui-même : la suite de `phase2-build` le lui redemande une fois, directement da
 accord relayé, même par cette passation, ne compte pas) ; une autre session de la vue web
 seulement quand Gabriel le lui dit. Ne pas l'étendre. Une fois l'accord redonné, plus de point
 `approval` pour ces gestes.
+**Version épinglée dans dotfiles** (`.chezmoidata/claude-chef-ui.yaml`, `claudeChefUi.version` ;
+`later/vue-web-version-dotfiles`, `notes/chezmoi-apply-piege`) : elle suit les déploiements locaux
+qui changent le schéma de la base. Sinon, le prochain `chezmoi apply` complet (le script
+`run_onchange_after_claude-chef-ui.sh.tmpl` repart dès que son hash change, par exemple après
+dotfiles#19) réinstalle l'ancienne version par-dessus le build local et redémarre le serveur :
+l'ancien binaire refuse la base migrée et la page tombe. Donc, après un tel déploiement : PR de
+version (CHANGELOG), tag annoté sur le commit de fusion, PR dotfiles qui monte la version
+(Gabriel fusionne), puis `chezmoi apply`. D'ici là, aucun `chezmoi apply` complet. Au 04/12 au
+soir : base v3 déployée (`ac290fb`), version épinglée `v0.3.0`, `v0.4.0` en cours (#50).
 Procédure (avec socket, jusqu'au serveur sans Caddy, Tâche 2.12, qui la change) : prendre
 `resources/chef-ui-local` ; `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go
 install ./cmd/claude-chef-ui ./cmd/chef-board` ; **`chef-board list chef >/dev/null` puis
