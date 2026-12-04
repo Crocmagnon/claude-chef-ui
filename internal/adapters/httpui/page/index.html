@@ -202,6 +202,25 @@ header {
   overflow-wrap: anywhere;
   color: var(--text);
 }
+.ev .text.md { white-space: normal; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol, .md blockquote, .md pre { margin: .6em 0; }
+.md h4 { margin: .9em 0 .4em; font-size: 1.08em; font-weight: 700; }
+.md ul, .md ol { padding-left: 1.6em; }
+.md li > ul, .md li > ol { margin: 0; }
+/* code et pre ont la police monospace du navigateur, ils n'héritent pas de .ev .text. */
+.md code, .md pre { font-family: var(--mono); }
+.md blockquote { padding-left: .8em; border-left: 3px solid var(--surface1); color: var(--subtext1); }
+.md blockquote p { margin: .3em 0; }
+.md code { padding: .05em .3em; border-radius: 4px; background: var(--surface0); }
+.md pre {
+  padding: .6rem .8rem;
+  border-radius: 8px;
+  background: var(--mantle);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .ev.user .label { color: var(--lavender); }
 .ev.user .text {
   padding: .7rem .9rem;
@@ -386,8 +405,10 @@ function note(text) {
   append(el("p", "note", text));
 }
 
-// hasContent : le transcript affiche déjà des messages ; placeholder : la note « Pas encore ».
+// Les événements dont l'id SSE ne désigne pas une position dans le fichier.
 const NO_OFFSET = new Set(["reset", "truncated", "missing"]);
+
+// hasContent : le transcript affiche déjà des messages ; placeholder : la note « Pas encore ».
 let hasContent = false;
 let placeholder = null;
 
@@ -395,6 +416,212 @@ function clearView() {
   view.replaceChildren();
   hasContent = false;
   placeholder = null;
+}
+
+// Markdown restreint des messages user et assistant : paragraphes, titres, blocs de code, listes
+// imbriquées, citations, code en ligne, gras, italique. Le reste reste du texte. Le résultat est
+// construit nœud par nœud : le texte n'est jamais interprété comme du HTML.
+const FENCE = /^ *```/;
+const FENCE_END = /^ *```\s*$/;
+const HEADING = /^#{1,6} +/;
+const ITEM = /^(\s*)(?:[-*+]|(\d+)\.) (.*)$/;
+const QUOTE = /^>(?: |$)/;
+// Règle horizontale : reste du texte, ce n'est pas un élément de liste.
+const RULE = /^ *([-*_])(?: *\1){2,} *$/;
+const isItem = (l) => ITEM.test(l) && !RULE.test(l);
+const PUNCT = /[!-/:-@[-`{-~]/;
+const WORD = /[\p{L}\p{N}_]/u;
+const LINK = /\[([^[\]\n]*)\]\(([^()\s]*)\)/y;
+const isBlockStart = (l) => FENCE.test(l) || HEADING.test(l) || isItem(l) || QUOTE.test(l);
+
+// Cherche le délimiteur fermant d, à partir de from (le contenu n'est jamais vide), en sautant
+// échappements et code en ligne.
+function findClose(t, from, d) {
+  for (let k = from; k < t.length; k++) {
+    if (t[k] === "\\") { k++; continue; }
+    if (t[k] === "`") {
+      const j = t.indexOf("`", k + 1);
+      if (j > k + 1) k = j;
+      continue;
+    }
+    // Un lien est sauté en entier, comme dans inline : sinon le mémo de inline change le résultat.
+    if (t[k] === "[" || (t[k] === "!" && t[k + 1] === "[")) {
+      LINK.lastIndex = t[k] === "!" ? k + 1 : k;
+      if (LINK.exec(t)) {
+        k = LINK.lastIndex - 1;
+        continue;
+      }
+    }
+    if (d === "*" && t.startsWith("**", k)) { k++; continue; }
+    if (!t.startsWith(d, k) || k === from || /\s/.test(t[k - 1])) continue;
+    if (d === "_" && k + 1 < t.length && WORD.test(t[k + 1])) continue;
+    return k;
+  }
+  return -1;
+}
+
+function inline(parent, t) {
+  // Délimiteurs déjà cherchés sans succès : les fermants possibles ne font que diminuer, inutile de
+  // relire toute la ligne pour chaque ouvrant.
+  const none = {};
+  let buf = "";
+  const flush = () => {
+    if (buf) parent.append(document.createTextNode(buf));
+    buf = "";
+  };
+  let i = 0;
+  while (i < t.length) {
+    const c = t[i];
+    if (c === "\\" && i + 1 < t.length && PUNCT.test(t[i + 1])) {
+      buf += t[i + 1];
+      i += 2;
+      continue;
+    }
+    if (c === "`") {
+      const j = t.indexOf("`", i + 1);
+      if (j > i + 1) {
+        flush();
+        parent.append(el("code", "", t.slice(i + 1, j)));
+        i = j + 1;
+        continue;
+      }
+    }
+    if (c === "_" && t[i + 1] === "_") {
+      buf += "__";
+      i += 2;
+      continue;
+    }
+    if (c === "*" || c === "_") {
+      const d = c === "*" && t[i + 1] === "*" ? "**" : c;
+      const start = i + d.length;
+      const opens = start < t.length && !/\s/.test(t[start]) && (c === "*" || i === 0 || !WORD.test(t[i - 1]));
+      const j = opens && !none[d] ? findClose(t, start, d) : -1;
+      if (opens && j < 0) none[d] = true;
+      if (j >= 0) {
+        flush();
+        const e = el(d === "**" ? "strong" : "em");
+        inline(e, t.slice(start, j));
+        parent.append(e);
+        i = j + d.length;
+        continue;
+      }
+      if (d === "**") {
+        buf += d;
+        i = start;
+        continue;
+      }
+    }
+    if (c === "[" || (c === "!" && t[i + 1] === "[")) {
+      const at = c === "!" ? i + 1 : i;
+      LINK.lastIndex = at;
+      const m = LINK.exec(t);
+      if (m) {
+        // Lu avant la récursion : l'appel imbriqué réutilise LINK et remet lastIndex à 0.
+        const end = LINK.lastIndex;
+        if (c === "!") {
+          buf += t.slice(i, end);
+        } else {
+          flush();
+          inline(parent, m[1]);
+          buf += " (" + m[2] + ")";
+        }
+        i = end;
+        continue;
+      }
+    }
+    buf += c;
+    i++;
+  }
+  flush();
+}
+
+// Lignes d'un même paragraphe, séparées par un <br>.
+function paragraph(lines) {
+  const p = el("p");
+  lines.forEach((l, i) => {
+    if (i > 0) p.append(el("br"));
+    inline(p, l);
+  });
+  return p;
+}
+
+function renderMarkdown(text) {
+  const out = document.createDocumentFragment();
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.trim() === "") {
+      i++;
+    } else if (FENCE.test(line)) {
+      // Une clôture indentée (dans un élément de liste) retire son indentation à chaque ligne.
+      const indent = new RegExp("^ {0," + line.indexOf("`") + "}");
+      const code = [];
+      for (i++; i < lines.length && !FENCE_END.test(lines[i]); i++) code.push(lines[i].replace(indent, ""));
+      i++;
+      out.append(el("pre", "", code.join("\n")));
+    } else if (HEADING.test(line)) {
+      const h = el("h4");
+      inline(h, line.replace(HEADING, ""));
+      out.append(h);
+      i++;
+    } else if (QUOTE.test(line)) {
+      const quote = el("blockquote");
+      let para = [];
+      for (; i < lines.length && QUOTE.test(lines[i]); i++) {
+        const l = lines[i].replace(/^> ?/, "");
+        if (l.trim() !== "") {
+          para.push(l);
+        } else if (para.length) {
+          quote.append(paragraph(para));
+          para = [];
+        }
+      }
+      if (para.length) quote.append(paragraph(para));
+      out.append(quote);
+    } else if (isItem(line)) {
+      // Une pile de niveaux : un élément plus indenté que le précédent ouvre une liste dans celui-ci,
+      // un élément moins indenté referme les niveaux plus profonds.
+      const levels = [];
+      const open = (parent, indent, start) => {
+        const list = el(start === undefined ? "ul" : "ol");
+        if (start !== undefined) list.setAttribute("start", start);
+        parent.append(list);
+        levels.push({ indent, ordered: start !== undefined, list, item: null });
+      };
+      for (; i < lines.length && lines[i].trim() !== "" && !FENCE.test(lines[i]) && !HEADING.test(lines[i]) && !QUOTE.test(lines[i]); i++) {
+        const m = isItem(lines[i]) ? ITEM.exec(lines[i]) : null;
+        if (!m) {
+          const item = levels[levels.length - 1].item;
+          item.append(el("br"));
+          inline(item, lines[i].trimStart());
+          continue;
+        }
+        const indent = m[1].length;
+        const ordered = m[2] !== undefined;
+        while (levels.length > 1 && indent < levels[levels.length - 1].indent) levels.pop();
+        let top = levels[levels.length - 1];
+        if (!top) {
+          open(out, indent, m[2]);
+        } else if (indent > top.indent) {
+          open(top.item, indent, m[2]);
+        } else if (ordered !== top.ordered) {
+          if (levels.length === 1) break;
+          levels.pop();
+          open(levels[levels.length - 1].item, indent, m[2]);
+        }
+        top = levels[levels.length - 1];
+        top.item = el("li");
+        top.list.append(top.item);
+        inline(top.item, m[3]);
+      }
+    } else {
+      const para = [];
+      for (; i < lines.length && lines[i].trim() !== "" && (para.length === 0 || !isBlockStart(lines[i])); i++) para.push(lines[i]);
+      out.append(paragraph(para));
+    }
+  }
+  return out;
 }
 
 function showEvent(ev) {
@@ -428,7 +655,13 @@ function showEvent(ev) {
   label.append(el("span", "", KIND[ev.kind] || ev.kind));
   if (ev.at) label.append(el("span", "time", new Date(ev.at).toLocaleTimeString("fr-FR")));
   div.append(label);
-  div.append(el("pre", "text", ev.text || ""));
+  if (ev.kind === "user" || ev.kind === "assistant") {
+    const body = el("div", "text md");
+    body.append(renderMarkdown(ev.text || ""));
+    div.append(body);
+  } else {
+    div.append(el("pre", "text", ev.text || ""));
+  }
   append(div);
 }
 

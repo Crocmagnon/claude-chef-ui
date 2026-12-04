@@ -1,6 +1,7 @@
 package httpui
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -31,6 +32,8 @@ type fakeTranscripts struct {
 	events []sessions.Event
 	err    error
 	block  bool
+	// release, s'il est non nul, retient Follow jusqu'à sa fermeture.
+	release chan struct{}
 
 	mu   sync.Mutex
 	opts []sessions.FollowOptions
@@ -40,6 +43,13 @@ func (f *fakeTranscripts) Follow(ctx context.Context, _ sessions.SessionID, opt 
 	f.mu.Lock()
 	f.opts = append(f.opts, opt)
 	f.mu.Unlock()
+	if f.release != nil {
+		select {
+		case <-f.release:
+		case <-ctx.Done():
+			return nil
+		}
+	}
 	if f.err != nil {
 		return f.err
 	}
@@ -150,7 +160,7 @@ func TestForeignOriginRefused(t *testing.T) {
 func TestOriginComparisonIsASCIIOnly(t *testing.T) {
 	h := New(&fakeLister{}, &fakeTranscripts{}, 300)
 	for origin, want := range map[string]int{
-		"https://Kobo.lan:8743":      http.StatusOK,
+		"https://Kobo.lan:8743": http.StatusOK,
 		"https://Kobo.lan:8743": http.StatusForbidden, // signe Kelvin, qui se replie en « k »
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/api/sessions", nil)
@@ -257,6 +267,36 @@ func TestTranscriptHeadersBeforeEvents(t *testing.T) {
 	}
 	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
 		t.Errorf("Content-Type %q", ct)
+	}
+}
+
+func TestTranscriptOpensWithComment(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(New(&fakeLister{}, &fakeTranscripts{release: release}, 300))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/sessions/"+validID+"/transcript", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("en-têtes non reçus : %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	r := bufio.NewReader(resp.Body)
+	var got string
+	for range 2 {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			t.Fatalf("commentaire non reçu avant la libération de Follow : %v (reçu %q)", err, got)
+		}
+		got += line
+	}
+	close(release)
+	if got != ": ouvert\n\n" {
+		t.Errorf("début du flux %q", got)
 	}
 }
 

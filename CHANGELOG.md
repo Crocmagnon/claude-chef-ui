@@ -4,6 +4,13 @@
 
 - Le transcript montre aussi les messages tapés pendant un tour (mis en file) et les points
   d'étape de l'assistant (blocs `thinking` affichés par le terminal), qui manquaient.
+- Les messages de l'utilisateur et de Claude sont rendus en markdown : paragraphes, titres, blocs de
+  code, listes imbriquées, citations, code en ligne, gras et italique. Les liens s'affichent en
+  texte, le HTML reste du texte et les autres lignes du transcript ne changent pas.
+- Le flux d'un transcript s'ouvre par un commentaire `: ouvert`, pour que le client voie la
+  connexion établie sans attendre le premier événement (hypothèse sur le délai « reconnexion… »).
+- Après un `reset` ou un `truncated`, la page ne reprend plus le flux à l'ancien offset (bug de
+  la v0.1.0).
 - Suites de relecture : `claude agents` est tué dès que sa sortie dépasse la borne (même s'il ignore
   SIGPIPE) et l'erreur n'est plus masquée par le délai ; une réouverture impossible du transcript
   remplacé n'arrête plus le suivi ; l'origine est comparée sans tenir compte de la casse ; la page
