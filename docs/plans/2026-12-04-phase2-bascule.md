@@ -913,6 +913,10 @@ migré ; ces points attendent jusque-là) :
 - Résumés d'outils vides (154 constatés : outils MCP à tableaux, `AskUserQuestion`).
 - `a_https://x` devient un lien.
 - Sous-agent relancé (`revivedAt` et `finished`) : peut-être caché à tort, à constater.
+- Page à 400 px : `main { min-height: 85vh }` laisse un panneau vide sous un transcript court.
+- Sous-agents en cours dans l'en-tête du transcript (comme la maquette v2).
+- Heures du transcript en heure de Paris par `parisTime` (`timeOf` et l'étiquette d'un message
+  dans `showEvent`, aujourd'hui `toLocaleTimeString`, au fuseau du navigateur).
 
 ## Après la phase 2
 
