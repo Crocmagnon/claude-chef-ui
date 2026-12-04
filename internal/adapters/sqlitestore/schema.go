@@ -372,6 +372,8 @@ type stepRow struct {
 	board.ProjectStep
 }
 
+// stepsT a une clé à deux colonnes (project_id, id), contre la règle de table : get et del n'y
+// valent rien ; on ne la lit et ne l'écrit que par projet entier (all, where, put par projet).
 var stepsT = table[stepRow]{
 	name:  "project_steps",
 	cols:  []string{"project_id", "id", "title", "done", "rank"},
