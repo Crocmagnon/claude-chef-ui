@@ -156,7 +156,7 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 | 2.5 | Page : style, disposition B, barre latérale, carte de session | tests node, captures | fusionnée (#29) |
 | 2.6 | Page : le tableau | tests node, captures | fusionnée (#30) |
 | 2.7 | Essai de l'import sur une copie, `v0.3.0`, PR dotfiles | essai local, relecture de Gabriel | faite (#31, #32, tag `v0.3.0`, dotfiles#15) |
-| 2.8 | Bascule à la maison | Gabriel regarde la page | étapes 1 à 5 faites ; 6 (suppression de l'artifact) une semaine après |
+| 2.8 | Bascule à la maison | Gabriel regarde la page | étapes 1 à 5 faites ; 6 : artifact supprimé le 04/12, reste `dashboard.html` |
 | 2.9 | Bureau | essai avec Gabriel | |
 | 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | 2.10a fusionnée (#39), déployée ; 2.10b : #43 |
 
@@ -900,9 +900,9 @@ bascule ») :
   resources 3, later 20, notes 13, done 102, rules 16, meta 1), aucun document postérieur au gel
   à rejouer (`meta/chef` modifié pour la dernière fois à 18:34:26).
 - [x] **Étape 5 :** Gabriel regarde la page (point `trial`). L'artifact reste figé une semaine.
-- [ ] **Étape 6 :** une semaine après, sur le oui de Gabriel (point `approval`), suppression de
-  la page artifact puis de `~/.claude/chef/dashboard.html` (PR dotfiles si le fichier vient de
-  chezmoi), une à la fois.
+- [ ] **Étape 6 :** sur le oui de Gabriel (point `approval`), suppression de la page artifact
+  (faite le 04/12 au soir) puis de `~/.claude/chef/dashboard.html` (PR dotfiles si le fichier
+  vient de chezmoi), une à la fois.
 
 ### Tâche 2.9 : bureau
 
@@ -1099,8 +1099,8 @@ passation : `92c379c` (#38 à #41).
    proposée au chef pour après la 2.10.
 5. **2.9 bureau** (à partir du 07/12, section « Tâche 2.9 ») : attend la décision et la date de
    Gabriel.
-6. 2.8, étape 6 : supprimer l'artifact gelé une semaine après le gel, sur le oui de Gabriel.
-   D'ici là, ne plus y écrire (gelé depuis 2026-12-04T17:40:25Z, 18:40:25 à Paris).
+6. ~~2.8, étape 6 : supprimer l'artifact gelé~~ : supprimé le 04/12 au soir, sur le oui de
+   Gabriel.
 7. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
    sous `.claude/worktrees/agent-*` (13 au 04/12, `git worktree list`).
 
