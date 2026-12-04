@@ -456,10 +456,16 @@ h2 + .grp { margin-top: 0; }
   font-size: 12px;
   font-weight: 600;
 }
-.res { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 5px 0; font-size: 14px; overflow-wrap: anywhere; }
-.res .when { white-space: normal; }
-.res b { min-width: 0; }
-.res .chip { white-space: normal; overflow-wrap: anywhere; }
+.res { display: flex; gap: 4px 8px; align-items: center; padding: 5px 0; font-size: 14px; }
+.res b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.res .chip { flex: none; }
+summary.res { list-style: none; cursor: pointer; }
+summary.res::-webkit-details-marker { display: none; }
+summary.res:hover b { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+.res-item[open] > .res { flex-wrap: wrap; }
+.res-item[open] > .res b { white-space: normal; overflow-wrap: anywhere; }
+.res-item[open] > .res .chip { white-space: normal; overflow-wrap: anywhere; }
+.res-note { margin: 0 0 6px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .entry .when { max-width: 40%; white-space: normal; text-align: right; overflow-wrap: anywhere; }
 .folds { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0 1.6rem; }
 .fold > summary { padding: 6px 2px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
@@ -1212,13 +1218,22 @@ function pointCard(p) {
   return d;
 }
 
+// Une ligne par ressource, nom et pastille ; la file et la note se déplient au clic, comme sur
+// la page artifact d'avant la bascule.
 function resourceRow(r) {
-  const row = el("li", "res");
-  row.append(el("b", "", r.name || r.id));
-  row.append(el("span", "chip " + (r.holder ? "run" : "done"), r.holder || "libre"));
-  if (r.queue && r.queue.length) row.append(el("span", "when", "puis " + r.queue.join(", ")));
-  if (r.note) row.append(linkified("span", "when", r.note));
-  return row;
+  const li = el("li");
+  const queue = r.queue && r.queue.length ? "Puis : " + r.queue.join(", ") + "." : "";
+  const more = [queue, r.note || ""].filter(Boolean).join(" ");
+  const row = el(more ? "summary" : "div", "res");
+  row.append(el("b", "", r.name || r.id), el("span", "chip " + (r.holder ? "hold" : "done"), r.holder || "libre"));
+  if (!more) {
+    li.append(row);
+    return li;
+  }
+  const d = remembered(el("details", "res-item"), "res:" + r.id);
+  d.append(row, linkified("p", "res-note", more));
+  li.append(d);
+  return li;
 }
 
 // Un groupe de « Plus tard » replié ne montre que ses entrées datées.
@@ -1276,8 +1291,13 @@ function boardBody(now) {
   left.append(waiting, today);
 
   const right = el("div", "col");
-  const res = foldList("Ressources", board.resources, resourceRow);
-  if (res) right.append(res);
+  if (board.resources.length) {
+    const res = section("resources", "Ressources exclusives");
+    const list = el("ul", "lst");
+    list.append(...board.resources.map(resourceRow));
+    res.append(list);
+    right.append(res);
+  }
   const later = section("later", "Plus tard", "par projet");
   const groups = groupLater(board.later);
   for (const g of groups) laterGroup(later, g);

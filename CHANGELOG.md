@@ -12,8 +12,9 @@
   montre pas encore.
 - Le mot du chef porte son jour quand il n'est pas d'aujourd'hui : « le chef, hier 09:05 », puis
   « le chef, mer. 02/12 09:05 ».
-- Les ressources du tableau sont repliées, « Ressources (N) », comme les consignes et les notes,
-  au-dessus de « Plus tard ».
+- « Ressources exclusives », au-dessus de « Plus tard », toujours visible et compact comme sur
+  l'ancienne page artifact : une ligne par ressource, son nom et une pastille (qui la tient, ou
+  « libre ») ; un clic sur la ligne déplie la file d'attente et la note.
 - Chaque groupe de « Plus tard » est replié par défaut (« liseuses (4) ») et ne montre alors que
   ses entrées datées ; un clic sur le groupe le déplie.
 
