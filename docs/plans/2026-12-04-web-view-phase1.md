@@ -720,7 +720,7 @@ messages de Gabriel. Effectifs relevés sur les transcripts locaux le 04/12 :
 ## Handoff
 
 État au 04/12 vers 14 h 16 (Paris), écrit par la session chef-ui-3 avant sa passation (contexte
-long). Elle remplace la passation de chef-ui-2.
+long).
 
 **Fait par chef-ui-3.**
 - #11 (`811e598`) : tâche 1.6, quotas (`internal/domain/usage`, `internal/adapters/usagefile`,
@@ -744,9 +744,9 @@ long). Elle remplace la passation de chef-ui-2.
   message) ; accepté avec cette limite. Point `chef-ui-3-essai-quotas` fermé.
 - Firefox (1.7, étape 5) : markdown d'un vrai transcript bon, y compris `!` et `/` ;
   « reconnexion… » très bref après un restart : le fil ouvert de la 1.5 est clos.
-- **Reste** (1.8, étape 4, point `chef-ui-3-essai-firefox-balises`, à reprendre par la session
-  suivante) : Gabriel compare les fins de sous-agents (ligne « Outil » avec le résumé) au terminal,
-  une fois #15 fusionnée et déployée.
+- Point `chef-ui-3-essai-firefox-balises` fermé à la demande de Gabriel (markdown, `!` et `/`,
+  « reconnexion… » bons ; fins de sous-agents corrigées dans #15). 1.8, étape 4 : un coup d'œil de
+  Gabriel aux fins de sous-agents après le déploiement de #15 reste utile, sans point ouvert.
 
 **Déploiement local.** `95b2363` (branche de #15) tourne, installé depuis le worktree
 `.claude/worktrees/chef-ui` ; chezmoi a `v0.2.0`. Ressource `resources/chef-ui-local` du tableau
@@ -757,8 +757,16 @@ Règle inchangée : à chaque étape terminée (tests verts), `GOBIN=$HOME/.loca
 Gabriel pour ces redéploiements a été donné à chef-ui-3 : la session suivante le redemande dans
 sa propre session.
 
+**Pour démarrer.** Travailler dans le worktree `.claude/worktrees/chef-ui` (`git fetch` d'abord) :
+sur la branche de #15 (`tagged-lines-followups`) tant qu'elle n'est pas fusionnée, puis sur une
+branche neuve partie de `origin/main` par tâche ou par PR de suite. Vérifier avec `mise run lint`
+et `mise run test` (qui lance d'abord `mise run test-js`). Utiliser
+`superpowers:subagent-driven-development` ; le script `task-brief` ne reconnaît pas les titres
+« Tâche » : extraire le brief à la main (contraintes globales + section de la tâche).
+
 **Reste, dans l'ordre.**
-1. Après la fusion de #15 : redéployer `main`, essai de Gabriel ci-dessus, fermer le point.
+1. Après la fusion de #15 : redéployer `main` et dire à Gabriel de regarder les fins de
+   sous-agents (ligne « Outil » avec le résumé).
 2. Relecture finale de toute la phase par un sous-agent relecteur indépendant, sur le modèle le
    plus capable, avec le diff depuis `d6b8e1b` (commit initial) : correction, simplicité, DRY,
    abstractions inutiles. Une PR pour ce qu'elle trouve.
@@ -776,14 +784,33 @@ sa propre session.
 - Laissés : avertissement journalisé chaque minute si le fichier des quotas reste illisible ;
   `role="progressbar"` ; un prompt `task-notification` illisible donne `unknown` (comme `human`).
 
+**Décisions des passations précédentes (à ne pas rejouer).**
+- Une branche et une PR en brouillon par tâche ; corrections de relecture en commits séparés ; le
+  chef fusionne les PR de ce dépôt après sa relecture et une CI verte, Gabriel celles des dotfiles.
+- Le dépôt est public : aucun nom de session, cwd, id ou texte de transcript réel dans les commits
+  et les PR.
+- Le mot de passe n'apparaît jamais dans une commande : les vérifications authentifiées sont faites
+  par Gabriel. Ne jamais afficher le hash chiffré ni `caddy.env` rendu (pas de `chezmoi cat`/`diff`
+  sur lui, pas de `-v`, exclure `.secrets` des `git diff`/`show`).
+- Codelia : par son nom seulement (`"Codelia", monospace`), jamais de fichier, `@font-face` ni lien.
+  `code` et `pre` ne l'héritent pas : la règle `.md code, .md pre` est nécessaire.
+- `chezmoi apply`, unités systemd et tout ce qui touche la machine hors dépôt : accord direct de
+  Gabriel dans la session qui agit ; un accord relayé ne compte pas.
+- Toute modification du JS de la page passe par un test node (`mise run test-js`) et une relecture ;
+  un rendu se vérifie aussi dans Chromium sans interface (`chromium --headless=new --screenshot`
+  sur une copie de `index.html` qui appelle `showEvent`, hors dépôt).
+- Horodatages des points et lignes du tableau : prendre l'heure avec `date -u`.
+
+**Nits laissés des passations précédentes.** `thinkingDisplay` et `block.Thinking` restent décodés
+en types stricts (une forme inattendue fait échouer toute la ligne) ; un garde-fou de temps pour
+les tests de la page est écarté (la boucle est synchrone, le timeout de `node:test` ne
+l'interrompt pas).
+
 **Fils ouverts.**
 - Quand une session change d'id (par exemple `/model` sur une session d'arrière-plan), l'ancien
   transcript finit par une ligne `continued-in` et le nouveau fichier n'est créé qu'au premier
   échange suivant : entre les deux, la vue reste « en attente du transcript ». Suivre
   `continued-in` serait une évolution, non décidée par Gabriel.
-- Les décisions des passations précédentes restent valables (dépôt public, mot de passe jamais
-  dans une commande, Codelia par son nom, tests node et Chromium sans interface pour le JS,
-  horodatages avec `date -u`).
 
 Le registre local `.superpowers/sdd/2026-12-04-web-view-phase1-plans/progress.md` du worktree
 (non versionné) garde le détail des rulings et des relectures.
