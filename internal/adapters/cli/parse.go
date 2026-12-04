@@ -195,6 +195,14 @@ func Parse(args []string) (Command, error) {
 				}
 				i++
 				value = rest[i]
+				// "--word --checked" : la valeur oubliée avalerait l'option suivante.
+				if next, ok := strings.CutPrefix(value, "--"); ok {
+					next, _, _ = strings.Cut(next, "=")
+					if slices.Contains(sp.values, next) || slices.Contains(sp.bools, next) {
+						return fail("--%s attend une valeur, lu l'option %s ; pour une valeur qui commence par --, écris --%s=<valeur>",
+							name, value, name)
+					}
+				}
 			}
 			if _, dup := c.Values[name]; dup {
 				return fail("--%s donnée deux fois", name)
