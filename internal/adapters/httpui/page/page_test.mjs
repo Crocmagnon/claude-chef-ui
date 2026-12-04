@@ -45,7 +45,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }) {
       createElement: make,
       createDocumentFragment: () => make("#fragment"),
       createTextNode: (t) => new Text(t),
-      querySelectorAll: () => [],
+      querySelectorAll: (sel) => all.filter((n) => sel.startsWith(".") && (n.className || "").split(" ").includes(sel.slice(1))),
     },
     location: { hash },
     window: { addEventListener() {} },
@@ -793,14 +793,29 @@ test("tableau : le flux donne le nombre de points ouverts dans la pastille", asy
 test("tableau : un événement qui ne change pas les cartes ne les reconstruit pas (focus gardé)", async () => {
   const p = page([ok(`[${live}]`)]);
   await p.tick();
-  const board = (points, now) => ({ data: JSON.stringify({ points, sessions: [{ name: "x", state: "run", now }], resources: [], later: [], notes: [], done: [], rules: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
+  const board = (points, now) => ({ data: JSON.stringify({ points, sessions: [{ name: "x", state: "run", now, updatedAt: "2026-01-01T00:00:00Z" }], resources: [], later: [], notes: [], done: [], rules: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
   p.board.on.board(board([], "a"));
   const card = p.byId.live.children[0];
+  const [ageOfNow] = descendants(card, "age");
+  ageOfNow.textContent = "figé";
   p.board.on.board(board([{ id: "p", open: true }], "a"));
   assert.equal(p.byId["board-badge"].textContent, "1");
   assert.equal(p.byId.live.children[0], card);
+  // Reconstruction sautée : les âges avancent quand même.
+  assert.match(ageOfNow.textContent, /^\d+ j$/);
   p.board.on.board(board([{ id: "p", open: true }], "b"));
   assert.notEqual(p.byId.live.children[0], card);
+});
+
+test("cartes : un changement de sélection les reconstruit (aria-current)", async () => {
+  const p = page([ok(`[${live}]`)]);
+  await p.tick();
+  const card = p.byId.live.children[0];
+  assert.equal(card.attrs["aria-current"], "false");
+  p.get("location").hash = "#" + ID;
+  p.get("select")();
+  assert.notEqual(p.byId.live.children[0], card);
+  assert.equal(p.byId.live.children[0].attrs["aria-current"], "true");
 });
 
 test("vue : #tableau ou rien montre le tableau, un id ouvre le transcript", () => {
