@@ -419,7 +419,7 @@ function clearView() {
 }
 
 // Markdown restreint des messages user et assistant : paragraphes, titres, blocs de code, listes
-// à un niveau, citations, code en ligne, gras, italique. Le reste reste du texte. Le résultat est
+// imbriquées, citations, code en ligne, gras, italique. Le reste reste du texte. Le résultat est
 // construit nœud par nœud : le texte n'est jamais interprété comme du HTML.
 const FENCE = /^ *```/;
 const FENCE_END = /^ *```\s*$/;

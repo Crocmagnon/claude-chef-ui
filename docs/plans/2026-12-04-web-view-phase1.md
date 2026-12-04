@@ -606,9 +606,14 @@ pure `renderMarkdown(text)` du script de `index.html` rend un `DocumentFragment`
     espace (`3.14 est…` et `-x` restent du texte). Imbrication (retour de Gabriel sur le
     déploiement, 04/12) : un élément plus indenté que le précédent ouvre une liste dans celui-ci,
     à n'importe quelle profondeur ; un élément moins indenté referme les niveaux plus indentés
-    que lui ; ordonnées et non ordonnées se mêlent d'un niveau à
-    l'autre, et un changement de type au même niveau ouvre une nouvelle liste. Une liste ordonnée
-    garde son numéro de départ (`start`), les suivants se numérotent à la suite. Une ligne faite de trois `-`, `*` ou `_` ou plus, séparés
+    que lui ; ordonnées et non ordonnées se mêlent d'un niveau à l'autre, et un changement de type
+    au même niveau ouvre une nouvelle liste. Une liste ordonnée garde son numéro de départ
+    (`start`), les suivants se numérotent à la suite. Limites acceptées, à revoir à l'essai :
+    toute indentation plus grande imbrique, même plus étroite que le marqueur (`1. a\n  2. b`
+    imbrique, CommonMark non) ; un élément entre deux niveaux ouvre une liste sœur au lieu de
+    rejoindre la liste ouverte (en `ol`, la numérotation repart) ; une tabulation compte pour un
+    espace ; une clôture dans un élément imbriqué termine toute la liste, et les éléments suivants
+    repartent au premier niveau. Une ligne faite de trois `-`, `*` ou `_` ou plus, séparés
     ou non par des espaces (`* * *`, `---`), n'est pas un élément : elle reste du texte. Une ligne
     sans marqueur qui suit un élément, sans ligne
     vide, continue cet élément (un `<br>` la sépare) ; une ligne vide termine la liste.
