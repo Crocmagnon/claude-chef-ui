@@ -147,6 +147,23 @@ func TestForeignOriginRefused(t *testing.T) {
 	}
 }
 
+func TestOriginComparisonIsASCIIOnly(t *testing.T) {
+	h := New(&fakeLister{}, &fakeTranscripts{}, 300)
+	for origin, want := range map[string]int{
+		"https://Kobo.lan:8743":      http.StatusOK,
+		"https://Kobo.lan:8743": http.StatusForbidden, // signe Kelvin, qui se replie en « k »
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/sessions", nil)
+		req.Host = "kobo.lan:8743"
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("Origin %q : code %d, attendu %d", origin, rec.Code, want)
+		}
+	}
+}
+
 func TestSecurityHeaders(t *testing.T) {
 	want := map[string]string{
 		"Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'",

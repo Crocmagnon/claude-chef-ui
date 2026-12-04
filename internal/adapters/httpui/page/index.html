@@ -338,9 +338,9 @@ async function refreshList() {
     $("list-error").textContent = "";
     if (text !== listText) {
       sessions = body;
+      loaded = true;
       renderList();
       listText = text;
-      loaded = true;
     } else {
       updateAges();
     }
@@ -387,6 +387,7 @@ function note(text) {
 }
 
 // hasContent : le transcript affiche déjà des messages ; placeholder : la note « Pas encore ».
+const NO_OFFSET = new Set(["reset", "truncated", "missing"]);
 let hasContent = false;
 let placeholder = null;
 
@@ -454,9 +455,10 @@ function openStream() {
   es.onopen = () => { setConn("en direct", "live"); };
   es.onmessage = (e) => {
     if (source !== es) return;
-    if (e.lastEventId) lastId = e.lastEventId;
     let ev;
     try { ev = JSON.parse(e.data); } catch (_) { return; }
+    // Un événement sans id hérite de celui du précédent : seuls ceux du contenu en portent un vrai.
+    if (e.lastEventId && !NO_OFFSET.has(ev.kind)) lastId = e.lastEventId;
     showEvent(ev);
     if (ev.kind === "missing") scheduleOpen(5000, "en attente du transcript…");
   };

@@ -1,12 +1,18 @@
 [tools]
 go = "1.27"
 golangci-lint = "2.15.0"
+node = "26.12.0"
 
 [tasks.lint]
 description = "go vet et golangci-lint"
 run = "go vet ./... && golangci-lint run"
 
+[tasks.test-js]
+description = "Tests du script de la page (faux DOM, node --test)"
+run = "node --test internal/adapters/httpui/page/"
+
 [tasks.test]
-description = "Tests unitaires"
+description = "Tests unitaires Go et du script de la page"
 env = { CGO_ENABLED = "1" }
+depends = ["test-js"]
 run = "go test -race ./..."

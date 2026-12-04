@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -58,8 +57,7 @@ func guard(next http.Handler) http.Handler {
 		}
 		if origin := r.Header.Get("Origin"); origin != "" {
 			u, err := url.Parse(origin)
-			// ToLower et non EqualFold : le repli Unicode accepterait « localhoſt ».
-			if origin == "null" || err != nil || strings.ToLower(u.Host) != strings.ToLower(r.Host) { //nolint:staticcheck
+			if origin == "null" || err != nil || lowerASCII(u.Host) != lowerASCII(r.Host) {
 				http.Error(w, "origine refusée", http.StatusForbidden)
 				return
 			}
@@ -232,4 +230,16 @@ func (s *stream) pingEvery(ctx context.Context, cancel context.CancelFunc, d tim
 		}
 	})
 	return &wg
+}
+
+// lowerASCII met A–Z en minuscules et laisse le reste : le repli Unicode de strings.ToLower ou
+// EqualFold ferait passer « localhoſt » ou le signe Kelvin pour « localhost » et « k ».
+func lowerASCII(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
 }
