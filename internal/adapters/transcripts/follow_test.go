@@ -324,6 +324,38 @@ func TestFollowTruncatedWithPartialLineResets(t *testing.T) {
 	}
 }
 
+func TestFollowRotationReopenErrorIsTransient(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root ignore les permissions")
+	}
+	dir, path := setup(t, userLines(2))
+	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 10}, nil)
+	f.drain(t, 2)
+
+	tmp := path + ".new"
+	writeFile(t, tmp, userLines(3))
+	if err := os.Chmod(tmp, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-f.done:
+		t.Fatalf("le suivi s'est arrêté : %v", err)
+	case <-time.After(10 * testPoll):
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if e := f.next(t, 5*time.Second); e.Kind != "reset" {
+		t.Fatalf("attendu reset, reçu %+v", e)
+	}
+	if evs := f.drain(t, 3); evs[2].Text != "message 3" {
+		t.Fatalf("relecture attendue : %+v", evs)
+	}
+}
+
 func TestFollowReplacedFileResets(t *testing.T) {
 	dir, path := setup(t, userLines(2))
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 10}, nil)

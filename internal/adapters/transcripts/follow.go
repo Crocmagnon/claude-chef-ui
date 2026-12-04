@@ -73,24 +73,22 @@ func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.
 	}
 	ticker := time.NewTicker(poll)
 	defer ticker.Stop()
+	reopenWarned := false
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
 			if reason := rotation(path, info, t); reason != "" {
-				nf, err := os.Open(path)
-				if errors.Is(err, fs.ErrNotExist) {
+				nf, ninfo, err := reopen(path)
+				if err != nil {
+					if !errors.Is(err, fs.ErrNotExist) && !reopenWarned {
+						slog.Warn("réouverture du transcript impossible, nouvel essai au prochain tick", "session", id, "err", err)
+						reopenWarned = true
+					}
 					continue
 				}
-				if err != nil {
-					return err
-				}
-				ninfo, err := nf.Stat()
-				if err != nil {
-					_ = nf.Close()
-					return err
-				}
+				reopenWarned = false
 				slog.Warn("transcript tronqué ou remplacé, relecture depuis le début", "session", id, "raison", reason)
 				if err := emit(sessions.Event{Kind: "reset"}); err != nil {
 					_ = nf.Close()
@@ -109,6 +107,20 @@ func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.
 			}
 		}
 	}
+}
+
+// reopen ouvre path ; en cas d'erreur, aucun descripteur ne reste ouvert.
+func reopen(path string) (*os.File, os.FileInfo, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, nil, err
+	}
+	return f, info, nil
 }
 
 // rotation dit pourquoi le fichier n'est plus celui que t lit ("" s'il l'est encore). Un chemin
