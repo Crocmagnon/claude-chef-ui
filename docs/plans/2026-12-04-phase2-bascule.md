@@ -124,20 +124,22 @@ Une tâche = une branche `phase-2-N-<sujet>` et une PR dans ce dépôt (la 2.7 a
 dotfiles), relisible seule. Ordre et parallélisme :
 
 ```
-2.0 (liens cliquables, page seule, fusionnée avant la 2.5)
+2.0a (liens cliquables) ──► 2.0b (outils lisibles, messages entre sessions) ──► avant la 2.5
 2.1 ──► 2.2 ─────────────────────────┐
   └───► 2.3 ──► 2.4 ──► 2.5 ──► 2.6 ─┴─► 2.7 ──► 2.8 (bascule)
 2.9 (bureau, à partir du 07/12, à part)
 ```
 
-La 2.0 part tout de suite, à côté de la 2.1. La 2.2 vient aussitôt après la 2.1 (l'essai du mode
+La 2.0a part tout de suite, à côté de la 2.1, puis la 2.0b (même `index.html`) ; les deux sont
+fusionnées avant que la 2.5 ne commence. La 2.2 vient aussitôt après la 2.1 (l'essai du mode
 auto se fait tôt), en parallèle de la 2.3. La 2.4 suit la 2.3 (mêmes fichiers `httpui/server.go`
 et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`). Seul
 `CHANGELOG.md` peut entrer en conflit entre branches parallèles : rebaser.
 
 | Tâche | Livre | Vérifié par |
 |---|---|---|
-| 2.0 | URL brutes cliquables dans le transcript | tests node |
+| 2.0a | URL brutes cliquables dans le transcript | tests node |
+| 2.0b | Appels d'outils résumés et regroupés, messages entre sessions | tests Go et node, captures |
 | 2.1 | Domaine `board`, adaptateur `sqlitestore` (schéma, migrations, transactions, purge, sonde, ouverture paresseuse) | tests Go sur base temporaire |
 | 2.2 | CLI `chef-board` (commandes, import), essai du mode auto | tests de bout en bout, essai réel |
 | 2.3 | Serveur : `/api/board`, flux, purge, `-db`, police | tests `httptest` |
@@ -156,12 +158,12 @@ Tant que la bascule n'a pas eu lieu, la base locale ne contient que des données
 
 ---
 
-### Tâche 2.0 : URL brutes cliquables
+### Tâche 2.0a : URL brutes cliquables
 
 Demande de Gabriel (04/12, relayée par le chef, décidée) : une URL donnée telle quelle dans un
 message (l'URL d'une PR donnée par le chef, par exemple) doit s'ouvrir d'un clic, sans la
 sélectionner. Petite tâche, sans dépendance, faite tôt et fusionnée avant que la 2.5 ne commence
-(la 2.5 et la 2.6 refondent `index.html`) ; la 2.6 réutilise la fonction.
+(la 2.5 et la 2.6 refondent `index.html`) ; la 2.0b et la 2.6 réutilisent la fonction.
 
 **Fichiers :** modifier `internal/adapters/httpui/page/index.html`, `page_test.mjs`,
 `CHANGELOG.md`.
@@ -192,6 +194,106 @@ non fermée.
   vert) ; PR en brouillon `phase-2-0-links`, relecture indépendante, corrections en commits
   séparés, PR prête, rapport au chef ; redéploiement local après fusion, avec une ligne à Gabriel
   (cliquer l'URL d'une PR dans un transcript).
+
+### Tâche 2.0b : appels d'outils lisibles, messages entre sessions
+
+Demandes de Gabriel (04/12, relayées par le chef, décidées ; rendu exact au choix de la
+session) : aujourd'hui un appel d'outil ne montre que son nom (« → Bash »), un message envoyé par
+`SendMessage` aussi, et un message reçu d'une autre session n'apparaît pas du tout. Il veut :
+- pour chaque appel, une ligne qui dit ce qu'il fait, comme le terminal, et le détail complet
+  repliable ;
+- les messages reçus (expéditeur et texte) et envoyés (destinataire et texte), repliables s'ils
+  sont longs ;
+- piste qu'il a proposée, retenue : une suite d'appels entre deux messages se regroupe en une
+  ligne repliée « 9 outils : Bash ×6, Read ×3 » ; dépliée, une ligne de résumé par appel, chacune
+  dépliable pour le détail. Les messages entre sessions restent hors du groupe.
+
+Faite après la 2.0a, fusionnée avant la 2.5.
+
+**Fichiers :**
+- Modifier : `internal/domain/sessions/transcript.go` (`ToolCall`, champs et sortes),
+  `internal/adapters/transcripts/parse.go` (une ligne peut donner plusieurs événements, messages
+  reçus), `internal/adapters/transcripts/follow.go` (appel de `parseLine`),
+  `internal/adapters/httpui/server.go` (`eventJSON`), `page/index.html`, `page_test.mjs`,
+  `CHANGELOG.md`.
+- Créer : `internal/adapters/transcripts/tools.go` (`summarize`) ; test `tools_test.go`.
+- Tests modifiés : `parse_test.go`, `follow_test.go`, `server_test.go`.
+
+**Interfaces produites :**
+
+```go
+// sessions
+const (
+	KindPeerIn  EventKind = "peer-in"  // message reçu d'une autre session
+	KindPeerOut EventKind = "peer-out" // message envoyé par SendMessage
+)
+type ToolCall struct{ Name, Summary, Detail string }
+type Event struct {
+	// … champs existants …
+	Peer  string     // peer-in : expéditeur ; peer-out : destinataire
+	Tools []ToolCall // KindTool : un par appel de la ligne (vide pour « contexte compacté »)
+}
+// transcripts
+func parseLine(line []byte, offset int64) []sessions.Event // seul le dernier événement d'une ligne porte Offset (id SSE)
+func summarize(name string, input json.RawMessage) sessions.ToolCall
+```
+
+JSON : `{"kind":"tool","tools":[{"name","summary","detail"}]}`,
+`{"kind":"peer-in","peer":"chef","text":"…"}`, `{"kind":"peer-out","peer":"chef","text":"…"}`.
+
+Résumé (`Summary`, une ligne, au plus 160 caractères, coupé par « … ») :
+
+| Outil | Résumé |
+|---|---|
+| `Bash` | `description`, sinon première ligne de `command` |
+| `Read`, `Write`, `Edit`, `NotebookEdit` | `file_path` |
+| `Grep`, `Glob` | `pattern`, puis ` dans <path>` si donné |
+| `WebFetch` / `WebSearch` | `url` / `query` |
+| `Agent`, `Task` | `description`, puis ` (<subagent_type>)` si donné |
+| `Skill` / `ToolSearch` | `skill` / `query` |
+| `mcp__<serveur>__<outil>` | nom affiché `<serveur> · <outil>` ; résumé : jusqu'à trois arguments scalaires `clé=valeur`, valeurs coupées à 40 caractères |
+| autre | premier argument texte, sinon vide |
+
+`Detail` : pour `Bash`, la commande entière ; sinon l'entrée JSON indentée ; coupé à 8 Kio avec
+« … (tronqué) ». `SendMessage` ne donne pas d'appel d'outil mais un événement `peer-out` (`Peer` =
+`to`, `Text` = `message`) ; une ligne qui mêle `SendMessage` et d'autres outils donne, dans
+l'ordre, un événement `tool` par suite d'outils et un `peer-out` par message.
+
+Messages reçus (formes relevées le 04/12) : une ligne `user` à `isMeta: true` dont
+`origin.kind` vaut `peer`, ou une pièce jointe `queued_command` dont `origin.kind` vaut `peer` ;
+`Peer` = `origin.name` (à défaut `origin.from`) ; `Text` = le contenu de la balise
+`<cross-session-message …>…</cross-session-message>` du texte ou du `prompt`, à défaut
+`origin.body`. Les autres lignes `isMeta` restent masquées.
+
+Page : les événements `tool` consécutifs (rien d'autre entre eux) forment un groupe : une ligne
+repliée « N outils : Bash ×6, Read ×3 » (décompte par nom, du plus fréquent au moins fréquent),
+qui se met à jour en direct ; dépliée, une ligne `→ <nom> · <résumé>` par appel, chacune
+dépliable sur son détail dans un `<pre>`. Un appel seul s'affiche sans groupe, sur sa ligne
+dépliable. `peer-in` (« Message de <expéditeur> ») et `peer-out` (« Message à <destinataire> »)
+sont des blocs à part, texte rendu en markdown (avec `linkify`), repliés au-delà de 12 lignes ou
+1 200 caractères (6 premières lignes puis « Voir tout »). Tout passe par `textContent` et
+`createElement`.
+
+- [ ] **Étape 1 : relevé** sur les transcripts locaux (lecture seule, rien de copié dans le
+  dépôt) : nombre de messages reçus sous chaque forme, et si un même `origin.msg_id` apparaît
+  sous les deux formes. Si oui, le signaler au chef avant d'implémenter (affichage en double à
+  trancher) ; sinon continuer.
+- [ ] **Étape 2 : tests Go** (fixtures inventées) : `TestSummarize` (une ligne par outil du
+  tableau, dont MCP et un outil inconnu), `TestSummarizeDetailTruncated`,
+  `TestParseSendMessageIsPeerOut`, `TestParseMixedToolsAndSendMessage` (Bash, SendMessage, Read
+  dans une ligne → `tool`, `peer-out`, `tool`, seul le dernier porte `Offset`),
+  `TestParsePeerInUserLine`, `TestParsePeerInQueuedAttachment`, `TestParseOtherMetaHidden`,
+  `TestFollowResumeAfterMultiEventLine` (reprise à l'`Offset` sans doublon) ;
+  `TestTranscriptEventJSON` (`tools`, `peer`). Échec attendu.
+- [ ] **Étape 3 : implémenter** ; tests verts.
+- [ ] **Étape 4 : tests node** : trois `tool` de suite → un groupe « 3 outils : Bash ×2, Read
+  ×1 » replié ; un quatrième arrive → « 4 outils » ; un `peer-in` coupe le groupe et s'affiche
+  avec son expéditeur ; un appel seul sans groupe ; `peer-out` long replié avec « Voir tout ».
+  Implémenter ; `mise run test-js` vert.
+- [ ] **Étape 5 :** capture (méthode des contraintes globales) ; lint et tests ; CHANGELOG ;
+  PR en brouillon `phase-2-0b-tools-messages`, relecture indépendante, corrections en commits
+  séparés, PR prête, rapport au chef ; redéploiement local après fusion, avec une ligne à Gabriel
+  (ouvrir le transcript du chef : groupes d'outils, messages reçus et envoyés).
 
 ### Tâche 2.1 : domaine `board` et adaptateur `sqlitestore`
 
@@ -579,7 +681,7 @@ vivantes (`Live()`), triés par `startedAt` ; tableau vide sinon. Si `Running` r
 
 **Interfaces :**
 - Consomme : `/api/sessions` avec `subagents` (2.4), `/api/board` et son flux (2.3), la police,
-  `linkify` (2.0).
+  `linkify` (2.0a).
 - Produit (fonctions pures du script, testées par node, réutilisées par la 2.6) :
   ```js
   stateOf(agentSession, boardLine)   // → {key: "you"|"run"|"hold"|"done"|"idle"|"stopped", label: "t'attend"|"travaille"|"attend"|"finie"|"au repos"|"arrêtée"}
@@ -630,7 +732,7 @@ Rendu (d'après la maquette v2 et la conception, « La page ») :
 - Modifier : `internal/adapters/httpui/page/index.html`, `page_test.mjs`, `CHANGELOG.md`.
 
 **Interfaces :**
-- Consomme : `/api/board/stream` (2.3), les fonctions de la 2.5, `linkify` (2.0).
+- Consomme : `/api/board/stream` (2.3), les fonctions de la 2.5, `linkify` (2.0a).
 - Produit (fonctions pures testées) :
   ```js
   sortPoints(points)                 // priorité 1,2,3 puis non triés ; à égalité createdAt croissant
