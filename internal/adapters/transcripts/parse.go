@@ -167,7 +167,7 @@ func assistantEvents(blocks []block, showThinking bool, at time.Time) []sessions
 			text = append(text, b.Thinking)
 		case b.Type == "tool_use":
 			var msg struct{ To, Message string }
-			if b.Name == "SendMessage" && json.Unmarshal(b.Input, &msg) == nil {
+			if b.Name == "SendMessage" && json.Unmarshal(b.Input, &msg) == nil && msg.Message != "" {
 				flush()
 				evs = append(evs, sessions.Event{Kind: sessions.KindPeerOut, At: at, Peer: msg.To, Text: msg.Message})
 				continue

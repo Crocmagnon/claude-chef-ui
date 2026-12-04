@@ -156,6 +156,16 @@ func TestParseSendMessageIsPeerOut(t *testing.T) {
 	})
 }
 
+func TestParseSendMessageWithoutMessageIsTool(t *testing.T) {
+	line := `{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
+		`{"type":"tool_use","id":"t1","name":"SendMessage","input":{"to":"chef","message":""}}]}}`
+	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
+		{Kind: sessions.KindTool, At: at0, Tools: []sessions.ToolCall{
+			{Name: "SendMessage", Summary: "chef", Detail: "{\n  \"to\": \"chef\",\n  \"message\": \"\"\n}"},
+		}, Offset: 99},
+	})
+}
+
 func TestParseMixedToolsAndSendMessage(t *testing.T) {
 	line := `{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
 		`{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls","description":"Liste"}},` +
