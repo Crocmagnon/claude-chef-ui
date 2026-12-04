@@ -293,14 +293,17 @@ Règles de `parseLine`, d'après les transcripts réels (2.1.336) :
 
 | Ligne | Événement |
 |---|---|
-| `type` ≠ `user`/`assistant` (`system`, `attachment`, `api-request*`, `mode`, `custom-title`, `continued-in`…) | aucun |
+| `type` ≠ `user`/`assistant`/`attachment` (`system`, `api-request*`, `mode`, `custom-title`, `continued-in`…) | aucun |
+| `attachment` `queued_command` d'origine `human` (message tapé pendant un tour, sans ligne `user`) | `user`, texte de `prompt` (chaîne ou blocs `text`) |
+| autre `attachment` (`queued_command` d'origine `peer` ou `task-notification`, fichiers…) | aucun |
 | `user` avec `isMeta: true` ou `isVisibleInTranscriptOnly: true` | aucun |
 | `user` avec `isCompactSummary: true` | `tool`, texte `— conversation compactée —` |
 | `user`, `content` chaîne, ou blocs `text` | `user`, texte joint par `\n` |
 | `user`, seulement des blocs `tool_result` | aucun |
 | `assistant`, blocs `text` | `assistant`, texte |
 | `assistant`, seulement des blocs `tool_use` | `tool`, `→ <name>` par bloc, joints par `\n` |
-| `assistant`, seulement `thinking` | aucun |
+| `assistant`, `thinking` non vide avec `thinkingDisplay: "updates"` (le terminal l'affiche) | `assistant`, texte du bloc |
+| `assistant`, autre `thinking` (vide, ou `thinkingDisplay` autre que `updates`) | aucun |
 | blocs `text` vides | ignorés : une ligne qui n'a que du texte vide ne donne aucun événement ; texte vide + `tool_use` donne `tool` |
 | `user`/`assistant` dont `message.content` ne se décode ni en chaîne ni en blocs, ou ligne JSON invalide | `unknown` |
 

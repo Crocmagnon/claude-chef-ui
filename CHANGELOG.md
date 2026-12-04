@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Le transcript montre aussi les messages tapés pendant un tour (mis en file) et les points
+  d'étape de l'assistant (blocs `thinking` affichés par le terminal), qui manquaient.
 - Suites de relecture : `claude agents` est tué dès que sa sortie dépasse la borne (même s'il ignore
   SIGPIPE) et l'erreur n'est plus masquée par le délai ; une réouverture impossible du transcript
   remplacé n'arrête plus le suivi ; l'origine est comparée sans tenir compte de la casse ; la page
