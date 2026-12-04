@@ -384,22 +384,41 @@ function note(text) {
   append(el("p", "note", text));
 }
 
+// hasContent : le transcript affiche déjà des messages ; placeholder : la note « Pas encore ».
+let hasContent = false;
+let placeholder = null;
+
+function clearView() {
+  view.replaceChildren();
+  hasContent = false;
+  placeholder = null;
+}
+
 function showEvent(ev) {
+  if (ev.kind === "reset") {
+    clearView();
+    return;
+  }
+  if (ev.kind === "missing") {
+    clearView();
+    note("Pas encore de transcript.");
+    placeholder = view.lastChild;
+    return;
+  }
+  if (placeholder) {
+    placeholder.remove();
+    placeholder = null;
+  }
   switch (ev.kind) {
-    case "reset":
-      view.replaceChildren();
-      return;
     case "truncated":
-      note((ev.skipped || 0) + (view.hasChildNodes() ? " messages manqués pendant la coupure" : " messages non affichés"));
+      note((ev.skipped || 0) + (hasContent ? " messages manqués pendant la coupure" : " messages non affichés"));
       return;
     case "unknown":
+      hasContent = true;
       note("(format inconnu)");
       return;
-    case "missing":
-      view.replaceChildren();
-      note("Pas encore de transcript.");
-      return;
   }
+  hasContent = true;
   const div = el("div", "ev " + ev.kind);
   const label = el("div", "label");
   label.append(el("span", "", KIND[ev.kind] || ev.kind));
@@ -448,7 +467,7 @@ function select() {
   selected = location.hash.slice(1);
   closeStream();
   lastId = null;
-  view.replaceChildren();
+  clearView();
   setConn("");
   renderList();
   if (selected && !SESSION_ID.test(selected)) {
