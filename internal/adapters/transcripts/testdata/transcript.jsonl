@@ -13,4 +13,6 @@
 {"type":"user","timestamp":"2026-01-02T10:00:10Z","message":{"role":"user","content":42}}
 {"type":"assistant","timestamp":"2026-01-02T10:00:11Z","message":{"role":"assistant","content":{"x":1}}}
 {"type":"user","timestamp":"2026-01-02T10:00:12Z","message":{"role":"user","content":null}}
+{"type":"assistant","timestamp":"2026-01-02T10:00:13Z","isCompactSummary":true,"message":{"role":"assistant","content":"un vrai message"}}
+{"type":"assistant","timestamp":"2026-01-02T10:00:14Z","message":{"role":"assistant","content":[{"type":"text","text":""},{"type":"tool_use","name":"Bash"}]}}
 {ceci n'est pas du JSON

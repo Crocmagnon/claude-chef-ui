@@ -40,7 +40,7 @@ func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
 		return sessions.Event{}, false
 	}
 	at, _ := time.Parse(time.RFC3339, raw.Timestamp)
-	if raw.IsCompactSummary {
+	if raw.Type == "user" && raw.IsCompactSummary {
 		return sessions.Event{Kind: "tool", At: at, Text: compactedText, Offset: offset}, true
 	}
 
@@ -59,7 +59,7 @@ func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
 	hasText, hasTool := false, false
 	for _, b := range blocks {
 		switch {
-		case b.Type == "text":
+		case b.Type == "text" && b.Text != "":
 			hasText = true
 			parts = append(parts, b.Text)
 		case b.Type == "tool_use" && raw.Type == "assistant":

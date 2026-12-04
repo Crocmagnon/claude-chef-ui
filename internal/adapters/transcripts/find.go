@@ -12,9 +12,12 @@ import (
 
 // findTranscript cherche projectsDir/*/<id>.jsonl (jamais calculé depuis le cwd) ; si deux projets
 // ont le même nom de fichier, le plus récemment modifié l'emporte. Les sous-agents
-// (<id>/subagents/…) ne correspondent pas. Le parcours (liens symboliques suivis, Stat filtre les non-dossiers) se fait par ReadDir plutôt que par Glob :
-// un projectsDir contenant des métacaractères ne casserait pas la recherche.
+// (<id>/subagents/…) ne correspondent pas. ReadDir plutôt que Glob : les métacaractères de
+// projectsDir restent sans effet.
 func findTranscript(projectsDir string, id sessions.SessionID) (string, error) {
+	if _, err := sessions.ParseSessionID(string(id)); err != nil {
+		return "", sessions.ErrNoTranscript
+	}
 	entries, err := os.ReadDir(projectsDir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {

@@ -266,3 +266,65 @@ func TestFollowCancelledDuringBacklog(t *testing.T) {
 		t.Fatalf("reçu %v, %d événements ; attendu nil, 0", err, n)
 	}
 }
+
+func TestFollowNonPositivePollFallsBack(t *testing.T) {
+	dir, path := setup(t, "")
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	events := make(chan sessions.Event, 16)
+	done := make(chan error, 1)
+	go func() {
+		done <- New(dir, 0).Follow(ctx, testID, sessions.FollowOptions{Backlog: 10}, func(e sessions.Event) error {
+			events <- e
+			return nil
+		})
+	}()
+	appendTo(t, path, userLine(1))
+	select {
+	case e := <-events:
+		if e.Text != "message 1" {
+			t.Fatalf("reçu %+v", e)
+		}
+	case err := <-done:
+		t.Fatalf("Follow a rendu %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("aucun événement reçu à temps")
+	}
+}
+
+func TestFollowTruncatedFileResets(t *testing.T) {
+	dir, path := setup(t, userLines(3))
+	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 10}, nil)
+	f.drain(t, 3)
+
+	writeFile(t, path, userLine(9))
+	if e := f.next(t, 5*time.Second); e.Kind != "reset" {
+		t.Fatalf("attendu reset, reçu %+v", e)
+	}
+	if e := f.next(t, 5*time.Second); e.Text != "message 9" {
+		t.Fatalf("attendu message 9, reçu %+v", e)
+	}
+	appendTo(t, path, userLine(10))
+	if e := f.next(t, 5*time.Second); e.Text != "message 10" {
+		t.Fatalf("attendu message 10, reçu %+v", e)
+	}
+}
+
+func TestFollowReplacedFileResets(t *testing.T) {
+	dir, path := setup(t, userLines(2))
+	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 10}, nil)
+	f.drain(t, 2)
+
+	tmp := path + ".new"
+	writeFile(t, tmp, userLines(5))
+	if err := os.Rename(tmp, path); err != nil {
+		t.Fatal(err)
+	}
+	if e := f.next(t, 5*time.Second); e.Kind != "reset" {
+		t.Fatalf("attendu reset, reçu %+v", e)
+	}
+	evs := f.drain(t, 5)
+	if evs[0].Text != "message 1" || evs[4].Text != "message 5" {
+		t.Fatalf("relecture depuis 0 attendue : %q … %q", evs[0].Text, evs[4].Text)
+	}
+}
