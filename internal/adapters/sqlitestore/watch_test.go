@@ -66,6 +66,12 @@ func TestWatchSeesOtherConnection(t *testing.T) {
 		}
 		break
 	}
+	// Une écriture d'échauffement vue en retard ne doit pas valider les attentes suivantes.
+	time.Sleep(2 * testInterval)
+	select {
+	case <-ch:
+	default:
+	}
 
 	old := time.Now().AddDate(0, 0, -31)
 	err := other.Update(context.Background(), func(tx board.Tx) error {
