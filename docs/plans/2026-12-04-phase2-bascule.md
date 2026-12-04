@@ -86,7 +86,10 @@ jamais relayé par le chef. Tout le reste avance sans lui.
    (`chef.md`, consigne des workers, exception du mode auto du chef, `v0.3.0` des deux binaires),
    accord pour `chezmoi apply`, choix du moment calme ; puis un coup d'œil à la page.
 4. **Une semaine après la bascule** : oui pour supprimer l'artifact et `dashboard.html`.
-5. **Au bureau** (tâche 2.9, à partir du 07/12) : choix de l'accès et essai avec lui.
+5. **Serveur sans Caddy** (tâche 2.12) : fusion de la PR dotfiles, exception du certificat dans
+   son navigateur, puis son passage sur la page (seul il prouve le vrai mot de passe).
+6. **Au bureau** (tâche 2.9, à partir du 07/12) : choix de l'accès (port NATé : après le serveur
+   sans Caddy ; tunnel SSH : sans attendre) et essai avec lui.
 
 Le dosage fin du verre dépoli se règle ensuite à l'essai avec lui, par petites PR, sans bloquer.
 
@@ -130,7 +133,8 @@ dotfiles), relisible seule. Ordre et parallélisme :
 2.1 ──► 2.2 ─────────────────────────┐
   └───► 2.3 ──► 2.4 ──► 2.5 ──► 2.6 ─┴─► 2.7 ──► 2.8 (bascule)
                                          └─► 2.0d et retouches (après la 2.7)
-2.9 (bureau, à partir du 07/12, à part)
+2.10 ──► 2.11 ──► … ──► 2.12 (sans Caddy) ──► 2.9 (bureau, à partir du 07/12 ; sans la
+                                                 dépendance si Gabriel choisit le tunnel SSH)
 ```
 
 Priorité de Gabriel (04/12, relayée par le chef, décidée) : d'abord une page qui fonctionne,
@@ -157,16 +161,19 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 | 2.6 | Page : le tableau | tests node, captures | fusionnée (#30) |
 | 2.7 | Essai de l'import sur une copie, `v0.3.0`, PR dotfiles | essai local, relecture de Gabriel | faite (#31, #32, tag `v0.3.0`, dotfiles#15) |
 | 2.8 | Bascule à la maison | Gabriel regarde la page | étapes 1 à 5 faites ; 6 : artifact supprimé le 04/12, reste `dashboard.html` |
-| 2.9 | Bureau | essai avec Gabriel | |
+| 2.9 | Bureau | essai avec Gabriel | à partir du 07/12, après la 2.12 (sauf tunnel SSH) |
 | 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | 2.10a fusionnée (#39), déployée ; 2.10b fusionnée (#43), déployée ; faite |
 | 2.11 | Étapes des projets, compteur calculé | tests Go et node, captures, essai réel | après les frictions |
+| 2.12 | Serveur sans Caddy : TLS et mot de passe dans le binaire | tests Go, essai réel, PR dotfiles | avant le bureau, qui en dépend (sauf tunnel SSH) |
 
 Après chaque tâche fusionnée qui touche le serveur : redéploiement local (règle
-`web-view-live-deploy`, accord du moment 1) : `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go
-install ./cmd/claude-chef-ui ./cmd/chef-board`, `chef-board list chef >/dev/null` (seule la CLI
-migre la base : sans cet appel, un serveur neuf sur une base d'ancienne version répond en erreur
-jusqu'au prochain appel de `chef-board`), `systemctl --user restart claude-chef-ui`, `version=` dans `journalctl --user -u claude-chef-ui`, puis une ligne à Gabriel sur quoi regarder.
-Tant que la bascule n'a pas eu lieu, la base locale ne contient que des données d'essai.
+`web-view-live-deploy`, accord permanent de Gabriel, paragraphe « Redéploiement » du Handoff) :
+`GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui ./cmd/chef-board`,
+`chef-board list chef >/dev/null` (seule la CLI migre la base : sans cet appel, un serveur neuf sur
+une base d'ancienne version répond en erreur jusqu'au prochain appel de `chef-board`),
+`systemctl --user restart claude-chef-ui`, `version=` dans `journalctl --user -u claude-chef-ui`,
+puis une ligne à Gabriel sur quoi regarder. Tant que la bascule n'a pas eu lieu, la base locale ne
+contient que des données d'essai.
 
 ---
 
@@ -907,11 +914,17 @@ bascule ») :
 
 ### Tâche 2.9 : bureau
 
-À partir du 07/12, la seule tâche qui attend une décision et une date ; rien n'en dépend.
+À partir du 07/12, sur la décision et la date de Gabriel ; rien n'en dépend. Dépend du serveur
+sans Caddy (Tâche 2.12) pour l'écoute directe sur le port NATé : si le 07/12 arrive avant, le
+bureau attend. Si Gabriel choisit le tunnel SSH, cette dépendance tombe (le serveur reste sur
+`127.0.0.1`), mais le serveur sans Caddy garde l'intérêt d'un seul binaire.
 
-- [ ] **Étape 1 :** Gabriel choisit l'accès (tunnel SSH, ou port NATé avec `basic_auth`) et
-  rend sa décision de conformité ; la PR dotfiles étend le déploiement à l'hôte du bureau sous la
-  condition `work` (`bind` sur l'adresse retenue, `basic_auth` selon l'accès, linger).
+- [ ] **Étape 1 :** Gabriel choisit l'accès (tunnel SSH, ou port NATé) et rend sa décision de
+  conformité ; la PR dotfiles étend le déploiement à l'hôte du bureau sous la condition `work`
+  (`-listen` sur l'adresse retenue, mot de passe vérifié par le binaire, linger). Pour la décision
+  de conformité : sur un port NATé, la limite globale d'essais permet à n'importe qui sur ce
+  réseau de bloquer une nouvelle connexion de Gabriel avec 10 essais par minute (une page déjà
+  ouverte continue).
 - [ ] **Étape 2 :** essai avec Gabriel ; le chef du bureau démarre et verse son board existant
   (cas 2 ou 3 de son démarrage ; cas 2 impossible sans outils `claude-artifacts` : il le dit et
   s'arrête) ; Gabriel regarde la page.
@@ -1052,6 +1065,121 @@ les libellés du projet `vue-web` tels qu'ils sont dans la base (déjà réécri
   (`project step add|done|undo|rm`, plus de `--progress`, `--done-text` ni `--left`), comme pour
   les frictions : sans elle, le chef appelle des options refusées.
 
+### Tâche 2.12 : serveur sans Caddy
+
+Décision de Gabriel (04/12 au soir, c'était son idée du matin ; `later/vue-web-sans-caddy`, relayée
+par le chef ; design arrêté, ne pas le redemander). Pas urgent (Gabriel) : juste avant l'accès
+depuis le bureau (Tâche 2.9), qui en dépend (écoute directe sur le port NATé). `claude-chef-ui`
+écoute directement sur un port TCP, sert lui-même en TLS auto-signé et vérifie lui-même le mot de
+passe ; Caddy, le socket Unix et leurs unités disparaissent. Pourquoi : un processus et un service
+en moins, un seul binaire, le même à la maison et au bureau. Pas moins sûr : `127.0.0.1:8743` est
+déjà joignable par tout compte local, et seul le mot de passe le protège. Accès depuis le tailnet :
+`tailscale serve --https=443 https+insecure://localhost:8743` (certificat ts.net), en place
+depuis dotfiles#19 (fusionnée le 04/12 à 22 h 33). Une PR de code ici (branche `sans-caddy`),
+puis une PR dotfiles que Gabriel fusionne.
+
+- **Écoute** : option `-listen` (défaut `127.0.0.1:8743`) ; au bureau, l'adresse du port NATé.
+  `-socket` disparaît. L'URL de la maison ne change pas : `https://localhost:8743`. HTTP/2 gardé
+  (Caddy le sert aujourd'hui ; en HTTP/1.1, la limite de 6 connexions par hôte bloquerait les flux
+  SSE à plusieurs onglets) : `NextProtos` contient `h2` et `http/1.1` (ce dernier pour l'upgrade
+  WebSocket) ; test : `curl -sk -o /dev/null -w '%{http_version}'` répond `2`.
+- **TLS** : certificat auto-signé (ECDSA P-256 ; `IsCA=false`, `ExtKeyUsageServerAuth`, sinon
+  Firefox répond « CA used as end-entity » ; noms `localhost`, `127.0.0.1`, `::1` et le nom de la
+  machine, plus l'hôte de `-listen` quand il n'est pas local), créé au premier démarrage sous
+  `$XDG_STATE_HOME/claude-chef-ui/tls/` (clé en 0600, dossier en 0700), puis réutilisé, pour que
+  l'exception acceptée une fois par le navigateur tienne d'un redémarrage à l'autre ; validité de
+  825 jours au plus (durée prudente pour un certificat accepté à la main), régénéré s'il manque, est
+  illisible, si sa liste de noms change ou s'il expire dans moins de 30 jours (vérifié au démarrage
+  et une fois par jour, le serveur rechargeant le certificat sans redémarrer : `GetCertificate`)
+  (journalisé ; une nouvelle exception à accepter, à dire à Gabriel). Le certificat de Caddy
+  disparaît : Gabriel accepte une exception une fois, à dire dans la ligne pour lui au déploiement.
+- **Mot de passe** : basic auth, utilisateur `gabriel`, hash bcrypt pris dans l'environnement comme
+  aujourd'hui pour Caddy (`CLAUDE_CHEF_UI_HASH`, format `$2…$`, coût 14) : **le mot de passe actuel
+  reste le même**. Le serveur refuse de démarrer sans hash valide (message clair). Comparaison en
+  temps constant (`subtle.ConstantTimeCompare` pour l'utilisateur, `bcrypt.CompareHashAndPassword`
+  pour le mot de passe) ; nouvelle dépendance `golang.org/x/crypto` (bcrypt), à noter dans
+  `CLAUDE.md`. Au coût 14, un bcrypt est coûteux (durée à mesurer dans la PR) : le serveur
+  **garde** en mémoire l'empreinte du dernier couple accepté (HMAC-SHA-256 avec une clé aléatoire
+  tirée au démarrage), comparée en temps constant, et ne fait qu'un bcrypt à la fois (une rafale
+  de requêtes parallèles ne lance pas N calculs). Le blocage se revérifie une fois le verrou pris
+  (une rafale de mauvais mots de passe en file derrière le verrou ne fait pas N bcrypt avant
+  d'atteindre le seuil) ; test de ce cas.
+- **Limite des essais** : globale, pas par adresse (derrière `tailscale serve`, tout arrive de
+  `127.0.0.1`, et les en-têtes `X-Forwarded-*` ne sont pas fiables sur une adresse joignable par
+  tout compte local). Seuls comptent les vrais échecs : une requête sans en-tête `Authorization`
+  (le navigateur en envoie une à chaque nouvelle origine, le `curl` de vérification aussi) répond
+  401 sans compter. Au-delà de N échecs par minute (réglage, défaut 10), réponse 429 avec
+  `Retry-After` jusqu'à la fin de la fenêtre, sans calcul bcrypt ; une requête qui correspond à
+  l'empreinte du couple accepté passe même pendant un blocage (la page déjà ouverte de Gabriel,
+  ses flux et son terminal ne sont pas coupés). Un compte local qui inonde ne bloque donc qu'une
+  nouvelle connexion de Gabriel, une minute : accepté, journalisé.
+- **Journaux d'accès** : une ligne `slog` par requête (méthode, chemin, statut, durée, adresse,
+  hôte), et une ligne à l'ouverture des flux longs (SSE, WebSocket), dont la ligne de fin n'arrive
+  qu'à la fermeture ; les échecs de mot de passe et les 429 à part ; jamais l'en-tête
+  `Authorization`. `Tailscale-User-Login`, ajouté par `serve`, peut être journalisé comme
+  indicatif, jamais pris pour une preuve (falsifiable en local).
+- **Derrière `tailscale serve`** (mesuré par `chef-ui-tailscale`) : `serve` transmet l'en-tête
+  `Host` d'origine (`<machine>.<tailnet>.ts.net`) et les flux SSE passent. Le serveur n'impose donc
+  pas l'hôte `localhost` ; le contrôle d'`Origin` actuel (`guard`, même hôte que `Host`) reste
+  valable. Test : `Host` ts.net et `Origin` du même hôte, 401 sans mot de passe, la page avec. CSP
+  et en-têtes de sécurité actuels inchangés (`connect-src 'self'` suit l'origine de la page) ; pas
+  de délai d'écriture global (`WriteTimeout`), `Flush` conservé. Si le terminal dans la page est
+  déjà là (l'ordre de Gabriel le place avant), son WebSocket est testé à travers l'authentification
+  et le contrôle d'`Origin`, puis essayé pour de vrai par `tailscale serve` (la mesure n'a couvert
+  que les SSE ; le terminal donne un shell) ; sinon, ces tests passent à la tâche du terminal.
+- **Tests d'abord** : 401 sans mot de passe ou avec un mauvais (et `WWW-Authenticate`), page avec
+  le bon, utilisateur faux refusé, requêtes sans `Authorization` non comptées, 429 après N échecs
+  puis retour, couple accepté qui passe pendant un blocage, un seul bcrypt à la fois, démarrage
+  refusé sans hash, certificat créé, réutilisé puis renouvelé, Host ts.net + Origin, SSE et
+  WebSocket à travers l'authentification, HTTP/2. CHANGELOG, README (lancement, options, variable
+  d'environnement). À mettre à jour aussi : les paragraphes « Captures » (serveur de test en
+  `-listen` avec un hash de test, chromium `--ignore-certificate-errors`) et « Redéploiement »
+  (plus de socket) du Handoff.
+- **Déploiement** (sur l'accord permanent de Gabriel), **sans gel des redéploiements** : `-socket`
+  reste accepté une version de plus (le serveur écoute alors sur le socket comme aujourd'hui, sans
+  TLS ni mot de passe, Caddy devant ; journalisé comme déprécié) ; `-listen` et `-socket` ensemble
+  sont refusés. La PR de code se fusionne et se redéploie localement comme les autres ; la version
+  suivante retire `-socket` (PR à part, après l'application de la PR dotfiles). Ordre : PR de code
+  fusionnée, tag de la version mineure suivante (accord du chef), puis PR dotfiles qui :
+  - **arrête Caddy dans le script `after`, juste avant de redémarrer `claude-chef-ui`** (après le
+    `go install`, pour que la page ne soit pas coupée pendant la compilation) : `.chezmoiremove`
+    passe avant les scripts `after` et l'unité n'existe plus sur le disque, mais elle reste chargée
+    jusqu'au `daemon-reload`. Donc `systemctl --user stop claude-chef-ui-caddy.service 2>/dev/null
+    || true`, `rm -f` du lien `default.target.wants/claude-chef-ui-caddy.service`, puis
+    `daemon-reload` (un `disable --now` échouerait sur l'unité absente et `set -eu` arrêterait le
+    script avant le redémarrage, Caddy tenant encore le port 8743). Ces lignes ne coûtent rien sur
+    une machine neuve (`chezmoi init --apply`, portable) ; la PR qui retire `-socket` les supprime ;
+  - **réduit `enable` et `restart` à `claude-chef-ui.service` seul** (le script finit aujourd'hui
+    par `enable` puis `restart` des deux unités : une fois l'unité Caddy retirée, `enable`
+    échouerait, `set -eu` arrêterait le script avant le redémarrage et la page resterait coupée) ;
+  - retire le Caddyfile de claude-chef-ui et l'unité `claude-chef-ui-caddy`, et les supprime aussi
+    du disque (`.chezmoiremove` : retirer un fichier de la source chezmoi
+    ne le supprime pas de la cible), avec l'ancien `caddy.env` (secret) ; Caddy lui-même reste (il
+    sert encore `claude-proxy`) ;
+  - change l'unité `claude-chef-ui` (`-listen`, `EnvironmentFile` du hash ; `caddy.env`, lu
+    seulement par `claude-chef-ui-caddy` (ni `claude-proxy` ni le service `tailscale serve` de
+    dotfiles#19, fusionnée le 04/12 à 22 h 33, ne le lisent), renommé en gardant le même secret) et
+    monte la version ;
+  - dans `run_onchange_after_claude-chef-ui.sh.tmpl`, retire les deux `include` qui ne se rendraient
+    plus (Caddyfile, `claude-chef-ui-caddy.service`), et `lookPath "caddy"` et
+    `command -v caddy … || exit 0`, devenus inutiles (Caddy reste installé pour `claude-proxy`, mais
+    ce script n'en dépend plus) ; la ligne du secret hache `.secrets/encrypted_claude_chef_ui_hash`,
+    pas `caddy.env` : rien à y changer ;
+  - le service `tailscale serve` (dotfiles#19) vise déjà `https+insecure://localhost:8743` : rien
+    à y changer.
+  Gabriel fusionne, puis, dans la session qui a son accord, un `chezmoi apply` **complet** après
+  un `chezmoi diff` (ou `chezmoi status`) qui ne montre que cette PR : avec des cibles, chezmoi ne
+  lance ni les scripts ni `.chezmoiremove`. Vérification sans
+  connaître le mot de passe : `version=` dans le journal (le serveur refuse de démarrer sans hash
+  valide, donc le hash a été lu) ; `ss -ltnp 'sport = :8743'` montre `claude-chef-ui` et pas
+  Caddy ; l'émetteur du certificat est l'auto-signé du serveur, pas « Caddy Local Authority » ;
+  `systemctl --user is-enabled claude-chef-ui-caddy` ne le donne plus ; `curl -sk
+  https://localhost:8743/` et `curl -sk https://<machine>.ts.net/` répondent 401 ; HTTP/2. Le
+  contenu de la page se vérifie sur un serveur de test avec un hash de test. La ligne pour Gabriel
+  dit que seul son passage sur la page prouve le vrai mot de passe, et qu'il accepte une fois
+  l'exception du certificat. Le hash actuel est au format bcrypt brut (`$2a$`, vérifié le 04/12 sur
+  les quatre premiers caractères) : pas de décodage base64.
+
 ## Retouches après la 2.7
 
 Après la 2.7, par petites PR (la priorité de Gabriel est la page fonctionnelle avec le tableau
@@ -1105,6 +1233,17 @@ migré ; ces points attendent jusque-là) :
 - `ParseTitle`/`ParseLine` ne refusent que `\n` et `\r` : U+0085, U+2028 et U+2029 passent dans
   un titre, un texte d'une ligne ou un auteur, et cassent la sortie « une ligne par entrée » de
   `list` (relecture de #47).
+- Import des frictions (relecture de #47) : un `\r` isolé en milieu de ligne passe la regex
+  (`frictions.go:18`), puis le domaine refuse tout l'import avec l'id de la friction, sans le
+  numéro de ligne.
+- `checkRequiredLine` (`service.go:653`) accepte un texte fait seulement d'espaces (`--text " "`,
+  `\v`, espace insécable), comme `ParseTitle` : à corriger partout ou nulle part (relecture de
+  #47).
+- Repli « Frictions » à 400 px : le jour et l'auteur restent à gauche et le texte n'a que la
+  moitié de la largeur (43 frictions font environ 10 000 px) ; les passer au-dessus du texte sur
+  écran étroit (relecture de #47).
+- Outillage : le fuzz Go cale à 0 exéc/s avec la minimisation par défaut ; passer
+  `-fuzzminimizetime 2s` (à noter dans `resource-limits.md` et les briefs).
 - ~~`chef-board project set --progress +3/+7` est accepté (signe plus) ; il devrait être refusé
   (relecture de #39).~~ Caduque : `--progress` disparaît avec les étapes des projets (Tâche 2.11).
 - L'import liste `projects` à la fois dans « Entrées par collection » et dans « Non versés »
@@ -1115,12 +1254,16 @@ migré ; ces points attendent jusque-là) :
   bleu `chip run` des sessions « travaille », source de confusion. Non vérifié par la relecture :
   fuzz sous Firefox, clavier et lecteur d'écran sur le `summary`.
 
-## Après la phase 2
+## Ordre de la suite
 
+Ordre fixé par Gabriel le 04/12 au soir, après les étapes des projets, le favicon et les petits
+défauts (la phase 2 se clôt par le serveur sans Caddy et le bureau, après la phase 3) :
+
+- Écritures depuis la page (marquer vu, repousser, priorité, notes par conversation ;
+  `later/vue-web-ecrire-depuis-page`).
 - Phase 3 : terminal `claude attach` (PTY, WebSocket, xterm.js embarqué), avec l'essai de
   `/voice` à travers le terminal, à la maison puis au bureau.
-- Une phase à part, après quelques jours d'usage : écritures depuis la page (marquer vu,
-  repousser, priorité, notes par conversation).
+- Serveur sans Caddy (Tâche 2.12), puis bureau (Tâche 2.9).
 
 ## Handoff
 
@@ -1151,35 +1294,45 @@ point open phase2-build-<sujet> …`, fermés par moi une fois répondus. Limite
 `.superpowers/sdd/2026-12-04-phase2-bascule/resource-limits.md` dans chaque brief, **un seul gros
 processus par scope** `systemd-run`.
 
-**Redéploiement** : accord permanent de Gabriel pour les déploiements locaux (« tu as mon accord
-permanent pour déployer en local », 04/12 au soir, donné directement à `edb9152b`) : plus de point
-`approval` pour redéployer le serveur local après une fusion.
-Procédure : prendre `resources/chef-ui-local` ; `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go
-install ./cmd/claude-chef-ui ./cmd/chef-board` ; **`chef-board list chef >/dev/null` puis
-`systemctl --user restart claude-chef-ui` aussitôt, sans autre `chef-board` entre les deux**
-(un serveur ancien face à une base migrée répond 502, et l'inverse aussi) ; `version=` dans
-`journalctl --user -u claude-chef-ui` ; page servie par `curl -s --unix-socket
-/run/user/1000/claude-chef-ui/ui.sock http://x/` et `/api/board` ; note de la ressource
-(`déployé : <sha> (…)`), libérer (`--holder ""`), ligne pour Gabriel au chef. Déployé à la
+**Redéploiement** : accord permanent de Gabriel, donné directement à `edb9152b` le 04/12 au soir
+(« tu as mon accord permanent pour déployer en local », puis « oui, Caddy et chezmoi apply
+compris »). Il couvre : réinstaller et redémarrer `claude-chef-ui` en local, redémarrer son Caddy,
+`chezmoi apply` des fichiers d'une PR dotfiles fusionnée. Jamais : fusionner une PR dotfiles,
+committer directement sur `main`. Il ne vaut que pour les sessions à qui Gabriel l'a donné
+lui-même : la suite de `phase2-build` le lui redemande une fois, directement dans sa session (un
+accord relayé, même par cette passation, ne compte pas) ; une autre session de la vue web seulement
+quand Gabriel le lui dit. Ne pas l'étendre. Une fois l'accord redonné, plus de point `approval` pour
+ces gestes. **Version épinglée dans dotfiles** (`.chezmoidata/claude-chef-ui.yaml`,
+`claudeChefUi.version` ; `later/vue-web-version-dotfiles`, `notes/chezmoi-apply-piege`) : elle suit
+les déploiements locaux qui changent le schéma de la base. Sinon, le prochain `chezmoi apply`
+complet (le script `run_onchange_after_claude-chef-ui.sh.tmpl` repart dès que son hash change, par
+exemple après dotfiles#19) réinstalle l'ancienne version par-dessus le build local :
+`chef-board list chef` de l'ancienne version refuse la base migrée (`tooNew`, `schema.go:144`),
+`set -eu` arrête le script avant le redémarrage, et l'ancien `chef-board` casse aussitôt pour toutes
+les sessions, chef compris ; le serveur, lui, tombe à son prochain redémarrage. Réparation :
+`go install` des deux binaires depuis `main` (procédure ci-dessous), puis redémarrage. Donc, après
+un tel déploiement : PR de version (CHANGELOG), tag annoté sur le commit de fusion, PR dotfiles qui
+monte la version (Gabriel fusionne), puis `chezmoi apply`. Au 04/12 au soir : `v0.4.0` taguée
+(#50) et épinglée (dotfiles#21, fusionnée à 22 h 40), `chezmoi apply` fait ; la version épinglée
+suit la base v3.
+Procédure (avec socket, jusqu'au serveur sans Caddy, Tâche 2.12, qui la change) : prendre
+`resources/chef-ui-local` ;
+`GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui ./cmd/chef-board` ;
+**`chef-board list chef >/dev/null` puis `systemctl --user restart claude-chef-ui` aussitôt, sans
+autre `chef-board` entre les deux** (un serveur ancien face à une base migrée répond 502, et
+l'inverse aussi) ; `version=` dans `journalctl --user -u claude-chef-ui` ; page servie par
+`curl -s --unix-socket /run/user/1000/claude-chef-ui/ui.sock http://x/` et `/api/board` ; note de la
+ressource (`déployé : <sha> (…)`), libérer (`--holder ""`), ligne pour Gabriel au chef. Déployé à la
 passation : `92c379c` (#38 à #41).
 
-**Fils ouverts**, dans l'ordre (de 2 à 8 : ordre fixé par Gabriel le 04/12 au soir) :
+**Fils ouverts**, dans l'ordre (de 2 à 9 : ordre fixé par Gabriel le 04/12 au soir) :
 
 1. #43 (2.10b, bloc « Projets ») et #44 (plan, avec cette passation) : fusionnées le 04/12 ;
    `4696c6b` déployé le 04/12 au soir (accord de Gabriel dans cette session) ; étape 3 de la 2.10
    faite.
-2. **Frictions** (demande de Gabriel du 04/12 au soir, `later/vue-web-frictions`, relayée par le
-   chef ; design arrêté, ne pas le redemander), une PR, à la place de FRICTIONS.md : collection
-   `frictions` (date, auteur, texte d'une ligne) dans le domaine et la base (migration v3 : même
-   ordre de déploiement que la v2), `chef-board friction add <id> --as <session> --text …` ouverte à
-   toutes les sessions, bloc replié sur la page, la plus récente d'abord. Écrire depuis la page
-   viendra plus tard (`later/vue-web-ecrire-depuis-page`), rien à faire maintenant. Prévoir le moyen
-   d'importer `~/Projects/github.com/Crocmagnon/chef-board/FRICTIONS.md` (au 04/12 : 41 lignes
-   `- AAAA-MM-JJ : texte`, pas d'auteur ; 6 portent une précision entre parenthèses après la date,
-   « (soir) » ×5 et « (23 h 45) » ×1, que l'import doit accepter) : l'import existant refuse une
-   base non vide, donc probablement une commande dédiée ; c'est le chef qui lance l'import et
-   supprime le fichier après le déploiement (auteur `chef`), puis met à jour `chef.md` par PR
-   dotfiles. #47, en relecture.
+2. ~~**Frictions**~~ (`later/vue-web-frictions`) : #47 fusionnée et déployée le 04/12 au soir
+   (`ac290fb`, base v3) ; FRICTIONS.md importé `--as chef` (43 frictions) ; le chef a retiré le
+   fichier et mis à jour `chef.md` (dotfiles#20, fusionnée).
 3. **Étapes des projets** (Tâche 2.11, `later/vue-web-projets-etapes`), une PR après les
    frictions.
 4. **Favicon** pour la page (`later/vue-web-favicon`), une PR.
@@ -1188,11 +1341,13 @@ passation : `92c379c` (#38 à #41).
    proposée au chef pour après la 2.10.
 6. **Écrire depuis la page** (`later/vue-web-ecrire-depuis-page`).
 7. **Terminal des sessions dans la page** (phase 3).
-8. **Bureau** (2.9, à partir du 07/12, section « Tâche 2.9 ») : sur la décision et la date de
+8. **Serveur sans Caddy** (Tâche 2.12, `later/vue-web-sans-caddy`) : une PR de code, puis la PR
+   dotfiles (Gabriel fusionne).
+9. **Bureau** (2.9, à partir du 07/12, section « Tâche 2.9 ») : sur la décision et la date de
+   Gabriel ; attend le serveur sans Caddy pour le port NATé (pas pour un tunnel SSH).
+10. ~~2.8, étape 6 : supprimer l'artifact gelé~~ : supprimé le 04/12 au soir, sur le oui de
    Gabriel.
-9. ~~2.8, étape 6 : supprimer l'artifact gelé~~ : supprimé le 04/12 au soir, sur le oui de
-   Gabriel.
-10. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
+11. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
    sous `.claude/worktrees/agent-*` (13 au 04/12, `git worktree list`).
 
 **Pinailles laissées de côté** (relectures du 04/12, à ne pas rouvrir sans raison) : nom d'un
@@ -1200,7 +1355,8 @@ message entre sessions coupé à 45 % même avec de la place (#38) ; espace ins�
 résumé (Go `\s` ASCII contre JS) (#38) ; URL de « Ensuite » non cliquable dans une carte de projet
 dépliable, pour ne pas mettre de lien dans un `summary` (#43).
 
-**Captures** : chromium headless ne finit pas avec `--virtual-time-budget` (flux SSE) ; utiliser
+**Captures** (à mettre à jour avec le serveur sans Caddy, Tâche 2.12) : chromium headless ne
+finit pas avec `--virtual-time-budget` (flux SSE) ; utiliser
 `--timeout=5000`, un serveur de test (`claude-chef-ui -socket <dossier 0700>/ui.sock -db <base>`)
 relié en TCP par `socat`, une base remplie par `chef-board -db`, et
 `--blink-settings=preferredColorScheme=0` pour le sombre. Ne jamais `pkill -f` un motif présent
