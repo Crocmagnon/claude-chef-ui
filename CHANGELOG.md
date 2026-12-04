@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Sur écran étroit (mobile), les sessions sont repliées au chargement de la page, et le bouton qui
+  les déplie affiche le nombre de sessions non terminées, chef compris : « Sessions (3) ».
+
 ## v0.5.0 - 2026-12-04
 
 - Un projet porte une liste d'étapes, chacune faite ou à faire, à la place de l'avancement saisi

@@ -1048,6 +1048,9 @@ function renderList() {
   $("done-summary").textContent = "Terminées (" + ended.length + ")";
   $("done-group").hidden = ended.length === 0;
   $("empty").hidden = !loaded || live.length + ended.length > 0 || chef !== null;
+  // Le bouton qui déplie les sessions sur écran étroit compte celles qui ne sont pas terminées.
+  const running = live.length + (chef && chef.state.key !== "done" && chef.state.key !== "stopped" ? 1 : 0);
+  $("side-toggle").textContent = "Sessions (" + running + ")";
   updateTitle();
 }
 
@@ -1622,9 +1625,10 @@ function openBoard() {
   });
 }
 
-// Écran étroit : la barre latérale, au-dessus de la page, se replie ; elle se replie seule quand
-// une session est choisie, pour que le transcript vienne en haut.
+// Écran étroit : la barre latérale, au-dessus de la page, se replie ; repliée au chargement, elle
+// se replie aussi seule quand une session est choisie, pour que le transcript vienne en haut.
 const NARROW = "(max-width: 720px)";
+const narrow = () => Boolean(window.matchMedia && window.matchMedia(NARROW).matches);
 function fold(folded) {
   $("side-toggle").setAttribute("aria-expanded", String(!folded));
   $("side").classList.toggle("folded", folded);
@@ -2212,7 +2216,7 @@ function select() {
   $("session-view").hidden = !selected;
   $("nav-board").setAttribute("aria-current", String(!selected));
   renderList();
-  if (selected && window.matchMedia && window.matchMedia(NARROW).matches) fold(true);
+  if (selected && narrow()) fold(true);
   if (selected && !SESSION_ID.test(selected)) {
     note("Session inconnue.");
     return;
@@ -2221,6 +2225,7 @@ function select() {
 }
 
 window.addEventListener("hashchange", select);
+if (narrow()) fold(true);
 renderBoard();
 openBoard();
 refreshList();
