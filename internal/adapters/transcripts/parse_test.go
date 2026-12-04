@@ -50,6 +50,16 @@ func TestParseLineCases(t *testing.T) {
 		{"assistant avec isCompactSummary", sessions.Event{Kind: "assistant", At: at("2026-01-02T10:00:13Z"), Text: "un vrai message"}},
 		{"assistant text vide et tool_use", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:14Z"), Text: "→ Bash"}},
 		{"JSON invalide", sessions.Event{Kind: "unknown"}},
+		{"thinking affiché (updates)", sessions.Event{Kind: "assistant", At: at("2026-01-02T10:00:15Z"), Text: "je vérifie le flux"}},
+		{"thinking vide (updates)", sessions.Event{}},
+		{"thinking masqué (omitted)", sessions.Event{}},
+		{"message en file, chaîne", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:18Z"), Text: "message tapé pendant un tour"}},
+		{"message en file, blocs", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:19Z"), Text: "[Image #1] avec image"}},
+		{"message en file d'une autre session", sessions.Event{}},
+		{"notification de tâche en file", sessions.Event{}},
+		{"autre pièce jointe", sessions.Event{}},
+		{"message en file, prompt null", sessions.Event{Kind: "unknown", At: at("2026-01-02T10:00:23Z")}},
+		{"message en file, image seule", sessions.Event{}},
 	}
 	if len(lines) != len(tests) {
 		t.Fatalf("fixture : %d lignes, %d cas", len(lines), len(tests))
