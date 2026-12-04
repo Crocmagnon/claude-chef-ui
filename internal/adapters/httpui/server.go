@@ -148,6 +148,11 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	st := &stream{w: w, rc: rc}
+	// Un commentaire tout de suite : le client voit le flux ouvert sans attendre le premier
+	// événement ni le premier ping.
+	if err := st.write(": ouvert\n\n"); err != nil {
+		return
+	}
 	pinger := st.pingEvery(ctx, cancel, pingInterval)
 	err = s.transcripts.Follow(ctx, id, sessions.FollowOptions{From: from, Backlog: s.backlog}, st.event)
 	cancel()

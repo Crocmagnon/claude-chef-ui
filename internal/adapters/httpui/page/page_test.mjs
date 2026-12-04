@@ -8,10 +8,20 @@ const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
 const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
 const ID = "11111111-1111-4111-8111-111111111111";
 
+class Text {
+  constructor(data) { this.data = data; }
+  get textContent() { return this.data; }
+}
 class Node {
-  constructor() { this.children = []; this.dataset = {}; this.hidden = false; this.textContent = ""; }
-  append(...n) { this.children.push(...n); }
-  replaceChildren(...n) { this.children = n; }
+  constructor(tagName = "") {
+    this.tagName = tagName; this.children = []; this.dataset = {}; this.attrs = {}; this.hidden = false;
+  }
+  get textContent() { return this.children.map((c) => c.textContent).join(""); }
+  set textContent(v) { this.children = v === "" ? [] : [new Text(v)]; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  // Comme le vrai DOM, ajouter un fragment ajoute ses enfants.
+  append(...n) { this.children.push(...n.flatMap((c) => (c.tagName === "#fragment" ? c.children : [c]))); }
+  replaceChildren(...n) { this.children = []; this.append(...n); }
   addEventListener() {}
   hasChildNodes() { return this.children.length > 0; }
   get lastChild() { return this.children.at(-1); }
@@ -25,11 +35,13 @@ function page(responses, hash = "") {
   const byId = {};
   const timers = [];
   const sources = [];
-  const make = () => { const n = new Node(); all.push(n); return n; };
+  const make = (tag) => { const n = new Node(tag); all.push(n); return n; };
   const ctx = {
     document: {
       getElementById: (id) => (byId[id] ??= Object.assign(make(), { hidden: id === "empty" })),
       createElement: make,
+      createDocumentFragment: () => make("#fragment"),
+      createTextNode: (t) => new Text(t),
       querySelectorAll: () => [],
     },
     location: { hash },
@@ -52,21 +64,34 @@ function page(responses, hash = "") {
   };
 }
 
+// ser rend un nœud en balisage compact ; le texte est échappé pour le distinguer d'un élément.
+function ser(n) {
+  if (n instanceof Text) return n.data.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+  const kids = n.children.map(ser).join("");
+  if (n.tagName === "#fragment") return kids;
+  const attrs = Object.entries(n.attrs).map(([k, v]) => ` ${k}="${v}"`).join("");
+  return n.tagName === "br" ? "<br>" : `<${n.tagName}${attrs}>${kids}</${n.tagName}>`;
+}
+const md = (text) => ser(page([ok("[]")]).get("renderMarkdown")(text));
+
 const ok = (body) => ({ status: 200, body });
 const live = `{"sessionId":"${ID}","name":"x","cwd":"/","live":true,"startedAt":"2026-01-01T00:00:00Z"}`;
 
-for (const [name, responses] of Object.entries({
-  "[] dès le début": [ok("[]")],
-  "502 puis []": [{ status: 502, body: "Bad Gateway" }, ok("[]")],
-  "non-tableau puis []": [ok('{"a":1}'), ok("[]")],
-  "sessions puis []": [ok(`[${live}]`), ok("[]")],
-})) {
+for (const [name, responses, hadChild] of [
+  ["[] dès le début", [ok("[]")], false],
+  ["502 puis []", [{ status: 502, body: "Bad Gateway" }, ok("[]")], false],
+  ["non-tableau puis []", [ok('{"a":1}'), ok("[]")], false],
+  ["sessions puis []", [ok(`[${live}]`), ok("[]")], true],
+]) {
   test("Aucune session est visible : " + name, async () => {
     const later = responses.length - 1;
     const p = page(responses);
     await p.tick();
+    assert.equal(p.byId.live.hasChildNodes(), hadChild);
     for (let i = 0; i < later; i++) await p.refresh();
     assert.equal(p.byId.empty.hidden, false);
+    assert.equal(p.byId["list-error"].textContent, "");
+    assert.equal(p.byId.live.hasChildNodes(), false);
   });
 }
 
@@ -78,4 +103,51 @@ test("un truncated après reset ne ramène pas l'ancien offset", () => {
   send("10", { kind: "reset" });
   send("10", { kind: "truncated", skipped: 2 });
   assert.equal(p.get("lastId"), null);
+});
+
+const cases = {
+  "paragraphes, <br> pour un saut simple": ["a\nb\n\nc", "<p>a<br>b</p><p>c</p>"],
+  "une liste interrompt un paragraphe": ["Étapes :\n- a", "<p>Étapes :</p><ul><li>a</li></ul>"],
+  "un titre interrompt un paragraphe": ["a\n### T **x**\nb", "<p>a</p><h4>T <strong>x</strong></h4><p>b</p>"],
+  "# sans espace est du texte": ["#a", "<p>#a</p>"],
+  "bloc de code, information ignorée, rien d'interprété": [
+    "a\n```go\nx **y** <b>\n\nz\n```\nfin", "<p>a</p><pre>x **y** &lt;b>\n\nz</pre><p>fin</p>"],
+  "bloc de code non fermé": ["```\na\n\n- b", "<pre>a\n\n- b</pre>"],
+  "~~~ est du texte": ["~~~\na\n~~~", "<p>~~~<br>a<br>~~~</p>"],
+  "listes non ordonnées": ["- a\n* b\n+ c", "<ul><li>a</li><li>b</li><li>c</li></ul>"],
+  "un élément indenté reste au même niveau": ["- a\n  - b", "<ul><li>a</li><li>b</li></ul>"],
+  "liste ordonnée qui commence à 3": ["3. a\n7. b", '<ol start="3"><li>a</li><li>b</li></ol>'],
+  "3.14 est du texte": ["3.14 est pi", "<p>3.14 est pi</p>"],
+  "-x est du texte": ["-x", "<p>-x</p>"],
+  "une ligne sans marqueur continue l'élément": ["- a\nsuite\n- b\n\nfin", "<ul><li>a<br>suite</li><li>b</li></ul><p>fin</p>"],
+  "deux lignes > forment une citation": ["> a\n> b\nc", "<blockquote><p>a<br>b</p></blockquote><p>c</p>"],
+  "une ligne > vide sépare les paragraphes de la citation": ["> a\n>\n> **b**", "<blockquote><p>a</p><p><strong>b</strong></p></blockquote>"],
+  "code, gras, italiques": ["`a *b*` **g** *i* _j_", "<p><code>a *b*</code> <strong>g</strong> <em>i</em> <em>j</em></p>"],
+  "italique dans du gras": ["**a *b* c**", "<p><strong>a <em>b</em> c</strong></p>"],
+  "__gras__ n'est pas reconnu": ["__g__", "<p>__g__</p>"],
+  "un * isolé": ["a * b", "<p>a * b</p>"],
+  "*.go et *.md": ["*.go et *.md", "<p>*.go et *.md</p>"],
+  "snake_case_name": ["snake_case_name", "<p>snake_case_name</p>"],
+  "a_b_c.go": ["a_b_c.go", "<p>a_b_c.go</p>"],
+  "délimiteurs sans fermeture": ["**x et `y et _z", "<p>**x et `y et _z</p>"],
+  "un \\* devient *": ["\\*a\\* \\b", "<p>*a* \\b</p>"],
+  "un lien devient du texte": ["[doc](http://h/p) et ![i](u)", "<p>doc (http://h/p) et ![i](u)</p>"],
+  "tableau, règle, HTML brut restent du texte": [
+    "| a | b |\n|---|---|\n---\n<b>x</b>", "<p>| a | b |<br>|---|---|<br>---<br>&lt;b>x&lt;/b></p>"],
+};
+for (const [name, [input, want]] of Object.entries(cases)) {
+  test("markdown : " + name, () => assert.equal(md(input), want));
+}
+
+test("markdown : seuls user et assistant sont rendus", () => {
+  const p = page([ok("[]")], "#" + ID);
+  const send = (ev) => p.sources[0].onmessage({ lastEventId: "", data: JSON.stringify(ev) });
+  send({ kind: "assistant", text: "**a**" });
+  send({ kind: "tool", text: "**a**" });
+  const [rendered, plain] = p.byId.transcript.children;
+  const body = (ev) => ev.children[1];
+  assert.equal(body(rendered).className, "text md");
+  assert.equal(ser(body(rendered)), "<div><p><strong>a</strong></p></div>");
+  assert.equal(body(plain).className, "text");
+  assert.equal(body(plain).textContent, "**a**");
 });
