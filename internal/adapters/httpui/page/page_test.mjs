@@ -441,8 +441,11 @@ test("outils : trois tool de suite forment un groupe replié, qui suit les suiva
   assert.equal(group.open, false);
   const calls = descendants(box, "call");
   assert.equal(calls.length, 3);
-  assert.equal(calls[0].children[0].children[0].textContent, "→ Bash");
-  assert.equal(calls[0].children[0].children[1].textContent, " · Liste");
+  // L'heure vient en tête : une ligne trop longue est coupée à la fin, l'heure reste visible.
+  assert.deepEqual(group.children[0].children.map((n) => n.className), ["time", "count"]);
+  assert.deepEqual(calls[0].children[0].children.map((n) => n.className), ["time", "tool-name", "tool-summary"]);
+  assert.equal(calls[0].children[0].children[1].textContent, "→ Bash");
+  assert.equal(calls[0].children[0].children[2].textContent, " · Liste");
   assert.equal(ser(calls[0].children[1]), "<pre>ls</pre>");
 
   p.send(tools(call("Bash", "Teste")));
@@ -478,7 +481,8 @@ test("outils : un appel seul s'affiche sans groupe, dépliable sur son détail",
   const [c] = descendants(box, "call");
   assert.equal(c.tagName, "details");
   assert.equal(c.children[0].tagName, "summary");
-  assert.match(c.children[0].textContent, /^→ Edit · \/src\/a\.go/);
+  assert.equal(c.children[0].children[0].className, "time");
+  assert.match(c.children[0].textContent, /→ Edit · \/src\/a\.go$/);
   assert.equal(c.children[1].tagName, "pre");
   assert.equal(c.children[1].textContent, "{\n  \"file_path\": \"/src/a.go\"\n}");
 });

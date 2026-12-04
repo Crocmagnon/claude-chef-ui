@@ -262,7 +262,7 @@ header {
 }
 .calls details[open] > summary { white-space: normal; overflow-wrap: anywhere; }
 .calls .count, .calls .tool-name { color: var(--teal); font-weight: 600; }
-.calls .time { margin-left: .6rem; font-family: var(--sans); font-size: 12px; color: var(--overlay1); font-variant-numeric: tabular-nums; }
+.calls .time { margin-right: .6rem; font-family: var(--sans); font-size: 12px; color: var(--overlay1); font-variant-numeric: tabular-nums; }
 .calls .list { padding: .1rem 0 .2rem 1rem; }
 .calls .detail {
   margin: .2rem 0 .5rem 1.1rem;
@@ -847,14 +847,15 @@ function timeOf(ev) {
   return ev.at ? el("span", "time", new Date(ev.at).toLocaleTimeString("fr-FR")) : null;
 }
 
-// Un appel d'outil : « → nom · résumé » sur une ligne, dépliable sur son détail.
+// Un appel d'outil : « heure → nom · résumé » sur une ligne, dépliable sur son détail. L'heure vient
+// en tête : une ligne trop longue est coupée à la fin.
 function toolCall(c, ev) {
   const d = el("details", "call");
   const s = el("summary");
-  s.append(el("span", "tool-name", "→ " + c.name));
-  if (c.summary) s.append(el("span", "tool-summary", " · " + c.summary));
   const t = timeOf(ev);
   if (t) s.append(t);
+  s.append(el("span", "tool-name", "→ " + c.name));
+  if (c.summary) s.append(el("span", "tool-summary", " · " + c.summary));
   d.append(s);
   if (c.detail) d.append(el("pre", "detail", c.detail));
   return d;
@@ -886,9 +887,9 @@ function showTools(ev) {
     if (!run.list) {
       const s = el("summary");
       run.head = el("span", "count");
-      s.append(run.head);
       const t = timeOf(run.at);
       if (t) s.append(t);
+      s.append(run.head);
       run.list = el("div", "list");
       run.list.append(...run.box.children);
       const group = el("details", "group");
