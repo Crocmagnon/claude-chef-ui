@@ -1,0 +1,314 @@
+package httpui
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
+)
+
+const validID = "0b6a3a52-1f2e-4c3d-9a8b-7c6d5e4f3a2b"
+
+type fakeLister struct {
+	sessions []sessions.Session
+	err      error
+}
+
+func (f *fakeLister) List(context.Context) ([]sessions.Session, error) {
+	return f.sessions, f.err
+}
+
+type fakeTranscripts struct {
+	events []sessions.Event
+	err    error
+	block  bool
+
+	mu   sync.Mutex
+	opts []sessions.FollowOptions
+}
+
+func (f *fakeTranscripts) Follow(ctx context.Context, _ sessions.SessionID, opt sessions.FollowOptions, emit func(sessions.Event) error) error {
+	f.mu.Lock()
+	f.opts = append(f.opts, opt)
+	f.mu.Unlock()
+	if f.err != nil {
+		return f.err
+	}
+	for _, ev := range f.events {
+		if err := emit(ev); err != nil {
+			return err
+		}
+	}
+	if f.block {
+		<-ctx.Done()
+	}
+	return nil
+}
+
+func (f *fakeTranscripts) lastOpts(t *testing.T) sessions.FollowOptions {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.opts) == 0 {
+		t.Fatal("Follow jamais appelé")
+	}
+	return f.opts[len(f.opts)-1]
+}
+
+func get(t *testing.T, h http.Handler, target string, header map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req.Host = "localhost:8743"
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestSessionsJSON(t *testing.T) {
+	t0 := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	l := &fakeLister{sessions: []sessions.Session{
+		{ID: "11111111-1111-1111-1111-111111111111", ShortID: "aaaaaaaa", Name: "finie", Cwd: "/home/u/a", Kind: "background", State: "done", StartedAt: t0.Add(time.Hour)},
+		{ID: "22222222-2222-2222-2222-222222222222", ShortID: "bbbbbbbb", Name: "vivante", Cwd: "/home/u/b", Kind: "background", State: "working", Status: "waiting", WaitingFor: "permission", StartedAt: t0},
+	}}
+	rec := get(t, New(l, &fakeTranscripts{}, 300), "/api/sessions", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Errorf("Content-Type %q", ct)
+	}
+	var got []map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []map[string]any{
+		{"sessionId": "22222222-2222-2222-2222-222222222222", "shortId": "bbbbbbbb", "name": "vivante", "cwd": "/home/u/b", "kind": "background", "state": "working", "status": "waiting", "waitingFor": "permission", "startedAt": "2026-12-04T10:00:00Z", "live": true},
+		{"sessionId": "11111111-1111-1111-1111-111111111111", "shortId": "aaaaaaaa", "name": "finie", "cwd": "/home/u/a", "kind": "background", "state": "done", "status": "", "waitingFor": "", "startedAt": "2026-12-04T11:00:00Z", "live": false},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("%d sessions, attendu %d", len(got), len(want))
+	}
+	for i := range want {
+		for k, v := range want[i] {
+			if got[i][k] != v {
+				t.Errorf("session %d, %s = %v, attendu %v", i, k, got[i][k], v)
+			}
+		}
+		if len(got[i]) != len(want[i]) {
+			t.Errorf("session %d : champs %v", i, got[i])
+		}
+	}
+}
+
+func TestSessionsListerError(t *testing.T) {
+	rec := get(t, New(&fakeLister{err: errors.New("claude a échoué")}, &fakeTranscripts{}, 300), "/api/sessions", nil)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("code %d", rec.Code)
+	}
+	var body struct{ Error string }
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body.Error, "claude a échoué") {
+		t.Errorf("error %q", body.Error)
+	}
+}
+
+func TestForeignOriginRefused(t *testing.T) {
+	h := New(&fakeLister{}, &fakeTranscripts{}, 300)
+	for origin, want := range map[string]int{
+		"https://evil.example":                http.StatusForbidden,
+		"https://evil.example.localhost:8743": http.StatusForbidden,
+		"null":                                http.StatusForbidden,
+		"https://localhost:8743":              http.StatusOK,
+		"":                                    http.StatusOK,
+	} {
+		var header map[string]string
+		if origin != "" {
+			header = map[string]string{"Origin": origin}
+		}
+		if rec := get(t, h, "/api/sessions", header); rec.Code != want {
+			t.Errorf("Origin %q : code %d, attendu %d", origin, rec.Code, want)
+		}
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	want := map[string]string{
+		"Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+		"X-Frame-Options":         "DENY",
+		"Cache-Control":           "no-store",
+		"Referrer-Policy":         "no-referrer",
+		"X-Content-Type-Options":  "nosniff",
+	}
+	h := New(&fakeLister{}, &fakeTranscripts{}, 300)
+	for _, target := range []string{"/", "/api/sessions", "/api/sessions/" + validID + "/transcript"} {
+		rec := get(t, h, target, nil)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s : code %d", target, rec.Code)
+		}
+		for k, v := range want {
+			if got := rec.Header().Get(k); got != v {
+				t.Errorf("%s : %s = %q, attendu %q", target, k, got, v)
+			}
+		}
+	}
+}
+
+// sseBlocks découpe un flux SSE en blocs, sans les commentaires.
+func sseBlocks(body string) []string {
+	var blocks []string
+	for b := range strings.SplitSeq(body, "\n\n") {
+		if b != "" && !strings.HasPrefix(b, ":") {
+			blocks = append(blocks, b)
+		}
+	}
+	return blocks
+}
+
+func TestTranscriptSSE(t *testing.T) {
+	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	tr := &fakeTranscripts{events: []sessions.Event{
+		{Kind: "truncated", Skipped: 12},
+		{Kind: "user", At: at, Text: "bonjour\n<b>", Offset: 100},
+		{Kind: "assistant", At: at, Text: "salut", Offset: 250},
+	}}
+	rec := get(t, New(&fakeLister{}, tr, 300), "/api/sessions/"+validID+"/transcript", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "text/event-stream" {
+		t.Errorf("Content-Type %q", ct)
+	}
+	got := sseBlocks(rec.Body.String())
+	want := []string{
+		`data: {"kind":"truncated","skipped":12}`,
+		"id: 100\n" + `data: {"kind":"user","at":"2026-12-04T10:00:00Z","text":"bonjour\n\u003cb\u003e"}`,
+		"id: 250\n" + `data: {"kind":"assistant","at":"2026-12-04T10:00:00Z","text":"salut"}`,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("blocs %q", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("bloc %d = %q, attendu %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestTranscriptHeadersBeforeEvents(t *testing.T) {
+	srv := httptest.NewServer(New(&fakeLister{}, &fakeTranscripts{block: true}, 300))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/sessions/"+validID+"/transcript", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("en-têtes non reçus : %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("code %d", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+		t.Errorf("Content-Type %q", ct)
+	}
+}
+
+func TestTranscriptResumeParams(t *testing.T) {
+	cases := []struct {
+		query, lastEventID string
+		want               int64
+	}{
+		{"?from=42", "", 42},
+		{"", "42", 42},
+		{"?from=7", "42", 7},
+		{"", "", 0},
+	}
+	for _, c := range cases {
+		tr := &fakeTranscripts{}
+		var header map[string]string
+		if c.lastEventID != "" {
+			header = map[string]string{"Last-Event-ID": c.lastEventID}
+		}
+		rec := get(t, New(&fakeLister{}, tr, 300), "/api/sessions/"+validID+"/transcript"+c.query, header)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%q/%q : code %d", c.query, c.lastEventID, rec.Code)
+		}
+		if got := tr.lastOpts(t); got != (sessions.FollowOptions{From: c.want, Backlog: 300}) {
+			t.Errorf("%q/%q : %+v", c.query, c.lastEventID, got)
+		}
+	}
+	for _, bad := range []struct{ query, lastEventID string }{
+		{"?from=-1", ""}, {"?from=x", ""}, {"", "-1"}, {"", "x"},
+	} {
+		header := map[string]string{}
+		if bad.lastEventID != "" {
+			header["Last-Event-ID"] = bad.lastEventID
+		}
+		rec := get(t, New(&fakeLister{}, &fakeTranscripts{}, 300), "/api/sessions/"+validID+"/transcript"+bad.query, header)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%q/%q : code %d, attendu 400", bad.query, bad.lastEventID, rec.Code)
+		}
+	}
+}
+
+func TestTranscriptBadID(t *testing.T) {
+	tr := &fakeTranscripts{}
+	for _, target := range []string{"/api/sessions/..%2F..%2Fx/transcript", "/api/sessions/nope/transcript"} {
+		if rec := get(t, New(&fakeLister{}, tr, 300), target, nil); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s : code %d, attendu 400", target, rec.Code)
+		}
+	}
+	if len(tr.opts) != 0 {
+		t.Error("Follow appelé avec un identifiant invalide")
+	}
+}
+
+func TestTranscriptMissing(t *testing.T) {
+	rec := get(t, New(&fakeLister{}, &fakeTranscripts{err: sessions.ErrNoTranscript}, 300), "/api/sessions/"+validID+"/transcript", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	got := sseBlocks(rec.Body.String())
+	if len(got) != 1 || got[0] != `data: {"kind":"missing"}` {
+		t.Errorf("blocs %q", got)
+	}
+}
+
+func TestPageHasNoUnsafeSinks(t *testing.T) {
+	rec := get(t, New(&fakeLister{}, &fakeTranscripts{}, 300), "/", nil)
+	if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
+		t.Errorf("Content-Type %q", ct)
+	}
+	page, err := io.ReadAll(rec.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page) == 0 {
+		t.Fatal("page vide")
+	}
+	for _, sink := range []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"} {
+		if strings.Contains(string(page), sink) {
+			t.Errorf("la page contient %q", sink)
+		}
+	}
+	if m := regexp.MustCompile(`(?i)(src|href)\s*=\s*["']?\s*https?://`).Find(page); m != nil {
+		t.Errorf("ressource externe : %q", m)
+	}
+}

@@ -1,0 +1,233 @@
+// Package httpui sert la page et l'API (liste des sessions, flux SSE des transcripts).
+package httpui
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
+)
+
+//go:embed page/index.html
+var page []byte
+
+const pingInterval = 15 * time.Second
+
+var securityHeaders = map[string]string{
+	"Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+	"X-Frame-Options":         "DENY",
+	"Cache-Control":           "no-store",
+	"Referrer-Policy":         "no-referrer",
+	"X-Content-Type-Options":  "nosniff",
+}
+
+type server struct {
+	lister      sessions.Lister
+	transcripts sessions.Transcripts
+	backlog     int
+}
+
+// New rend le gestionnaire HTTP : la page, la liste des sessions et le flux d'un transcript, qui
+// envoie au plus backlog événements déjà écrits à l'ouverture.
+func New(l sessions.Lister, t sessions.Transcripts, backlog int) http.Handler {
+	s := &server{lister: l, transcripts: t, backlog: backlog}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", s.page)
+	mux.HandleFunc("GET /api/sessions", s.sessions)
+	mux.HandleFunc("GET /api/sessions/{id}/transcript", s.transcript)
+	return guard(mux)
+}
+
+// guard pose les en-têtes de sécurité sur toute réponse et refuse les requêtes d'une autre
+// origine (pas de CORS).
+func guard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for k, v := range securityHeaders {
+			w.Header().Set(k, v)
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			u, err := url.Parse(origin)
+			if origin == "null" || err != nil || u.Host != r.Host {
+				http.Error(w, "origine refusée", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *server) page(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(page)
+}
+
+type sessionJSON struct {
+	SessionID  string `json:"sessionId"`
+	ShortID    string `json:"shortId"`
+	Name       string `json:"name"`
+	Cwd        string `json:"cwd"`
+	Kind       string `json:"kind"`
+	State      string `json:"state"`
+	Status     string `json:"status"`
+	WaitingFor string `json:"waitingFor"`
+	StartedAt  string `json:"startedAt"`
+	Live       bool   `json:"live"`
+}
+
+func (s *server) sessions(w http.ResponseWriter, r *http.Request) {
+	list, err := s.lister.List(r.Context())
+	if err != nil {
+		// Le Lister journalise lui-même ses échecs, seulement aux changements d'état.
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	sessions.Sort(list)
+	out := make([]sessionJSON, 0, len(list))
+	for _, x := range list {
+		out = append(out, sessionJSON{
+			SessionID:  string(x.ID),
+			ShortID:    string(x.ShortID),
+			Name:       x.Name,
+			Cwd:        x.Cwd,
+			Kind:       x.Kind,
+			State:      x.State,
+			Status:     x.Status,
+			WaitingFor: x.WaitingFor,
+			StartedAt:  x.StartedAt.Format(time.RFC3339),
+			Live:       x.Live(),
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		slog.Warn("réponse JSON interrompue", "erreur", err)
+	}
+}
+
+// eventJSON : at est omis pour un temps nul (truncated, reset, missing).
+type eventJSON struct {
+	Kind    string `json:"kind"`
+	At      string `json:"at,omitempty"`
+	Text    string `json:"text,omitempty"`
+	Skipped int    `json:"skipped,omitempty"`
+}
+
+func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
+	id, err := sessions.ParseSessionID(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	from, err := resumeOffset(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.WriteHeader(http.StatusOK)
+	rc := http.NewResponseController(w)
+	if err := rc.Flush(); err != nil {
+		return
+	}
+
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	st := &stream{w: w, rc: rc}
+	pinger := st.pingEvery(ctx, cancel, pingInterval)
+	err = s.transcripts.Follow(ctx, id, sessions.FollowOptions{From: from, Backlog: s.backlog}, st.event)
+	cancel()
+	pinger.Wait()
+
+	switch {
+	case errors.Is(err, sessions.ErrNoTranscript):
+		_ = st.event(sessions.Event{Kind: "missing"})
+	case err != nil && r.Context().Err() == nil:
+		slog.Warn("flux de transcript interrompu", "session", id, "erreur", err)
+	}
+}
+
+// resumeOffset : le paramètre from l'emporte sur l'en-tête Last-Event-ID ; sans les deux, 0.
+func resumeOffset(r *http.Request) (int64, error) {
+	raw, name := r.URL.Query().Get("from"), "from"
+	if !r.URL.Query().Has("from") {
+		raw, name = r.Header.Get("Last-Event-ID"), "Last-Event-ID"
+		if raw == "" {
+			return 0, nil
+		}
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("%s invalide : %q", name, raw)
+	}
+	return n, nil
+}
+
+// stream sérialise les écritures du flux SSE : les événements et les pings viennent de deux
+// goroutines.
+type stream struct {
+	mu sync.Mutex
+	w  io.Writer
+	rc *http.ResponseController
+}
+
+func (s *stream) write(chunk string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := io.WriteString(s.w, chunk); err != nil {
+		return err
+	}
+	return s.rc.Flush()
+}
+
+func (s *stream) event(ev sessions.Event) error {
+	j := eventJSON{Kind: string(ev.Kind), Text: ev.Text, Skipped: ev.Skipped}
+	if !ev.At.IsZero() {
+		j.At = ev.At.Format(time.RFC3339)
+	}
+	data, err := json.Marshal(j)
+	if err != nil {
+		return err
+	}
+	var chunk string
+	if ev.Offset != 0 {
+		chunk = fmt.Sprintf("id: %d\n", ev.Offset)
+	}
+	return s.write(chunk + "data: " + string(data) + "\n\n")
+}
+
+// pingEvery garde la connexion vivante à travers Caddy ; un ping qui échoue (client parti)
+// annule le flux.
+func (s *stream) pingEvery(ctx context.Context, cancel context.CancelFunc, d time.Duration) *sync.WaitGroup {
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		t := time.NewTicker(d)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := s.write(": ping\n\n"); err != nil {
+					cancel()
+					return
+				}
+			}
+		}
+	})
+	return &wg
+}

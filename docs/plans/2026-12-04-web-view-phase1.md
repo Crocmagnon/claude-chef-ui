@@ -386,7 +386,7 @@ La page (un seul fichier, CSS et JS en ligne) :
 - la session choisie est gardée dans le fragment d'URL (`#<sessionId>`), pour un rechargement ;
 - tout le texte inséré par `textContent` ou `createTextNode`.
 
-- [ ] **Étape 1 : tests qui échouent** (faux `Lister` et faux `Transcripts` en mémoire).
+- [x] **Étape 1 : tests qui échouent** (faux `Lister` et faux `Transcripts` en mémoire).
   - `TestSessionsJSON` : deux sessions dans le désordre → JSON trié, champs ci-dessus, `live`.
   - `TestSessionsListerError` : `List` échoue → 502, corps JSON avec `error`.
   - `TestForeignOriginRefused` (`Host: localhost:8743`) : `Origin: https://evil.example` → 403 ;
@@ -406,11 +406,11 @@ La page (un seul fichier, CSS et JS en ligne) :
   - `TestPageHasNoUnsafeSinks` : la page embarquée ne contient ni `innerHTML`, `outerHTML`,
     `insertAdjacentHTML`, `document.write`, `eval(`, `new Function`, ni `http://`/`https://`
     dans un `src` ou `href`.
-- [ ] **Étape 2 :** `go test ./internal/adapters/httpui/` → échec.
-- [ ] **Étape 3 : implémenter** `server.go` (`http.ServeMux` avec motifs Go 1.22, en-têtes et
+- [x] **Étape 2 :** `go test ./internal/adapters/httpui/` → échec.
+- [x] **Étape 3 : implémenter** `server.go` (`http.ServeMux` avec motifs Go 1.22, en-têtes et
   `Origin` en enveloppe), la page, `cmd/claude-chef-ui/main.go`.
-- [ ] **Étape 4 :** `mise run lint` et `mise run test` → verts.
-- [ ] **Étape 5 : essai local à la main**, sans Caddy :
+- [x] **Étape 4 :** `mise run lint` et `mise run test` → verts.
+- [x] **Étape 5 : essai local à la main**, sans Caddy :
   `mkdir -m 700 $XDG_RUNTIME_DIR/sw-try; go run ./cmd/claude-chef-ui -socket $XDG_RUNTIME_DIR/sw-try/ui.sock`,
   puis `curl --unix-socket $XDG_RUNTIME_DIR/sw-try/ui.sock http://localhost/api/sessions` (liste
   réelle), `curl -N --unix-socket … http://localhost/api/sessions/<sessionId vivant>/transcript`
