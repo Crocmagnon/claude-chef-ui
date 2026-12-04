@@ -742,11 +742,11 @@ long).
   80 % ; remises à zéro à une minute près (18:20 contre 18:19, 21:00 contre 20:59). La page montre
   telles quelles les valeurs de la statusline (heure ronde, pourcentage entier, figés au dernier
   message) ; accepté avec cette limite. Point `chef-ui-3-essai-quotas` fermé.
-- Firefox (1.7, étape 5) : markdown d'un vrai transcript bon, y compris `!` et `/` ;
-  « reconnexion… » très bref après un restart : le fil ouvert de la 1.5 est clos.
-- Point `chef-ui-3-essai-firefox-balises` fermé à la demande de Gabriel (markdown, `!` et `/`,
-  « reconnexion… » bons ; fins de sous-agents corrigées dans #15). 1.8, étape 4 : un coup d'œil de
-  Gabriel aux fins de sous-agents après le déploiement de #15 reste utile, sans point ouvert.
+- Firefox (1.7, étape 5, point `chef-ui-3-essai-firefox-balises` fermé à la demande de Gabriel) :
+  markdown d'un vrai transcript bon, y compris `!` et `/` ; « reconnexion… » très bref après un
+  restart, le fil ouvert de la 1.5 est clos ; fins de sous-agents corrigées dans #15. 1.8, étape 4 :
+  un coup d'œil de Gabriel aux fins de sous-agents après le déploiement de #15 reste utile, sans
+  point ouvert.
 
 **Déploiement local.** `95b2363` (branche de #15) tourne, installé depuis le worktree
 `.claude/worktrees/chef-ui` ; chezmoi a `v0.2.0`. Ressource `resources/chef-ui-local` du tableau
