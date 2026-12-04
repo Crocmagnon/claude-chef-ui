@@ -38,84 +38,194 @@ type rawLine struct {
 	Message                   struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
-	// Décodé seulement pour type == "attachment" : un autre format ne fait pas échouer la ligne.
+	// Décodés seulement quand ils servent : un autre format ne fait pas échouer la ligne.
 	Attachment json.RawMessage `json:"attachment"`
+	Origin     json.RawMessage `json:"origin"`
 }
 
 type queuedCommand struct {
 	Type   string          `json:"type"`
 	Prompt json.RawMessage `json:"prompt"`
-	Origin struct {
-		Kind string `json:"kind"`
-	} `json:"origin"`
+	Origin origin          `json:"origin"`
+}
+
+// origin dit d'où vient un message que Claude Code insère dans la conversation.
+type origin struct {
+	Kind string `json:"kind"`
+	// Pour un message d'une autre session (kind "peer") :
+	Name     string          `json:"name"`
+	From     string          `json:"from"`
+	Body     string          `json:"body"`
+	Handback json.RawMessage `json:"handback"` // présent pour le retour d'un sous-agent
 }
 
 type block struct {
-	Type     string `json:"type"`
-	Text     string `json:"text"`
-	Thinking string `json:"thinking"`
-	Name     string `json:"name"`
+	Type     string          `json:"type"`
+	Text     string          `json:"text"`
+	Thinking string          `json:"thinking"`
+	Name     string          `json:"name"`
+	Input    json.RawMessage `json:"input"`
 }
 
-// parseLine rend ok=false pour une ligne qui ne s'affiche pas. offset est l'octet qui suit la ligne.
-func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
+// parseLine rend les événements d'une ligne, aucun pour une ligne qui ne s'affiche pas. offset est
+// l'octet qui suit la ligne : seul le dernier événement le porte, il sert d'id de reprise.
+func parseLine(line []byte, offset int64) []sessions.Event {
+	evs := parseEvents(line)
+	if len(evs) > 0 {
+		evs[len(evs)-1].Offset = offset
+	}
+	return evs
+}
+
+func parseEvents(line []byte) []sessions.Event {
 	var raw rawLine
 	if err := json.Unmarshal(line, &raw); err != nil {
-		return sessions.Event{Kind: sessions.KindUnknown, Offset: offset}, true
+		return []sessions.Event{{Kind: sessions.KindUnknown}}
 	}
 	if raw.Type == "attachment" {
-		return parseQueuedPrompt(raw, offset)
+		return parseQueuedPrompt(raw)
 	}
 	if raw.Type != "user" && raw.Type != "assistant" {
-		return sessions.Event{}, false
-	}
-	if raw.Type == "user" && (raw.IsMeta || raw.IsVisibleInTranscriptOnly) {
-		return sessions.Event{}, false
+		return nil
 	}
 	at, _ := time.Parse(time.RFC3339, raw.Timestamp)
+	if raw.Type == "user" && raw.IsMeta {
+		var o origin
+		if len(raw.Origin) == 0 || json.Unmarshal(raw.Origin, &o) != nil {
+			return nil
+		}
+		blocks, _ := decodeContent(raw.Message.Content)
+		return peerIn(o, joinText(blocks), at)
+	}
+	if raw.Type == "user" && raw.IsVisibleInTranscriptOnly {
+		return nil
+	}
 	if raw.Type == "user" && raw.IsCompactSummary {
-		return sessions.Event{Kind: sessions.KindTool, At: at, Text: compactedText, Offset: offset}, true
+		return []sessions.Event{{Kind: sessions.KindTool, At: at, Text: compactedText}}
 	}
 
 	blocks, ok := decodeContent(raw.Message.Content)
 	if !ok {
-		return sessions.Event{Kind: sessions.KindUnknown, At: at, Offset: offset}, true
+		return []sessions.Event{{Kind: sessions.KindUnknown, At: at}}
+	}
+	if raw.Type == "assistant" {
+		return assistantEvents(blocks, raw.ThinkingDisplay == "updates", at)
 	}
 
+	text := joinText(blocks)
+	if text == "" {
+		return nil
+	}
+	if kind, t, tagged := parseTagged(text); tagged {
+		if kind == "" {
+			return nil
+		}
+		return []sessions.Event{{Kind: kind, At: at, Text: t}}
+	}
+	return []sessions.Event{{Kind: sessions.KindUser, At: at, Text: text}}
+}
+
+// joinText rend le texte des blocs text, séparés par un saut de ligne.
+func joinText(blocks []block) string {
 	var parts []string
-	hasText, hasTool := false, false
+	for _, b := range blocks {
+		if b.Type == "text" && b.Text != "" {
+			parts = append(parts, b.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// assistantEvents suit l'ordre des blocs : un événement assistant par suite de textes, un tool par
+// suite d'appels, un peer-out par SendMessage.
+func assistantEvents(blocks []block, showThinking bool, at time.Time) []sessions.Event {
+	var evs []sessions.Event
+	var text []string
+	var tools []sessions.ToolCall
+	flush := func() {
+		if len(text) > 0 {
+			evs = append(evs, sessions.Event{Kind: sessions.KindAssistant, At: at, Text: strings.Join(text, "\n")})
+			text = nil
+		}
+		if len(tools) > 0 {
+			evs = append(evs, sessions.Event{Kind: sessions.KindTool, At: at, Tools: tools})
+			tools = nil
+		}
+	}
 	for _, b := range blocks {
 		switch {
 		case b.Type == "text" && b.Text != "":
-			hasText = true
-			parts = append(parts, b.Text)
-		// En mode "updates", le terminal affiche le texte des blocs thinking comme un message.
-		case b.Type == "thinking" && raw.Type == "assistant" && b.Thinking != "" && raw.ThinkingDisplay == "updates":
-			hasText = true
-			parts = append(parts, b.Thinking)
-		case b.Type == "tool_use" && raw.Type == "assistant":
-			hasTool = true
-			parts = append(parts, "→ "+b.Name)
-		}
-	}
-	text := strings.Join(parts, "\n")
-	if raw.Type == "user" && hasText {
-		if kind, t, tagged := parseTagged(text); tagged {
-			if kind == "" {
-				return sessions.Event{}, false
+			if len(tools) > 0 {
+				flush()
 			}
-			return sessions.Event{Kind: kind, At: at, Text: t, Offset: offset}, true
+			text = append(text, b.Text)
+		// En mode "updates", le terminal affiche le texte des blocs thinking comme un message.
+		case b.Type == "thinking" && b.Thinking != "" && showThinking:
+			if len(tools) > 0 {
+				flush()
+			}
+			text = append(text, b.Thinking)
+		case b.Type == "tool_use":
+			var msg struct{ To, Message string }
+			if b.Name == "SendMessage" && json.Unmarshal(b.Input, &msg) == nil {
+				flush()
+				evs = append(evs, sessions.Event{Kind: sessions.KindPeerOut, At: at, Peer: msg.To, Text: msg.Message})
+				continue
+			}
+			if len(text) > 0 {
+				flush()
+			}
+			tools = append(tools, summarize(b.Name, b.Input))
 		}
 	}
-	switch {
-	case hasText && raw.Type == "assistant":
-		return sessions.Event{Kind: sessions.KindAssistant, At: at, Text: text, Offset: offset}, true
-	case hasText:
-		return sessions.Event{Kind: sessions.KindUser, At: at, Text: text, Offset: offset}, true
-	case hasTool:
-		return sessions.Event{Kind: sessions.KindTool, At: at, Text: text, Offset: offset}, true
+	flush()
+	return evs
+}
+
+// peerTags : balises qui entourent un message d'une autre session, derrière une phrase d'introduction.
+var peerTags = []string{"cross-session-message", "agent-message"}
+
+// peerIn rend le message d'une autre session (ou le retour d'un sous-agent), rien pour une autre
+// origine ou un message sans texte sûr.
+func peerIn(o origin, text string, at time.Time) []sessions.Event {
+	if o.Kind != "peer" {
+		return nil
 	}
-	return sessions.Event{}, false
+	body := strings.TrimSpace(o.Body)
+	if body == "" {
+		body = taggedBody(text)
+	}
+	if body == "" {
+		return nil
+	}
+	peer := o.Name
+	if peer == "" {
+		peer = o.From
+	}
+	h := string(o.Handback)
+	return []sessions.Event{{
+		Kind: sessions.KindPeerIn, At: at, Peer: peer, Text: body,
+		Handback: h != "" && h != "null" && h != "false",
+	}}
+}
+
+// taggedBody rend le contenu de la première balise de peerTags trouvée dans text ; la fermante est
+// cherchée à la fin : le message peut citer lui-même la balise.
+func taggedBody(text string) string {
+	for _, tag := range peerTags {
+		_, rest, ok := strings.Cut(text, "<"+tag)
+		if !ok {
+			continue
+		}
+		_, rest, ok = strings.Cut(rest, ">")
+		if !ok {
+			continue
+		}
+		if inner, _, ok := cutLast(rest, "</"+tag+">"); ok {
+			return strings.TrimSpace(inner)
+		}
+	}
+	return ""
 }
 
 // wrapped rend le contenu de text entre ouvrante et fermante ; la fermante est cherchée à la fin :
@@ -232,37 +342,40 @@ func decodeContent(content json.RawMessage) ([]block, bool) {
 	return blocks, true
 }
 
-// parseQueuedPrompt rend un message que l'utilisateur a tapé pendant un tour, ou une notification de
-// tâche terminée : Claude Code les enregistre comme pièce jointe queued_command, sans ligne user.
-func parseQueuedPrompt(raw rawLine, offset int64) (sessions.Event, bool) {
+// parseQueuedPrompt rend un message que l'utilisateur a tapé pendant un tour, une notification de
+// tâche terminée ou un message d'une autre session : Claude Code les enregistre comme pièce jointe
+// queued_command, sans ligne user.
+func parseQueuedPrompt(raw rawLine) []sessions.Event {
 	var a queuedCommand
-	if json.Unmarshal(raw.Attachment, &a) != nil || a.Type != "queued_command" || (a.Origin.Kind != "human" && a.Origin.Kind != "task-notification") {
-		return sessions.Event{}, false
+	if json.Unmarshal(raw.Attachment, &a) != nil || a.Type != "queued_command" {
+		return nil
+	}
+	switch a.Origin.Kind {
+	case "human", "task-notification", "peer":
+	default:
+		return nil
 	}
 	at, _ := time.Parse(time.RFC3339, raw.Timestamp)
 	blocks, ok := decodeContent(a.Prompt)
+	if a.Origin.Kind == "peer" {
+		return peerIn(a.Origin, joinText(blocks), at)
+	}
 	if !ok {
-		return sessions.Event{Kind: sessions.KindUnknown, At: at, Offset: offset}, true
+		return []sessions.Event{{Kind: sessions.KindUnknown, At: at}}
 	}
-	var parts []string
-	for _, b := range blocks {
-		if b.Type == "text" && b.Text != "" {
-			parts = append(parts, b.Text)
-		}
-	}
-	if len(parts) == 0 {
-		return sessions.Event{}, false
-	}
-	text := strings.Join(parts, "\n")
+	text := joinText(blocks)
 	if a.Origin.Kind == "task-notification" {
 		if !strings.HasPrefix(text, "<task-notification>") {
-			return sessions.Event{}, false
+			return nil
 		}
 		kind, t, tagged := parseTagged(text)
-		if !tagged {
-			return sessions.Event{}, false
+		if !tagged || kind == "" {
+			return nil
 		}
-		return sessions.Event{Kind: kind, At: at, Text: t, Offset: offset}, true
+		return []sessions.Event{{Kind: kind, At: at, Text: t}}
 	}
-	return sessions.Event{Kind: sessions.KindUser, At: at, Text: text, Offset: offset}, true
+	if text == "" {
+		return nil
+	}
+	return []sessions.Event{{Kind: sessions.KindUser, At: at, Text: text}}
 }

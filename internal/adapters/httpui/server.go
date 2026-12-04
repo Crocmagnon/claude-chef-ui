@@ -161,10 +161,19 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 const kindMissing sessions.EventKind = "missing"
 
 type eventJSON struct {
-	Kind    string `json:"kind"`
-	At      string `json:"at,omitempty"`
-	Text    string `json:"text,omitempty"`
-	Skipped int    `json:"skipped,omitempty"`
+	Kind     string     `json:"kind"`
+	At       string     `json:"at,omitempty"`
+	Text     string     `json:"text,omitempty"`
+	Skipped  int        `json:"skipped,omitempty"`
+	Peer     string     `json:"peer,omitempty"`
+	Handback bool       `json:"handback,omitempty"`
+	Tools    []toolJSON `json:"tools,omitempty"`
+}
+
+type toolJSON struct {
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
+	Detail  string `json:"detail"`
 }
 
 func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
@@ -241,7 +250,10 @@ func (s *stream) write(chunk string) error {
 }
 
 func (s *stream) event(ev sessions.Event) error {
-	j := eventJSON{Kind: string(ev.Kind), Text: ev.Text, Skipped: ev.Skipped}
+	j := eventJSON{Kind: string(ev.Kind), Text: ev.Text, Skipped: ev.Skipped, Peer: ev.Peer, Handback: ev.Handback}
+	for _, c := range ev.Tools {
+		j.Tools = append(j.Tools, toolJSON{Name: c.Name, Summary: c.Summary, Detail: c.Detail})
+	}
 	if !ev.At.IsZero() {
 		j.At = ev.At.Format(time.RFC3339)
 	}

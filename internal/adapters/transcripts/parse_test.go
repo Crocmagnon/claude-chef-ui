@@ -3,6 +3,7 @@ package transcripts
 import (
 	"bufio"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -41,14 +42,14 @@ func TestParseLineCases(t *testing.T) {
 		{"user blocs text", sessions.Event{Kind: "user", At: at("2026-01-02T10:00:04Z"), Text: "première partie\nseconde partie"}},
 		{"user tool_result", sessions.Event{}},
 		{"assistant text", sessions.Event{Kind: "assistant", At: at("2026-01-02T10:00:06Z"), Text: "voici la réponse"}},
-		{"assistant tool_use", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:07Z"), Text: "→ Read\n→ Grep"}},
+		{"assistant tool_use", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:07Z"), Tools: []sessions.ToolCall{{Name: "Read", Detail: "{}"}, {Name: "Grep", Detail: "{}"}}}},
 		{"assistant thinking", sessions.Event{}},
-		{"assistant text et tool_use", sessions.Event{Kind: "assistant", At: at("2026-01-02T10:00:09Z"), Text: "je regarde\n→ Bash"}},
+		{"assistant text et tool_use", sessions.Event{Kind: "assistant", At: at("2026-01-02T10:00:09Z"), Text: "je regarde"}},
 		{"content illisible (user)", sessions.Event{Kind: "unknown", At: at("2026-01-02T10:00:10Z")}},
 		{"content illisible (assistant)", sessions.Event{Kind: "unknown", At: at("2026-01-02T10:00:11Z")}},
 		{"content null", sessions.Event{Kind: "unknown", At: at("2026-01-02T10:00:12Z")}},
 		{"assistant avec isCompactSummary", sessions.Event{Kind: "assistant", At: at("2026-01-02T10:00:13Z"), Text: "un vrai message"}},
-		{"assistant text vide et tool_use", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:14Z"), Text: "→ Bash"}},
+		{"assistant text vide et tool_use", sessions.Event{Kind: "tool", At: at("2026-01-02T10:00:14Z"), Tools: []sessions.ToolCall{{Name: "Bash"}}}},
 		{"JSON invalide", sessions.Event{Kind: "unknown"}},
 		{"thinking affiché (updates)", sessions.Event{Kind: "assistant", At: at("2026-01-02T10:00:15Z"), Text: "je vérifie le flux"}},
 		{"thinking vide (updates)", sessions.Event{}},
@@ -104,29 +105,134 @@ func TestParseLineCases(t *testing.T) {
 		{"sortie avec OSC non terminé sur plusieurs lignes", sessions.Event{Kind: "tool", At: at("2026-01-02T10:01:06Z"), Text: "x\nligne2\nligne3"}},
 		{"sortie avec ESC isolé devant un CSI", sessions.Event{Kind: "tool", At: at("2026-01-02T10:01:07Z"), Text: "a b"}},
 	}
+	// Événements suivants des lignes qui en donnent plusieurs ; le dernier porte l'Offset.
+	then := map[string][]sessions.Event{
+		"assistant text et tool_use": {{Kind: "tool", At: at("2026-01-02T10:00:09Z"), Tools: []sessions.ToolCall{{Name: "Bash"}}}},
+	}
 	if len(lines) != len(tests) {
 		t.Fatalf("fixture : %d lignes, %d cas", len(lines), len(tests))
 	}
 	for i, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := parseLine(lines[i], 1234)
+			got := parseLine(lines[i], 1234)
 			if tc.want.Kind == "" {
-				if ok {
+				if len(got) != 0 {
 					t.Fatalf("ligne ignorée attendue, reçu %+v", got)
 				}
 				return
 			}
-			if !ok {
-				t.Fatal("événement attendu, ligne ignorée")
-			}
-			tc.want.Offset = 1234
-			if !got.At.Equal(tc.want.At) {
-				t.Fatalf("At reçu %v, attendu %v", got.At, tc.want.At)
-			}
-			got.At, tc.want.At = time.Time{}, time.Time{}
-			if got != tc.want {
-				t.Fatalf("reçu %+v, attendu %+v", got, tc.want)
-			}
+			want := append([]sessions.Event{tc.want}, then[tc.name]...)
+			want[len(want)-1].Offset = 1234
+			assertEvents(t, got, want)
 		})
+	}
+}
+
+// assertEvents compare les dates par Equal, le reste champ par champ.
+func assertEvents(t *testing.T, got, want []sessions.Event) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("%d événements, attendu %d : %+v", len(got), len(want), got)
+	}
+	for i := range want {
+		g, w := got[i], want[i]
+		if !g.At.Equal(w.At) {
+			t.Fatalf("événement %d : At reçu %v, attendu %v", i, g.At, w.At)
+		}
+		g.At, w.At = time.Time{}, time.Time{}
+		if !reflect.DeepEqual(g, w) {
+			t.Fatalf("événement %d :\nreçu    %+v\nattendu %+v", i, g, w)
+		}
+	}
+}
+
+var at0 = time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+
+func TestParseSendMessageIsPeerOut(t *testing.T) {
+	line := `{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
+		`{"type":"tool_use","id":"t1","name":"SendMessage","input":{"to":"relecteur","message":"Peux-tu relire la PR ?\nMerci.","summary":"relecture"}}]}}`
+	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
+		{Kind: sessions.KindPeerOut, At: at0, Peer: "relecteur", Text: "Peux-tu relire la PR ?\nMerci.", Offset: 99},
+	})
+}
+
+func TestParseMixedToolsAndSendMessage(t *testing.T) {
+	line := `{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
+		`{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls","description":"Liste"}},` +
+		`{"type":"tool_use","id":"t2","name":"SendMessage","input":{"to":"a1b2c3","message":"fini"}},` +
+		`{"type":"tool_use","id":"t3","name":"Read","input":{"file_path":"/x"}}]}}`
+	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
+		{Kind: sessions.KindTool, At: at0, Tools: []sessions.ToolCall{{Name: "Bash", Summary: "Liste", Detail: "ls"}}},
+		{Kind: sessions.KindPeerOut, At: at0, Peer: "a1b2c3", Text: "fini"},
+		{Kind: sessions.KindTool, At: at0, Tools: []sessions.ToolCall{{Name: "Read", Summary: "/x", Detail: "{\n  \"file_path\": \"/x\"\n}"}}, Offset: 99},
+	})
+}
+
+func TestParseTextThenToolOrder(t *testing.T) {
+	line := `{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
+		`{"type":"text","text":"je lance"},` +
+		`{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"make"}},` +
+		`{"type":"tool_use","id":"t2","name":"Glob","input":{"pattern":"*.go"}}]}}`
+	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
+		{Kind: sessions.KindAssistant, At: at0, Text: "je lance"},
+		{Kind: sessions.KindTool, At: at0, Tools: []sessions.ToolCall{
+			{Name: "Bash", Summary: "make", Detail: "make"},
+			{Name: "Glob", Summary: "*.go", Detail: "{\n  \"pattern\": \"*.go\"\n}"},
+		}, Offset: 99},
+	})
+}
+
+func TestParsePeerInUserLine(t *testing.T) {
+	// Sans origin.body : le texte est cherché dans la balise, qui suit une phrase d'introduction.
+	line := `{"type":"user","timestamp":"2026-01-02T10:00:00Z","isMeta":true,` +
+		`"origin":{"kind":"peer","from":"uds:/tmp/exemple.sock","name":"chef"},` +
+		`"message":{"role":"user","content":"Une autre session t'écrit :\n<cross-session-message from=\"uds:/tmp/exemple.sock\" from-name=\"chef\">\nBonjour, **tu** avances ?\n</cross-session-message>"}}`
+	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
+		{Kind: sessions.KindPeerIn, At: at0, Peer: "chef", Text: "Bonjour, **tu** avances ?", Offset: 99},
+	})
+
+	withBody := `{"type":"user","timestamp":"2026-01-02T10:00:00Z","isMeta":true,` +
+		`"origin":{"kind":"peer","from":"uds:/tmp/autre.sock","body":"texte du corps"},` +
+		`"message":{"role":"user","content":"Intro :\n<cross-session-message from=\"x\">\ntexte du corps\n</cross-session-message>"}}`
+	assertEvents(t, parseLine([]byte(withBody), 99), []sessions.Event{
+		{Kind: sessions.KindPeerIn, At: at0, Peer: "uds:/tmp/autre.sock", Text: "texte du corps", Offset: 99},
+	})
+}
+
+func TestParsePeerInQueuedAttachment(t *testing.T) {
+	line := `{"type":"attachment","timestamp":"2026-01-02T10:00:00Z","attachment":{"type":"queued_command",` +
+		`"prompt":"<cross-session-message from=\"x\">\nla PR est prête\n</cross-session-message>","commandMode":"prompt",` +
+		`"origin":{"kind":"peer","from":"uds:/tmp/w.sock","name":"worker-1","body":"la PR est prête"}}}`
+	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
+		{Kind: sessions.KindPeerIn, At: at0, Peer: "worker-1", Text: "la PR est prête", Offset: 99},
+	})
+}
+
+func TestParsePeerInHandback(t *testing.T) {
+	line := `{"type":"user","timestamp":"2026-01-02T10:00:00Z","isMeta":true,` +
+		`"origin":{"kind":"peer","from":"agent-0001","name":"relecture","body":"Rapport : rien à signaler.","handback":true},` +
+		`"message":{"role":"user","content":"Un sous-agent a terminé :\n<agent-message from=\"agent-0001\">\nRapport : rien à signaler.\n</agent-message>"}}`
+	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
+		{Kind: sessions.KindPeerIn, At: at0, Peer: "relecture", Handback: true, Text: "Rapport : rien à signaler.", Offset: 99},
+	})
+
+	queued := `{"type":"attachment","timestamp":"2026-01-02T10:00:00Z","attachment":{"type":"queued_command",` +
+		`"prompt":"<agent-message from=\"agent-0002\">\nfait\n</agent-message>",` +
+		`"origin":{"kind":"peer","from":"agent-0002","handback":true}}}`
+	assertEvents(t, parseLine([]byte(queued), 99), []sessions.Event{
+		{Kind: sessions.KindPeerIn, At: at0, Peer: "agent-0002", Handback: true, Text: "fait", Offset: 99},
+	})
+}
+
+func TestParseOtherMetaHidden(t *testing.T) {
+	for _, line := range []string{
+		`{"type":"user","timestamp":"2026-01-02T10:00:00Z","isMeta":true,"message":{"role":"user","content":"note interne"}}`,
+		`{"type":"user","timestamp":"2026-01-02T10:00:00Z","isMeta":true,"origin":{"kind":"human"},"message":{"role":"user","content":"rappel"}}`,
+		// Pair sans corps ni balise connue : rien de sûr à afficher.
+		`{"type":"user","timestamp":"2026-01-02T10:00:00Z","isMeta":true,"origin":{"kind":"peer","name":"x"},"message":{"role":"user","content":"autre chose"}}`,
+	} {
+		if got := parseLine([]byte(line), 99); len(got) != 0 {
+			t.Errorf("ligne masquée attendue, reçu %+v", got)
+		}
 	}
 }

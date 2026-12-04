@@ -374,3 +374,28 @@ func TestFollowReplacedFileResets(t *testing.T) {
 		t.Fatalf("relecture depuis 0 attendue : %q … %q", evs[0].Text, evs[4].Text)
 	}
 }
+
+func TestFollowResumeAfterMultiEventLine(t *testing.T) {
+	multi := `{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
+		`{"type":"text","text":"je lance"},` +
+		`{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"make"}},` +
+		`{"type":"tool_use","id":"t2","name":"SendMessage","input":{"to":"chef","message":"fait"}}]}}` + "\n"
+	content := userLine(1) + multi + userLine(2)
+	dir, _ := setup(t, content)
+
+	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
+	evs := f.drain(t, 5)
+	kinds := []sessions.EventKind{"user", "assistant", "tool", "peer-out", "user"}
+	offsets := []int64{offsetAfter(content, 1), 0, 0, offsetAfter(content, 2), offsetAfter(content, 3)}
+	for i, e := range evs {
+		if e.Kind != kinds[i] || e.Offset != offsets[i] {
+			t.Fatalf("événement %d : %s@%d, attendu %s@%d", i, e.Kind, e.Offset, kinds[i], offsets[i])
+		}
+	}
+
+	r := startFollow(t, dir, sessions.FollowOptions{From: evs[3].Offset, Backlog: 300}, nil)
+	if e := r.next(t, 2*time.Second); e.Kind != "user" || e.Text != "message 2" {
+		t.Fatalf("reprise : %+v", e)
+	}
+	r.expectSilence(t, 3*testPoll)
+}

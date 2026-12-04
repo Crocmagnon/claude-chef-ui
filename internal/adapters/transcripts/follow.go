@@ -176,15 +176,13 @@ func (t *tail) lines(ctx context.Context, fn func(ev sessions.Event) error) erro
 		line := t.partial
 		t.partial = nil
 		t.pos += int64(len(line))
-		ev, ok := parseLine(bytes.TrimRight(line, "\r\n"), t.pos)
-		if !ok {
-			continue
-		}
-		if ev.Kind == sessions.KindUnknown {
-			t.warnUnknown(line)
-		}
-		if err := fn(ev); err != nil {
-			return err
+		for _, ev := range parseLine(bytes.TrimRight(line, "\r\n"), t.pos) {
+			if ev.Kind == sessions.KindUnknown {
+				t.warnUnknown(line)
+			}
+			if err := fn(ev); err != nil {
+				return err
+			}
 		}
 	}
 }

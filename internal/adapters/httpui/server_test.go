@@ -253,6 +253,29 @@ func TestTranscriptSSE(t *testing.T) {
 	}
 }
 
+func TestTranscriptEventJSON(t *testing.T) {
+	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	tr := &fakeTranscripts{events: []sessions.Event{
+		{Kind: "tool", At: at, Tools: []sessions.ToolCall{
+			{Name: "Bash", Summary: "Liste", Detail: "ls"},
+			{Name: "Read", Summary: "/x", Detail: ""},
+		}},
+		{Kind: "peer-out", At: at, Peer: "chef", Text: "fait"},
+		{Kind: "peer-in", At: at, Peer: "relecture", Handback: true, Text: "rapport", Offset: 300},
+		{Kind: "peer-in", At: at, Peer: "chef", Text: "bonjour", Offset: 400},
+	}}
+	got := sseBlocks(get(t, New(&fakeLister{}, tr, nil, 300), "/api/sessions/"+validID+"/transcript", nil).Body.String())
+	want := []string{
+		`data: {"kind":"tool","at":"2026-12-04T10:00:00Z","tools":[{"name":"Bash","summary":"Liste","detail":"ls"},{"name":"Read","summary":"/x","detail":""}]}`,
+		`data: {"kind":"peer-out","at":"2026-12-04T10:00:00Z","text":"fait","peer":"chef"}`,
+		"id: 300\n" + `data: {"kind":"peer-in","at":"2026-12-04T10:00:00Z","text":"rapport","peer":"relecture","handback":true}`,
+		"id: 400\n" + `data: {"kind":"peer-in","at":"2026-12-04T10:00:00Z","text":"bonjour","peer":"chef"}`,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("blocs\n%q\nattendus\n%q", got, want)
+	}
+}
+
 func TestTranscriptHeadersBeforeEvents(t *testing.T) {
 	srv := httptest.NewServer(New(&fakeLister{}, &fakeTranscripts{block: true}, nil, 300))
 	defer srv.Close()
