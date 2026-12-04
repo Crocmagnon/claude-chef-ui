@@ -17,6 +17,8 @@
   /* Verre dépoli et fond : réglages à l'essai. backdrop-filter n'est jamais animé. */
   --glass: rgb(255 255 255 / .5);
   --glass-card: rgb(255 255 255 / .58);
+  /* Panneau qui couvre du contenu défilant (quotas) : opaque, pour rester lisible. */
+  --glass-cover: rgb(250 246 249);
   --glass-edge: rgb(255 255 255 / .62);
   --glass-blur: 12px;
   --glass-saturate: 110%;
@@ -46,6 +48,7 @@
     color-scheme: dark;
     --glass: rgb(24 26 33 / .58);
     --glass-card: rgb(255 255 255 / .045);
+    --glass-cover: rgb(30 30 39);
     --glass-edge: rgb(255 255 255 / .08);
     --ground-1: #2a201c;
     --ground-2: #221d2f;
@@ -244,8 +247,18 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
 #empty { padding: .5rem .6rem; color: var(--muted); }
 
 /* Quotas, en bas de la barre latérale */
-#usage { margin-top: auto; padding: 10px 4px 0; border-top: 1px solid var(--line); }
-#usage.stale { opacity: .5; }
+/* Collés en bas de la barre qui défile, sur toute sa largeur (marges négatives sur son padding) ;
+   le fond couvre les cartes qui passent dessous. */
+#usage {
+  position: sticky;
+  bottom: -12px;
+  margin: auto -10px -12px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 16px 16px;
+  background: var(--glass-cover);
+}
+#usage.stale > * { opacity: .5; }
 .quota { margin: 0 0 .55rem; }
 .quota-head { display: flex; justify-content: space-between; gap: .5rem; font-size: 12.5px; color: var(--muted); }
 .quota-head .pct { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -426,6 +439,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   html, body { height: auto; }
   body { display: block; padding: 8px; }
   aside { margin-bottom: 8px; overflow: visible; }
+  #usage { position: static; }
   #side-toggle { display: inline-block; }
   aside.folded > :not(.side-head) { display: none; }
   main { min-height: 85vh; }
