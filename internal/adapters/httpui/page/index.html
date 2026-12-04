@@ -459,7 +459,7 @@ h2 + .grp { margin-top: 0; }
 .res { display: flex; gap: 4px 8px; align-items: center; padding: 5px 0; font-size: 14px; }
 .res b { min-width: 6ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Fermée, une pastille longue se coupe aussi : elle ne mange ni le nom ni la largeur de la page. */
-.res .chip { display: block; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.res .chip { display: block; flex-shrink: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
 .res .chip::before { display: inline-block; margin-right: 5px; vertical-align: middle; }
 summary.res { list-style: none; cursor: pointer; }
 summary.res::-webkit-details-marker { display: none; }
@@ -1227,7 +1227,11 @@ function resourceRow(r) {
   const queue = r.queue && r.queue.length ? "Puis : " + r.queue.join(", ") + "." : "";
   const more = [queue, r.note || ""].filter(Boolean).join(" ");
   const row = el(more ? "summary" : "div", "res");
-  row.append(el("b", "", r.name || r.id), el("span", "chip " + (r.holder ? "hold" : "done"), r.holder || "libre"));
+  const name = el("b", "", r.name || r.id);
+  const chip = el("span", "chip " + (r.holder ? "hold" : "done"), r.holder || "libre");
+  name.setAttribute("title", name.textContent);
+  chip.setAttribute("title", chip.textContent);
+  row.append(name, chip);
   if (!more) {
     li.append(row);
     return li;
@@ -1293,13 +1297,15 @@ function boardBody(now) {
   left.append(waiting, today);
 
   const right = el("div", "col");
+  const res = section("resources", "Ressources exclusives");
   if (board.resources.length) {
-    const res = section("resources", "Ressources exclusives");
     const list = el("ul", "lst");
     list.append(...board.resources.map(resourceRow));
     res.append(list);
-    right.append(res);
+  } else {
+    res.append(el("p", "empty-note", "Aucune ressource suivie."));
   }
+  right.append(res);
   const later = section("later", "Plus tard", "par projet");
   const groups = groupLater(board.later);
   for (const g of groups) laterGroup(later, g);

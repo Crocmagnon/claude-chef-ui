@@ -1111,6 +1111,16 @@ test("tableau : Ressources exclusives toujours visibles, au-dessus de Plus tard"
   assert.equal(sec.children[0].textContent, "Ressources exclusives");
 });
 
+test("tableau : sans ressource, le bloc reste et le dit, comme l'artifact", () => {
+  const p = page([ok("[]")]);
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), resources: [] }) });
+  p.get("renderBoard")(NOW5);
+  const col = descendants(p.byId["board-body"], "col")[1];
+  assert.deepEqual(plain(col.children.map((c) => c.className)), ["pane resources", "pane later"]);
+  const [sec] = descendants(col, "resources");
+  assert.deepEqual(texts(descendants(sec, "empty-note")), ["Aucune ressource suivie."]);
+});
+
 test("tableau : une ressource tient sur une ligne, sa file et sa note se déplient au clic", () => {
   const p = boardPage();
   const [sec] = descendants(p.byId["board-body"], "resources");
@@ -1125,6 +1135,9 @@ test("tableau : une ressource tient sur une ligne, sa file et sa note se déplie
   // Sans rien à déplier : une simple ligne.
   assert.equal(rows[1].tagName, "div");
   assert.deepEqual(plain(descendants(sec, "chip").map((c) => c.className)), ["chip hold", "chip done"]);
+  // Coupés par « … » sur une ligne étroite : le survol rend le nom et le titulaire entiers.
+  assert.deepEqual(plain(rows.map((r) => [r.children[0].attrs.title, r.children[1].attrs.title])),
+    [["Banc d'essai", "atelier"], ["Imprimante", "libre"]]);
   // Ouverte, elle le reste d'un tableau au suivant.
   d.open = true;
   d.listeners.toggle();

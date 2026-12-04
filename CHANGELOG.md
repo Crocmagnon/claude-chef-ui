@@ -14,7 +14,8 @@
   « le chef, mer. 02/12 09:05 ».
 - « Ressources exclusives », au-dessus de « Plus tard », toujours visible et compact comme sur
   l'ancienne page artifact : une ligne par ressource, son nom et une pastille (qui la tient, ou
-  « libre ») ; un clic sur la ligne déplie la file d'attente et la note.
+  « libre ») ; un clic sur la ligne déplie la file d'attente et la note. Un nom ou un titulaire
+  coupé se lit entier au survol ; sans ressource, le bloc affiche « Aucune ressource suivie. ».
 - Chaque groupe de « Plus tard » est replié par défaut (« liseuses (4) ») et ne montre alors que
   ses entrées datées ; un clic sur le groupe le déplie.
 
