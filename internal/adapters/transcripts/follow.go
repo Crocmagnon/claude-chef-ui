@@ -1,0 +1,161 @@
+package transcripts
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
+)
+
+// Store implémente sessions.Transcripts sur les fichiers de Claude Code.
+type Store struct {
+	projectsDir string
+	poll        time.Duration
+}
+
+var _ sessions.Transcripts = (*Store)(nil)
+
+// New cherche les transcripts sous projectsDir (~/.claude/projects en production) et relit
+// la fin du fichier toutes les poll.
+func New(projectsDir string, poll time.Duration) *Store {
+	return &Store{projectsDir: projectsDir, poll: poll}
+}
+
+func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.FollowOptions, emit func(sessions.Event) error) error {
+	path, err := findTranscript(s.projectsDir, id)
+	if err != nil {
+		return err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+
+	from := opt.From
+	if from > info.Size() {
+		if err := emit(sessions.Event{Kind: "reset"}); err != nil {
+			return err
+		}
+		from = 0
+	}
+	if _, err := f.Seek(from, io.SeekStart); err != nil {
+		return err
+	}
+
+	start := time.Now()
+	t := &tail{r: bufio.NewReaderSize(f, 1<<20), pos: from, id: id}
+	slog.Info("suivi ouvert", "session", id, "offset", from)
+	defer func() {
+		slog.Info("suivi fermé", "session", id, "offset", t.pos, "durée", time.Since(start))
+	}()
+
+	if err := t.backlog(opt.Backlog, emit); err != nil {
+		return err
+	}
+	ticker := time.NewTicker(s.poll)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			if err := t.lines(emit); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// tail lit un fichier par lignes complètes en tenant l'offset à la main.
+type tail struct {
+	r       *bufio.Reader
+	pos     int64  // octet qui suit la dernière ligne complète lue
+	partial []byte // début de la ligne en cours d'écriture
+	warned  bool
+	id      sessions.SessionID
+}
+
+// lines appelle fn pour chaque ligne complète disponible, jusqu'à la fin du fichier.
+func (t *tail) lines(fn func(ev sessions.Event) error) error {
+	for {
+		chunk, err := t.r.ReadBytes('\n')
+		t.partial = append(t.partial, chunk...)
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+		line := t.partial
+		t.partial = nil
+		t.pos += int64(len(line))
+		ev, ok := parseLine(bytes.TrimRight(line, "\r\n"), t.pos)
+		if !ok {
+			continue
+		}
+		if ev.Kind == "unknown" {
+			t.warnUnknown(line)
+		}
+		if err := fn(ev); err != nil {
+			return err
+		}
+	}
+}
+
+func (t *tail) warnUnknown(line []byte) {
+	if t.warned {
+		return
+	}
+	t.warned = true
+	var head struct {
+		Type string `json:"type"`
+	}
+	_ = json.Unmarshal(line, &head)
+	slog.Warn("ligne de transcript illisible", "session", t.id, "type", head.Type)
+}
+
+// backlog lit jusqu'à la fin et n'émet que les n derniers événements, précédés de truncated si
+// des plus anciens sont sautés. Un tampon circulaire borne la mémoire.
+func (t *tail) backlog(n int, emit func(sessions.Event) error) error {
+	n = max(n, 0)
+	ring := make([]sessions.Event, 0, n)
+	next, total := 0, 0
+	err := t.lines(func(ev sessions.Event) error {
+		total++
+		switch {
+		case n == 0:
+		case len(ring) < n:
+			ring = append(ring, ev)
+		default:
+			ring[next] = ev
+			next = (next + 1) % n
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if total > len(ring) {
+		if err := emit(sessions.Event{Kind: "truncated", Skipped: total - len(ring)}); err != nil {
+			return err
+		}
+	}
+	for i := range ring {
+		if err := emit(ring[(next+i)%len(ring)]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
