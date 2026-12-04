@@ -22,8 +22,8 @@ type Store struct {
 	poll          time.Duration
 	subagentFresh time.Duration
 
-	mu          sync.Mutex
-	unknownMeta map[string]bool // meta.json déjà signalés au format inconnu
+	mu     sync.Mutex
+	warned map[string]bool // chemins déjà signalés (meta.json inconnu, dossier illisible)
 }
 
 var _ sessions.Transcripts = (*Store)(nil)

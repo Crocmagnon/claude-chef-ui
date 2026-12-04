@@ -155,3 +155,24 @@ func TestRunningSubagentsFinishedBeforeFormat(t *testing.T) {
 		t.Errorf("avertissement pour un sous-agent fini :\n%s", logs)
 	}
 }
+
+func TestRunningSubagentsUnreadableProjectDir(t *testing.T) {
+	logs := captureLogs(t)
+	dir := t.TempDir()
+	writeSubagent(t, dir, "a1", `{"agentType":"Explore","description":"d"}`, subFirstLine, time.Minute)
+	writeFile(t, filepath.Join(dir, "proj-b", string(testID), "subagents"), "pas un dossier")
+	s := New(dir, 0, testFresh)
+
+	for range 2 {
+		got, err := s.Running(t.Context(), testID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0].Description != "d" {
+			t.Fatalf("got %+v, attendu le sous-agent de proj-a", got)
+		}
+	}
+	if n := strings.Count(logs.String(), "dossier de sous-agents illisible"); n != 1 {
+		t.Errorf("%d avertissements sur deux appels, attendu 1 :\n%s", n, logs)
+	}
+}

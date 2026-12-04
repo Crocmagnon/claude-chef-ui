@@ -59,10 +59,11 @@ func (s *Store) Running(ctx context.Context, id sessions.SessionID) ([]sessions.
 		dir := filepath.Join(s.projectsDir, p.Name(), string(id), "subagents")
 		entries, err := os.ReadDir(dir)
 		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
+			// Comme findTranscript : un dossier illisible ne cache pas les autres projets.
+			if !errors.Is(err, fs.ErrNotExist) {
+				s.warnOnce(dir, "dossier de sous-agents illisible", err)
 			}
-			return nil, err
+			continue
 		}
 		for _, e := range entries {
 			name := e.Name()
@@ -117,20 +118,25 @@ func (s *Store) subagent(metaPath string) (sessions.Subagent, bool) {
 }
 
 func (s *Store) warnUnknownMeta(path string, err error) {
+	s.warnOnce(path, "meta.json de sous-agent au format inconnu", err)
+}
+
+// warnOnce journalise msg la première fois seulement pour path.
+func (s *Store) warnOnce(path, msg string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.unknownMeta[path] {
+	if s.warned[path] {
 		return
 	}
-	if s.unknownMeta == nil {
-		s.unknownMeta = map[string]bool{}
+	if s.warned == nil {
+		s.warned = map[string]bool{}
 	}
-	s.unknownMeta[path] = true
-	attrs := []any{"fichier", path}
+	s.warned[path] = true
+	attrs := []any{"chemin", path}
 	if err != nil {
 		attrs = append(attrs, "erreur", err)
 	}
-	slog.Warn("meta.json de sous-agent au format inconnu", attrs...)
+	slog.Warn(msg, attrs...)
 }
 
 // firstTimestamp rend l'horodatage de la première ligne du jsonl, ou zéro.
