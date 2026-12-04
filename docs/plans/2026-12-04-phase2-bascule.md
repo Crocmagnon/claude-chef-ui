@@ -982,12 +982,12 @@ qui n'a que des projets passe pour vide et un import l'écrase).
 ### Tâche 2.11 : étapes des projets
 
 Décision de Gabriel (04/12 au soir, après avoir vu le bloc « Projets » ;
-`later/vue-web-projets-etapes`, relayée par le chef ; design arrêté, ne pas le redemander). L'indicateur 11/12 trompait : il ne
-comptait que les tâches du plan, alors que « Reste » listait encore le bureau, des retouches et une
-phase entière. Un projet porte désormais une **liste d'étapes**, chacune faite ou à faire, à la
-place des textes libres « Fait » et « Reste » ; le compteur fait/total se **calcule** sur cette
-liste et ne se saisit plus. Après les frictions (la migration de la base suit la leur), avant le
-favicon. Une PR, branche `projets-etapes`.
+`later/vue-web-projets-etapes`, relayée par le chef ; design arrêté, ne pas le redemander).
+L'indicateur 11/12 trompait : il ne comptait que les tâches du plan, alors que « Reste » listait
+encore le bureau, des retouches et une phase entière. Un projet porte désormais une **liste
+d'étapes**, chacune faite ou à faire, à la place des textes libres « Fait » et « Reste » ; le
+compteur fait/total se **calcule** sur cette liste et ne se saisit plus. Après les frictions (la
+migration de la base suit la leur), avant le favicon. Une PR, branche `projets-etapes`.
 
 Ce que Gabriel a choisi :
 
