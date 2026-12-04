@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Notes que Claude Code ajoute aux messages entre sessions, relevées telles quelles dans les
@@ -100,12 +101,112 @@ var (
 	headingClose = regexp.MustCompile(`[ \t]+#+[ \t]*$`)
 )
 
-// oneLine rend le résumé d'un message : sa première ligne non vide, sans les # d'un titre
-// Markdown, coupée à summaryMax.
+// oneLine rend le résumé d'un message : sa première ligne non vide, sans les # d'un titre ni
+// les marques Markdown en ligne, coupée à summaryMax.
 func oneLine(s string) string {
 	line := firstLine(s)
 	if loc := headingOpen.FindStringIndex(line); loc != nil {
 		line = headingClose.ReplaceAllString(line[loc[1]:], "")
 	}
-	return cutRunes(line, summaryMax)
+	return cutRunes(plainInline(line), summaryMax)
+}
+
+var mdLink = regexp.MustCompile(`^\[([^\[\]\n]*)\]\(([^()\s]*)\)`)
+
+// plainInline retire les marques Markdown en ligne que la page rend (gras, italique, code, lien,
+// échappement), avec les mêmes règles qu'elle : ce qu'elle laisse en texte reste tel quel.
+func plainInline(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		c := s[i]
+		switch {
+		case c == '\\' && i+1 < len(s) && isASCIIPunct(s[i+1]):
+			b.WriteByte(s[i+1])
+			i += 2
+			continue
+		case c == '`':
+			if j := strings.IndexByte(s[i+1:], '`'); j > 0 {
+				b.WriteString(s[i+1 : i+1+j])
+				i += j + 2
+				continue
+			}
+		case c == 'h' && (i == 0 || !isWord(lastRune(s[:i]))) &&
+			(strings.HasPrefix(s[i:], "http://") || strings.HasPrefix(s[i:], "https://")):
+			end := strings.IndexFunc(s[i:], unicode.IsSpace)
+			if end < 0 {
+				end = len(s) - i
+			}
+			b.WriteString(s[i : i+end])
+			i += end
+			continue
+		case c == '[':
+			if m := mdLink.FindStringSubmatch(s[i:]); m != nil {
+				b.WriteString(plainInline(m[1]))
+				i += len(m[0])
+				continue
+			}
+		case c == '_' && strings.HasPrefix(s[i:], "__"):
+			b.WriteString("__")
+			i += 2
+			continue
+		case c == '*' || c == '_':
+			d := s[i : i+1]
+			if strings.HasPrefix(s[i:], "**") {
+				d = "**"
+			}
+			start := i + len(d)
+			opens := start < len(s) && !unicode.IsSpace(rune(s[start])) && (c == '*' || i == 0 || !isWord(lastRune(s[:i])))
+			if j := closeAt(s, start, d); opens && j >= 0 {
+				b.WriteString(plainInline(s[start:j]))
+				i = j + len(d)
+				continue
+			}
+			b.WriteString(d)
+			i = start
+			continue
+		}
+		b.WriteByte(c)
+		i++
+	}
+	return b.String()
+}
+
+// closeAt rend la position du délimiteur d qui ferme l'emphase ouverte avant from, ou -1.
+func closeAt(s string, from int, d string) int {
+	for k := from + 1; k < len(s); k++ {
+		if s[k] == '`' {
+			if j := strings.IndexByte(s[k+1:], '`'); j > 0 {
+				k += j + 1
+				continue
+			}
+		}
+		if d == "*" && strings.HasPrefix(s[k:], "**") {
+			k++
+			continue
+		}
+		if !strings.HasPrefix(s[k:], d) || unicode.IsSpace(rune(s[k-1])) {
+			continue
+		}
+		if d == "_" && k+1 < len(s) && isWord(firstRune(s[k+1:])) {
+			continue
+		}
+		return k
+	}
+	return -1
+}
+
+func isASCIIPunct(c byte) bool {
+	return '!' <= c && c <= '/' || ':' <= c && c <= '@' || '[' <= c && c <= '`' || '{' <= c && c <= '~'
+}
+
+func isWord(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r) }
+
+func lastRune(s string) rune {
+	r, _ := utf8.DecodeLastRuneInString(s)
+	return r
+}
+
+func firstRune(s string) rune {
+	r, _ := utf8.DecodeRuneInString(s)
+	return r
 }

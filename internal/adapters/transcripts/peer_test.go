@@ -179,6 +179,11 @@ func TestPeerSummary(t *testing.T) {
 		{"peer-in : #tag sans espace reste", peerLine(t, "#tag du jour", false), "#tag du jour"},
 		{"peer-in : sept # ne font pas un titre", peerLine(t, "####### pas un titre", false), "####### pas un titre"},
 		{"peer-in : # final collé au texte reste", peerLine(t, "# C#", false), "C#"},
+		{"peer-in : sans gras, italique ni code", peerLine(t, "**fusionnable** : *voir* `go test` _vite_", false), "fusionnable : voir go test vite"},
+		{"peer-in : un lien garde son texte", peerLine(t, "voir [la PR](https://x.org/pr/1) puis https://x.org/a_b_", false), "voir la PR puis https://x.org/a_b_"},
+		{"peer-in : * et _ isolés restent", peerLine(t, "a * b, *.go, snake_case_name, __x__", false), "a * b, *.go, snake_case_name, __x__"},
+		{"peer-in : \\* devient *", peerLine(t, `\*a\*`, false), "*a*"},
+		{"peer-in : titre et gras", peerLine(t, "## **Verdict** : ok", false), "Verdict : ok"},
 		{
 			"peer-out : champ summary",
 			[]byte(`{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +

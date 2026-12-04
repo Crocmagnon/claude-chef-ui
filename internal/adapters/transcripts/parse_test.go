@@ -198,7 +198,7 @@ func TestParsePeerInUserLine(t *testing.T) {
 		`"origin":{"kind":"peer","from":"uds:/tmp/exemple.sock","name":"chef"},` +
 		`"message":{"role":"user","content":"Une autre session t'écrit :\n<cross-session-message from=\"uds:/tmp/exemple.sock\" from-name=\"chef\">\nBonjour, **tu** avances ?\n</cross-session-message>"}}`
 	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
-		{Kind: sessions.KindPeerIn, At: at0, Peer: "chef", Text: "Bonjour, **tu** avances ?", Summary: "Bonjour, **tu** avances ?", Offset: 99},
+		{Kind: sessions.KindPeerIn, At: at0, Peer: "chef", Text: "Bonjour, **tu** avances ?", Summary: "Bonjour, tu avances ?", Offset: 99},
 	})
 
 	withBody := `{"type":"user","timestamp":"2026-01-02T10:00:00Z","isMeta":true,` +
