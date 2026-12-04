@@ -377,7 +377,8 @@ func TestImportValidatesEntries(t *testing.T) {
 		"id de ressource":   {Resources: []board.Resource{{ID: ""}}},
 		"kind de plus tard": {Later: []board.LaterItem{{ID: "l", Kind: "envie", Title: "T"}}},
 		"due":               {Later: []board.LaterItem{{ID: "l", Kind: "idea", Title: "T", Due: "12/04"}}},
-		"titre de fait":     {Done: []board.DoneItem{{ID: "d"}}},
+		"titre de fait":     {Done: []board.DoneItem{{ID: "d", At: t0}}},
+		"fait sans date":    {Done: []board.DoneItem{{ID: "d", Title: "T"}}},
 		"titre de consigne": {Rules: []board.Rule{{ID: "r", Title: "a\rb"}}},
 		"chefSessionId":     {Chef: board.ChefMeta{ChefSessionID: "PAS-HEXA"}},
 	} {

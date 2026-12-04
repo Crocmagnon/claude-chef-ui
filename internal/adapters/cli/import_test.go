@@ -176,3 +176,10 @@ func TestImportRefusesDuplicateEmptyKey(t *testing.T) {
 		}
 	}
 }
+
+func TestImportEmptyAtIsInvalid(t *testing.T) {
+	_, rep := readExport(t, `{"done": [{"id": "d", "data": {"title": "T", "at": ""}}]}`)
+	if len(rep.Invalid) != 1 || !strings.Contains(rep.Invalid[0], "at absent") {
+		t.Errorf("invalides : %v", rep.Invalid)
+	}
+}

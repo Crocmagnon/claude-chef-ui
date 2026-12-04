@@ -108,3 +108,33 @@ func TestParseRejectsJoinedCommand(t *testing.T) {
 		t.Fatalf("erreur : %v", err)
 	}
 }
+
+func TestParseValueDoesNotSwallowOption(t *testing.T) {
+	for _, args := range [][]string{
+		{"chef", "set", "--word", "--checked"},
+		{"done", "add", "d", "--title", "--text"},
+		{"session", "set", "s", "--now", "--state", "run"},
+	} {
+		if _, err := cli.Parse(args); err == nil || !strings.Contains(err.Error(), "=") {
+			t.Errorf("%v : erreur %v", args, err)
+		}
+	}
+	c, err := cli.Parse([]string{"chef", "set", "--word=--checked"})
+	if err != nil || c.Values["word"] != "--checked" || c.Checked {
+		t.Errorf("--word=--checked : %+v, %v", c, err)
+	}
+}
+
+func TestParseDbAfterCommand(t *testing.T) {
+	_, err := cli.Parse([]string{"list", "points", "-db", "/tmp/x.db"})
+	if err == nil || !strings.Contains(err.Error(), "avant la commande") {
+		t.Fatalf("erreur : %v", err)
+	}
+}
+
+func TestParseImportMissingFileInFrench(t *testing.T) {
+	_, err := cli.Parse([]string{"import"})
+	if err == nil || !strings.Contains(err.Error(), "argument <fichier> manquant") {
+		t.Fatalf("erreur : %v", err)
+	}
+}

@@ -254,7 +254,7 @@ func TestImportIsAllOrNothing(t *testing.T) {
 
 	f = writeExport(t, `{"notes": [{"id": "bonne", "data": {"text": "Titre tiré\nsuite", "foo": 1}}]}`)
 	out := b.ok("import", f)
-	for _, want := range []string{"notes : 1", "notes/bonne.foo", "notes/bonne.title"} {
+	for _, want := range []string{"notes : 1 dans l'export, 1 dans la base", "notes/bonne.foo", "notes/bonne.title"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("rapport sans %q : %q", want, out)
 		}
