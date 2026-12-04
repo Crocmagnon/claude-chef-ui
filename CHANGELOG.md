@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Sur écran étroit, une erreur de chargement des sessions reste visible quand la liste est
+  repliée.
 - Sur écran étroit (mobile), les sessions sont repliées au chargement de la page, et le bouton qui
   les déplie affiche le nombre de sessions non terminées, chef compris : « Sessions (3) ».
 - Le tableau affiche les rappels du chef (`chef-board chef set --reminders …`) sous son mot,

@@ -1600,3 +1600,9 @@ test("transcript : les heures sont celles de Paris, quel que soit le fuseau du n
   assert.equal(clock("2026-07-01T22:15:30Z"), "00:15:30");
   assert.equal(clock("n'importe"), "");
 });
+
+test("écran étroit : une erreur de la liste reste visible quand les sessions sont repliées", () => {
+  const rule = html.match(/aside\.folded > ([^{]+)\{\s*display:\s*none/);
+  assert.ok(rule, "règle du repli introuvable");
+  assert.match(rule[1], /:not\(#list-error\)/);
+});
