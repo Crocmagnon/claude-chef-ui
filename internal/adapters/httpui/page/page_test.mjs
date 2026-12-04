@@ -139,8 +139,12 @@ const cases = {
   "délimiteurs sans fermeture": ["**x et `y et _z", "<p>**x et `y et _z</p>"],
   "un \\* devient *": ["\\*a\\* \\b", "<p>*a* \\b</p>"],
   "un lien devient du texte": ["[doc](http://h/p) et ![i](u)", "<p>doc (http://h/p) et ![i](u)</p>"],
-  "un [ sans lien dans le texte d'un lien": ["[a [b](c)", "<p>a [b (c)</p>"],
-  "une image dans un lien": ["[![b](i)](l)", "<p>![b (i)](l)</p>"],
+  "un [ dans le texte d'un lien n'en fait pas partie": ["[a [b](c)", "<p>[a b (c)</p>"],
+  "une image dans un lien reste du texte": ["[![b](i)](l)", "<p>[![b](i)](l)</p>"],
+  "un ( dans l'url d'un lien n'en fait pas partie": ["[a](b(c)", "<p>[a](b(c)</p>"],
+  "un délimiteur ne se ferme pas dans un lien": ["*a [b*](u) c*", "<p><em>a b* (u) c</em></p>"],
+  "un backtick dans un lien n'ouvre pas de code pour la fermeture": [
+    "*a [`](u) *b* `x`", "<p><em>a ` (u) *b</em> <code>x</code></p>"],
   "un bloc de code indenté dans une liste": [
     "1. étape\n   ```bash\n   ls *.go _x_\n     suite\n   ```\n2. fin",
     "<ol start=\"1\"><li>étape</li></ol><pre>ls *.go _x_\n  suite</pre><ol start=\"2\"><li>fin</li></ol>"],
@@ -160,7 +164,9 @@ for (const [name, [input, want]] of Object.entries(cases)) {
 test("markdown : des délimiteurs sans fermeture restent linéaires", () => {
   const render = page([ok("[]")]).get("renderMarkdown");
   const t0 = performance.now();
-  render("*a _b **c ".repeat(20000));
+  for (const t of ["*a _b **c ".repeat(20000), "[".repeat(40000), "![".repeat(40000), "[x](".repeat(40000)]) {
+    render(t);
+  }
   assert.ok(performance.now() - t0 < 1000, "rendu trop lent : " + (performance.now() - t0) + " ms");
 });
 

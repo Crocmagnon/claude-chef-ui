@@ -598,8 +598,10 @@ pure `renderMarkdown(text)` du script de `index.html` rend un `DocumentFragment`
   - Blocs de code ouverts par ` ``` ` en début de ligne et fermés par la même clôture ; la chaîne
     d'information (` ```go `) est ignorée, sans coloration ; un bloc non fermé court jusqu'à la fin
     du message ; rien n'est interprété dedans. `~~~` n'est pas reconnu (texte brut). Une clôture
-    peut être indentée (bloc de code dans un élément de liste, fréquent chez Claude) : elle termine
-    la liste, et chaque ligne du bloc perd au plus autant d'espaces que la clôture en a.
+    peut être indentée d'espaces, où qu'elle soit (bloc de code dans un élément de liste, fréquent
+    chez Claude ; pas les tabulations, et la clôture fermante n'a pas à avoir la même indentation) :
+    elle termine la liste, et chaque ligne du bloc perd au plus autant d'espaces que la clôture en
+    a.
   - Listes `-`, `*`, `+` et ordonnées `N.` (N entier quelconque), le marqueur toujours suivi d'un
     espace (`3.14 est…` et `-x` restent du texte). Imbrication (retour de Gabriel sur le
     déploiement, 04/12) : un élément plus indenté que le précédent ouvre une liste dans celui-ci,
@@ -626,8 +628,10 @@ pure `renderMarkdown(text)` du script de `index.html` rend un `DocumentFragment`
     comme les règles de bord de CommonMark dans plusieurs de ces cas ; à reprendre si l'essai
     réel le montre gênant.
   - `\` devant une ponctuation ASCII l'affiche telle quelle ; devant un autre caractère, `\` reste.
-  - Un lien `[texte](url)` s'affiche `texte (url)`, en texte non cliquable ; tableaux, images,
-    règles horizontales et HTML brut restent en texte brut.
+  - Un lien `[texte](url)` s'affiche `texte (url)`, en texte non cliquable ; le texte ne contient
+    ni `[` ni `]`, l'url ni espace ni parenthèse (`[a [b](c)` donne `[a b (c)`, une image dans un
+    lien reste du texte) ; un délimiteur ne se ferme pas à l'intérieur d'un lien. Tableaux,
+    images, règles horizontales et HTML brut restent en texte brut.
 - **Style.** Code en ligne et blocs en `"Codelia", monospace`. `.ev .text` garde `white-space:
   pre-wrap` pour les autres événements ; le conteneur d'un message rendu prend en plus la classe
   `md`, et la règle `.ev .text.md { white-space: normal; }`, placée après `.ev .text`, la bat ;

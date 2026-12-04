@@ -431,7 +431,7 @@ const RULE = /^ *([-*_])(?: *\1){2,} *$/;
 const isItem = (l) => ITEM.test(l) && !RULE.test(l);
 const PUNCT = /[!-/:-@[-`{-~]/;
 const WORD = /[\p{L}\p{N}_]/u;
-const LINK = /\[([^\]\n]*)\]\(([^)\s]*)\)/y;
+const LINK = /\[([^[\]\n]*)\]\(([^()\s]*)\)/y;
 const isBlockStart = (l) => FENCE.test(l) || HEADING.test(l) || isItem(l) || QUOTE.test(l);
 
 // Cherche le délimiteur fermant d, à partir de from (le contenu n'est jamais vide), en sautant
@@ -443,6 +443,14 @@ function findClose(t, from, d) {
       const j = t.indexOf("`", k + 1);
       if (j > k + 1) k = j;
       continue;
+    }
+    // Un lien est sauté en entier, comme dans inline : sinon le mémo de inline change le résultat.
+    if (t[k] === "[" || (t[k] === "!" && t[k + 1] === "[")) {
+      LINK.lastIndex = t[k] === "!" ? k + 1 : k;
+      if (LINK.exec(t)) {
+        k = LINK.lastIndex - 1;
+        continue;
+      }
     }
     if (d === "*" && t.startsWith("**", k)) { k++; continue; }
     if (!t.startsWith(d, k) || k === from || /\s/.test(t[k - 1])) continue;
