@@ -871,7 +871,7 @@ test("tableau : le flux donne le nombre de points ouverts dans la pastille", asy
   const p = page([ok("[]")]);
   await p.tick();
   assert.equal(p.byId["board-badge"].hidden, true);
-  const board = { points: [{ id: "a", open: true }, { id: "b", open: true }], sessions: [], resources: [], later: [], notes: [], done: [], rules: [], projects: [], chef: {}, readAt: "2026-12-04T10:00:00Z" };
+  const board = { points: [{ id: "a", open: true }, { id: "b", open: true }], sessions: [], resources: [], later: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:00Z" };
   p.board.on.board({ data: JSON.stringify(board) });
   assert.equal(p.byId["board-badge"].hidden, false);
   assert.equal(p.byId["board-badge"].textContent, "2");
@@ -882,7 +882,7 @@ test("tableau : le flux donne le nombre de points ouverts dans la pastille", asy
 test("tableau : un événement qui ne change pas les cartes ne les reconstruit pas (focus gardé)", async () => {
   const p = page([ok(`[${live}]`)]);
   await p.tick();
-  const board = (points, now) => ({ data: JSON.stringify({ points, sessions: [{ name: "x", state: "run", now, updatedAt: "2026-01-01T00:00:00Z" }], resources: [], later: [], notes: [], done: [], rules: [], projects: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
+  const board = (points, now) => ({ data: JSON.stringify({ points, sessions: [{ name: "x", state: "run", now, updatedAt: "2026-01-01T00:00:00Z" }], resources: [], later: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
   p.board.on.board(board([], "a"));
   const card = p.byId.live.children[0];
   const [ageOfNow] = descendants(card, "age");
@@ -1025,6 +1025,7 @@ const sampleBoard = () => ({
   done: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ id: "f" + i, title: "Fait " + i, at: at5(i) })),
   rules: [{ id: "c1", title: "Une consigne", given: "le 01/12" }],
   projects: [],
+  frictions: [],
   chef: { word: "Tout va bien.", wordAt: "2026-12-05T13:52:00Z", checkedAt: CHECKED },
   readAt: "2026-12-05T12:00:00Z",
 });
@@ -1328,6 +1329,33 @@ test("tableau : consignes, notes et jours précédents repliés en bas", () => {
   assert.ok(folds.every((f) => f.tagName === "details" && !f.open));
 });
 
+test("tableau : les frictions, repliées entre Notes et Jours précédents, la plus récente d'abord", () => {
+  const p = page([ok("[]")]);
+  const b = sampleBoard();
+  // Le serveur les envoie de la plus récente à la plus ancienne ; la page garde cet ordre.
+  b.frictions = [
+    { id: "f-tard", at: "2026-12-04T23:30:00Z", author: "atelier", text: "Voir https://exemple.org/x <b>brut</b>" },
+    { id: "fm-2026-12-01-02", at: "2026-12-01T11:00:00Z", author: "gabriel", text: "(soir) Même jour" },
+    { id: "fm-2026-12-01-01", at: "2026-12-01T11:00:00Z", author: "gabriel", text: "Ancienne" },
+  ];
+  p.board.on.board({ data: JSON.stringify(b) });
+  p.get("updateAges")(); // l'horloge réelle n'est pas le 5 : « Fait aujourd'hui » passe en Jours précédents
+  const folds = descendants(p.byId["board-body"], "fold");
+  assert.deepEqual(plain(folds.map((f) => f.children[0].textContent)),
+    ["Consignes (1)", "Notes (1)", "Frictions (3)", "Jours précédents (7)"]);
+  const fold = folds[2];
+  assert.equal(fold.open, false);
+  const rows = descendants(fold, "friction");
+  // 23 h 30 UTC le 4 : le 5 à Paris.
+  assert.deepEqual(rows.map((r) => plain(r.children.map((c) => c.textContent))), [
+    ["sam. 05/12", "atelier", "Voir https://exemple.org/x <b>brut</b>"],
+    ["mar. 01/12", "gabriel", "(soir) Même jour"],
+    ["mar. 01/12", "gabriel", "Ancienne"],
+  ]);
+  const [link] = descendants(rows[0], "").filter((n) => n.tagName === "a");
+  assert.equal(link.attrs.href, "https://exemple.org/x");
+});
+
 test("tableau : un board puis un error, bandeau visible, points gardés, âge compté depuis le board", () => {
   const p = boardPage();
   // readAt est vieux de plusieurs heures : l'âge vient de la réception, pas de readAt.
@@ -1384,7 +1412,7 @@ test("tableau : des dates absentes ou illisibles n'affichent rien et ne cassent 
 
 test("tableau : vide", () => {
   const p = page([ok("[]")]);
-  p.board.on.board({ data: JSON.stringify({ points: [], sessions: [], resources: [], later: [], notes: [], done: [], rules: [], projects: [], chef: {}, readAt: "" }) });
+  p.board.on.board({ data: JSON.stringify({ points: [], sessions: [], resources: [], later: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "" }) });
   assert.equal(p.byId["board-title"].textContent, "Rien ne t'attend");
   assert.equal(p.byId["board-word"].textContent, "");
 });

@@ -247,15 +247,25 @@ func TestRoundTripAllCollections(t *testing.T) {
 			UpdatedAt: time.Date(2026, 12, 4, 21, 0, 0, 1, time.UTC)},
 		{ID: "autre", Title: "Sans avancement"},
 	}
+	day := time.Date(2026, 12, 2, 11, 0, 0, 0, time.UTC)
+	frictions := []board.Friction{
+		{ID: "fm-2026-12-02-01", At: day, Author: "gabriel", Text: "Ancienne", CreatedAt: day, UpdatedAt: day},
+		{ID: "recente", At: day.Add(48 * time.Hour), Author: "atelier", Text: "(soir) Récente",
+			CreatedAt: day, UpdatedAt: day.Add(time.Nanosecond)},
+		{ID: "fm-2026-12-02-02", At: day, Author: "gabriel", Text: "Même jour"},
+	}
 	s := open(t, tempPath(t))
 	err := s.Update(context.Background(), func(tx board.Tx) error {
-		return errors.Join(putV1(tx, want), tx.PutProject(want.Projects[0]), tx.PutProject(want.Projects[1]))
+		return errors.Join(putV1(tx, want), tx.PutProject(want.Projects[0]), tx.PutProject(want.Projects[1]),
+			putAllFrictions(tx, frictions))
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Les projets sont lus par identifiant.
+	// Les projets sont lus par identifiant ; les frictions de la plus récente à la plus ancienne,
+	// puis par identifiant décroissant.
 	want.Projects[0], want.Projects[1] = want.Projects[1], want.Projects[0]
+	want.Frictions = []board.Friction{frictions[1], frictions[2], frictions[0]}
 	got, err := s.Read(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -301,48 +311,57 @@ func toUTC(s *board.Snapshot) {
 	for i := range s.Projects {
 		u(&s.Projects[i].UpdatedAt)
 	}
+	for i := range s.Frictions {
+		u(&s.Frictions[i].At)
+		u(&s.Frictions[i].CreatedAt)
+		u(&s.Frictions[i].UpdatedAt)
+	}
 	u(&s.Chef.WordAt)
 	u(&s.Chef.CheckedAt)
 	u(&s.Chef.UpdatedAt)
 }
 
-// Une base v1 remplie passe en v2 à l'ouverture sans rien perdre, et gagne la table des projets.
-func TestMigrateV1ToV2KeepsRows(t *testing.T) {
-	path := tempPath(t)
+// writeOldBase écrit à path une base en version version du schéma, remplie par fill.
+func writeOldBase(t *testing.T, path string, version int, fill func(board.Tx) error) {
+	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	v1, err := connect(path, true)
+	old, err := connect(path, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := v1Snapshot(t)
-	err = v1.inTx(context.Background(), func(tx *sql.Tx) error {
-		for _, q := range []string{
+	err = old.inTx(context.Background(), func(tx *sql.Tx) error {
+		qs := append([]string{
 			`CREATE TABLE schema_version (version INTEGER NOT NULL) STRICT`,
-			`INSERT INTO schema_version (version) VALUES (1)`,
-			migrations[0],
-		} {
+			fmt.Sprintf(`INSERT INTO schema_version (version) VALUES (%d)`, version),
+		}, migrations[:version]...)
+		for _, q := range qs {
 			if _, err := tx.Exec(q); err != nil {
 				return err
 			}
 		}
-		return putV1(txn{context.Background(), tx}, want)
+		return fill(txn{context.Background(), tx})
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := v1.Close(); err != nil {
+	if err := old.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
 
+// openMigrated ouvre la base, vérifie qu'elle est passée à la version de ce binaire et que rien
+// n'est perdu.
+func openMigrated(t *testing.T, path string, want board.Snapshot) *Store {
+	t.Helper()
 	s := open(t, path)
 	var v int
-	if err := s.db.QueryRow(`SELECT version FROM schema_version`).Scan(&v); err != nil || v != 2 {
-		t.Fatalf("version %d, %v ; want 2", v, err)
+	if err := s.db.QueryRow(`SELECT version FROM schema_version`).Scan(&v); err != nil || v != schemaVersion {
+		t.Fatalf("version %d, %v ; want %d", v, err, schemaVersion)
 	}
 	got, err := s.Read(context.Background())
 	if err != nil {
@@ -352,11 +371,38 @@ func TestMigrateV1ToV2KeepsRows(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("relu après migration :\n%+v\nwant :\n%+v", got, want)
 	}
-	err = s.Update(context.Background(), func(tx board.Tx) error {
+	return s
+}
+
+// Une base v1 remplie migre à l'ouverture sans rien perdre, et gagne la table des projets.
+func TestMigrateV1KeepsRows(t *testing.T) {
+	path := tempPath(t)
+	want := v1Snapshot(t)
+	writeOldBase(t, path, 1, func(tx board.Tx) error { return putV1(tx, want) })
+	s := openMigrated(t, path, want)
+	err := s.Update(context.Background(), func(tx board.Tx) error {
 		return tx.PutProject(board.Project{ID: "p", Title: "Après migration"})
 	})
 	if err != nil {
 		t.Fatalf("écriture d'un projet après migration : %v", err)
+	}
+}
+
+// Une base v2 remplie passe en v3 sans rien perdre, et gagne la table des frictions.
+func TestMigrateV2ToV3KeepsRows(t *testing.T) {
+	path := tempPath(t)
+	want := v1Snapshot(t)
+	want.Projects = []board.Project{{ID: "vue-web", Title: "Vue web", ProgressDone: 1, ProgressTotal: 2,
+		UpdatedAt: time.Date(2026, 12, 4, 21, 0, 0, 0, time.UTC)}}
+	writeOldBase(t, path, 2, func(tx board.Tx) error {
+		return errors.Join(putV1(tx, want), tx.PutProject(want.Projects[0]))
+	})
+	s := openMigrated(t, path, want)
+	err := s.Update(context.Background(), func(tx board.Tx) error {
+		return tx.PutFriction(board.Friction{ID: "f", At: time.Now(), Author: "a", Text: "Après migration"})
+	})
+	if err != nil {
+		t.Fatalf("écriture d'une friction après migration : %v", err)
 	}
 }
 
@@ -374,6 +420,52 @@ func TestEmptyCountsProjects(t *testing.T) {
 		}
 		if _, found, err := tx.Project("p"); err != nil || found {
 			return fmt.Errorf("projet supprimé : found=%v, %w", found, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func putAllFrictions(tx board.Tx, fs []board.Friction) error {
+	for _, f := range fs {
+		if err := tx.PutFriction(f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func TestEmptyAndAnyFrictionCountFrictions(t *testing.T) {
+	s := open(t, tempPath(t))
+	err := s.Update(context.Background(), func(tx board.Tx) error {
+		if found, err := tx.AnyFriction(); err != nil || found {
+			return fmt.Errorf("base neuve : any=%v, %w", found, err)
+		}
+		if err := tx.PutNote(board.Note{ID: "n", Title: "Autre collection"}); err != nil {
+			return err
+		}
+		if found, err := tx.AnyFriction(); err != nil || found {
+			return fmt.Errorf("une note seule : any=%v, %w", found, err)
+		}
+		if _, err := tx.DeleteNote("n"); err != nil {
+			return err
+		}
+		if err := tx.PutFriction(board.Friction{ID: "f", At: time.Now(), Author: "a", Text: "Seule"}); err != nil {
+			return err
+		}
+		if empty, err := tx.Empty(); err != nil || empty {
+			return fmt.Errorf("une seule friction : empty=%v, %w", empty, err)
+		}
+		if found, err := tx.AnyFriction(); err != nil || !found {
+			return fmt.Errorf("une friction : any=%v, %w", found, err)
+		}
+		if f, found, err := tx.Friction("f"); err != nil || !found || f.Text != "Seule" {
+			return fmt.Errorf("lecture : %+v, found=%v, %w", f, found, err)
+		}
+		if found, err := tx.DeleteFriction("f"); err != nil || !found {
+			return fmt.Errorf("suppression : found=%v, %w", found, err)
 		}
 		return nil
 	})
@@ -510,6 +602,7 @@ func TestPurge(t *testing.T) {
 			tx.PutDone(board.DoneItem{ID: "fait-31", Title: "T", At: days(31)}),
 			tx.PutDone(board.DoneItem{ID: "fait-29", Title: "T", At: days(29)}),
 			tx.PutProject(board.Project{ID: "vieux-projet", Title: "T", UpdatedAt: days(400)}),
+			tx.PutFriction(board.Friction{ID: "vieille-friction", At: days(400), Author: "a", Text: "T"}),
 		)
 	})
 	if err != nil {
@@ -536,7 +629,10 @@ func TestPurge(t *testing.T) {
 	for _, p := range snap.Projects {
 		ids = append(ids, p.ID)
 	}
-	if want := []board.ID{"ouvert", "ferme-29", "fait-29", "vieux-projet"}; !reflect.DeepEqual(ids, want) {
+	for _, f := range snap.Frictions {
+		ids = append(ids, f.ID)
+	}
+	if want := []board.ID{"ouvert", "ferme-29", "fait-29", "vieux-projet", "vieille-friction"}; !reflect.DeepEqual(ids, want) {
 		t.Errorf("restent %v, want %v", ids, want)
 	}
 }

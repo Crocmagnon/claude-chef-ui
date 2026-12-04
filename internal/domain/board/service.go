@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
@@ -376,6 +377,62 @@ func (s *Service) RemoveProject(ctx context.Context, id ID) error {
 	return s.remove(ctx, "projet", id, Tx.DeleteProject)
 }
 
+// AddFriction ajoute une friction ; At vaut maintenant s'il est zéro.
+func (s *Service) AddFriction(ctx context.Context, f Friction) error {
+	now := s.nowUTC()
+	if f.At.IsZero() {
+		f.At = now
+	}
+	f.At, f.CreatedAt, f.UpdatedAt = f.At.UTC(), now, now
+	if err := checkFriction(f); err != nil {
+		return err
+	}
+	return s.store.Update(ctx, func(tx Tx) error {
+		if _, found, err := tx.Friction(f.ID); err != nil {
+			return err
+		} else if found {
+			return fmt.Errorf("friction %s : %w", f.ID, ErrExists)
+		}
+		return tx.PutFriction(f)
+	})
+}
+
+func (s *Service) RemoveFriction(ctx context.Context, id ID) error {
+	return s.remove(ctx, "friction", id, Tx.DeleteFriction)
+}
+
+// ImportFrictions verse fs, datées, dans une collection de frictions vide, en une transaction,
+// tout ou rien. Le reste du tableau peut être rempli.
+func (s *Service) ImportFrictions(ctx context.Context, fs []Friction) error {
+	now := s.nowUTC()
+	fs = slices.Clone(fs)
+	var errs []error
+	seen := map[ID]bool{}
+	for i := range fs {
+		f := &fs[i]
+		f.At, f.CreatedAt, f.UpdatedAt = f.At.UTC(), now, now
+		err := checkFriction(*f)
+		if seen[f.ID] {
+			err = errors.Join(err, errors.New("identifiant en double"))
+		}
+		seen[f.ID] = true
+		if err != nil {
+			errs = append(errs, fmt.Errorf("friction %q : %w", f.ID, err))
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("import refusé, rien n'est écrit : %w", err)
+	}
+	return s.store.Update(ctx, func(tx Tx) error {
+		if found, err := tx.AnyFriction(); err != nil {
+			return err
+		} else if found {
+			return ErrFrictionsNotEmpty
+		}
+		return putAll(fs, tx.PutFriction)
+	})
+}
+
 func (s *Service) SetChef(ctx context.Context, p ChefPatch) error {
 	if err := checkOptionalShortID(p.SessionID); err != nil {
 		return err
@@ -430,6 +487,7 @@ func (s *Service) Import(ctx context.Context, snap Snapshot) error {
 			putAll(snap.Done, tx.PutDone),
 			putAll(snap.Rules, tx.PutRule),
 			putAll(snap.Projects, tx.PutProject),
+			putAll(snap.Frictions, tx.PutFriction),
 			putChef(snap.Chef, tx),
 		)
 	})
@@ -476,6 +534,9 @@ func validateSnapshot(snap Snapshot) error {
 	}
 	for _, p := range snap.Projects {
 		entry("projet", p.ID, checkProject(p))
+	}
+	for _, f := range snap.Frictions {
+		entry("friction", f.ID, checkFriction(f))
 	}
 	entry("meta", Chef, checkShortID(snap.Chef.ChefSessionID))
 	return errors.Join(errs...)
@@ -577,6 +638,24 @@ func checkProject(p Project) error {
 	}
 	return validate(checkID(string(p.ID)), checkTitle(p.Title), checkLine("phase", p.Phase),
 		checkLine("next", p.Next), progress)
+}
+
+// checkFriction exige une date : sans elle, la friction n'aurait pas de jour sur la page.
+func checkFriction(f Friction) error {
+	var at error
+	if f.At.IsZero() {
+		at = errors.New("at absent")
+	}
+	return validate(checkID(string(f.ID)), checkRequiredLine("auteur", f.Author),
+		checkRequiredLine("texte", f.Text), at)
+}
+
+// checkRequiredLine refuse, comme ParseTitle, une valeur vide ou sur plusieurs lignes.
+func checkRequiredLine(field, s string) error {
+	if s == "" {
+		return fmt.Errorf("%s vide", field)
+	}
+	return checkLine(field, Line(s))
 }
 
 func checkLine(field string, l Line) error {

@@ -32,6 +32,10 @@ func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader
 		return get(ctx, c, svc, stdout)
 	case "import":
 		return importExport(ctx, c.File, svc, stdin, stdout)
+	case "friction":
+		if c.Verb == "import" {
+			return importFrictions(ctx, c, svc, stdin, stdout)
+		}
 	}
 	if err := write(ctx, c, svc); err != nil {
 		return err
@@ -49,7 +53,8 @@ var done = map[string]string{
 	"session set": "à jour", "session rm": "supprimée", "resource set": "à jour", "resource rm": "supprimée",
 	"later add": "ajouté", "later edit": "corrigé", "later rm": "supprimé", "note set": "à jour",
 	"note rm": "supprimée", "done add": "ajouté", "rule set": "à jour", "rule rm": "supprimée",
-	"project set": "à jour", "project rm": "supprimé", "chef set": "à jour",
+	"project set": "à jour", "project rm": "supprimé", "friction add": "ajoutée", "friction rm": "supprimée",
+	"chef set": "à jour",
 }
 
 func write(ctx context.Context, c Command, svc *board.Service) error {
@@ -147,6 +152,16 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 		return svc.SetProject(ctx, id, p)
 	case "project rm":
 		return svc.RemoveProject(ctx, id)
+	case "friction add":
+		f := board.Friction{ID: id, Author: c.As, Text: c.Values["text"]}
+		if s := v("at"); s != nil {
+			if f.At, err = parseDate(*s, 12); err != nil {
+				return fmt.Errorf("--at : %w", err)
+			}
+		}
+		return svc.AddFriction(ctx, f)
+	case "friction rm":
+		return svc.RemoveFriction(ctx, id)
 	case "chef set":
 		return svc.SetChef(ctx, board.ChefPatch{Word: v("word"), Checked: c.Checked, SessionID: shortID,
 			Reminders: v("reminders")})
@@ -241,6 +256,11 @@ func entries(snap board.Snapshot, coll string) []fields {
 				{"phase", string(p.Phase)}, {"progressDone", p.ProgressDone}, {"progressTotal", p.ProgressTotal},
 				{"doneText", p.DoneText}, {"left", p.Left}, {"next", string(p.Next)}, {"updatedAt", p.UpdatedAt}})
 		}
+	case "frictions":
+		for _, f := range snap.Frictions {
+			out = append(out, fields{{"id", string(f.ID)}, {"at", f.At}, {"author", f.Author}, {"text", f.Text},
+				{"createdAt", f.CreatedAt}, {"updatedAt", f.UpdatedAt}})
+		}
 	case "chef":
 		c := snap.Chef
 		if c != (board.ChefMeta{}) {
@@ -265,6 +285,7 @@ var summary = map[string][]string{
 	"done":      {"id", "at", "title"},
 	"rules":     {"id", "title", "given"},
 	"projects":  {"id", "title", "phase", "progress", "next"},
+	"frictions": {"id", "at", "author", "text"},
 	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId"},
 }
 

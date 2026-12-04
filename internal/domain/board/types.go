@@ -20,6 +20,8 @@ var (
 	ErrClosed       = errors.New("point déjà fermé")
 	ErrNotEmpty     = errors.New("la base n'est pas vide : l'import ne se fait que sur une base neuve")
 	ErrSchemaTooNew = errors.New("base plus récente que ce binaire")
+
+	ErrFrictionsNotEmpty = errors.New("des frictions sont déjà dans la base : l'import ne se fait qu'une fois")
 )
 
 // Chef est le nom de session du chef : il peut traiter les points des autres sessions.
@@ -204,6 +206,14 @@ type Project struct {
 	UpdatedAt                   time.Time
 }
 
+// Friction est une gêne notée par une session ; elle ne se purge jamais.
+type Friction struct {
+	ID                   ID
+	At                   time.Time
+	Author, Text         string // une ligne chacun, requis
+	CreatedAt, UpdatedAt time.Time
+}
+
 type ChefMeta struct {
 	Word              string
 	WordAt, CheckedAt time.Time
@@ -222,5 +232,6 @@ type Snapshot struct {
 	Done      []DoneItem
 	Rules     []Rule
 	Projects  []Project
+	Frictions []Friction
 	Chef      ChefMeta
 }

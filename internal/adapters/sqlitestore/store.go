@@ -166,7 +166,7 @@ func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// Read lit les neuf tables dans une seule transaction. Avec _txlock=immediate, elle prend aussi
+// Read lit les dix tables dans une seule transaction. Avec _txlock=immediate, elle prend aussi
 // le verrou d'écriture : elle est courte, et busy_timeout absorbe l'attente des autres.
 func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
 	var snap board.Snapshot
@@ -194,6 +194,9 @@ func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
 			return err
 		}
 		if snap.Projects, err = all(ctx, tx, projectsT); err != nil {
+			return err
+		}
+		if snap.Frictions, err = all(ctx, tx, frictionsT); err != nil {
 			return err
 		}
 		snap.Chef, _, err = get(ctx, tx, chefT, chefKey)
@@ -268,7 +271,18 @@ func (x txn) Project(id board.ID) (board.Project, bool, error) {
 }
 func (x txn) PutProject(v board.Project) error        { return put(x.ctx, x.tx, projectsT, v) }
 func (x txn) DeleteProject(id board.ID) (bool, error) { return del(x.ctx, x.tx, projectsT, id) }
-func (x txn) PutChef(v board.ChefMeta) error          { return put(x.ctx, x.tx, chefT, v) }
+func (x txn) Friction(id board.ID) (board.Friction, bool, error) {
+	return get(x.ctx, x.tx, frictionsT, id)
+}
+func (x txn) PutFriction(v board.Friction) error       { return put(x.ctx, x.tx, frictionsT, v) }
+func (x txn) DeleteFriction(id board.ID) (bool, error) { return del(x.ctx, x.tx, frictionsT, id) }
+func (x txn) PutChef(v board.ChefMeta) error           { return put(x.ctx, x.tx, chefT, v) }
+
+func (x txn) AnyFriction() (bool, error) {
+	var found bool
+	err := x.tx.QueryRowContext(x.ctx, `SELECT EXISTS (SELECT 1 FROM frictions)`).Scan(&found)
+	return found, err
+}
 
 func (x txn) Chef() (board.ChefMeta, error) {
 	c, _, err := get(x.ctx, x.tx, chefT, chefKey)

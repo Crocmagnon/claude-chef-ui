@@ -1074,7 +1074,9 @@ migré ; ces points attendent jusque-là) :
   `later/vue-web-favicon`) : frictions notées dans la base par la CLI (toutes les sessions,
   Gabriel plus tard depuis la page) et affichées sur la page, à la place de FRICTIONS.md (ses 41
   lignes importées, puis le fichier supprimé) ; puis les étapes des projets (Tâche 2.11) ; puis un
-  favicon pour la page, chacun dans sa PR.
+  favicon pour la page, chacun dans sa PR. Frictions : #47 (base v3, `chef-board friction
+  add|rm|import`, repli « Frictions » sur la page) ; après son déploiement, `chef-board friction
+  import FRICTIONS.md --as chef`, puis supprimer le fichier.
 - Tableaux Markdown : plafonner colonnes × lignes dans `renderTable` (18 Kio de texte peuvent
   donner 9 M nœuds) ; cellules en trop ; renommer le test de `page_test.mjs` dont le nom trompe.
 - `summarize` : masquer `Authorization` et `Bearer` dans le détail d'un appel Bash.

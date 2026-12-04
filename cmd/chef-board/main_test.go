@@ -213,6 +213,124 @@ func TestProjectLifecycle(t *testing.T) {
 	b.fails("introuvable", "project", "rm", "vue-web")
 }
 
+func TestFrictionLifecycle(t *testing.T) {
+	b := newBoard(t)
+	b.fails("--as manquante", "friction", "add", "f1", "--text", "T")
+	b.fails("--text manquante", "friction", "add", "f1", "--as", "atelier")
+	b.fails("plusieurs lignes", "friction", "add", "f1", "--as", "atelier", "--text", "a\nb")
+	if out := b.ok("friction", "add", "f1", "--as", "atelier", "--text", "Le hook relance tout"); out != "friction f1 : ajoutée\n" {
+		t.Errorf("confirmation : %q", out)
+	}
+	b.ok("friction", "add", "f2", "--as", "jardin", "--text", "Datée d'un jour", "--at", "2026-12-02")
+	b.stdin = "Lue sur l'entrée standard\n"
+	b.ok("friction", "add", "f3", "--as", "jardin", "--text", "-", "--at", "2026-12-03T20:15:00+01:00")
+	b.stdin = ""
+	b.fails("existe déjà", "friction", "add", "f1", "--as", "atelier", "--text", "Autre")
+	b.fails("date illisible", "friction", "add", "f4", "--as", "atelier", "--text", "T", "--at", "hier")
+
+	want := map[string]any{"id": "f1", "at": "2026-12-04T09:00:00Z", "author": "atelier",
+		"text": "Le hook relance tout", "createdAt": "2026-12-04T09:00:00Z", "updatedAt": "2026-12-04T09:00:00Z"}
+	if f := b.get("frictions", "f1"); !reflect.DeepEqual(f, want) {
+		t.Errorf("friction : %v\nattendu %v", f, want)
+	}
+	if f := b.get("frictions", "f2"); f["at"] != "2026-12-02T11:00:00Z" {
+		t.Errorf("--at AAAA-MM-JJ : midi de Paris attendu, lu %v", f["at"])
+	}
+	if f := b.get("frictions", "f3"); f["text"] != "Lue sur l'entrée standard" || f["at"] != "2026-12-03T19:15:00Z" {
+		t.Errorf("friction lue sur l'entrée standard : %v", f)
+	}
+	want3 := "f1 · 2026-12-04 10:00 · atelier · Le hook relance tout\n" +
+		"f3 · 2026-12-03 20:15 · jardin · Lue sur l'entrée standard\n" +
+		"f2 · 2026-12-02 12:00 · jardin · Datée d'un jour\n"
+	if out := b.ok("list", "frictions"); out != want3 {
+		t.Errorf("list frictions, la plus récente d'abord : %q\nattendu %q", out, want3)
+	}
+
+	if out := b.ok("friction", "rm", "f1"); out != "friction f1 : supprimée\n" {
+		t.Errorf("confirmation : %q", out)
+	}
+	if l := b.list("frictions"); len(l) != 2 {
+		t.Errorf("frictions après rm : %v", l)
+	}
+	b.fails("introuvable", "friction", "rm", "f1")
+}
+
+// frictionsFile est un FRICTIONS.md inventé, dans la forme du vrai.
+const frictionsFile = `# Frictions
+
+- 2026-11-30 : la première, avec https://exemple.org/x
+- 2026-12-01 : une le lendemain
+- 2026-12-01 (soir) : une autre le même jour : avec deux-points
+- 2026-12-01 (23 h 45) : la dernière du jour
+`
+
+func TestFrictionImport(t *testing.T) {
+	b := newBoard(t)
+	// Le reste du tableau peut être rempli.
+	b.ok("note", "set", "n", "--title", "Déjà là")
+	if out := b.ok("friction", "import", writeExport(t, frictionsFile), "--as", "gabriel"); out != "frictions importées : 4\n" {
+		t.Errorf("message : %q", out)
+	}
+	l := b.list("frictions")
+	var got []string
+	for _, f := range l {
+		if f["author"] != "gabriel" {
+			t.Errorf("auteur : %v", f)
+		}
+		got = append(got, f["id"].(string)+" "+f["at"].(string)+" "+f["text"].(string))
+	}
+	want := []string{
+		"fm-2026-12-01-03 2026-12-01T11:00:00Z (23 h 45) la dernière du jour",
+		"fm-2026-12-01-02 2026-12-01T11:00:00Z (soir) une autre le même jour : avec deux-points",
+		"fm-2026-12-01-01 2026-12-01T11:00:00Z une le lendemain",
+		"fm-2026-11-30-01 2026-11-30T11:00:00Z la première, avec https://exemple.org/x",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("frictions importées :\n%q\nattendu\n%q", got, want)
+	}
+	b.fails("déjà dans la base", "friction", "import", writeExport(t, frictionsFile), "--as", "gabriel")
+	if l := b.list("frictions"); len(l) != 4 {
+		t.Errorf("second import : %d frictions", len(l))
+	}
+}
+
+func TestFrictionImportFromStdin(t *testing.T) {
+	b := newBoard(t)
+	b.stdin = frictionsFile
+	b.ok("friction", "import", "-", "--as", "gabriel")
+	if l := b.list("frictions"); len(l) != 4 {
+		t.Errorf("import de l'entrée standard : %d frictions", len(l))
+	}
+}
+
+func TestFrictionImportToleratesBOMAndTrailingSpaces(t *testing.T) {
+	b := newBoard(t)
+	b.ok("friction", "import", writeExport(t, "\uFEFF# Frictions\n- 2026-12-01 : espaces en fin  \n"), "--as", "chef")
+	l := b.list("frictions")
+	if len(l) != 1 || l[0]["text"] != "espaces en fin" {
+		t.Errorf("frictions : %v", l)
+	}
+}
+
+func TestFrictionImportRefusesBadLineWritingNothing(t *testing.T) {
+	b := newBoard(t)
+	b.fails("--as manquante", "friction", "import", writeExport(t, frictionsFile))
+	for name, tc := range map[string]struct{ file, want string }{
+		"ligne libre":     {frictionsFile + "texte sans tiret\n", "ligne 7"},
+		"date impossible": {"# Frictions\n- 2026-12-01 : bonne\n- 2026-02-30 : mauvaise\n", "ligne 3"},
+		"texte vide":      {"- 2026-12-01 : bonne\n- 2026-12-02 : \n", "ligne 2"},
+		"sans espace":     {"- 2026-12-01: collé\n", "ligne 1"},
+	} {
+		r := b.run("friction", "import", writeExport(t, tc.file), "--as", "gabriel")
+		if r.code != 1 || !strings.Contains(r.errOut, tc.want) || !strings.Contains(r.errOut, "rien n'est écrit") {
+			t.Errorf("%s : code %d, stderr %q, attendu %q", name, r.code, r.errOut, tc.want)
+		}
+	}
+	if l := b.list("frictions"); len(l) != 0 {
+		t.Errorf("écrit malgré l'erreur : %v", l)
+	}
+}
+
 func TestDbFlagAndEnv(t *testing.T) {
 	b := newBoard(t)
 	fromEnv := dbPath(t, "env.db")
@@ -258,8 +376,9 @@ func TestJSONFieldNames(t *testing.T) {
 	b.ok("chef", "set", "--word", "Mot", "--checked", "--session-id", "0123abcd", "--reminders", "R")
 	b.ok("project", "set", "pj", "--title", "T", "--repo", "R", "--phase", "P", "--progress", "1/2",
 		"--done-text", "D", "--left", "L", "--next", "N")
+	b.ok("friction", "add", "fr", "--as", "s", "--text", "X")
 	for coll, id := range map[string]string{"points": "p", "sessions": "s", "resources": "res", "later": "l",
-		"notes": "n", "done": "d", "rules": "r", "projects": "pj", "chef": ""} {
+		"notes": "n", "done": "d", "rules": "r", "projects": "pj", "frictions": "fr", "chef": ""} {
 		m := b.get(coll, id)
 		if len(m) < 3 {
 			t.Errorf("%s : trop peu de champs : %v", coll, m)

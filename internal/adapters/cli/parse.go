@@ -13,15 +13,15 @@ import (
 // Command est une ligne de commande lue et vérifiée dans sa forme ; les valeurs, elles, sont
 // validées par le domaine.
 type Command struct {
-	// Object : point, session, resource, later, note, done, rule, project, chef, list, get ou
-	// import.
+	// Object : point, session, resource, later, note, done, rule, project, friction, chef, list,
+	// get ou import.
 	Object, Verb string
 	ID           string
 	// Collection de list et get.
 	Collection string
 	// Priority de point priority.
 	Priority int
-	// File d'import ; "-" : l'entrée standard.
+	// File d'import et de friction import ; "-" : l'entrée standard.
 	File string
 	As   string
 	// Values garde les options à valeur données, par nom sans "--" : une option donnée vide
@@ -54,7 +54,8 @@ var stdinTexts = []string{"title", "context", "where", "outcome", "label", "now"
 // argNames : le nom des arguments sans option dans les messages.
 var argNames = map[string]string{"collection": "collection", "priority": "priorité", "file": "fichier"}
 
-var collections = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects", "chef"}
+var collections = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects",
+	"frictions", "chef"}
 
 var specs = map[string]spec{
 	"point open": {
@@ -124,6 +125,19 @@ var specs = map[string]spec{
 		values: []string{"title", "repo", "phase", "progress", "done-text", "left", "next"},
 	},
 	"project rm": {usage: "project rm <id>", args: []string{"id"}},
+	"friction add": {
+		usage:    "friction add <id> --as <session> --text … [--at <RFC 3339 ou AAAA-MM-JJ>]",
+		args:     []string{"id"},
+		values:   []string{"as", "text", "at"},
+		required: []string{"as", "text"},
+	},
+	"friction rm": {usage: "friction rm <id>", args: []string{"id"}},
+	"friction import": {
+		usage:    "friction import <FRICTIONS.md | -> --as <auteur> (une seule fois, - : l'entrée standard)",
+		args:     []string{"file"},
+		values:   []string{"as"},
+		required: []string{"as"},
+	},
 	"chef set": {
 		usage:  "chef set [--word …] [--checked] [--session-id …] [--reminders …]",
 		values: []string{"word", "session-id", "reminders"},

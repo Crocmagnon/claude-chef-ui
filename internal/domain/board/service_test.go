@@ -28,6 +28,7 @@ type memData struct {
 	done      map[board.ID]board.DoneItem
 	rules     map[board.ID]board.Rule
 	projects  map[board.ID]board.Project
+	frictions map[board.ID]board.Friction
 	chef      *board.ChefMeta
 }
 
@@ -37,6 +38,7 @@ func newMem() *memStore {
 		resources: map[board.ID]board.Resource{}, later: map[board.ID]board.LaterItem{},
 		notes: map[board.ID]board.Note{}, done: map[board.ID]board.DoneItem{},
 		rules: map[board.ID]board.Rule{}, projects: map[board.ID]board.Project{},
+		frictions: map[board.ID]board.Friction{},
 	}}
 }
 
@@ -45,6 +47,7 @@ func (m *memStore) Read(context.Context) (board.Snapshot, error) {
 		Points: values(m.d.points), Sessions: values(m.d.sessions),
 		Resources: values(m.d.resources), Later: values(m.d.later), Notes: values(m.d.notes),
 		Done: values(m.d.done), Rules: values(m.d.rules), Projects: values(m.d.projects),
+		Frictions: values(m.d.frictions),
 	}
 	if m.d.chef != nil {
 		s.Chef = *m.d.chef
@@ -65,7 +68,7 @@ func (m *memStore) Update(_ context.Context, fn func(board.Tx) error) error {
 		points: maps.Clone(m.d.points), sessions: maps.Clone(m.d.sessions),
 		resources: maps.Clone(m.d.resources), later: maps.Clone(m.d.later),
 		notes: maps.Clone(m.d.notes), done: maps.Clone(m.d.done), rules: maps.Clone(m.d.rules),
-		projects: maps.Clone(m.d.projects), chef: m.d.chef,
+		projects: maps.Clone(m.d.projects), frictions: maps.Clone(m.d.frictions), chef: m.d.chef,
 	}
 	if err := fn(&memTx{&c}); err != nil {
 		return err
@@ -117,7 +120,13 @@ func (x *memTx) Project(id board.ID) (board.Project, bool, error) {
 }
 func (x *memTx) PutProject(v board.Project) error        { x.d.projects[v.ID] = v; return nil }
 func (x *memTx) DeleteProject(id board.ID) (bool, error) { return del(x.d.projects, id) }
-func (x *memTx) PutChef(v board.ChefMeta) error          { x.d.chef = &v; return nil }
+func (x *memTx) Friction(id board.ID) (board.Friction, bool, error) {
+	return get(x.d.frictions, id)
+}
+func (x *memTx) PutFriction(v board.Friction) error       { x.d.frictions[v.ID] = v; return nil }
+func (x *memTx) DeleteFriction(id board.ID) (bool, error) { return del(x.d.frictions, id) }
+func (x *memTx) AnyFriction() (bool, error)               { return len(x.d.frictions) > 0, nil }
+func (x *memTx) PutChef(v board.ChefMeta) error           { x.d.chef = &v; return nil }
 func (x *memTx) Chef() (board.ChefMeta, error) {
 	if x.d.chef == nil {
 		return board.ChefMeta{}, nil
@@ -126,7 +135,7 @@ func (x *memTx) Chef() (board.ChefMeta, error) {
 }
 func (x *memTx) Empty() (bool, error) {
 	return len(x.d.points)+len(x.d.sessions)+len(x.d.resources)+len(x.d.later)+
-		len(x.d.notes)+len(x.d.done)+len(x.d.rules)+len(x.d.projects) == 0 && x.d.chef == nil, nil
+		len(x.d.notes)+len(x.d.done)+len(x.d.rules)+len(x.d.projects)+len(x.d.frictions) == 0 && x.d.chef == nil, nil
 }
 
 // clock est l'horloge du service : elle n'avance que par tick.
