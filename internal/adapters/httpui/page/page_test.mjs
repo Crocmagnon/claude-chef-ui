@@ -1072,15 +1072,15 @@ test("tableau : Plus tard groupé, 3 entrées puis « Voir 1 autre »", () => {
   assert.deepEqual(texts(descendants(sec, "grp-name")), ["Cuisine"]);
   assert.equal(descendants(sec, "title").length, 3);
   assert.equal(descendants(sec, "more")[0].textContent, "Voir 1 autre");
-  const [res] = descendants(p.byId["board-body"], "resources");
-  assert.match(res.textContent, /Banc d'essai.*atelier.*jardin/);
 });
 
-test("tableau : consignes, notes et jours précédents repliés en bas", () => {
+test("tableau : ressources, consignes, notes et jours précédents repliés en bas", () => {
   const p = boardPage();
   const folds = descendants(p.byId["board-body"], "fold");
-  assert.deepEqual(plain(folds.map((f) => f.children[0].textContent)), ["Consignes (1)", "Notes (1)"]);
+  assert.deepEqual(plain(folds.map((f) => f.children[0].textContent)), ["Ressources (1)", "Consignes (1)", "Notes (1)"]);
   assert.ok(folds.every((f) => f.tagName === "details" && !f.open));
+  assert.equal(descendants(p.byId["board-body"], "resources").length, 0);
+  assert.match(folds[0].textContent, /Banc d'essai.*atelier.*jardin/);
 });
 
 test("tableau : un board puis un error, bandeau visible, points gardés, âge compté depuis le board", () => {

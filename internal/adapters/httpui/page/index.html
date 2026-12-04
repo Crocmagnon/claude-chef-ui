@@ -445,7 +445,6 @@ h2 + .grp { margin-top: 0; }
   font-weight: 600;
 }
 .res { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 5px 0; font-size: 14px; overflow-wrap: anywhere; }
-.res + .res { border-top: 1px solid var(--line); }
 .res .when { white-space: normal; }
 .res b { min-width: 0; }
 .res .chip { white-space: normal; overflow-wrap: anywhere; }
@@ -1202,7 +1201,7 @@ function pointCard(p) {
 }
 
 function resourceRow(r) {
-  const row = el("div", "res");
+  const row = el("li", "res");
   row.append(el("b", "", r.name || r.id));
   row.append(el("span", "chip " + (r.holder ? "run" : "done"), r.holder || "libre"));
   if (r.queue && r.queue.length) row.append(el("span", "when", "puis " + r.queue.join(", ")));
@@ -1245,16 +1244,12 @@ function boardBody(now) {
   }
   if (!groups.length) later.append(el("p", "empty-note", "Rien de prévu."));
   right.append(later);
-  if (board.resources.length) {
-    const res = section("resources", "Ressources");
-    res.append(...board.resources.map(resourceRow));
-    right.append(res);
-  }
 
   const grid = el("div", "board-grid");
   grid.append(left, right);
   const folds = el("div", "folds");
   folds.append(...[
+    foldList("Ressources", board.resources, resourceRow),
     foldList("Consignes", board.rules, (r) => entry("rule:" + r.id, r.title, [when(r.given)], r.text)),
     foldList("Notes", board.notes, (n) => entry("note:" + n.id, n.title, [], n.text)),
     foldList("Jours précédents", days.earlier, doneRow(parisWhen)),
