@@ -1,7 +1,8 @@
 # Phase 2 : bascule du tableau de bord du chef vers la vue web (conception)
 
-État : conception du 04/12 (session bascule-plan), choix de Gabriel faits dans la session.
-Le plan d'implémentation suit dans `docs/plans/2026-12-04-phase2-bascule.md`.
+État : conception du 04/12 (session bascule-plan), choix de Gabriel faits dans la session,
+relue par un sous-agent « constructeur » (questions reprises), **approuvée par Gabriel le 04/12**.
+Le plan d'implémentation suit dans `docs/plans/2026-12-04-phase2-bascule.md` (à écrire).
 
 Numérotation : la phase 1 a appelé « phase 2 » le terminal `claude attach` et « phase 3 » la
 bascule. Gabriel a passé la bascule devant (04/12) : **la bascule est la phase 2**, le terminal
@@ -370,3 +371,52 @@ Tout le reste (code, tests, relectures, PR de ce dépôt fusionnées par le chef
 - `--as` vérifié par la CLI pour ouvrir, corriger et fermer un point.
 - Le tableau poussé en entier à chaque changement (pas de différentiel) : il est petit.
 - La bascule est la phase 2, le terminal la phase 3.
+
+## Handoff
+
+Écrit le 04/12 vers 15 h 20 (Paris) par la session bascule-plan (`edbbb674`), avant sa passation
+(contexte long ; le travail passe de la conception au plan). Passation coordonnée par le chef.
+
+**Goal de la session suivante.** Écrire le plan par phases de la phase 2
+(`docs/plans/2026-12-04-phase2-bascule.md`) avec `superpowers:writing-plans`, d'après cette
+conception approuvée : chaque tâche relisible seule, une branche et une PR par tâche (CLAUDE.md
+du dépôt). Puis : PR de plan en brouillon (avec cette conception), relecture indépendante,
+corrections en commits séparés, PR prête ; le chef fusionne. La session s'arrête au plan
+fusionné, sans implémentation.
+
+**Où.** Worktree `.claude/worktrees/bascule-plan`, branche `plan-phase-2-bascule`, partie de
+`origin/main` `df35801`. Commits : la conception. Pas encore de PR.
+
+**Pages.**
+- Conception : https://claude.ai/artifact/8rdeMAL6QVwqQyf1mmfQQs (titre
+  `claude-chef-ui: docs/plans/2026-12-04-phase2-bascule-design.md`) : republier au même lien si ce
+  fichier change.
+- Maquettes v2 (données d'exemple, disposition B, verre adouci, Inter, « Terminées » replié,
+  « Voir les N autres ») : https://claude.ai/artifact/8dAxyKA1apqSXEzsSkKeLh. Référence visuelle
+  pour la tâche de la page ; son HTML se relit par `read_artifact`. Ne pas le copier dans le
+  dépôt public : il porte des noms de sessions réels.
+- Le plan se publie de même, titre `claude-chef-ui: docs/plans/2026-12-04-phase2-bascule.md`
+  (Gabriel veut des pages soignées : skill ou guide `artifact-design`).
+- Scripts de mise en page de cette session (`md2page.py`, `crop.py`) : dans le dossier
+  temporaire du job `edbbb674`, supprimé avec lui ; signalés au chef comme base d'une skill.
+
+**Décisions de Gabriel (04/12, ne pas rejouer).** Page en lecture seule sur le tableau (A) ; CLI
+par objet (B) ; bascule d'un coup (A) ; disposition B, verre dépoli un peu adouci, Inter (OFL,
+embarquée ; d'autres polices sous licence compatible seraient acceptées) ; écritures directes
+dans SQLite (2) ; « Terminées » replié ; « Fait aujourd'hui » replié avec « Voir les N autres » ;
+même chose par groupe dans « Plus tard » ; ordre refonte/bascule indifférent, **avancer le plus
+loin possible sans lui** une fois le plan approuvé ; au bureau chezmoi gère l'hôte et
+`go install` passe, accès (SSH ou `basic_auth`) à décider plus tard.
+
+**Points du tableau du chef** (base de l'artifact `02be1e52-…`) : tous ceux de bascule-plan
+sont fermés. La ligne `sessions/bascule-plan` est à reprendre par la session suivante sous son
+nom.
+
+**Pour le plan, pistes de découpage** (à juger par la session suivante) : 2.1 domaine `board` et
+`sqlitestore` (schéma, migrations, purge) ; 2.2 CLI `chef-board` + vérification qu'un worker en
+mode auto l'appelle (point d'arrêt si refus, voir Contraintes) ; 2.3 serveur : `/api/board`,
+flux, sous-agents dans `/api/sessions` ; 2.4 page : disposition B, carte, style, police ; 2.5
+`chef.md` et consigne des workers (PR dotfiles, relue par Gabriel), version `v0.3.0` et
+déploiement chezmoi des deux binaires ; 2.6 bascule à la maison (moments Gabriel regroupés, voir
+« Autonomie et ordre ») ; 2.7 bureau. Faits mesurés utiles : 608 `meta.json` de sous-agents en
+local le 04/12, dont 3 sans `finished`.
