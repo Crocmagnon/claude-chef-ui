@@ -46,6 +46,9 @@ func parseLine(line []byte, offset int64) (ev sessions.Event, ok bool) {
 
 	var blocks []block
 	var s string
+	if string(raw.Message.Content) == "null" {
+		return sessions.Event{Kind: "unknown", At: at, Offset: offset}, true
+	}
 	if json.Unmarshal(raw.Message.Content, &s) == nil {
 		blocks = []block{{Type: "text", Text: s}}
 	} else if json.Unmarshal(raw.Message.Content, &blocks) != nil {

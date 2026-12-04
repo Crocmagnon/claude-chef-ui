@@ -331,6 +331,8 @@ dernier événement du fichier.
   backlog en tampon circulaire. Suivi par relecture toutes les `poll` (pas d'inotify). Journal :
   `slog.Info` à l'ouverture et à la fermeture d'un suivi (session, offset, durée), `slog.Warn`
   une fois par suivi au premier événement `unknown` (avec le `type` de la ligne).
+  Implémenté par `os.ReadDir` + `Stat` plutôt que `filepath.Glob` : liens symboliques suivis,
+  métacaractères de glob dans `projectsDir` sans effet.
 - [x] **Étape 5 :** `mise run lint` et `mise run test` → verts.
 - [x] **Étape 6 :** commit, PR.
 

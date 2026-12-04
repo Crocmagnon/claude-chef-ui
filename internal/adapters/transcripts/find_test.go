@@ -33,6 +33,18 @@ func TestFindTranscript(t *testing.T) {
 			t.Fatalf("reçu %q, %v ; attendu %q", got, err, want)
 		}
 	})
+	t.Run("dossier de projet en lien symbolique", func(t *testing.T) {
+		dir := t.TempDir()
+		real := filepath.Join(t.TempDir(), "real")
+		writeFile(t, filepath.Join(real, string(testID)+".jsonl"), "")
+		if err := os.Symlink(real, filepath.Join(dir, "proj-link")); err != nil {
+			t.Fatal(err)
+		}
+		got, err := findTranscript(dir, testID)
+		if err != nil || got != filepath.Join(dir, "proj-link", string(testID)+".jsonl") {
+			t.Fatalf("reçu %q, %v", got, err)
+		}
+	})
 	t.Run("absent", func(t *testing.T) {
 		dir := t.TempDir()
 		writeFile(t, filepath.Join(dir, "proj-a", string(testID), "subagents", "agent-x.jsonl"), "")

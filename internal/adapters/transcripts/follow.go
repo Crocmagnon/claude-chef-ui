@@ -61,8 +61,8 @@ func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.
 		slog.Info("suivi fermé", "session", id, "offset", t.pos, "durée", time.Since(start))
 	}()
 
-	if err := t.backlog(opt.Backlog, emit); err != nil {
-		return err
+	if err := t.backlog(ctx, opt.Backlog, emit); err != nil {
+		return cancelledIsNil(ctx, err)
 	}
 	ticker := time.NewTicker(s.poll)
 	defer ticker.Stop()
@@ -71,11 +71,19 @@ func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			if err := t.lines(emit); err != nil {
-				return err
+			if err := t.lines(ctx, emit); err != nil {
+				return cancelledIsNil(ctx, err)
 			}
 		}
 	}
+}
+
+// cancelledIsNil : l'annulation de ctx, vue pendant une lecture, n'est pas une erreur de Follow.
+func cancelledIsNil(ctx context.Context, err error) error {
+	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		return nil
+	}
+	return err
 }
 
 // tail lit un fichier par lignes complètes en tenant l'offset à la main.
@@ -88,8 +96,11 @@ type tail struct {
 }
 
 // lines appelle fn pour chaque ligne complète disponible, jusqu'à la fin du fichier.
-func (t *tail) lines(fn func(ev sessions.Event) error) error {
+func (t *tail) lines(ctx context.Context, fn func(ev sessions.Event) error) error {
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		chunk, err := t.r.ReadBytes('\n')
 		t.partial = append(t.partial, chunk...)
 		if err != nil {
@@ -128,11 +139,11 @@ func (t *tail) warnUnknown(line []byte) {
 
 // backlog lit jusqu'à la fin et n'émet que les n derniers événements, précédés de truncated si
 // des plus anciens sont sautés. Un tampon circulaire borne la mémoire.
-func (t *tail) backlog(n int, emit func(sessions.Event) error) error {
+func (t *tail) backlog(ctx context.Context, n int, emit func(sessions.Event) error) error {
 	n = max(n, 0)
 	ring := make([]sessions.Event, 0, n)
 	next, total := 0, 0
-	err := t.lines(func(ev sessions.Event) error {
+	err := t.lines(ctx, func(ev sessions.Event) error {
 		total++
 		switch {
 		case n == 0:

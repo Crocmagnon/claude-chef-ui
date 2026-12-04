@@ -143,10 +143,14 @@ func TestFollowResumesFromOffset(t *testing.T) {
 	dir, _ := setup(t, content)
 	f := startFollow(t, dir, sessions.FollowOptions{From: offsetAfter(content, 10), Backlog: 300}, nil)
 
-	for i, e := range f.drain(t, 10) {
+	evs := f.drain(t, 10)
+	for i, e := range evs {
 		if want := fmt.Sprintf("message %d", 11+i); e.Kind != "user" || e.Text != want {
 			t.Fatalf("événement %d : %+v, attendu %q", i, e, want)
 		}
+	}
+	if last := evs[9].Offset; last != int64(len(content)) {
+		t.Fatalf("dernier Offset %d, taille %d", last, len(content))
 	}
 	f.expectSilence(t, 3*testPoll)
 }
@@ -234,5 +238,31 @@ func TestFollowStopsOnEmitError(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Follow ne rend pas l'erreur de emit")
+	}
+}
+
+func TestFollowHugeLine(t *testing.T) {
+	text := strings.Repeat("x", 1_500_000)
+	line := fmt.Sprintf(`{"type":"user","timestamp":"2026-01-02T10:00:00Z","message":{"role":"user","content":%q}}`+"\n", text)
+	dir, _ := setup(t, line)
+	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
+
+	e := f.next(t, 2*time.Second)
+	if e.Text != text || e.Offset != int64(len(line)) {
+		t.Fatalf("texte de %d octets, Offset %d (taille %d)", len(e.Text), e.Offset, len(line))
+	}
+}
+
+func TestFollowCancelledDuringBacklog(t *testing.T) {
+	dir, _ := setup(t, userLines(1000))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var n int
+	err := New(dir, testPoll).Follow(ctx, testID, sessions.FollowOptions{Backlog: 300}, func(sessions.Event) error {
+		n++
+		return nil
+	})
+	if err != nil || n != 0 {
+		t.Fatalf("reçu %v, %d événements ; attendu nil, 0", err, n)
 	}
 }
