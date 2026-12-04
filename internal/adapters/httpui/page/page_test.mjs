@@ -1088,6 +1088,18 @@ test("tableau : Plus tard, chaque groupe replié ne montre que ses entrées dat�
   assert.equal(descendants(again, "title").length, 4);
 });
 
+test("tableau : un groupe de Plus tard tout daté n'a rien à déplier", () => {
+  const p = page([ok("[]")]);
+  const b = sampleBoard();
+  b.later = [{ id: "d1", kind: "commitment", title: "Daté seul", due: "2026-12-10", project: "Jardin" }];
+  p.board.on.board({ data: JSON.stringify(b) });
+  p.get("renderBoard")(NOW5);
+  const [sec] = descendants(p.byId["board-body"], "later");
+  const [head] = descendants(sec, "grp");
+  assert.equal(head.tagName, "div");
+  assert.deepEqual(texts(descendants(sec, "title")), ["Daté seul"]);
+});
+
 test("tableau : Ressources repliées au-dessus de Plus tard", () => {
   const p = boardPage();
   const col = descendants(p.byId["board-body"], "col")[1];

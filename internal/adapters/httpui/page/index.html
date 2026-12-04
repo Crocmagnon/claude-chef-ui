@@ -436,6 +436,7 @@ details[open] > summary.entry::before { content: "▾"; }
 }
 button.grp {
   width: 100%;
+  padding: 0 0 5px;
   border-width: 0 0 2px;
   background: none;
   color: inherit;
@@ -1222,16 +1223,26 @@ function resourceRow(r) {
 
 // Un groupe de « Plus tard » replié ne montre que ses entrées datées.
 function laterGroup(parent, g) {
-  const key = "later:" + g.project;
+  const key = "later-group:" + g.project;
+  const row = (it) => entry("later:" + it.id, it.title, [dueChip(it.due), when(it.when)], it.text);
+  const name = [el("span", "grp-name", g.project), el("span", "grp-count", String(g.items.length))];
+  const list = el("ul", "lst");
+  // Tout est daté : rien à déplier.
+  if (g.items.every((it) => it.due)) {
+    const head = el("div", "grp");
+    head.append(...name);
+    list.append(...g.items.map(row));
+    parent.append(head, list);
+    return;
+  }
   const head = el("button", "grp");
   head.type = "button";
-  head.append(el("span", "grp-name", g.project), el("span", "grp-count", String(g.items.length)));
-  const list = el("ul", "lst");
+  head.append(...name);
   const fill = () => {
     const open = boardOpen.has(key);
     head.setAttribute("aria-expanded", String(open));
     const rows = open ? g.items : g.items.filter((it) => it.due);
-    list.replaceChildren(...rows.map((it) => entry("later:" + it.id, it.title, [dueChip(it.due), when(it.when)], it.text)));
+    list.replaceChildren(...rows.map(row));
   };
   fill();
   head.addEventListener("click", () => {
