@@ -466,7 +466,7 @@ summary.res::-webkit-details-marker { display: none; }
 summary.res:hover b { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
 .res-item[open] > .res { flex-wrap: wrap; }
 .res-item[open] > .res b { white-space: normal; overflow-wrap: anywhere; }
-.res-item[open] > .res .chip { max-width: none; white-space: normal; overflow-wrap: anywhere; }
+.res-item[open] > .res .chip { flex-shrink: 1; min-width: 0; max-width: none; white-space: normal; overflow-wrap: anywhere; }
 .res-note { margin: 0 0 6px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .entry .when { max-width: 40%; white-space: normal; text-align: right; overflow-wrap: anywhere; }
 .folds { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0 1.6rem; }
