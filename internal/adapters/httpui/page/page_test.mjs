@@ -57,7 +57,11 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }) {
       const r = responses.length > 1 ? responses.shift() : responses[0];
       return { ok: r.status === 200, status: r.status, text: async () => r.body };
     },
-    EventSource: class { constructor(url) { this.url = url; sources.push(this); } close() {} },
+    EventSource: class {
+      constructor(url) { this.url = url; this.on = {}; sources.push(this); }
+      addEventListener(type, fn) { this.on[type] = fn; }
+      close() {}
+    },
     // Les timers de /api/usage (60 s) ne se mêlent pas à ceux de la liste.
     setTimeout: (f, delay) => { if (delay !== 60000) timers.push(f); },
     clearTimeout() {},
@@ -67,6 +71,9 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }) {
   const tick = () => new Promise((r) => setImmediate(r));
   return {
     byId, sources, tick,
+    // Le flux du transcript ouvert en dernier ; celui du tableau s'ouvre aussi au chargement.
+    get tx() { return sources.filter((x) => x.url.includes("/transcript")).at(-1); },
+    get board() { return sources.find((x) => x.url === "/api/board/stream"); },
     async refresh() { await tick(); timers.shift()(); await tick(); },
     get: (name) => vm.runInContext(name, ctx),
   };
@@ -106,7 +113,7 @@ for (const [name, responses, hadChild] of [
 
 test("un truncated après reset ne ramène pas l'ancien offset", () => {
   const p = page([ok("[]")], "#" + ID);
-  const send = (id, ev) => p.sources[0].onmessage({ lastEventId: id, data: JSON.stringify(ev) });
+  const send = (id, ev) => p.tx.onmessage({ lastEventId: id, data: JSON.stringify(ev) });
   send("10", { kind: "user", text: "a" });
   assert.equal(p.get("lastId"), "10");
   send("10", { kind: "reset" });
@@ -222,7 +229,7 @@ test("markdown : des délimiteurs sans fermeture restent linéaires", () => {
 
 test("markdown : seuls user et assistant sont rendus", () => {
   const p = page([ok("[]")], "#" + ID);
-  const send = (ev) => p.sources[0].onmessage({ lastEventId: "", data: JSON.stringify(ev) });
+  const send = (ev) => p.tx.onmessage({ lastEventId: "", data: JSON.stringify(ev) });
   send({ kind: "assistant", text: "**a**" });
   send({ kind: "tool", text: "**a**" });
   send({ kind: "user", text: "**u**" });
@@ -238,7 +245,7 @@ test("markdown : seuls user et assistant sont rendus", () => {
 test("command : texte brut, étiquette et couleurs de user", () => {
   const p = page([ok("[]")], "#" + ID);
   const text = "! git log\n# pas un titre\n- pas une liste\n*x*";
-  p.sources[0].onmessage({ lastEventId: "", data: JSON.stringify({ kind: "command", text }) });
+  p.tx.onmessage({ lastEventId: "", data: JSON.stringify({ kind: "command", text }) });
   const [ev] = p.byId.transcript.children;
   assert.equal(ev.className, "ev user command");
   assert.equal(ev.children[0].children[0].textContent, "Utilisateur");
@@ -404,7 +411,7 @@ test("quotas : la re-rendu sur erreur bascule le grisé quand la donnée dépass
 test("command : une URL de la commande est un lien dans le pre", () => {
   const p = page([ok("[]")], "#" + ID);
   const text = "! curl https://x.org/a.";
-  p.sources[0].onmessage({ lastEventId: "", data: JSON.stringify({ kind: "command", text }) });
+  p.tx.onmessage({ lastEventId: "", data: JSON.stringify({ kind: "command", text }) });
   const [ev] = p.byId.transcript.children;
   assert.equal(ser(ev.children[1]),
     '<pre>! curl <a href="https://x.org/a" target="_blank" rel="noopener noreferrer">https://x.org/a</a>.</pre>');
@@ -421,7 +428,7 @@ test("markdown : une longue suite de ) finales reste linéaire", () => {
 // Appels d'outils et messages entre sessions.
 const transcriptPage = () => {
   const p = page([ok("[]")], "#" + ID);
-  p.send = (ev) => p.sources[0].onmessage({ lastEventId: "", data: JSON.stringify(ev) });
+  p.send = (ev) => p.tx.onmessage({ lastEventId: "", data: JSON.stringify(ev) });
   return p;
 };
 const call = (name, summary = "", detail = "") => ({ name, summary, detail });
@@ -601,3 +608,137 @@ const more = {
 for (const [name, [input, want]] of Object.entries(more)) {
   test("tableau : " + name, () => assert.equal(md(input), want));
 }
+
+// Barre latérale : état, rattachement des lignes du tableau aux sessions, carte du chef.
+const fns = () => page([ok("[]")]);
+const agent = (over) => ({ sessionId: ID, shortId: "", name: "s", cwd: "/home/x/Projects/r", status: "idle", live: true, startedAt: "2026-12-04T09:00:00Z", subagents: [], ...over });
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+test("état : la ligne du tableau l'emporte sur claude agents", () => {
+  const stateOf = fns().get("stateOf");
+  assert.deepEqual(plain(stateOf(agent({ status: "busy" }), { name: "s", state: "you" })), { key: "you", label: "t'attend" });
+  assert.deepEqual(plain(stateOf(agent({ status: "busy" }), { name: "s", state: "hold" })), { key: "hold", label: "attend" });
+  assert.deepEqual(plain(stateOf(agent({ status: "idle" }), { name: "s", state: "done" })), { key: "done", label: "finie" });
+});
+
+test("état : sans ligne, waiting, busy et idle sont traduits", () => {
+  const stateOf = fns().get("stateOf");
+  assert.deepEqual(plain(stateOf(agent({ status: "waiting" }), null)), { key: "you", label: "t'attend" });
+  assert.deepEqual(plain(stateOf(agent({ status: "busy" }), null)), { key: "run", label: "travaille" });
+  assert.deepEqual(plain(stateOf(agent({ status: "idle" }), null)), { key: "idle", label: "au repos" });
+  // Une ligne sans state est neutre : on retombe sur claude agents.
+  assert.deepEqual(plain(stateOf(agent({ status: "busy" }), { name: "s" })), { key: "run", label: "travaille" });
+});
+
+test("état : une session non vivante est arrêtée, même avec une ligne run", () => {
+  const stateOf = fns().get("stateOf");
+  assert.deepEqual(plain(stateOf(agent({ status: "", live: false }), { name: "s", state: "run" })), { key: "stopped", label: "arrêtée" });
+  // Une ligne sans session dans claude agents garde son état.
+  assert.deepEqual(plain(stateOf(null, { name: "s", state: "run" })), { key: "run", label: "travaille" });
+});
+
+const names = (cards) => plain(cards.map((c) => c.name));
+
+test("rattachement : par id court d'abord, puis par nom", () => {
+  const join = fns().get("joinSessions");
+  const agents = [
+    agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000001", shortId: "aaaaaaaa", name: "un" }),
+    agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000002", shortId: "bbbbbbbb", name: "deux" }),
+  ];
+  // La première ligne « deux » porte l'id court de « un » : l'id l'emporte sur le nom ; la seconde se rattache par nom.
+  const lines = [{ name: "deux", sessionId: "aaaaaaaa", state: "you", now: "relit" }, { name: "deux", state: "hold" }];
+  const got = join(agents, lines, {});
+  const byName = Object.fromEntries(got.live.map((c) => [c.name, c]));
+  assert.equal(byName.un.line.now, "relit");
+  assert.equal(byName.un.state.key, "you");
+  assert.equal(byName.deux.state.key, "hold");
+  assert.equal(got.live.length, 2);
+  assert.equal(got.ended.length, 0);
+  assert.ok(got.live.every((c) => !c.offView));
+});
+
+test("rattachement : la carte du chef est épinglée, par nom ou par chefSessionId", () => {
+  const join = fns().get("joinSessions");
+  const byName = join([agent({ name: "w" }), agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000003", name: "chef" })], [], {});
+  assert.equal(byName.chef.name, "chef");
+  assert.deepEqual(names(byName.live), ["w"]);
+  const byId = join([agent({ name: "w" }), agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000004", shortId: "cccccccc", name: "pilote" })], [], { chefSessionId: "cccccccc" });
+  assert.equal(byId.chef.name, "pilote");
+  assert.deepEqual(names(byId.live), ["w"]);
+  assert.equal(join([agent({ name: "w" })], [], {}).chef, null);
+});
+
+test("rattachement : une session arrêtée avec une ligne run va dans les terminées", () => {
+  const join = fns().get("joinSessions");
+  const got = join([agent({ name: "w", status: "", live: false })], [{ name: "w", state: "run" }], {});
+  assert.deepEqual(names(got.live), []);
+  assert.deepEqual(names(got.ended), ["w"]);
+  assert.equal(got.ended[0].state.key, "stopped");
+});
+
+test("rattachement : une ligne orpheline est marquée, une ligne done va dans les terminées", () => {
+  const join = fns().get("joinSessions");
+  const got = join([agent({ name: "w" })], [{ name: "loin", state: "run" }, { name: "fini", state: "done" }, { name: "w", state: "done" }], {});
+  assert.deepEqual(names(got.live), ["loin"]);
+  assert.equal(got.live[0].offView, true);
+  assert.equal(got.live[0].session, null);
+  assert.deepEqual(names(got.ended).sort(), ["fini", "w"]);
+  assert.equal(got.ended.find((c) => c.name === "fini").offView, true);
+  assert.equal(got.ended.find((c) => c.name === "w").offView, false);
+});
+
+test("dépôt · worktree : derniers éléments", () => {
+  const f = fns().get("repoAndWorktree");
+  assert.equal(f("/home/x/Projects/r/.claude/worktrees/w"), "r · w");
+  assert.equal(f("/home/x/Projects/r"), "r");
+  assert.equal(f("/home/x/Projects/r", "/home/x/wt/w2"), "r · w2");
+  assert.equal(f("/home/x/Projects/r/", "r"), "r");
+});
+
+test("heure et jour de Paris", () => {
+  const p = fns();
+  assert.equal(p.get("parisDay")("2026-12-04T23:30:00Z"), "2026-12-05");
+  assert.equal(p.get("parisDay")("2026-07-01T21:59:00Z"), "2026-07-01");
+  assert.equal(p.get("parisTime")("2026-12-04T23:30:00Z"), "00:30");
+  assert.equal(p.get("parisTime")("2026-12-04T08:05:00Z"), "09:05");
+});
+
+test("carte : nom, état, dépôt · worktree, now, PR, sous-agents", () => {
+  const p = fns();
+  const s = agent({ name: "w", cwd: "/home/x/Projects/r/.claude/worktrees/w", status: "busy", subagents: [
+    { description: "Relecture", type: "general-purpose", startedAt: "2026-12-04T09:00:00Z", unknown: false },
+    { description: "", type: "", startedAt: "2026-12-04T09:00:00Z", unknown: true },
+  ] });
+  const c = p.get("joinSessions")([s], [{ name: "w", state: "run", now: "Teste", pr: "https://github.com/o/r/pull/19", updatedAt: "2026-12-04T09:00:00Z" }], {}).live[0];
+  const card = p.get("sessionCard")(c);
+  assert.equal(card.className, "card run");
+  const text = ser(card);
+  for (const want of ["w", "travaille", "r · ", "Teste", "PR #19", "Relecture", "format inconnu"]) assert.ok(text.includes(want), want + " dans " + text);
+  assert.equal(descendants(card, "sub").length, 2);
+});
+
+test("tableau : le flux donne le nombre de points ouverts dans la pastille", async () => {
+  const p = page([ok("[]")]);
+  await p.tick();
+  assert.equal(p.byId["board-badge"].hidden, true);
+  const board = { points: [{ id: "a", open: true }, { id: "b", open: true }], sessions: [], resources: [], later: [], notes: [], done: [], rules: [], chef: {}, readAt: "2026-12-04T10:00:00Z" };
+  p.board.on.board({ data: JSON.stringify(board) });
+  assert.equal(p.byId["board-badge"].hidden, false);
+  assert.equal(p.byId["board-badge"].textContent, "2");
+  p.board.on.error({ data: JSON.stringify({ error: "base absente" }) });
+  assert.match(p.byId["board-error"].textContent, /base absente/);
+});
+
+test("vue : #tableau ou rien montre le tableau, un id ouvre le transcript", () => {
+  const empty = page([ok("[]")]);
+  assert.equal(empty.byId["board-view"].hidden, false);
+  assert.equal(empty.byId["session-view"].hidden, true);
+  assert.equal(empty.tx, undefined);
+  const board = page([ok("[]")], "#tableau");
+  assert.equal(board.byId["board-view"].hidden, false);
+  assert.equal(board.tx, undefined);
+  const s = page([ok("[]")], "#" + ID);
+  assert.equal(s.byId["board-view"].hidden, true);
+  assert.equal(s.byId["session-view"].hidden, false);
+  assert.ok(s.tx.url.includes(ID));
+});
