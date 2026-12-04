@@ -221,11 +221,11 @@ func (a *Agents) List(ctx context.Context) ([]sessions.Session, error) // implé
 
 Valeurs câblées par `cmd/` : `bin` = `claude` (cherché dans `PATH`), `ttl` = 2 s, `timeout` = 10 s.
 
-- [ ] **Étape 1 : fixture synthétique.** `testdata/agents.json` : 4 entrées écrites à la main sur
+- [x] **Étape 1 : fixture synthétique.** `testdata/agents.json` : 4 entrées écrites à la main sur
   le modèle de la sortie réelle (champs des contraintes globales) : une `done` sans `pid` ni
   `status`, une `busy`, une `idle`, une `waiting` avec `waitingFor`. Identifiants et chemins
   inventés, aucun nom réel.
-- [ ] **Étape 2 : tests qui échouent.** Le faux `claude` est un script shell écrit par le test dans
+- [x] **Étape 2 : tests qui échouent.** Le faux `claude` est un script shell écrit par le test dans
   `t.TempDir()` (il affiche la fixture, ou échoue, ou dort) et passé comme `bin`. Ces tests ne
   sont pas en `t.Parallel()` (écrire puis exécuter un script en parallèle peut donner `ETXTBSY`).
   - `TestListParsesFixture` : 4 sessions ; pour la `waiting`, `Status == "waiting"`,
@@ -239,16 +239,16 @@ Valeurs câblées par `cmd/` : `bin` = `claude` (cherché dans `PATH`), `ttl` = 
     annulé pendant l'exécution → le second reçoit la liste.
   - `TestListCommandFails` : script en code 1 avec `boom` sur stderr → erreur contenant `boom`.
   - `TestListCommandTimesOut` : script `exec sleep 5`, `timeout` 100 ms → erreur en moins d'1 s.
-- [ ] **Étape 3 :** `go test ./internal/adapters/claudecli/` → échec.
-- [ ] **Étape 4 : implémenter.** L'exécution partagée tourne sous
+- [x] **Étape 3 :** `go test ./internal/adapters/claudecli/` → échec.
+- [x] **Étape 4 : implémenter.** L'exécution partagée tourne sous
   `context.WithTimeout(context.WithoutCancel(ctx), timeout)` (un appelant qui part n'annule pas
   les autres) ; `cmd.WaitDelay` = 1 s (sinon un petit-fils qui garde stdout ouvert fait attendre
   au-delà du délai) ; stderr capturé (borné à 4 Kio) dans l'erreur ; décodage dans une struct
   privée aux étiquettes JSON ci-dessus ; cache protégé par un `sync.Mutex`. Une erreur n'est pas
   mise en cache. Journal au **changement d'état** seulement : `slog.Warn` au premier échec
   (commande, code, durée, stderr), `slog.Info` au retour à la normale.
-- [ ] **Étape 5 :** `mise run lint` et `mise run test` → verts.
-- [ ] **Étape 6 :** commit, PR.
+- [x] **Étape 5 :** `mise run lint` et `mise run test` → verts.
+- [x] **Étape 6 :** commit, PR.
 
 ### Tâche 1.3 : adaptateur `transcripts`
 
