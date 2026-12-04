@@ -180,6 +180,12 @@ const cases = {
   "un bloc de code indenté dans une liste": [
     "1. étape\n   ```bash\n   ls *.go _x_\n     suite\n   ```\n2. fin",
     "<ol start=\"1\"><li>étape</li></ol><pre>ls *.go _x_\n  suite</pre><ol start=\"2\"><li>fin</li></ol>"],
+  "un bloc indenté de 4 espaces en tête est du code": [
+    "    go test ./...\n    ok  pkg 1.2s\n\nCe bloc…", "<pre>go test ./...\nok  pkg 1.2s</pre><p>Ce bloc…</p>"],
+  "un bloc indenté garde ses lignes vides internes et son indentation en plus": [
+    "a\n\n\tx **y**\n\n      z\n\nfin", "<p>a</p><pre>x **y**\n\n  z</pre><p>fin</p>"],
+  "une ligne indentée n'interrompt pas un paragraphe": ["a\n    b", "<p>a<br>    b</p>"],
+  "après une liste, une ligne indentée n'est pas du code": ["- a\n\n    suite", "<ul><li>a</li></ul><p>    suite</p>"],
   "* * * et - - - restent du texte": ["* * *\n- - -", "<p>* * *<br>- - -</p>"],
   ">= en début de ligne n'est pas une citation": [">= 3 items", "<p>>= 3 items</p>"],
   "une ligne > interrompt un paragraphe": ["a\n> b", "<p>a</p><blockquote><p>b</p></blockquote>"],
@@ -544,6 +550,14 @@ test("messages : un peer-in coupe le groupe et s'affiche replié sur son expédi
   msg.open = false; msg.listeners.toggle();
   open(msg);
   assert.equal(msg.children.length, 2);
+});
+
+test("messages : un message qui s'ouvre sur une ligne indentée la montre en bloc de code une fois déplié", () => {
+  const p = transcriptPage();
+  p.send({ kind: "peer-in", peer: "chef", text: "    go test ./...\n    ok  pkg 1.2s\n\nCe bloc…", summary: "go test ./..." });
+  const [msg] = p.byId.transcript.children;
+  open(msg);
+  assert.equal(ser(msg.children[1]), "<div><pre>go test ./...\nok  pkg 1.2s</pre><p>Ce bloc…</p></div>");
 });
 
 test("messages : un retour de sous-agent s'affiche « Rapport de … »", () => {
