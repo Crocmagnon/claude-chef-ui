@@ -241,6 +241,11 @@ func Parse(args []string) (Command, error) {
 	if key == "get" && len(positional) > 0 && positional[0] == "chef" {
 		need = need[:1] // meta/chef n'a pas d'identifiant
 	}
+	for _, p := range positional {
+		if p == "-db" || strings.HasPrefix(p, "-db=") {
+			return fail("-db se place avant la commande : chef-board -db <base> %s …", key)
+		}
+	}
 	if len(positional) > len(need) {
 		return fail("argument en trop : %q", positional[len(need)])
 	}
