@@ -162,8 +162,9 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 
 Après chaque tâche fusionnée qui touche le serveur : redéploiement local (règle
 `web-view-live-deploy`, accord du moment 1) : `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go
-install ./cmd/claude-chef-ui ./cmd/chef-board`, `systemctl --user restart claude-chef-ui`,
-`version=` dans `journalctl --user -u claude-chef-ui`, puis une ligne à Gabriel sur quoi regarder.
+install ./cmd/claude-chef-ui ./cmd/chef-board`, `chef-board list chef >/dev/null` (seule la CLI
+migre la base : sans cet appel, un serveur neuf sur une base d'ancienne version répond en erreur
+jusqu'au prochain appel de `chef-board`), `systemctl --user restart claude-chef-ui`, `version=` dans `journalctl --user -u claude-chef-ui`, puis une ligne à Gabriel sur quoi regarder.
 Tant que la bascule n'a pas eu lieu, la base locale ne contient que des données d'essai.
 
 ---
@@ -984,7 +985,10 @@ migré ; ces points attendent jusque-là) :
 
 - ~~**En premier** : date du mot du chef~~ : #33.
 - **Ressources repliées** (Gabriel, 04/12 après la bascule) : « Ressources » devient un repli
-  « Ressources (N) », comme consignes et notes : #35.
+  « Ressources (N) », comme consignes et notes : #35. Corrigé par Gabriel (04/12, captures) :
+  il voulait la vue compacte de l'artifact, pas un bloc replié. « Ressources exclusives »
+  toujours visible au-dessus de « Plus tard », une ligne par ressource (nom, pastille), la file
+  et la note dépliées au clic sur la ligne.
 - **« Plus tard » trop long** (Gabriel, 04/12) : il poussait les ressources en bas. Ressources
   au-dessus de « Plus tard », chaque groupe replié par défaut (« liseuses (4) »), ses entrées
   datées visibles dans tous les cas : #36. Puis Gabriel : replié, seulement les entrées dont

@@ -1012,7 +1012,10 @@ const sampleBoard = () => ({
     { id: "p-b", session: "atelier", sessionId: "abcd1234", kind: "question", title: "Quelle couleur ?", context: "Voir https://exemple.org/a.", where: "claude attach abcd1234", priority: 2, open: true, createdAt: "2026-12-05T09:00:00Z" },
     { id: "p-a", session: "jardin", kind: "approval", title: "Redéployer", open: true, priority: 1, createdAt: "2026-12-05T10:00:00Z" },
   ],
-  sessions: [], resources: [{ id: "r1", name: "Banc d'essai", holder: "atelier", queue: ["jardin"] }],
+  sessions: [], resources: [
+    { id: "r1", name: "Banc d'essai", holder: "atelier", queue: ["jardin"], note: "Voir https://exemple.org/banc." },
+    { id: "r2", name: "Imprimante" },
+  ],
   later: [
     ...[1, 2, 3].map((i) => ({ id: "l" + i, kind: "idea", title: "Idée " + i, project: "Cuisine" })),
     { id: "l4", kind: "commitment", title: "Daté", due: "2026-12-10", project: "Cuisine" },
@@ -1153,19 +1156,55 @@ test("tableau : un groupe de Plus tard tout daté n'a rien à déplier", () => {
   assert.deepEqual(texts(descendants(sec, "title")), ["Daté seul"]);
 });
 
-test("tableau : Ressources repliées au-dessus de Plus tard", () => {
+test("tableau : Ressources exclusives toujours visibles, au-dessus de Plus tard", () => {
   const p = boardPage();
   const col = descendants(p.byId["board-body"], "col")[1];
-  assert.deepEqual(plain(col.children.map((c) => c.className === "fold" ? c.children[0].textContent : c.className)), ["Ressources (1)", "pane later"]);
+  assert.deepEqual(plain(col.children.map((c) => c.className)), ["pane resources", "pane later"]);
+  const [sec] = descendants(col, "resources");
+  assert.equal(sec.children[0].textContent, "Ressources exclusives");
 });
 
-test("tableau : ressources, consignes, notes et jours précédents repliés", () => {
+test("tableau : sans ressource, le bloc reste et le dit, comme l'artifact", () => {
+  const p = page([ok("[]")]);
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), resources: [] }) });
+  p.get("renderBoard")(NOW5);
+  const col = descendants(p.byId["board-body"], "col")[1];
+  assert.deepEqual(plain(col.children.map((c) => c.className)), ["pane resources", "pane later"]);
+  const [sec] = descendants(col, "resources");
+  assert.deepEqual(texts(descendants(sec, "empty-note")), ["Aucune ressource suivie."]);
+});
+
+test("tableau : une ressource tient sur une ligne, sa file et sa note se déplient au clic", () => {
+  const p = boardPage();
+  const [sec] = descendants(p.byId["board-body"], "resources");
+  const rows = descendants(sec, "res");
+  assert.deepEqual(texts(rows), ["Banc d'essaiatelier", "Imprimantelibre"]);
+  // Avec une file ou une note : la ligne est le summary d'un repli fermé.
+  assert.equal(rows[0].tagName, "summary");
+  const d = descendants(sec, "res-item")[0];
+  assert.equal(d.tagName, "details");
+  assert.equal(d.open, false);
+  assert.match(descendants(d, "res-note")[0].textContent, /^Puis : jardin\. Voir https:\/\/exemple\.org\/banc\.$/);
+  // Sans rien à déplier : une simple ligne.
+  assert.equal(rows[1].tagName, "div");
+  assert.deepEqual(plain(descendants(sec, "chip").map((c) => c.className)), ["chip hold", "chip done"]);
+  // Coupés par « … » sur une ligne étroite : le survol rend le nom et le titulaire entiers.
+  assert.deepEqual(plain(rows.map((r) => [r.children[0].attrs.title, r.children[1].attrs.title])),
+    [["Banc d'essai", "atelier"], ["Imprimante", "libre"]]);
+  // Ouverte, elle le reste d'un tableau au suivant.
+  d.open = true;
+  d.listeners.toggle();
+  p.board.on.board({ data: JSON.stringify(sampleBoard()) });
+  p.get("renderBoard")(NOW5);
+  const [again] = descendants(descendants(p.byId["board-body"], "resources")[0], "res-item");
+  assert.equal(again.open, true);
+});
+
+test("tableau : consignes, notes et jours précédents repliés en bas", () => {
   const p = boardPage();
   const folds = descendants(p.byId["board-body"], "fold");
-  assert.deepEqual(plain(folds.map((f) => f.children[0].textContent)), ["Ressources (1)", "Consignes (1)", "Notes (1)"]);
+  assert.deepEqual(plain(folds.map((f) => f.children[0].textContent)), ["Consignes (1)", "Notes (1)"]);
   assert.ok(folds.every((f) => f.tagName === "details" && !f.open));
-  assert.equal(descendants(p.byId["board-body"], "resources").length, 0);
-  assert.match(folds[0].textContent, /Banc d'essai.*atelier.*jardin/);
 });
 
 test("tableau : un board puis un error, bandeau visible, points gardés, âge compté depuis le board", () => {
