@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"time"
@@ -78,19 +79,25 @@ func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.
 			return nil
 		case <-ticker.C:
 			if reason := rotation(path, info, t); reason != "" {
-				slog.Warn("transcript tronqué ou remplacé, relecture depuis le début", "session", id, "raison", reason)
-				if err := emit(sessions.Event{Kind: "reset"}); err != nil {
-					return err
-				}
 				nf, err := os.Open(path)
+				if errors.Is(err, fs.ErrNotExist) {
+					continue
+				}
 				if err != nil {
 					return err
 				}
-				_ = f.Close()
-				f = nf
-				if info, err = f.Stat(); err != nil {
+				ninfo, err := nf.Stat()
+				if err != nil {
+					_ = nf.Close()
 					return err
 				}
+				slog.Warn("transcript tronqué ou remplacé, relecture depuis le début", "session", id, "raison", reason)
+				if err := emit(sessions.Event{Kind: "reset"}); err != nil {
+					_ = nf.Close()
+					return err
+				}
+				_ = f.Close()
+				f, info = nf, ninfo
 				t = &tail{r: bufio.NewReaderSize(f, 1<<20), id: id}
 				if err := t.backlog(ctx, opt.Backlog, emit); err != nil {
 					return cancelledIsNil(ctx, err)
@@ -106,6 +113,9 @@ func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.
 
 // rotation dit pourquoi le fichier n'est plus celui que t lit ("" s'il l'est encore). Un chemin
 // momentanément absent n'en est pas une raison : le prochain tick regardera de nouveau.
+// Détection au mieux : un fichier tronqué puis regrandi au-delà de t.pos dans un même tick passe
+// inaperçu, les lignes non lues d'un fichier remplacé sont perdues, et un chemin supprimé laisse
+// le suivi sur l'ancien fichier.
 func rotation(path string, opened os.FileInfo, t *tail) string {
 	cur, err := os.Stat(path)
 	if err != nil {

@@ -184,8 +184,8 @@ ne sont pas documentées en entier, un type fermé casserait à la première nou
   `~/Projects/github.com/Crocmagnon/claude-chef-ui`, branche de travail `phase-1-1-domain`.
 - [x] **Étape 2 : outillage.** `mise.toml` : `go = "1.27"`, `golangci-lint` épinglé à une version
   compilée avec Go 1.27 ou plus, tâches `lint` (`go vet ./... && golangci-lint run`) et `test`
-  (`go test -race ./...`, `CGO_ENABLED=1`). CI (`jdx/mise-action`) : `mise run lint` et `mise run test` sur `push` vers
-  `main` et sur `pull_request`. `CLAUDE.md` : le gabarit Go, les commandes, le lien vers ce plan.
+  (`go test -race ./...`, `CGO_ENABLED=1`). CI (`jdx/mise-action`) : `mise run lint` et
+  `mise run test` sur `push` vers `main` et sur `pull_request`. `CLAUDE.md` : le gabarit Go, les commandes, le lien vers ce plan.
   `CHANGELOG.md` : section `## Unreleased`.
 - [x] **Étape 3 : tests qui échouent.**
   - `TestParseSessionIDAccepts` : `"f7acde20-cdd1-43f0-8d22-9291ba19b6be"` passe.
@@ -294,6 +294,7 @@ Règles de `parseLine`, d'après les transcripts réels (2.1.336) :
 | `assistant`, blocs `text` | `assistant`, texte |
 | `assistant`, seulement des blocs `tool_use` | `tool`, `→ <name>` par bloc, joints par `\n` |
 | `assistant`, seulement `thinking` | aucun |
+| blocs `text` vides | ignorés : une ligne qui n'a que du texte vide ne donne aucun événement ; texte vide + `tool_use` donne `tool` |
 | `user`/`assistant` dont `message.content` ne se décode ni en chaîne ni en blocs, ou ligne JSON invalide | `unknown` |
 
 Une ligne `assistant` qui mêle `text` et `tool_use` donne un seul événement `assistant` dont le

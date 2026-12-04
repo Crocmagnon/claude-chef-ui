@@ -310,6 +310,20 @@ func TestFollowTruncatedFileResets(t *testing.T) {
 	}
 }
 
+func TestFollowTruncatedWithPartialLineResets(t *testing.T) {
+	dir, path := setup(t, userLines(2)+`{"type":"user","message":{"cont`)
+	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 10}, nil)
+	f.drain(t, 2)
+
+	writeFile(t, path, userLines(2))
+	if e := f.next(t, 5*time.Second); e.Kind != "reset" {
+		t.Fatalf("attendu reset, reçu %+v", e)
+	}
+	if evs := f.drain(t, 2); evs[0].Text != "message 1" || evs[1].Text != "message 2" {
+		t.Fatalf("relecture depuis 0 attendue : %+v", evs)
+	}
+}
+
 func TestFollowReplacedFileResets(t *testing.T) {
 	dir, path := setup(t, userLines(2))
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 10}, nil)
