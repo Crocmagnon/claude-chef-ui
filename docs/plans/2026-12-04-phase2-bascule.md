@@ -163,7 +163,7 @@ et `cmd/claude-chef-ui/main.go`, et la 2.3 change la signature de `httpui.New`).
 | 2.8 | Bascule à la maison | Gabriel regarde la page | étapes 1 à 5 faites ; 6 : artifact supprimé le 04/12, reste `dashboard.html` |
 | 2.9 | Bureau | essai avec Gabriel | à partir du 07/12, après la 2.12 (sauf tunnel SSH) |
 | 2.10 | Collection `projects`, `chef-board project`, bloc « Projets » sur la page | tests Go et node, captures, essai réel | 2.10a fusionnée (#39), déployée ; 2.10b fusionnée (#43), déployée ; faite |
-| 2.11 | Étapes des projets, compteur calculé | tests Go et node, captures, essai réel | après les frictions |
+| 2.11 | Étapes des projets, compteur calculé | tests Go et node, captures, essai réel | fusionnée (#51), déployée ; `project step set` en cours |
 | 2.12 | Serveur sans Caddy : TLS et mot de passe dans le binaire | tests Go, essai réel, PR dotfiles | avant le bureau, qui en dépend (sauf tunnel SSH) |
 
 Après chaque tâche fusionnée qui touche le serveur : redéploiement local (règle
@@ -1267,14 +1267,14 @@ défauts (la phase 2 se clôt par le serveur sans Caddy et le bureau, après la 
 
 ## Handoff
 
-Troisième passation de la session `phase2-build` (04/12, soir ; id précédent `47fb760e`). La
+Quatrième passation de la session `phase2-build` (04/12, tard le soir ; id précédent `edb9152b`). La
 suite reprend dans le même worktree (`.claude/worktrees/phase2-build`, repartir de `origin/main`),
 sous le même nom (`phase2-build`, ligne `sessions/phase2-build`), avec un nouvel id à poser sur
 la ligne : l'`id` court (8 caractères) de son entrée dans `claude agents --json` (même cwd). Le
 chef arrête cette session et lance la suite (consigne `rules/handoffs`). Lancement (fish) :
 
 ```
-cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/phase2-build; and claude -n phase2-build "Tu es la suite de phase2-build. Lis la section ## Handoff (« Troisième passation ») de docs/plans/2026-12-04-phase2-bascule.md (git fetch, repars de origin/main) et le journal .superpowers/sdd/2026-12-04-phase2-bascule/progress.md, puis reprends les fils ouverts."
+cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/phase2-build; and claude -n phase2-build "Tu es la suite de phase2-build. Lis la section ## Handoff (« Quatrième passation ») de docs/plans/2026-12-04-phase2-bascule.md (git fetch, repars de origin/main) et le journal .superpowers/sdd/2026-12-04-phase2-bascule/progress.md, puis reprends les fils ouverts."
 ```
 
 **But** : finir la phase 2 par petites PR. Vision de Gabriel (règle du chef
@@ -1312,9 +1312,10 @@ exemple après dotfiles#19) réinstalle l'ancienne version par-dessus le build l
 les sessions, chef compris ; le serveur, lui, tombe à son prochain redémarrage. Réparation :
 `go install` des deux binaires depuis `main` (procédure ci-dessous), puis redémarrage. Donc, après
 un tel déploiement : PR de version (CHANGELOG), tag annoté sur le commit de fusion, PR dotfiles qui
-monte la version (Gabriel fusionne), puis `chezmoi apply`. Au 04/12 au soir : `v0.4.0` taguée
-(#50) et épinglée (dotfiles#21, fusionnée à 22 h 40), `chezmoi apply` fait ; la version épinglée
-suit la base v3.
+monte la version (Gabriel fusionne), puis `chezmoi apply`. **État à la passation : piège actif.**
+`v0.4.0` (#50, épinglée par dotfiles#21) lit la base v3, mais la base est en **v4** depuis le
+déploiement de #51 (`029b530`) : **aucun `chezmoi apply` complet** avant que la `v0.5.0` soit
+taguée et épinglée (fils 2 et 3). Noté aussi dans la note de `resources/chef-ui-local`.
 Procédure (avec socket, jusqu'au serveur sans Caddy, Tâche 2.12, qui la change) : prendre
 `resources/chef-ui-local` ;
 `GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui ./cmd/chef-board` ;
@@ -1323,37 +1324,55 @@ autre `chef-board` entre les deux** (un serveur ancien face à une base migrée 
 l'inverse aussi) ; `version=` dans `journalctl --user -u claude-chef-ui` ; page servie par
 `curl -s --unix-socket /run/user/1000/claude-chef-ui/ui.sock http://x/` et `/api/board` ; note de la
 ressource (`déployé : <sha> (…)`), libérer (`--holder ""`), ligne pour Gabriel au chef. Déployé à la
-passation : `92c379c` (#38 à #41).
+passation : `029b530` (#51, base v4 ; `version=v0.4.1-0.20261204215902-029b5306084a`).
 
-**Fils ouverts**, dans l'ordre (de 2 à 9 : ordre fixé par Gabriel le 04/12 au soir) :
+**Fils ouverts**, dans l'ordre (suite fixée avec le chef ; ensuite, ordre de Gabriel du 04/12 au
+soir) :
 
-1. #43 (2.10b, bloc « Projets ») et #44 (plan, avec cette passation) : fusionnées le 04/12 ;
-   `4696c6b` déployé le 04/12 au soir (accord de Gabriel dans cette session) ; étape 3 de la 2.10
-   faite.
-2. ~~**Frictions**~~ (`later/vue-web-frictions`) : #47 fusionnée et déployée le 04/12 au soir
-   (`ac290fb`, base v3) ; FRICTIONS.md importé `--as chef` (43 frictions) ; le chef a retiré le
-   fichier et mis à jour `chef.md` (dotfiles#20, fusionnée).
-3. **Étapes des projets** (Tâche 2.11, `later/vue-web-projets-etapes`), une PR après les
-   frictions.
-4. **Favicon** pour la page (`later/vue-web-favicon`), une PR.
-5. Puis les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
+1. **Renommer une étape** : `chef-board project step set <projet> <étape> --title …`, qui garde
+   le rang et l'état (demande du chef, relecture de #51 : `step rm` puis `step add` remet l'étape
+   en dernier, il ne peut pas corriger les libellés migrés). À la passation, un implémenteur
+   (sous-agent de `edb9152b`, worktree `.claude/worktrees/agent-a2281c3e267191679`, branche
+   `project-step-set`) la prépare et ouvre une PR en brouillon : la retrouver
+   (`gh pr list --head project-step-set`), lire son rapport dans la PR, la faire relire
+   indépendamment, puis au chef. Après fusion : redéployer, prévenir le chef (il ajuste les
+   libellés migrés).
+2. **`v0.5.0`** : PR de version (CHANGELOG, `## Unreleased` devient `## v0.5.0 - <date>`, comme
+   #50) une fois le fil 1 fusionné, pour qu'il soit dans la version épinglée ; tag annoté sur le
+   commit de fusion (accord du chef), vérifier que `proxy.golang.org` le résout.
+3. **PR dotfiles de version** : `claudeChefUi.version` à `v0.5.0` (comme dotfiles#21, worktree par
+   `git wt-add` dans `~/.local/share/chezmoi-wt/`), point `pr` pour Gabriel ; après sa fusion,
+   `chezmoi status` (seul le script claude-chef-ui doit être en attente), puis `chezmoi apply`
+   complet ; vérifier `version=v0.5.0`, `go version -m ~/.local/bin/chef-board`, `/api/board`, 401
+   sur `https://localhost:8743`. Le piège est alors levé.
+4. **PR dotfiles `chef.md`** (demande du chef) : `project step add|set|done|undo|rm`, retrait de
+   `--progress`, `--done-text` et `--left`. **Ne toucher qu'à ces passages** : le chef a une PR
+   ouverte sur le même fichier (section Workers). Gabriel fusionne.
+5. **Favicon** pour la page (`later/vue-web-favicon`), une PR.
+6. Puis les mineurs de « Retouches après la 2.7 », plus : description d'un sous-agent comme
    résumé de son rapport (`<session>/subagents/agent-<id>.meta.json`, champ `description`),
-   proposée au chef pour après la 2.10.
-6. **Écrire depuis la page** (`later/vue-web-ecrire-depuis-page`).
-7. **Terminal des sessions dans la page** (phase 3).
-8. **Serveur sans Caddy** (Tâche 2.12, `later/vue-web-sans-caddy`) : une PR de code, puis la PR
+   proposée au chef.
+7. **Écrire depuis la page** (`later/vue-web-ecrire-depuis-page`).
+8. **Terminal des sessions dans la page** (phase 3).
+9. **Serveur sans Caddy** (Tâche 2.12, `later/vue-web-sans-caddy`) : une PR de code, puis la PR
    dotfiles (Gabriel fusionne).
-9. **Bureau** (2.9, à partir du 07/12, section « Tâche 2.9 ») : sur la décision et la date de
-   Gabriel ; attend le serveur sans Caddy pour le port NATé (pas pour un tunnel SSH).
-10. ~~2.8, étape 6 : supprimer l'artifact gelé~~ : supprimé le 04/12 au soir, sur le oui de
-   Gabriel.
+10. **Bureau** (2.9, à partir du 07/12, section « Tâche 2.9 ») : sur la décision et la date de
+    Gabriel ; attend le serveur sans Caddy pour le port NATé (pas pour un tunnel SSH).
 11. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
-   sous `.claude/worktrees/agent-*` (13 au 04/12, `git worktree list`).
+    sous `.claude/worktrees/agent-*` (16 à la passation, `git worktree list`), sauf celui du
+    fil 1 tant que sa PR est ouverte ; `.claude/worktrees/review-47` est au chef.
+
+Fait pendant la session `edb9152b` (04/12, soir) : #44, #46, #48, #49 (plans), #47 (frictions,
+43 importées `--as chef`), #50 et dotfiles#21 (`v0.4.0`, `chezmoi apply` fait), #51 (étapes des
+projets, déployée, base v4, `vue-web` 8/15).
 
 **Pinailles laissées de côté** (relectures du 04/12, à ne pas rouvrir sans raison) : nom d'un
 message entre sessions coupé à 45 % même avec de la place (#38) ; espace insécable dans une URL du
 résumé (Go `\s` ASCII contre JS) (#38) ; URL de « Ensuite » non cliquable dans une carte de projet
-dépliable, pour ne pas mettre de lien dans un `summary` (#43).
+dépliable, pour ne pas mettre de lien dans un `summary` (#43) ; dans la migration v4 (#51), un
+projet v3 avec un avancement mais des textes vides perd son compteur, le découpage sur « ; » coupe
+dans une URL et un morceau fait d'une espace insécable donne une étape invisible : sans effet sur
+la vraie base, la migration ne resservira pas.
 
 **Captures** (à mettre à jour avec le serveur sans Caddy, Tâche 2.12) : chromium headless ne
 finit pas avec `--virtual-time-budget` (flux SSE) ; utiliser
@@ -1362,7 +1381,8 @@ relié en TCP par `socat`, une base remplie par `chef-board -db`, et
 `--blink-settings=preferredColorScheme=0` pour le sombre. Ne jamais `pkill -f` un motif présent
 dans sa propre ligne de commande.
 
-**Ne pas refaire** : le relevé des notes du harnais (comptes dans #38) ; la lecture de l'artifact
+**Ne pas refaire** : redemander le design des étapes, des frictions ou du serveur sans Caddy
+(arrêtés) ; le relevé des notes du harnais (comptes dans #38) ; la lecture de l'artifact
 gelé (zéro ressource : « Aucune ressource suivie. », repris dans #41) ; l'enquête sur l'OOM de
 18:58.
 
