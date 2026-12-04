@@ -133,6 +133,7 @@ func TestForeignOriginRefused(t *testing.T) {
 		"https://evil.example.localhost:8743": http.StatusForbidden,
 		"null":                                http.StatusForbidden,
 		"https://localhost:8743":              http.StatusOK,
+		"https://LOCALHOST:8743":              http.StatusOK,
 		"":                                    http.StatusOK,
 	} {
 		var header map[string]string

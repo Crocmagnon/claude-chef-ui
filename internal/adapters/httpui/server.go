@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,7 +58,7 @@ func guard(next http.Handler) http.Handler {
 		}
 		if origin := r.Header.Get("Origin"); origin != "" {
 			u, err := url.Parse(origin)
-			if origin == "null" || err != nil || u.Host != r.Host {
+			if origin == "null" || err != nil || !strings.EqualFold(u.Host, r.Host) {
 				http.Error(w, "origine refusée", http.StatusForbidden)
 				return
 			}

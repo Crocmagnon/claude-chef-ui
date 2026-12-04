@@ -333,11 +333,12 @@ async function refreshList() {
     let body = null;
     try { body = JSON.parse(text); } catch (_) { /* corps non JSON (502 de Caddy) */ }
     if (!r.ok) throw new Error((body && body.error) || "HTTP " + r.status);
+    if (!Array.isArray(body)) throw new Error("réponse inattendue");
     $("list-error").textContent = "";
     if (text !== listText) {
-      listText = text;
       sessions = body;
       renderList();
+      listText = text;
     } else {
       updateAges();
     }
@@ -389,7 +390,7 @@ function showEvent(ev) {
       view.replaceChildren();
       return;
     case "truncated":
-      note((ev.skipped || 0) + " messages plus anciens non affichés");
+      note((ev.skipped || 0) + (view.hasChildNodes() ? " messages manqués pendant la coupure" : " messages non affichés"));
       return;
     case "unknown":
       note("(format inconnu)");
