@@ -73,6 +73,8 @@ func run() error {
 		return err
 	case <-ctx.Done():
 	}
+	// Un second signal pendant Shutdown tue le processus.
+	stop()
 
 	slog.Info("arrêt demandé")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

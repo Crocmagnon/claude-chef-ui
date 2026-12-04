@@ -154,10 +154,21 @@ func TestSecurityHeaders(t *testing.T) {
 		"X-Content-Type-Options":  "nosniff",
 	}
 	h := New(&fakeLister{}, &fakeTranscripts{}, 300)
-	for _, target := range []string{"/", "/api/sessions", "/api/sessions/" + validID + "/transcript"} {
-		rec := get(t, h, target, nil)
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s : code %d", target, rec.Code)
+	for _, c := range []struct {
+		target string
+		header map[string]string
+		code   int
+	}{
+		{"/", nil, http.StatusOK},
+		{"/api/sessions", nil, http.StatusOK},
+		{"/api/sessions/" + validID + "/transcript", nil, http.StatusOK},
+		{"/api/sessions", map[string]string{"Origin": "https://evil.example"}, http.StatusForbidden},
+		{"/api/sessions/nope/transcript", nil, http.StatusBadRequest},
+	} {
+		target := c.target
+		rec := get(t, h, target, c.header)
+		if rec.Code != c.code {
+			t.Errorf("%s : code %d, attendu %d", target, rec.Code, c.code)
 		}
 		for k, v := range want {
 			if got := rec.Header().Get(k); got != v {
