@@ -1,7 +1,10 @@
 package claudecli
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,20 +94,125 @@ func TestListCaches(t *testing.T) {
 }
 
 func TestListSharedRunSurvivesCallerCancel(t *testing.T) {
-	a := New(fakeClaude(t, `sleep 0.3; cat "`+fixturePath(t)+`"`), time.Minute, 5*time.Second)
+	dir := t.TempDir()
+	started, release := filepath.Join(dir, "started"), filepath.Join(dir, "release")
+	a := New(fakeClaude(t, `touch "`+started+`"; while [ ! -f "`+release+`" ]; do sleep 0.01; done; cat "`+fixturePath(t)+`"`), time.Minute, 30*time.Second)
+
 	ctx1, cancel1 := context.WithCancel(context.Background())
-	var wg sync.WaitGroup
-	wg.Add(1)
+	first := make(chan error, 1)
 	go func() {
-		defer wg.Done()
-		_, _ = a.List(ctx1) // le premier appelant peut recevoir son annulation ou la liste
+		_, err := a.List(ctx1)
+		first <- err
 	}()
-	time.Sleep(100 * time.Millisecond)
+	waitFor(t, started)
+
+	type result struct {
+		n   int
+		err error
+	}
+	second := make(chan result, 1)
+	go func() {
+		got, err := a.List(context.Background())
+		second <- result{len(got), err}
+	}()
 	cancel1()
-	got, err := a.List(context.Background())
-	wg.Wait()
-	if err != nil || len(got) != 4 {
-		t.Fatalf("second appel : %d sessions, err = %v", len(got), err)
+	if err := <-first; !errors.Is(err, context.Canceled) {
+		t.Fatalf("premier appel : err = %v, want context.Canceled", err)
+	}
+	select {
+	case r := <-second:
+		t.Fatalf("le second appel a fini avant la libération du script : %+v", r)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case r := <-second:
+		if r.err != nil || r.n != 4 {
+			t.Fatalf("second appel : %d sessions, err = %v", r.n, r.err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("le second appel n'a pas fini")
+	}
+}
+
+func waitFor(t *testing.T, path string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s n'est pas apparu", path)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestListDoesNotCacheErrors(t *testing.T) {
+	dir := t.TempDir()
+	counter, ok := filepath.Join(dir, "count"), filepath.Join(dir, "ok")
+	a := New(fakeClaude(t, `echo x >> "`+counter+`"; [ -f "`+ok+`" ] || exit 1; echo '[]'`), time.Minute, 5*time.Second)
+	if _, err := a.List(context.Background()); err == nil {
+		t.Fatal("premier appel : err = nil, want an error")
+	}
+	if err := os.WriteFile(ok, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.List(context.Background()); err != nil {
+		t.Fatalf("second appel : %v", err)
+	}
+	data, err := os.ReadFile(counter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(data), "x"); n != 2 {
+		t.Errorf("exécutions = %d, want 2", n)
+	}
+}
+
+func TestListNonJSONOutput(t *testing.T) {
+	a := New(fakeClaude(t, "echo not json"), time.Second, 5*time.Second)
+	_, err := a.List(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "illisible") {
+		t.Fatalf("err = %v, want a decoding error", err)
+	}
+}
+
+func TestListStdoutTooLarge(t *testing.T) {
+	old := maxStdout
+	maxStdout = 1000
+	t.Cleanup(func() { maxStdout = old })
+	a := New(fakeClaude(t, "head -c 100000 /dev/zero"), time.Second, 5*time.Second)
+	_, err := a.List(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "trop volumineuse") {
+		t.Fatalf("err = %v, want a too-large error", err)
+	}
+}
+
+// captureLogs remplace le logger par défaut le temps du test.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	return &buf
+}
+
+func TestListWarnsOncePerInvalidEntry(t *testing.T) {
+	logs := captureLogs(t)
+	out := `[{"id":"a1b2c3d4","sessionId":"../etc/passwd","name":"x","cwd":"/","kind":"background","state":"done","startedAt":1}]`
+	a := New(fakeClaude(t, "cat <<'EOF'\n"+out+"\nEOF"), 0, 5*time.Second)
+	for range 2 {
+		if _, err := a.List(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := strings.Count(logs.String(), "session ignorée"); n != 1 {
+		t.Errorf("avertissements = %d, want 1\n%s", n, logs)
 	}
 }
 
