@@ -203,7 +203,7 @@ ne sont pas documentées en entier, un type fermé casserait à la première nou
     `"f7acde20 x"` échouent.
   - `TestSort` : entrées `done` (récente), `idle`, `busy`, `waiting`, `done` (ancienne) → ordre
     `waiting, busy, idle, done récente, done ancienne`.
-- [ ] **Étape 4 :** `mise run test` → échec (symboles absents).
+- [x] **Étape 4 :** `mise run test` → échec (symboles absents).
 - [x] **Étape 5 : implémenter** `ParseSessionID` (`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`),
   `ParseShortID` (`^([0-9a-f]{8})?$`) et `Sort` (`slices.SortStableFunc`).
 - [x] **Étape 6 :** `mise run lint` et `mise run test` → verts ; CI verte sur la PR.
@@ -659,7 +659,7 @@ Dans `index.html`, `NO_OFFSET` sort du commentaire qui décrit `hasContent` et `
   `Follow`. Lancer et montrer l'échec.
 - [x] **Étape 2 :** implémenter (`renderMarkdown`, CSS, `server.go`, `NO_OFFSET`) ; CHANGELOG.
 - [x] **Étape 3 :** `mise run lint` et `mise run test` verts.
-- [x] **Étape 4 :** PR en brouillon, relecture indépendante, corrections en commits séparés, PR
+- [ ] **Étape 4 :** PR en brouillon, relecture indépendante, corrections en commits séparés, PR
   prête ; le chef fusionne. Pas de tag : la 1.7 sort avec la 1.6 en `v0.2.0`.
 - [ ] **Étape 5 :** après le déploiement de `v0.2.0`, Gabriel vérifie sous Firefox le rendu
   markdown d'un vrai transcript et que « reconnexion… » ne dure plus après un restart.
