@@ -803,6 +803,17 @@ test("carte : nom, état, dépôt · worktree, now, PR, sous-agents", () => {
   assert.equal(ser(descendants(p.get("sessionCard")(dot), "where")[0]), "<span>a · b · <span>c · d</span></span>");
 });
 
+test("carte : les éléments de la ligne now sont séparés par un vrai espace, pas une marge", () => {
+  const p = fns();
+  const c = p.get("joinSessions")([agent({ name: "w", waitingFor: "permission Bash" })],
+    [{ name: "w", state: "run", now: "Voir https://exemple.org/un/long/chemin", pr: "https://github.com/o/r/pull/29", updatedAt: "2026-12-04T09:00:00Z" }], {}).live[0];
+  const [now] = descendants(p.get("sessionCard")(c), "now");
+  // Sans espace, la fin de l'URL, l'âge et « PR #29 » forment un seul mot qu'overflow-wrap coupe n'importe où.
+  const kinds = now.children.map((n) => (n instanceof Text ? JSON.stringify(n.data) : n.className || "texte"));
+  assert.deepEqual(kinds, ["texte", '" "', "age", '" "', "pr", '" "', "waiting-for"]);
+  assert.doesNotMatch(html, /\.now > \* \+ \* \{ margin-left/);
+});
+
 test("tableau : le flux donne le nombre de points ouverts dans la pastille", async () => {
   const p = page([ok("[]")]);
   await p.tick();

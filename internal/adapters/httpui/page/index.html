@@ -198,7 +198,6 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
 }
 .where .wt { font: 12.5px var(--mono); }
 .now { margin-top: 4px; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
-.now > * + * { margin-left: 6px; }
 .age { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pr { font-size: 12.5px; font-weight: 600; color: var(--run); }
 .waiting-for { font-weight: 600; color: var(--you); }
@@ -917,13 +916,22 @@ function sessionCard(c) {
     b.append(where);
   }
 
-  const now = el("span", "now");
-  if (c.now) now.append(el("span", "", c.now));
-  if (c.now && c.nowAt) now.append(ageSpan(c.nowAt));
-  if (c.pr) now.append(el("span", "pr", prLabel(c.pr)));
-  if (c.session && c.session.waitingFor) now.append(el("span", "waiting-for", c.session.waitingFor));
-  if (c.offView) now.append(el("span", "off", "hors de la vue agents"));
-  if (now.hasChildNodes()) b.append(now);
+  // Séparés par un vrai espace : collés par une simple marge, ils formeraient un seul mot
+  // qu'overflow-wrap couperait n'importe où (« PR #2 » / « 9 »).
+  const parts = [];
+  if (c.now) parts.push(el("span", "", c.now));
+  if (c.now && c.nowAt) parts.push(ageSpan(c.nowAt));
+  if (c.pr) parts.push(el("span", "pr", prLabel(c.pr)));
+  if (c.session && c.session.waitingFor) parts.push(el("span", "waiting-for", c.session.waitingFor));
+  if (c.offView) parts.push(el("span", "off", "hors de la vue agents"));
+  if (parts.length) {
+    const now = el("span", "now");
+    parts.forEach((n, i) => {
+      if (i > 0) now.append(document.createTextNode(" "));
+      now.append(n);
+    });
+    b.append(now);
+  }
 
   const subs = (c.session && c.session.subagents) || [];
   if (subs.length) {
