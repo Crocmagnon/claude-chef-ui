@@ -14,7 +14,23 @@ const (
 	taskDoneText  = "— tâche terminée —"
 )
 
-var ansiCSI = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
+var (
+	ansiOSC = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
+	ansiCSI = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
+	// Désignations de jeu de caractères (tput sgr0 : ESC ( B) puis échappements à deux caractères
+	// (Fp et Fe : ESC =, ESC 7, ST orphelin ESC \…) ; CSI et OSC sont déjà retirés.
+	ansiTwo = regexp.MustCompile(`\x1b(?:[()*+][0-9A-Za-z]|[0-9=>@-Z\\-_])`)
+	ansiESC = regexp.MustCompile(`\x1b`)
+)
+
+// stripEscapes retire les séquences OSC (hyperliens…) et CSI (couleurs…), puis tout ESC restant
+// (isolé ou malformé).
+func stripEscapes(s string) string {
+	s = ansiOSC.ReplaceAllString(s, "")
+	s = ansiCSI.ReplaceAllString(s, "")
+	s = ansiTwo.ReplaceAllString(s, "")
+	return ansiESC.ReplaceAllString(s, "")
+}
 
 type rawLine struct {
 	Type                      string `json:"type"`
@@ -118,7 +134,7 @@ func wrapped(text, open, closing string) (string, bool) {
 // ce n'est pas une ligne à balises connue et complète, elle reste un message user. tagged avec kind
 // vide : la ligne ne s'affiche pas.
 func parseTagged(text string) (kind sessions.EventKind, out string, tagged bool) {
-	clean := func(s string) string { return strings.TrimSpace(ansiCSI.ReplaceAllString(s, "")) }
+	clean := func(s string) string { return strings.TrimSpace(stripEscapes(s)) }
 	switch {
 	case strings.HasPrefix(text, "<task-notification>"):
 		body, ok := wrapped(text, "<task-notification>", "</task-notification>")
@@ -138,7 +154,7 @@ func parseTagged(text string) (kind sessions.EventKind, out string, tagged bool)
 		if !closed {
 			return "", "", false
 		}
-		if summary = strings.TrimSpace(summary); summary == "" {
+		if summary = clean(summary); summary == "" {
 			summary = taskDoneText
 		}
 		return "tool", summary, true
@@ -147,7 +163,7 @@ func parseTagged(text string) (kind sessions.EventKind, out string, tagged bool)
 		if !ok {
 			return "", "", false
 		}
-		return "user", "! " + cmd, true
+		return "command", "! " + stripEscapes(cmd), true
 	case strings.HasPrefix(text, "<bash-stdout>"):
 		body, ok := wrapped(text, "<bash-stdout>", "</bash-stderr>")
 		if !ok {
@@ -180,7 +196,7 @@ func parseTagged(text string) (kind sessions.EventKind, out string, tagged bool)
 		if !ok {
 			return "", "", false
 		}
-		return "user", strings.TrimSpace(name + " " + args), true
+		return "command", clean(name + " " + args), true
 	case strings.HasPrefix(text, "<local-command-stdout>"):
 		stdout, ok := wrapped(text, "<local-command-stdout>", "</local-command-stdout>")
 		if !ok {
@@ -218,11 +234,11 @@ func decodeContent(content json.RawMessage) ([]block, bool) {
 	return blocks, true
 }
 
-// parseQueuedPrompt rend un message que l'utilisateur a tapé pendant un tour : Claude Code
-// l'enregistre comme pièce jointe queued_command, sans ligne user.
+// parseQueuedPrompt rend un message que l'utilisateur a tapé pendant un tour, ou une notification de
+// tâche terminée : Claude Code les enregistre comme pièce jointe queued_command, sans ligne user.
 func parseQueuedPrompt(raw rawLine, offset int64) (sessions.Event, bool) {
 	var a queuedCommand
-	if json.Unmarshal(raw.Attachment, &a) != nil || a.Type != "queued_command" || a.Origin.Kind != "human" {
+	if json.Unmarshal(raw.Attachment, &a) != nil || a.Type != "queued_command" || (a.Origin.Kind != "human" && a.Origin.Kind != "task-notification") {
 		return sessions.Event{}, false
 	}
 	at, _ := time.Parse(time.RFC3339, raw.Timestamp)
@@ -239,5 +255,13 @@ func parseQueuedPrompt(raw rawLine, offset int64) (sessions.Event, bool) {
 	if len(parts) == 0 {
 		return sessions.Event{}, false
 	}
-	return sessions.Event{Kind: "user", At: at, Text: strings.Join(parts, "\n"), Offset: offset}, true
+	text := strings.Join(parts, "\n")
+	if a.Origin.Kind == "task-notification" {
+		kind, t, tagged := parseTagged(text)
+		if !tagged || kind == "" {
+			return sessions.Event{}, false
+		}
+		return sessions.Event{Kind: kind, At: at, Text: t, Offset: offset}, true
+	}
+	return sessions.Event{Kind: "user", At: at, Text: text, Offset: offset}, true
 }

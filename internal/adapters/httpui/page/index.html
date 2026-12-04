@@ -295,7 +295,7 @@ const el = (tag, cls, text) => {
 
 const STATUS = { waiting: "en attente", busy: "occupée", idle: "inactive" };
 const STATE = { done: "terminée", working: "en cours" };
-const KIND = { user: "Utilisateur", assistant: "Claude", tool: "Outil" };
+const KIND = { user: "Utilisateur", command: "Utilisateur", assistant: "Claude", tool: "Outil" };
 
 let sessions = [];
 let listText = null;
@@ -744,7 +744,7 @@ function showEvent(ev) {
       return;
   }
   hasContent = true;
-  const div = el("div", "ev " + ev.kind);
+  const div = el("div", "ev " + (ev.kind === "command" ? "user command" : ev.kind));
   const label = el("div", "label");
   label.append(el("span", "", KIND[ev.kind] || ev.kind));
   if (ev.at) label.append(el("span", "time", new Date(ev.at).toLocaleTimeString("fr-FR")));
