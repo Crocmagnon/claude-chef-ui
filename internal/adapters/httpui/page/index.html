@@ -623,7 +623,7 @@ function cells(line) {
 
 // Alignements de la ligne de séparation, ou null si ce n'en est pas une du bon nombre de cellules.
 function alignments(sep, n) {
-  if (!PIPE.test(sep)) return null;
+  if (n === 0 || !PIPE.test(sep)) return null;
   const c = cells(sep);
   if (c.length !== n || !c.every((x) => SEP_CELL.test(x))) return null;
   return c.map((x) => (x.startsWith(":") ? (x.endsWith(":") ? "center" : "left") : x.endsWith(":") ? "right" : ""));

@@ -592,3 +592,12 @@ test("tableau : le conteneur porte la classe table-wrap", () => {
   const out = page([ok("[]")]).get("renderMarkdown")("| a |\n|---|\n| 1 |");
   assert.equal(out.children[0].className, "table-wrap");
 });
+
+const more = {
+  "en-tête sans cellule : le texte reste": ["|\n|\nx | y", "<p>|<br>|<br>x | y</p>"],
+  "suivi d'un bloc de code": ["| a |\n|---|\n| 1 |\n```\nx\n```", table(["a"], [["1"]]) + "<pre>x</pre>"],
+  "une ligne |---| dans le corps est une ligne": ["| a |\n|---|\n|---|\n| 1 |", table(["a"], [["---"], ["1"]])],
+};
+for (const [name, [input, want]] of Object.entries(more)) {
+  test("tableau : " + name, () => assert.equal(md(input), want));
+}
