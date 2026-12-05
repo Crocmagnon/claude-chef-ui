@@ -489,12 +489,7 @@ h2 + .grp { margin-top: 0; }
   font-weight: 600;
 }
 .proj-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 8px 0; list-style: none; }
-summary.proj-head { cursor: pointer; }
-summary.proj-head::-webkit-details-marker { display: none; }
-summary.proj-head .proj-title::before { content: "▸ "; color: var(--faint); }
-details[open] > summary.proj-head .proj-title::before { content: "▾ "; }
 .proj-phase { white-space: normal; overflow-wrap: anywhere; }
-summary.proj-head:hover .proj-title { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
 .proj-top { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .proj-title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .proj-repo { font: 12px var(--mono); color: var(--faint); overflow-wrap: anywhere; }
@@ -503,13 +498,6 @@ summary.proj-head:hover .proj-title { text-decoration: underline dotted var(--mu
 .proj-count { font-size: 12.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .proj-next { font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
 .proj-next b { font-weight: 600; color: var(--muted); }
-.proj-body { display: grid; gap: 6px; padding: 0 0 10px; font-size: 13.5px; }
-/* Les étapes s'enchaînent sur la ligne, faites d'abord, puis celles qui restent. */
-.proj-steps { display: flex; flex-wrap: wrap; gap: 3px 16px; margin: 0; padding: 0; list-style: none; }
-.proj-step { display: flex; gap: 5px; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
-.proj-steps.done .proj-step { color: var(--muted); }
-.proj-mark { flex-shrink: 0; color: var(--faint); }
-.proj-steps.done .proj-mark { color: var(--run); }
 .res { display: flex; gap: 4px 8px; align-items: center; padding: 5px 0; font-size: 14px; }
 .res b { min-width: 6ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Fermée, une pastille longue se coupe aussi : elle ne mange ni le nom ni la largeur de la page. */
@@ -1649,16 +1637,12 @@ function resourceRow(r) {
 
 const byUpdatedDesc = (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0);
 
-// Un projet : titre, phase, dépôt, avancement compté sur les étapes et prochaine étape ; les
-// étapes, faites puis restantes, dans un dépli.
+// Un projet : titre, phase, dépôt, avancement compté sur ses cartes, première carte de « Prêt » et
+// cartes en cours.
 function projectCard(pr) {
   const li = el("li");
-  const steps = pr.steps || [];
-  const done = steps.filter((st) => st.done);
-  const more = steps.length > 0;
-  // L'avancement vient du domaine (étapes tant qu'il y en a, cartes ensuite) ; avant lui, les étapes.
-  const progress = pr.progress || { done: done.length, total: steps.length };
-  const head = el(more ? "summary" : "div", "proj-head");
+  const progress = pr.progress || { done: 0, total: 0 };
+  const head = el("div", "proj-head");
   const top = el("span", "proj-top");
   top.append(el("span", "proj-title", pr.title || pr.id));
   if (pr.phase) top.append(el("span", "chip run proj-phase", pr.phase));
@@ -1669,53 +1653,26 @@ function projectCard(pr) {
     const prog = el("progress");
     prog.setAttribute("value", progress.done);
     prog.setAttribute("max", progress.total);
-    prog.setAttribute("aria-label", "Avancement : " + progress.done + (more ? " étapes" : " fonctionnalités") + " faites sur " + progress.total);
+    prog.setAttribute("aria-label", "Avancement : " + progress.done + " fonctionnalités faites sur " + progress.total);
     const count = el("span", "proj-count", progress.done + "/" + progress.total);
     count.setAttribute("aria-hidden", "true");
     bar.append(prog, count);
     head.append(bar);
   }
-  // `next` tant que le projet a des étapes ; ensuite la première carte de « Prêt » et les cartes en cours.
-  const cards = more ? [] : (board.items || []).filter((it) => it.project === pr.id);
+  const cards = (board.items || []).filter((it) => it.project === pr.id);
   const nexts = [];
-  if (cards.length) {
-    const ready = cards.filter((it) => it.state === "ready").sort(byRank)[0];
-    if (ready) nexts.push(["Ensuite : ", ready.title]);
-    const going = cards.filter((it) => IN_PROGRESS.has(it.state)).sort(byRank);
-    if (going.length) nexts.push(["En cours : ", going.map((it) => it.title).join(", ")]);
-  } else if (pr.next) {
-    nexts.push(["Ensuite : ", pr.next]);
-  }
+  const ready = cards.filter((it) => it.state === "ready").sort(byRank)[0];
+  if (ready) nexts.push(["Ensuite : ", ready.title]);
+  const going = cards.filter((it) => IN_PROGRESS.has(it.state)).sort(byRank);
+  if (going.length) nexts.push(["En cours : ", going.map((it) => it.title).join(", ")]);
   for (const [label, text] of nexts) {
     const next = el("span", "proj-next");
     next.append(el("b", "", label));
-    // Un lien dans un summary serait un contrôle dans un bouton : texte brut.
-    if (more || cards.length) next.append(document.createTextNode(text));
-    else linkify(next, text);
+    next.append(document.createTextNode(text));
     head.append(next);
   }
-  if (!more) {
-    const card = el("div", "proj");
-    card.append(head);
-    li.append(card);
-    return li;
-  }
-  const card = remembered(el("details", "proj"), "project:" + pr.id);
-  const body = el("div", "proj-body");
-  for (const [label, mark, list] of [["Fait", "✓", done], ["Reste", "☐", steps.filter((st) => !st.done)]]) {
-    if (!list.length) continue;
-    const ul = el("ul", "proj-steps" + (mark === "✓" ? " done" : ""));
-    ul.setAttribute("aria-label", label);
-    for (const st of list) {
-      const item = el("li", "proj-step");
-      const m = el("span", "proj-mark", mark);
-      m.setAttribute("aria-hidden", "true");
-      item.append(m, linkified("span", "", st.title || st.id));
-      ul.append(item);
-    }
-    body.append(ul);
-  }
-  card.append(head, body);
+  const card = el("div", "proj");
+  card.append(head);
   li.append(card);
   return li;
 }

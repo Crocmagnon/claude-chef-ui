@@ -177,70 +177,25 @@ func TestProjectLifecycle(t *testing.T) {
 	b.fails("titre requis", "project", "set", "vue-web", "--phase", "Phase 2")
 	b.ok("project", "set", "vue-web", "--title", "Vue web", "--repo", "claude-chef-ui", "--phase", "Phase 2")
 	b.now = t0.Add(time.Minute)
-	if out := b.ok("project", "set", "vue-web", "--next", "2.10b"); out != "project vue-web : à jour\n" {
+	if out := b.ok("project", "set", "vue-web", "--phase", "Phase 3"); out != "project vue-web : à jour\n" {
 		t.Errorf("confirmation : %q", out)
 	}
-	want := map[string]any{"id": "vue-web", "title": "Vue web", "repo": "claude-chef-ui", "phase": "Phase 2",
-		"steps": []any{}, "next": "2.10b", "updatedAt": "2026-12-04T09:01:00Z"}
-	if p := b.get("projects", "vue-web"); !reflect.DeepEqual(p, want) {
-		t.Errorf("projet : %v\nattendu %v", p, want)
-	}
-	if out := b.ok("list", "projects"); out != "vue-web · Vue web · Phase 2 · 2.10b\n" {
-		t.Errorf("list projects sans étape : %q", out)
-	}
-	for _, opt := range []string{"--progress", "--done-text", "--left"} {
-		b.fails(opt+" retirée : utilise project step", "project", "set", "vue-web", opt, "3/7")
-	}
-	b.fails("plusieurs lignes", "project", "set", "vue-web", "--next", "a\nb")
-
-	if out := b.ok("project", "step", "add", "vue-web", "e1", "--title", "Base locale", "--done"); out != "project vue-web step e1 : ajoutée\n" {
-		t.Errorf("confirmation : %q", out)
-	}
-	b.stdin = "La page\n"
-	b.ok("project", "step", "add", "vue-web", "e2", "--title", "-")
-	b.stdin = ""
-	b.ok("project", "step", "add", "vue-web", "e3", "--title", "Le favicon")
-	b.fails("existe déjà", "project", "step", "add", "vue-web", "e1", "--title", "Autre")
-	b.fails("introuvable", "project", "step", "add", "inconnu", "e1", "--title", "Autre")
-	b.fails("plusieurs lignes", "project", "step", "add", "vue-web", "e4", "--title", "a\nb")
-	b.now = t0.Add(2 * time.Minute)
-	if out := b.ok("project", "step", "done", "vue-web", "e3"); out != "project vue-web step e3 : cochée\n" {
-		t.Errorf("confirmation : %q", out)
-	}
-	b.ok("project", "step", "done", "vue-web", "e2")
-	if out := b.ok("project", "step", "undo", "vue-web", "e2"); out != "project vue-web step e2 : décochée\n" {
-		t.Errorf("confirmation : %q", out)
-	}
-	b.fails("introuvable", "project", "step", "done", "vue-web", "e9")
-	b.fails("introuvable", "project", "step", "undo", "inconnu", "e1")
-
-	want["steps"] = []any{
-		map[string]any{"id": "e1", "title": "Base locale", "done": true},
-		map[string]any{"id": "e2", "title": "La page", "done": false},
-		map[string]any{"id": "e3", "title": "Le favicon", "done": true},
-	}
-	want["updatedAt"] = "2026-12-04T09:02:00Z"
+	want := map[string]any{"id": "vue-web", "title": "Vue web", "repo": "claude-chef-ui", "phase": "Phase 3",
+		"updatedAt": "2026-12-04T09:01:00Z"}
 	if p := b.get("projects", "vue-web"); !reflect.DeepEqual(p, want) {
 		t.Errorf("projet : %v\nattendu %v", p, want)
 	}
 	if l := b.list("projects"); len(l) != 1 || !reflect.DeepEqual(l[0], want) {
 		t.Errorf("list projects --json : %v", l)
 	}
-	if out := b.ok("list", "projects"); out != "vue-web · Vue web · Phase 2 · 2/3 · 2.10b\n" {
+	if out := b.ok("list", "projects"); out != "vue-web · Vue web · Phase 3\n" {
 		t.Errorf("list projects : %q", out)
 	}
-	out := b.ok("get", "projects", "vue-web")
-	if wantSteps := "steps : ✓ e1 · Base locale\n  ☐ e2 · La page\n  ✓ e3 · Le favicon\n"; !strings.Contains(out, wantSteps) {
-		t.Errorf("get projects : %q, attendu %q", out, wantSteps)
+	for _, opt := range []string{"--progress", "--done-text", "--left", "--next"} {
+		b.fails(opt+" retirée : les cartes du backlog les remplacent", "project", "set", "vue-web", opt, "x")
 	}
-
-	if out := b.ok("project", "step", "rm", "vue-web", "e1"); out != "project vue-web step e1 : supprimée\n" {
-		t.Errorf("confirmation : %q", out)
-	}
-	b.fails("introuvable", "project", "step", "rm", "vue-web", "e1")
-	if out := b.ok("list", "projects"); out != "vue-web · Vue web · Phase 2 · 1/2 · 2.10b\n" {
-		t.Errorf("list projects après rm : %q", out)
-	}
+	b.fails("project step est retiré", "project", "step", "add", "vue-web", "e1", "--title", "Base locale")
+	b.fails("chef-board item add", "project", "step", "done", "vue-web", "e1")
 
 	if out := b.ok("project", "rm", "vue-web"); out != "project vue-web : supprimé\n" {
 		t.Errorf("confirmation : %q", out)
@@ -249,36 +204,17 @@ func TestProjectLifecycle(t *testing.T) {
 		t.Errorf("projets après rm : %v", l)
 	}
 	b.fails("introuvable", "project", "rm", "vue-web")
-	b.ok("project", "set", "vue-web", "--title", "Recréé")
-	if p := b.get("projects", "vue-web"); !reflect.DeepEqual(p["steps"], []any{}) {
-		t.Errorf("projet recréé : %v", p)
-	}
 }
 
-func TestProjectStepSet(t *testing.T) {
+func TestImportProjectsWithStepsAndNextReportedNotImported(t *testing.T) {
 	b := newBoard(t)
-	b.ok("project", "set", "vue-web", "--title", "Vue web")
-	b.ok("project", "step", "add", "vue-web", "e1", "--title", "La page", "--done")
-	b.ok("project", "step", "add", "vue-web", "e2", "--title", "La base")
-	b.now = t0.Add(time.Minute)
-	if out := b.ok("project", "step", "set", "vue-web", "e1", "--title", "La page de lecture"); out != "project vue-web step e1 : renommée\n" {
-		t.Errorf("confirmation : %q", out)
+	out := b.ok("import", writeExport(t, `{"projects": [{"id": "p", "data": {"title": "T", "next": "x",
+		"steps": [{"id": "e1", "title": "A", "done": true}]}}]}`))
+	if !strings.Contains(out, "projects/p") {
+		t.Errorf("rapport sans projects/p : %q", out)
 	}
-	b.stdin = "La base locale\n"
-	b.ok("project", "step", "set", "vue-web", "e2", "--title", "-")
-	b.stdin = ""
-	b.fails("--title manquante", "project", "step", "set", "vue-web", "e1")
-	b.fails("plusieurs lignes", "project", "step", "set", "vue-web", "e1", "--title", "a\nb")
-	b.fails("introuvable", "project", "step", "set", "vue-web", "e9", "--title", "X")
-	b.fails("introuvable", "project", "step", "set", "inconnu", "e1", "--title", "X")
-
-	p := b.get("projects", "vue-web")
-	wantSteps := []any{
-		map[string]any{"id": "e1", "title": "La page de lecture", "done": true},
-		map[string]any{"id": "e2", "title": "La base locale", "done": false},
-	}
-	if !reflect.DeepEqual(p["steps"], wantSteps) || p["updatedAt"] != "2026-12-04T09:01:00Z" {
-		t.Errorf("projet : %v", p)
+	if l := b.list("projects"); len(l) != 0 {
+		t.Errorf("projet importé : %v", l)
 	}
 }
 
@@ -439,7 +375,7 @@ var fieldNames = []string{
 	"id", "author", "session", "sessionId", "kind", "title", "context", "where", "priority", "open",
 	"createdAt", "closedAt", "outcome", "name", "repo", "worktree", "pr", "state", "label", "now",
 	"updatedAt", "holder", "queue", "note", "text", "when", "due", "project", "at", "given", "word",
-	"wordAt", "checkedAt", "chefSessionId", "reminders", "phase", "steps", "next", "role",
+	"wordAt", "checkedAt", "chefSessionId", "reminders", "phase", "role",
 }
 
 func TestJSONFieldNames(t *testing.T) {
@@ -456,8 +392,7 @@ func TestJSONFieldNames(t *testing.T) {
 	b.ok("done", "add", "d", "--title", "T", "--text", "X", "--at", "2026-12-03")
 	b.ok("rule", "set", "r", "--title", "T", "--text", "X", "--given", "G")
 	b.ok("chef", "set", "--word", "Mot", "--checked", "--session-id", "0123abcd", "--reminders", "R")
-	b.ok("project", "set", "pj", "--title", "T", "--repo", "R", "--phase", "P", "--next", "N")
-	b.ok("project", "step", "add", "pj", "e1", "--title", "T")
+	b.ok("project", "set", "pj", "--title", "T", "--repo", "R", "--phase", "P")
 	b.ok("friction", "add", "fr", "--as", "s", "--text", "X")
 	for coll, id := range map[string]string{"points": "p", "sessions": "s", "resources": "res", "later": "l",
 		"notes": "n", "done": "d", "rules": "r", "projects": "pj", "frictions": "fr", "chef": ""} {

@@ -250,13 +250,9 @@ func putV1(tx board.Tx, snap board.Snapshot) error {
 func TestRoundTripAllCollections(t *testing.T) {
 	want := v1Snapshot(t)
 	want.Projects = []board.Project{
-		{ID: "vue-web", Title: "Vue web", Repo: "claude-chef-ui", Phase: "Phase 2", Next: "2.10b",
-			UpdatedAt: time.Date(2026, 12, 4, 21, 0, 0, 1, time.UTC),
-			Steps: []board.ProjectStep{
-				{ID: "e5", Title: "La page", Rank: 5},
-				{ID: "e1", Title: "La base", Done: true, Rank: 1},
-			}},
-		{ID: "autre", Title: "Sans étape"},
+		{ID: "vue-web", Title: "Vue web", Repo: "claude-chef-ui", Phase: "Phase 2",
+			UpdatedAt: time.Date(2026, 12, 4, 21, 0, 0, 1, time.UTC)},
+		{ID: "autre", Title: "Autre"},
 	}
 	day := time.Date(2026, 12, 2, 11, 0, 0, 0, time.UTC)
 	frictions := []board.Friction{
@@ -273,10 +269,9 @@ func TestRoundTripAllCollections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Les projets sont lus par identifiant, leurs étapes par rang ; les frictions de la plus
-	// récente à la plus ancienne, puis par identifiant décroissant.
+	// Les projets sont lus par identifiant ; les frictions de la plus récente à la plus ancienne,
+	// puis par identifiant décroissant.
 	want.Projects[0], want.Projects[1] = want.Projects[1], want.Projects[0]
-	want.Projects[1].Steps = []board.ProjectStep{want.Projects[1].Steps[1], want.Projects[1].Steps[0]}
 	want.Frictions = []board.Friction{frictions[1], frictions[2], frictions[0]}
 	got, err := s.Read(context.Background())
 	if err != nil {
@@ -415,10 +410,9 @@ func TestMigrateV2ToV3KeepsRows(t *testing.T) {
 	path := tempPath(t)
 	want := v1Snapshot(t)
 	updated := time.Date(2026, 12, 4, 21, 0, 0, 0, time.UTC)
-	want.Projects = []board.Project{{ID: "vue-web", Title: "Vue web", UpdatedAt: updated,
-		Steps: []board.ProjectStep{{ID: "e1", Title: "La base", Done: true, Rank: 1}}}}
+	want.Projects = []board.Project{{ID: "vue-web", Title: "Vue web", UpdatedAt: updated}}
 	writeOldBase(t, path, 2, func(tx board.Tx) error {
-		return errors.Join(putV1(tx, want), putV2Project(tx, "vue-web", "Vue web", "La base", "", updated))
+		return errors.Join(putV1(tx, want), putV2Project(tx, "vue-web", "Vue web", "", "", updated))
 	})
 	s := openMigrated(t, path, want)
 	err := s.Update(context.Background(), func(tx board.Tx) error {
@@ -455,10 +449,9 @@ const (
 )
 
 // La migration 4 change les textes « fait » et « reste » de chaque projet en étapes, faites puis
-// à faire, sans perdre de libellé.
+// à faire, sans perdre de libellé. Jouée seule : la migration 7 refuse une base qui a des étapes.
 func TestMigrateV3ToV4MakesSteps(t *testing.T) {
 	path := tempPath(t)
-	want := v1Snapshot(t)
 	updated := time.Date(2026, 12, 4, 21, 30, 9, 0, time.UTC)
 	writeOldBase(t, path, 3, func(tx board.Tx) error {
 		_, err := tx.(txn).tx.Exec(`INSERT INTO projects (id, title, repo, phase, progress_done, progress_total,
@@ -466,123 +459,146 @@ func TestMigrateV3ToV4MakesSteps(t *testing.T) {
 			"vue-web", "Vue web du chef (claude-chef-ui)", "Crocmagnon/claude-chef-ui",
 			"Finitions de la page tableau", vueWebDone, vueWebLeft,
 			"Étapes cochées des projets (phase2-build)", ts(updated))
-		return errors.Join(err, putV1(tx, want),
+		return errors.Join(err,
 			putV2Project(tx, "vide", "Sans texte", "", "", updated),
 			putV2Project(tx, "bords", "Fins de ligne",
 				" un\r\ndeux ;; ; trois.\u2028quatre\u0085cinq ; . ; six..",
 				"sept\nhuit\rneuf\u2029dix ;", updated))
 	})
-	step := func(rank int, title string, done bool) board.ProjectStep {
-		return board.ProjectStep{ID: board.ID(fmt.Sprintf("e%d", rank)), Title: board.Title(title), Done: done, Rank: rank}
-	}
-	want.Projects = []board.Project{
-		{ID: "bords", Title: "Fins de ligne", UpdatedAt: updated, Steps: []board.ProjectStep{
-			step(1, "un deux", true), step(2, "trois. quatre cinq", true), step(3, "six.", true),
-			step(4, "sept huit neuf dix", false),
-		}},
-		{ID: "vide", Title: "Sans texte", UpdatedAt: updated},
-		{ID: "vue-web", Title: "Vue web du chef (claude-chef-ui)", Repo: "Crocmagnon/claude-chef-ui",
-			Phase: "Finitions de la page tableau", Next: "Étapes cochées des projets (phase2-build)",
-			UpdatedAt: updated, Steps: []board.ProjectStep{
-				step(1, "Page de lecture des sessions", true),
-				step(2, "base locale et commande chef-board", true),
-				step(3, "page tableau à la place de l'artifact", true),
-				step(4, "bloc Projets", true),
-				step(5, "messages repliés, Plus tard, Ressources compactes", true),
-				step(6, "ancien artifact supprimé", true),
-				step(7, "frictions dans la base et la page", true),
-				step(8, "Accès depuis Tailscale (en cours)", false),
-				step(9, "étapes cochées des projets", false),
-				step(10, "favicon", false),
-				step(11, "petits défauts d'affichage", false),
-				step(12, "écrire depuis la page", false),
-				step(13, "terminal des sessions dans la page", false),
-				step(14, "serveur sans Caddy", false),
-				step(15, "accès depuis le bureau", false),
-			}},
-	}
-	s := openMigrated(t, path, want)
-	if done, total := want.Progress(want.Projects[2]); done != 7 || total != 15 {
-		t.Errorf("vue-web : %d/%d, want 7/15", done, total)
-	}
-	var cols int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('projects')
-		WHERE name IN ('progress_done', 'progress_total', 'done_text', 'left_text')`).Scan(&cols)
-	if err != nil || cols != 0 {
-		t.Errorf("colonnes d'avancement et de textes restées : %d, %v", cols, err)
-	}
-}
-
-// Les étapes partent avec leur projet : recréé, il n'en a aucune.
-func TestDeleteProjectTakesSteps(t *testing.T) {
-	s := open(t, tempPath(t))
-	ctx := context.Background()
-	err := s.Update(ctx, func(tx board.Tx) error {
-		return tx.PutProject(board.Project{ID: "p", Title: "T", Steps: []board.ProjectStep{{ID: "e1", Title: "A", Rank: 1}}})
-	})
+	s, err := connect(path, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = s.Update(ctx, func(tx board.Tx) error {
-		if found, err := tx.DeleteProject("p"); err != nil || !found {
-			return fmt.Errorf("suppression : found=%v, %w", found, err)
-		}
-		if empty, err := tx.Empty(); err != nil || !empty {
-			return fmt.Errorf("après suppression : empty=%v, %w", empty, err)
-		}
-		return tx.PutProject(board.Project{ID: "p", Title: "Recréé"})
-	})
+	defer func() { _ = s.Close() }()
+	if _, err := s.db.Exec(migrations[3]); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.db.Query(`SELECT project_id, rank, title, done FROM project_steps ORDER BY project_id, rank`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	snap, err := s.Read(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(snap.Projects) != 1 || len(snap.Projects[0].Steps) != 0 {
-		t.Errorf("projet recréé : %+v", snap.Projects)
-	}
-}
-
-// PutProject remplace les étapes : une étape retirée du projet disparaît de la base.
-func TestPutProjectReplacesSteps(t *testing.T) {
-	s := open(t, tempPath(t))
-	ctx := context.Background()
-	two := board.Project{ID: "p", Title: "T", Steps: []board.ProjectStep{
-		{ID: "e1", Title: "A", Rank: 1}, {ID: "e2", Title: "B", Rank: 2}}}
-	one := board.Project{ID: "p", Title: "T", Steps: []board.ProjectStep{{ID: "e2", Title: "B", Done: true, Rank: 2}}}
-	for _, p := range []board.Project{two, one} {
-		if err := s.Update(ctx, func(tx board.Tx) error { return tx.PutProject(p) }); err != nil {
+	defer func() { _ = rows.Close() }()
+	byProject := map[string][]string{}
+	for rows.Next() {
+		var project, title string
+		var rank, done int
+		if err := rows.Scan(&project, &rank, &title, &done); err != nil {
 			t.Fatal(err)
 		}
+		byProject[project] = append(byProject[project], fmt.Sprintf("%d %s %d", rank, title, done))
 	}
-	err := s.Update(ctx, func(tx board.Tx) error {
-		got, found, err := tx.Project("p")
-		if err != nil || !found || !reflect.DeepEqual(got, one) {
-			return fmt.Errorf("relu : %+v, found=%v, %w", got, found, err)
-		}
-		return nil
-	})
-	if err != nil {
+	if err := rows.Err(); err != nil {
 		t.Fatal(err)
+	}
+	wantBords := []string{"1 un deux 1", "2 trois. quatre cinq 1", "3 six. 1", "4 sept huit neuf dix 0"}
+	if got := byProject["bords"]; !reflect.DeepEqual(got, wantBords) {
+		t.Errorf("bords : %q, want %q", got, wantBords)
+	}
+	if got := byProject["vide"]; len(got) != 0 {
+		t.Errorf("vide : %q, want aucune étape", got)
+	}
+	vw := byProject["vue-web"]
+	if len(vw) != 15 || vw[0] != "1 Page de lecture des sessions 1" || vw[6] != "7 frictions dans la base et la page 1" ||
+		vw[7] != "8 Accès depuis Tailscale (en cours) 0" || vw[14] != "15 accès depuis le bureau 0" {
+		t.Errorf("vue-web : %q", vw)
 	}
 }
 
-func TestEmptyCountsProjectSteps(t *testing.T) {
-	s := open(t, tempPath(t))
-	err := s.Update(context.Background(), func(tx board.Tx) error {
-		// Une étape seule, sans son projet, comme en laisserait une base sans clés étrangères.
-		if _, err := tx.(txn).tx.Exec(`INSERT INTO project_steps (project_id, id, title, done, rank)
-			VALUES ('p', 'e1', 'A', 0, 1)`); err != nil {
-			return err
+// writeV6Base écrit une base en version 6, la dernière avant le retrait des étapes : un projet
+// avec son champ next, et steps étapes.
+func writeV6Base(t *testing.T, path string, steps int, next string) {
+	t.Helper()
+	writeOldBase(t, path, 6, func(tx board.Tx) error {
+		x := tx.(txn).tx
+		_, err := x.Exec(`INSERT INTO projects (id, title, repo, phase, next, updated_at)
+			VALUES ('p', 'Projet', 'repo', 'Phase', ?, '2026-12-05T10:00:00Z')`, next)
+		for i := range steps {
+			_, e := x.Exec(`INSERT INTO project_steps (project_id, id, title, done, rank) VALUES ('p', ?, 'Étape', 0, ?)`,
+				fmt.Sprintf("e%d", i+1), i+1)
+			err = errors.Join(err, e)
 		}
-		if empty, err := tx.Empty(); err != nil || empty {
-			return fmt.Errorf("une seule étape : empty=%v, %w", empty, err)
-		}
-		return nil
+		return err
 	})
+}
+
+func tableExists(t *testing.T, s *Store, name string) bool {
+	t.Helper()
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name = ?`, name).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n > 0
+}
+
+func projectsHaveNext(t *testing.T, s *Store) bool {
+	t.Helper()
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('projects') WHERE name = 'next'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n > 0
+}
+
+// Sans étape, la migration 7 supprime project_steps et la colonne next, et garde les projets.
+func TestMigrateV6DropsStepsAndNext(t *testing.T) {
+	path := tempPath(t)
+	writeV6Base(t, path, 0, "")
+	want := board.Snapshot{Projects: []board.Project{{ID: "p", Title: "Projet", Repo: "repo", Phase: "Phase",
+		UpdatedAt: time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)}}}
+	s := openMigrated(t, path, want)
+	if tableExists(t, s, "project_steps") || projectsHaveNext(t, s) {
+		t.Error("project_steps ou la colonne next est restée")
+	}
+}
+
+// Une seule étape suffit à refuser la migration 7 : la base reste telle quelle, en version 6.
+func TestMigrateV6RefusesWhileStepsRemain(t *testing.T) {
+	path := tempPath(t)
+	writeV6Base(t, path, 1, "Ensuite")
+	_, err := Open(path)
+	if err == nil {
+		t.Fatal("base avec une étape migrée sans erreur")
+	}
+	for _, want := range []string{"version 7 refusée", "1 étapes de projet restent", "docs/plans/2026-12-05-backlog-migration.sh"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("erreur %q sans %q", err, want)
+		}
+	}
+	s, err := connect(path, true)
 	if err != nil {
 		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if v, err := readVersion(context.Background(), s.db); err != nil || v != 6 {
+		t.Errorf("version %d, %v ; want 6", v, err)
+	}
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM project_steps`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("étapes restantes : %d, %v ; want 1", n, err)
+	}
+	if !projectsHaveNext(t, s) {
+		t.Error("la colonne next a été supprimée malgré le refus")
+	}
+}
+
+// Un next non vide, même sans étape, refuse aussi la migration 7 : il serait perdu.
+func TestMigrateV6RefusesWhileNextRemains(t *testing.T) {
+	path := tempPath(t)
+	writeV6Base(t, path, 0, "suite")
+	_, err := Open(path)
+	if err == nil {
+		t.Fatal("base avec un next migrée sans erreur")
+	}
+	if !strings.Contains(err.Error(), "1 projets ont encore un next") {
+		t.Errorf("erreur %q sans le compte des next", err)
+	}
+	s, err := connect(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if v, err := readVersion(context.Background(), s.db); err != nil || v != 6 {
+		t.Errorf("version %d, %v ; want 6", v, err)
 	}
 }
 

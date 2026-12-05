@@ -190,6 +190,33 @@ CREATE TABLE item_prs (
 ) STRICT;
 ALTER TABLE sessions ADD COLUMN item TEXT NOT NULL DEFAULT '';
 `,
+	// Les cartes remplacent les étapes de projet et leur champ next ; guards[7] refuse tant qu'une
+	// étape ou un next non vide reste.
+	`
+DROP TABLE project_steps;
+ALTER TABLE projects DROP COLUMN next;
+`,
+}
+
+// guards[v] vérifie, avant la migration qui mène à la version v, qu'elle ne perd rien.
+var guards = map[int]func(ctx context.Context, tx *sql.Tx) error{
+	7: refuseWhileStepsRemain,
+}
+
+func refuseWhileStepsRemain(ctx context.Context, tx *sql.Tx) error {
+	var steps, nexts int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM project_steps`).Scan(&steps); err != nil {
+		return fmt.Errorf("lecture de project_steps : %w", err)
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM projects WHERE next <> ''`).Scan(&nexts); err != nil {
+		return fmt.Errorf("lecture de projects.next : %w", err)
+	}
+	if steps > 0 || nexts > 0 {
+		return fmt.Errorf("%d étapes de projet restent et %d projets ont encore un next : migre-les vers "+
+			"les cartes d'abord avec chef-board v0.6.0 (docs/plans/2026-12-05-backlog-migration.sh, "+
+			"puis project set <projet> --next \"\"), la base n'est pas modifiée", steps, nexts)
+	}
+	return nil
 }
 
 // schemaVersion est la version que ce binaire connaît.
@@ -242,6 +269,11 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		}
 	}
 	for i := v; i < schemaVersion; i++ {
+		if guard := guards[i+1]; guard != nil {
+			if err := guard(ctx, tx); err != nil {
+				return fmt.Errorf("migration vers la version %d refusée : %w", i+1, err)
+			}
+		}
 		if _, err := tx.ExecContext(ctx, migrations[i]); err != nil {
 			return fmt.Errorf("migration vers la version %d : %w", i+1, err)
 		}
@@ -280,7 +312,7 @@ type table[V any] struct {
 
 // tableNames : les tables du tableau, schema_version exclue.
 var tableNames = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects",
-	"project_steps", "frictions", "items", "item_prs", "chef"}
+	"frictions", "items", "item_prs", "chef"}
 
 var pointsT = table[board.Point]{
 	name: "points",
@@ -380,38 +412,16 @@ var rulesT = table[board.Rule]{
 	},
 }
 
-// projectsT ne porte pas les étapes : stepsT les garde, et le Store les joint.
 var projectsT = table[board.Project]{
 	name:  "projects",
-	cols:  []string{"id", "title", "repo", "phase", "next", "updated_at"},
+	cols:  []string{"id", "title", "repo", "phase", "updated_at"},
 	order: "id",
 	values: func(p board.Project) []any {
-		return []any{p.ID, p.Title, p.Repo, p.Phase, p.Next, ts(p.UpdatedAt)}
+		return []any{p.ID, p.Title, p.Repo, p.Phase, ts(p.UpdatedAt)}
 	},
 	scan: func(scan func(...any) error) (p board.Project, err error) {
-		err = scan(&p.ID, &p.Title, &p.Repo, &p.Phase, &p.Next, textTime{&p.UpdatedAt})
+		err = scan(&p.ID, &p.Title, &p.Repo, &p.Phase, textTime{&p.UpdatedAt})
 		return p, err
-	},
-}
-
-// stepRow est une étape et le projet qui la porte.
-type stepRow struct {
-	project board.ID
-	board.ProjectStep
-}
-
-// stepsT a une clé à deux colonnes (project_id, id), contre la règle de table : get et del n'y
-// valent rien ; on ne la lit et ne l'écrit que par projet entier (all, where, put par projet).
-var stepsT = table[stepRow]{
-	name:  "project_steps",
-	cols:  []string{"project_id", "id", "title", "done", "rank"},
-	order: "project_id, rank, id",
-	values: func(s stepRow) []any {
-		return []any{s.project, s.ID, s.Title, s.Done, s.Rank}
-	},
-	scan: func(scan func(...any) error) (s stepRow, err error) {
-		err = scan(&s.project, &s.ID, &s.Title, &s.Done, &s.Rank)
-		return s, err
 	},
 }
 
@@ -453,8 +463,8 @@ type prRow struct {
 	pos  int
 }
 
-// prsT a une clé à deux colonnes (item_id, url), comme stepsT : on ne la lit et ne l'écrit que par
-// carte entière.
+// prsT a une clé à deux colonnes (item_id, url) : get et del n'y valent rien ; on ne la lit et ne
+// l'écrit que par carte entière.
 var prsT = table[prRow]{
 	name:  "item_prs",
 	cols:  []string{"item_id", "url", "pos"},

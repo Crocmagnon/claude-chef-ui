@@ -16,12 +16,9 @@ import (
 // validées par le domaine.
 type Command struct {
 	// Object : point, session, resource, later, note, done, rule, project, friction, item, chef,
-	// list, get ou import. Verb a deux mots pour les étapes d'un projet et les PR d'une carte :
-	// "step add", "pr add".
+	// list, get ou import. Verb a deux mots pour les PR d'une carte : "pr add".
 	Object, Verb string
 	ID           string
-	// Step : l'étape de project step, ID étant le projet.
-	Step string
 	// State, URL et Rank : les arguments de item move (l'état), item pr add (l'URL) et item rank.
 	State, URL string
 	Rank       int
@@ -37,13 +34,13 @@ type Command struct {
 	Values map[string]string
 	Queue  *[]string
 	// Stdin nomme l'option dont la valeur ("-") se lit sur l'entrée standard.
-	Stdin                            string
-	JSON, Open, Today, Checked, Done bool
+	Stdin                      string
+	JSON, Open, Today, Checked bool
 }
 
 type spec struct {
 	usage string
-	// args nomme les arguments sans option, dans l'ordre : id, step, collection, priority, file.
+	// args nomme les arguments sans option, dans l'ordre : id, collection, priority, file.
 	args     []string
 	values   []string
 	required []string
@@ -54,14 +51,18 @@ type spec struct {
 
 // stdinTexts : les options de texte libre, seules à pouvoir se lire sur l'entrée standard.
 var stdinTexts = []string{"title", "context", "where", "outcome", "label", "now", "note", "text", "when",
-	"given", "word", "reminders", "phase", "next"}
+	"given", "word", "reminders", "phase"}
 
 // argNames : le nom des arguments sans option dans les messages.
-var argNames = map[string]string{"step": "étape", "collection": "collection", "priority": "priorité",
+var argNames = map[string]string{"collection": "collection", "priority": "priorité",
 	"file": "fichier", "state": "état", "url": "URL", "rank": "rang"}
 
-// bySteps remplace l'avancement et les textes « fait » et « reste » d'un projet.
-const bySteps = "utilise project step add|done|undo|rm (fait/total se calcule sur les étapes)"
+// byItems remplace l'avancement, les textes « fait » et « reste » et le « next » d'un projet.
+const byItems = "les cartes du backlog les remplacent : chef-board item add|move|set… (fait/total se calcule sur les cartes)"
+
+// stepsRemoved est le message de project step, retiré avec les étapes.
+const stepsRemoved = "project step est retiré : les cartes du backlog remplacent les étapes de projet " +
+	"(chef-board item add|move|set|rm…, chef-board list items --project <projet>)"
 
 var collections = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects",
 	"frictions", "items", "chef"}
@@ -129,28 +130,12 @@ var specs = map[string]spec{
 	},
 	"rule rm": {usage: "rule rm <id>", args: []string{"id"}},
 	"project set": {
-		usage:   "project set <id> [--title …] [--repo …] [--phase …] [--next …]",
+		usage:   "project set <id> [--title …] [--repo …] [--phase …]",
 		args:    []string{"id"},
-		values:  []string{"title", "repo", "phase", "next"},
-		removed: map[string]string{"progress": bySteps, "done-text": bySteps, "left": bySteps},
+		values:  []string{"title", "repo", "phase"},
+		removed: map[string]string{"progress": byItems, "done-text": byItems, "left": byItems, "next": byItems},
 	},
 	"project rm": {usage: "project rm <id>", args: []string{"id"}},
-	"project step add": {
-		usage:    "project step add <projet> <étape> --title … [--done] (ajoutée à la fin)",
-		args:     []string{"id", "step"},
-		values:   []string{"title"},
-		required: []string{"title"},
-		bools:    []string{"done"},
-	},
-	"project step set": {
-		usage:    "project step set <projet> <étape> --title … (renommée, rang gardé)",
-		args:     []string{"id", "step"},
-		values:   []string{"title"},
-		required: []string{"title"},
-	},
-	"project step done": {usage: "project step done <projet> <étape> (cochée)", args: []string{"id", "step"}},
-	"project step undo": {usage: "project step undo <projet> <étape> (décochée)", args: []string{"id", "step"}},
-	"project step rm":   {usage: "project step rm <projet> <étape>", args: []string{"id", "step"}},
 	"friction add": {
 		usage:    "friction add <id> --as <session> --text … [--at <RFC 3339 ou AAAA-MM-JJ>]",
 		args:     []string{"id"},
@@ -249,7 +234,10 @@ func Parse(args []string) (Command, error) {
 		}
 		c.Verb, key, rest = rest[0], key+" "+rest[0], rest[1:]
 	}
-	if key == "project step" || key == "item pr" {
+	if key == "project step" {
+		return Command{}, errors.New(stepsRemoved)
+	}
+	if key == "item pr" {
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
 			return Command{}, fmt.Errorf("commande incomplète : %q\n%s", key, Usage())
 		}
@@ -288,8 +276,6 @@ func Parse(args []string) (Command, error) {
 				c.Today = true
 			case "checked":
 				c.Checked = true
-			case "done":
-				c.Done = true
 			}
 		case slices.Contains(sp.values, name):
 			if !hasValue {
@@ -363,8 +349,6 @@ func Parse(args []string) (Command, error) {
 		switch name {
 		case "id":
 			c.ID = v
-		case "step":
-			c.Step = v
 		case "collection":
 			if !slices.Contains(collections, v) {
 				return fail("collection inconnue : %q (collections : %s)", v, strings.Join(collections, ", "))

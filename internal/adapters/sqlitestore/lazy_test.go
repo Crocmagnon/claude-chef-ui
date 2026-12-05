@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -105,6 +106,26 @@ func TestLazyRetriesOlderSchema(t *testing.T) {
 	cli := open(t, path)
 	putNote(t, cli, "migree")
 	eventually(t, l, ch, "base migrée", hasNote("migree"))
+}
+
+// Le serveur ne migre pas : sur une base qui garde des étapes, Lazy rend l'erreur de version et la
+// journalise, sans paniquer.
+func TestLazyReportsBaseWithStepsPending(t *testing.T) {
+	path := tempPath(t)
+	writeV6Base(t, path, 1, "Ensuite")
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	l := NewLazy(path, testInterval)
+	t.Cleanup(func() { _ = l.Close() })
+	_, err := l.Read(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "migre au prochain appel de chef-board") {
+		t.Errorf("Read : %v", err)
+	}
+	if !strings.Contains(logs.String(), "base illisible") {
+		t.Errorf("journal : %q", logs.String())
+	}
 }
 
 func TestLazySeesMigrationInPlace(t *testing.T) {

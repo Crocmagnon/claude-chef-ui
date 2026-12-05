@@ -425,10 +425,6 @@ func TestImportValidatesEntries(t *testing.T) {
 		"chefSessionId":     {Chef: board.ChefMeta{ChefSessionID: "PAS-HEXA"}},
 		"titre de projet":   {Projects: []board.Project{{ID: "pr"}}},
 		"phase de projet":   {Projects: []board.Project{{ID: "pr", Title: "T", Phase: "a\nb"}}},
-		"étape sans titre":  {Projects: []board.Project{{ID: "pr", Title: "T", Steps: []board.ProjectStep{{ID: "e1"}}}}},
-		"étape en double": {Projects: []board.Project{{ID: "pr", Title: "T", Steps: []board.ProjectStep{
-			{ID: "e1", Title: "A", Rank: 1}, {ID: "e1", Title: "B", Rank: 2}}}}},
-		"id d'étape": {Projects: []board.Project{{ID: "pr", Title: "T", Steps: []board.ProjectStep{{ID: "a/b", Title: "A"}}}}},
 	} {
 		snap.Notes = append(snap.Notes, board.Note{ID: "valide", Title: "Valide"})
 		if err := s.Import(ctx, snap); err == nil {
@@ -467,16 +463,12 @@ func TestSetProjectCreatesThenMerges(t *testing.T) {
 	if err := s.SetProject(ctx, "vue-web", board.ProjectPatch{Title: &title, Repo: &repo, Phase: &phase}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AddProjectStep(ctx, "vue-web", board.ProjectStep{ID: "e1", Title: "La page"}); err != nil {
-		t.Fatal(err)
-	}
 	c.tick()
-	next := board.Line("2.10b")
-	if err := s.SetProject(ctx, "vue-web", board.ProjectPatch{Next: &next}); err != nil {
+	phase = "Phase 3"
+	if err := s.SetProject(ctx, "vue-web", board.ProjectPatch{Phase: &phase}); err != nil {
 		t.Fatal(err)
 	}
-	want := board.Project{ID: "vue-web", Title: title, Repo: repo, Phase: phase, Next: next, UpdatedAt: c.now,
-		Steps: []board.ProjectStep{{ID: "e1", Title: "La page", Rank: 1}}}
+	want := board.Project{ID: "vue-web", Title: title, Repo: repo, Phase: phase, UpdatedAt: c.now}
 	if got := m.d.projects["vue-web"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("projet = %+v\nwant %+v", got, want)
 	}
@@ -488,195 +480,12 @@ func TestSetProjectCreatesThenMerges(t *testing.T) {
 	}
 }
 
-func newProject(t *testing.T) (*board.Service, *memStore, *clock) {
-	t.Helper()
-	s, m, c := newService(t)
-	title := board.Title("Vue web")
-	if err := s.SetProject(context.Background(), "p", board.ProjectPatch{Title: &title}); err != nil {
-		t.Fatal(err)
-	}
-	return s, m, c
-}
-
-func TestProjectStepsLifecycle(t *testing.T) {
-	s, m, c := newProject(t)
-	ctx := context.Background()
-	for _, st := range []board.ProjectStep{
-		{ID: "e1", Title: "La page", Done: true},
-		{ID: "e2", Title: "La base"},
-		{ID: "e3", Title: "Le favicon"},
-	} {
-		c.tick()
-		if err := s.AddProjectStep(ctx, "p", st); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := m.d.projects["p"]; !got.UpdatedAt.Equal(c.now) {
-		t.Errorf("updatedAt après ajout : %v, want %v", got.UpdatedAt, c.now)
-	}
-	c.tick()
-	if err := s.RemoveProjectStep(ctx, "p", "e2"); err != nil {
-		t.Fatal(err)
-	}
-	c.tick()
-	if err := s.SetProjectStepDone(ctx, "p", "e3", true); err != nil {
-		t.Fatal(err)
-	}
-	c.tick()
-	if err := s.SetProjectStepDone(ctx, "p", "e1", false); err != nil {
-		t.Fatal(err)
-	}
-	c.tick()
-	// Ajout après un retrait : rang max + 1, le trou du retrait reste.
-	if err := s.AddProjectStep(ctx, "p", board.ProjectStep{ID: "e4", Title: "Le bureau"}); err != nil {
-		t.Fatal(err)
-	}
-	got := m.d.projects["p"]
-	want := []board.ProjectStep{
-		{ID: "e1", Title: "La page", Rank: 1},
-		{ID: "e3", Title: "Le favicon", Done: true, Rank: 3},
-		{ID: "e4", Title: "Le bureau", Rank: 4},
-	}
-	if !reflect.DeepEqual(got.Steps, want) {
-		t.Errorf("étapes = %+v\nwant %+v", got.Steps, want)
-	}
-	if !got.UpdatedAt.Equal(c.now) {
-		t.Errorf("updatedAt : %v, want %v", got.UpdatedAt, c.now)
-	}
-	if done, total := (board.Snapshot{}).Progress(got); done != 1 || total != 3 {
-		t.Errorf("avancement : %d/%d, want 1/3", done, total)
-	}
-}
-
-func TestSetProjectStepTitleKeepsRankAndDone(t *testing.T) {
-	s, m, c := newProject(t)
-	ctx := context.Background()
-	for _, st := range []board.ProjectStep{
-		{ID: "e1", Title: "La page", Done: true},
-		{ID: "e2", Title: "La base"},
-		{ID: "e3", Title: "Le favicon"},
-	} {
-		if err := s.AddProjectStep(ctx, "p", st); err != nil {
-			t.Fatal(err)
-		}
-	}
-	c.tick()
-	if err := s.SetProjectStepTitle(ctx, "p", "e1", "La page de lecture"); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SetProjectStepTitle(ctx, "p", "e2", "La base locale"); err != nil {
-		t.Fatal(err)
-	}
-	got := m.d.projects["p"]
-	want := []board.ProjectStep{
-		{ID: "e1", Title: "La page de lecture", Done: true, Rank: 1},
-		{ID: "e2", Title: "La base locale", Rank: 2},
-		{ID: "e3", Title: "Le favicon", Rank: 3},
-	}
-	if !reflect.DeepEqual(got.Steps, want) {
-		t.Errorf("étapes = %+v\nwant %+v", got.Steps, want)
-	}
-	if !got.UpdatedAt.Equal(c.now) {
-		t.Errorf("updatedAt : %v, want %v", got.UpdatedAt, c.now)
-	}
-}
-
-func TestProjectStepsUpdateProjectDateOnEveryChange(t *testing.T) {
-	s, m, c := newProject(t)
-	ctx := context.Background()
-	if err := s.AddProjectStep(ctx, "p", board.ProjectStep{ID: "e1", Title: "A"}); err != nil {
-		t.Fatal(err)
-	}
-	for _, op := range []struct {
-		name string
-		do   func() error
-	}{
-		{"cocher", func() error { return s.SetProjectStepDone(ctx, "p", "e1", true) }},
-		{"décocher", func() error { return s.SetProjectStepDone(ctx, "p", "e1", false) }},
-		{"renommer", func() error { return s.SetProjectStepTitle(ctx, "p", "e1", "B") }},
-		{"retirer", func() error { return s.RemoveProjectStep(ctx, "p", "e1") }},
-	} {
-		c.tick()
-		if err := op.do(); err != nil {
-			t.Fatalf("%s : %v", op.name, err)
-		}
-		if got := m.d.projects["p"].UpdatedAt; !got.Equal(c.now) {
-			t.Errorf("%s : updatedAt %v, want %v", op.name, got, c.now)
-		}
-	}
-}
-
-func TestProjectStepsRefusals(t *testing.T) {
-	s, m, _ := newProject(t)
-	ctx := context.Background()
-	if err := s.AddProjectStep(ctx, "p", board.ProjectStep{ID: "e1", Title: "A"}); err != nil {
-		t.Fatal(err)
-	}
-	before := m.d.projects["p"]
-	for _, tc := range []struct {
-		name string
-		err  error
-		do   func() error
-	}{
-		{"id déjà pris", board.ErrExists, func() error {
-			return s.AddProjectStep(ctx, "p", board.ProjectStep{ID: "e1", Title: "B"})
-		}},
-		{"ajout, projet inconnu", board.ErrNotFound, func() error {
-			return s.AddProjectStep(ctx, "inconnu", board.ProjectStep{ID: "e1", Title: "B"})
-		}},
-		{"cocher, projet inconnu", board.ErrNotFound, func() error { return s.SetProjectStepDone(ctx, "inconnu", "e1", true) }},
-		{"cocher, étape inconnue", board.ErrNotFound, func() error { return s.SetProjectStepDone(ctx, "p", "e9", true) }},
-		{"renommer, projet inconnu", board.ErrNotFound, func() error { return s.SetProjectStepTitle(ctx, "inconnu", "e1", "B") }},
-		{"renommer, étape inconnue", board.ErrNotFound, func() error { return s.SetProjectStepTitle(ctx, "p", "e9", "B") }},
-		{"renommer, titre vide", nil, func() error { return s.SetProjectStepTitle(ctx, "p", "e1", "") }},
-		{"renommer, titre sur deux lignes", nil, func() error { return s.SetProjectStepTitle(ctx, "p", "e1", "a\nb") }},
-		{"retirer, projet inconnu", board.ErrNotFound, func() error { return s.RemoveProjectStep(ctx, "inconnu", "e1") }},
-		{"retirer, étape inconnue", board.ErrNotFound, func() error { return s.RemoveProjectStep(ctx, "p", "e9") }},
-		{"titre vide", nil, func() error { return s.AddProjectStep(ctx, "p", board.ProjectStep{ID: "e2"}) }},
-		{"titre sur deux lignes", nil, func() error {
-			return s.AddProjectStep(ctx, "p", board.ProjectStep{ID: "e2", Title: "a\nb"})
-		}},
-		{"id invalide", nil, func() error { return s.AddProjectStep(ctx, "p", board.ProjectStep{ID: "a/b", Title: "B"}) }},
-	} {
-		err := tc.do()
-		if err == nil || (tc.err != nil && !errors.Is(err, tc.err)) {
-			t.Errorf("%s : got %v, want %v", tc.name, err, tc.err)
-		}
-	}
-	if got := m.d.projects["p"]; !reflect.DeepEqual(got, before) {
-		t.Errorf("écrit malgré le refus : %+v", got)
-	}
-}
-
-func TestRemoveProjectTakesItsSteps(t *testing.T) {
-	s, m, _ := newProject(t)
-	ctx := context.Background()
-	if err := s.AddProjectStep(ctx, "p", board.ProjectStep{ID: "e1", Title: "A"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.RemoveProject(ctx, "p"); err != nil {
-		t.Fatal(err)
-	}
-	title := board.Title("Recréé")
-	if err := s.SetProject(ctx, "p", board.ProjectPatch{Title: &title}); err != nil {
-		t.Fatal(err)
-	}
-	if got := m.d.projects["p"].Steps; len(got) != 0 {
-		t.Errorf("étapes revenues avec le projet recréé : %+v", got)
-	}
-}
-
 func TestSetProjectRefusesMultilineLines(t *testing.T) {
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	title, bad := board.Title("T"), board.Line("a\rb")
-	for name, p := range map[string]board.ProjectPatch{
-		"phase": {Title: &title, Phase: &bad},
-		"next":  {Title: &title, Next: &bad},
-	} {
-		if err := s.SetProject(ctx, "p", p); err == nil {
-			t.Errorf("%s sur deux lignes : accepté", name)
-		}
+	if err := s.SetProject(ctx, "p", board.ProjectPatch{Title: &title, Phase: &bad}); err == nil {
+		t.Error("phase sur deux lignes : acceptée")
 	}
 	if len(m.d.projects) != 0 {
 		t.Errorf("écrit malgré le refus : %+v", m.d.projects)
@@ -686,8 +495,7 @@ func TestSetProjectRefusesMultilineLines(t *testing.T) {
 func TestImportProjectsAndEmpty(t *testing.T) {
 	s, m, _ := newService(t)
 	ctx := context.Background()
-	p := board.Project{ID: "p", Title: "Vue web", UpdatedAt: t0, Steps: []board.ProjectStep{
-		{ID: "e1", Title: "A", Done: true, Rank: 1}, {ID: "e2", Title: "B", Rank: 2}}}
+	p := board.Project{ID: "p", Title: "Vue web", Phase: "Phase 2", UpdatedAt: t0}
 	if err := s.Import(ctx, board.Snapshot{Projects: []board.Project{p}}); err != nil {
 		t.Fatal(err)
 	}

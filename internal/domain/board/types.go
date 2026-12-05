@@ -227,24 +227,13 @@ type Rule struct {
 	UpdatedAt   time.Time
 }
 
-// Project est un projet en cours ; son avancement se calcule sur ses étapes.
+// Project est un projet en cours ; son avancement se calcule sur ses cartes.
 type Project struct {
 	ID        ID
 	Title     Title
 	Repo      string
 	Phase     Line
-	Next      Line
-	Steps     []ProjectStep // par rang croissant
 	UpdatedAt time.Time
-}
-
-// ProjectStep est une étape d'un projet. ID est unique dans le projet ; Rank ordonne les étapes
-// et peut garder des trous après un retrait.
-type ProjectStep struct {
-	ID    ID
-	Title Title
-	Done  bool
-	Rank  int
 }
 
 // ItemState est l'état d'une carte du backlog.
@@ -288,17 +277,8 @@ type Item struct {
 	CreatedAt, StateAt, UpdatedAt time.Time
 }
 
-// Progress rend le nombre de faits et le total : les étapes du projet tant qu'il en a, ses cartes
-// ensuite (faites sur total, écartées exclues) ; 0/0 : ni étape ni carte.
+// Progress rend le nombre de cartes faites et le total des cartes du projet (écartées exclues).
 func (s Snapshot) Progress(p Project) (done, total int) {
-	if len(p.Steps) > 0 {
-		for _, st := range p.Steps {
-			if st.Done {
-				done++
-			}
-		}
-		return done, len(p.Steps)
-	}
 	for _, it := range s.Items {
 		if it.Project != p.ID || it.State == ItemDropped {
 			continue

@@ -1473,17 +1473,10 @@ const projectsPage = (projects) => {
   return p;
 };
 const sampleProjects = () => [
-  { id: "liseuse", title: "Liseuse", steps: [], updatedAt: "2026-12-04T09:00:00Z" },
+  { id: "liseuse", title: "Liseuse", updatedAt: "2026-12-04T09:00:00Z" },
   {
     id: "vue-web", title: "Vue web du chef", repo: "Crocmagnon/claude-chef-ui", phase: "Finitions de la page tableau",
-    steps: [
-      { id: "e1", title: "Page de lecture des sessions", done: true },
-      { id: "e2", title: "Frictions notées et affichées", done: false },
-      { id: "e3", title: "Base locale, voir https://x.org/pr/39", done: true },
-      { id: "e4", title: "Favicon", done: false },
-      { id: "e5", title: "Bloc Projets", done: true },
-    ],
-    next: "Frictions", updatedAt: "2026-12-04T19:00:00Z",
+    progress: { done: 3, total: 5 }, updatedAt: "2026-12-04T19:00:00Z",
   },
 ];
 
@@ -1496,12 +1489,11 @@ test("tableau : Projets en tête de la colonne de droite, le plus récent d'abor
   assert.deepEqual(texts(descendants(sec, "proj-title")), ["Vue web du chef", "Liseuse"]);
 });
 
-test("tableau : une carte de projet montre phase, dépôt, avancement des étapes et prochaine étape ; les étapes se déplient", () => {
+test("tableau : une carte de projet montre phase, dépôt et avancement des cartes, sans dépli", () => {
   const p = projectsPage(sampleProjects());
   const [sec] = descendants(p.byId["board-body"], "projects");
   const [card] = descendants(sec, "proj");
-  assert.equal(card.tagName, "details");
-  assert.equal(card.open, false);
+  assert.equal(card.tagName, "div");
   assert.equal(descendants(card, "proj-repo")[0].textContent, "Crocmagnon/claude-chef-ui");
   const [phase] = descendants(card, "proj-phase");
   assert.equal(phase.textContent, "Finitions de la page tableau");
@@ -1509,65 +1501,22 @@ test("tableau : une carte de projet montre phase, dépôt, avancement des étape
   const [bar] = descendants(card, "proj-bar");
   const prog = bar.children[0];
   assert.equal(prog.tagName, "progress");
-  assert.deepEqual(plain(prog.attrs), { value: "3", max: "5", "aria-label": "Avancement : 3 étapes faites sur 5" });
+  assert.deepEqual(plain(prog.attrs), { value: "3", max: "5", "aria-label": "Avancement : 3 fonctionnalités faites sur 5" });
   assert.equal(bar.children[1].textContent, "3/5");
   // L'aria-label du <progress> dit déjà l'avancement.
   assert.equal(bar.children[1].attrs["aria-hidden"], "true");
-  assert.equal(descendants(card, "proj-next")[0].textContent, "Ensuite : Frictions");
-  // Les étapes faites (✓) puis celles qui restent (☐), chacune dans l'ordre reçu (celui du rang).
-  const [body] = descendants(card, "proj-body");
-  const lists = descendants(body, "proj-steps");
-  assert.deepEqual(plain(lists.map((l) => l.attrs["aria-label"])), ["Fait", "Reste"]);
-  assert.deepEqual(texts(lists[0].children), ["✓Page de lecture des sessions", "✓Base locale, voir https://x.org/pr/39", "✓Bloc Projets"]);
-  assert.deepEqual(texts(lists[1].children), ["☐Frictions notées et affichées", "☐Favicon"]);
-  for (const mark of descendants(body, "proj-mark")) assert.equal(mark.attrs["aria-hidden"], "true");
-  // Les liens d'une étape restent cliquables.
-  const all = (n) => (n.children || []).flatMap((c) => [c, ...all(c)]);
-  assert.equal(all(body).filter((n) => n.tagName === "a").length, 1);
-  // Le texte d'une étape tient dans un seul élément : le flex de la ligne ne coupe pas le texte
-  // autour d'un lien en colonnes.
-  for (const item of [...lists[0].children, ...lists[1].children]) {
-    assert.deepEqual(item.children.map((c) => c.tagName), ["span", "span"]);
-  }
-  // Ouverte, elle le reste d'un tableau au suivant.
-  card.open = true;
-  card.listeners.toggle();
-  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: sampleProjects(), readAt: "2026-12-05T12:01:00Z" }) });
-  p.get("renderBoard")(NOW5);
-  const [again] = descendants(descendants(p.byId["board-body"], "projects")[0], "proj");
-  assert.equal(again.open, true);
+  assert.equal(descendants(card, "proj-body").length, 0);
 });
 
-test("tableau : un projet aux étapes toutes faites n'a pas de liste « Reste »", () => {
-  const p = projectsPage([{ id: "a", title: "A", steps: [{ id: "e1", title: "Tout", done: true }], updatedAt: "2026-12-04T10:00:00Z" }]);
-  const lists = descendants(p.byId["board-body"], "proj-steps");
-  assert.deepEqual(plain(lists.map((l) => l.attrs["aria-label"])), ["Fait"]);
-  assert.equal(descendants(p.byId["board-body"], "proj-count")[0].textContent, "1/1");
-});
-
-test("tableau : la prochaine étape n'a de lien que hors d'un summary", () => {
-  const next = "voir https://x.org/pr/43";
-  const p = projectsPage([
-    { id: "a", title: "A", next, steps: [{ id: "e1", title: "fait", done: true }], updatedAt: "2026-12-04T10:00:00Z" },
-    { id: "b", title: "B", next, steps: [], updatedAt: "2026-12-04T09:00:00Z" },
-  ]);
-  const links = (n) => (n.children || []).flatMap((c) => [...(c.tagName === "a" ? [c] : []), ...links(c)]);
-  const [folded, simple] = descendants(p.byId["board-body"], "proj");
-  assert.equal(folded.children[0].tagName, "summary");
-  assert.equal(links(folded.children[0]).length, 0);
-  assert.equal(descendants(folded, "proj-next")[0].textContent, "Ensuite : " + next);
-  assert.equal(links(simple).length, 1);
-});
-
-test("tableau : aucune étape faite compte 0", () => {
-  const p = projectsPage([{ id: "a", title: "A", steps: [{ id: "e1", title: "X", done: false }], updatedAt: "2026-12-04T10:00:00Z" }]);
+test("tableau : aucune carte faite compte 0", () => {
+  const p = projectsPage([{ id: "a", title: "A", progress: { done: 0, total: 1 }, updatedAt: "2026-12-04T10:00:00Z" }]);
   const [bar] = descendants(p.byId["board-body"], "proj-bar");
   assert.equal(bar.children[0].attrs.value, "0");
   assert.equal(bar.children[1].textContent, "0/1");
 });
 
-test("tableau : un projet sans étape tient sur une carte simple, sans barre", () => {
-  for (const pr of [sampleProjects()[0], { id: "liseuse", title: "Liseuse", updatedAt: "2026-12-04T09:00:00Z" }]) {
+test("tableau : un projet sans carte tient sur une carte simple, sans barre", () => {
+  for (const pr of [sampleProjects()[0], { id: "liseuse", title: "Liseuse", progress: { done: 0, total: 0 }, updatedAt: "2026-12-04T09:00:00Z" }]) {
     const p = projectsPage([pr]);
     const [card] = descendants(p.byId["board-body"], "proj");
     assert.equal(card.tagName, "div");
@@ -2328,13 +2277,13 @@ test("tableau : une ligne done rejoint Détail quand elle cite l'URL de la PR d'
   assert.equal(detail.children[0].textContent, "Détail (" + lines.length + ")");
 });
 
-test("tableau : l'avancement d'un projet vient du domaine ; sans étape, la barre compte les cartes et la page nomme la suite", () => {
+test("tableau : l'avancement d'un projet vient du domaine ; la page nomme la suite d'après ses cartes", () => {
   const items = [
     item("a", "done"), item("b", "ready", { title: "Deuxième", rank: 2 }), item("c", "ready", { title: "Première", rank: 1 }),
     item("d", "build", { title: "Ça avance" }), item("e", "review", { title: "Relue", rank: 2 }),
   ];
   const p = backlogPage(items, {
-    projects: [{ id: "web", title: "Vue web", next: "ancien next", steps: [], progress: { done: 1, total: 5 }, updatedAt: "2026-12-04T10:00:00Z" }],
+    projects: [{ id: "web", title: "Vue web", progress: { done: 1, total: 5 }, updatedAt: "2026-12-04T10:00:00Z" }],
   }, "");
   const [card] = descendants(descendants(p.byId["board-body"], "projects")[0], "proj");
   assert.equal(card.tagName, "div");
@@ -2342,12 +2291,6 @@ test("tableau : l'avancement d'un projet vient du domaine ; sans étape, la barr
   assert.deepEqual(plain(bar.children[0].attrs), { value: "1", max: "5", "aria-label": "Avancement : 1 fonctionnalités faites sur 5" });
   assert.equal(bar.children[1].textContent, "1/5");
   assert.deepEqual(texts(descendants(card, "proj-next")), ["Ensuite : Première", "En cours : Ça avance, Relue"]);
-  // Avec des étapes, `next` reste affiché et l'avancement est celui des étapes.
-  const q = backlogPage(items, {
-    projects: [{ id: "web", title: "Vue web", next: "ancien next", steps: [{ id: "s", title: "S", done: true }], progress: { done: 1, total: 1 }, updatedAt: "2026-12-04T10:00:00Z" }],
-  }, "");
-  const [withSteps] = descendants(descendants(q.byId["board-body"], "projects")[0], "proj");
-  assert.deepEqual(texts(descendants(withSteps, "proj-next")), ["Ensuite : ancien next"]);
 });
 
 test("tableau : un serveur sans items reste lisible ; items qui n'est pas une liste d'objets est refusé", () => {

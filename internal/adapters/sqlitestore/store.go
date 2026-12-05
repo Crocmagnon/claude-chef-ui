@@ -166,7 +166,7 @@ func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// Read lit les treize tables dans une seule transaction. Avec _txlock=immediate, elle prend aussi
+// Read lit les douze tables dans une seule transaction. Avec _txlock=immediate, elle prend aussi
 // le verrou d'écriture : elle est courte, et busy_timeout absorbe l'attente des autres.
 func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
 	var snap board.Snapshot
@@ -196,11 +196,6 @@ func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
 		if snap.Projects, err = all(ctx, tx, projectsT); err != nil {
 			return err
 		}
-		steps, err := all(ctx, tx, stepsT)
-		if err != nil {
-			return err
-		}
-		attachSteps(snap.Projects, steps)
 		if snap.Frictions, err = all(ctx, tx, frictionsT); err != nil {
 			return err
 		}
@@ -294,70 +289,10 @@ func (x txn) DeleteFriction(id board.ID) (bool, error) { return del(x.ctx, x.tx,
 func (x txn) PutChef(v board.ChefMeta) error           { return put(x.ctx, x.tx, chefT, v) }
 
 func (x txn) Project(id board.ID) (board.Project, bool, error) {
-	p, found, err := get(x.ctx, x.tx, projectsT, id)
-	if err != nil || !found {
-		return p, found, err
-	}
-	steps, err := where(x.ctx, x.tx, stepsT, "project_id = ?", id)
-	if err != nil {
-		return p, false, err
-	}
-	p.Steps = stepsOf(steps)
-	return p, true, nil
+	return get(x.ctx, x.tx, projectsT, id)
 }
-
-// PutProject écrit le projet et remplace ses étapes.
-func (x txn) PutProject(v board.Project) error {
-	if err := put(x.ctx, x.tx, projectsT, v); err != nil {
-		return err
-	}
-	if err := x.deleteSteps(v.ID); err != nil {
-		return err
-	}
-	for _, s := range v.Steps {
-		if err := put(x.ctx, x.tx, stepsT, stepRow{v.ID, s}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// DeleteProject retire aussi les étapes : sans clés étrangères, elles resteraient et
-// reviendraient avec un projet recréé sous le même identifiant.
-func (x txn) DeleteProject(id board.ID) (bool, error) {
-	if err := x.deleteSteps(id); err != nil {
-		return false, err
-	}
-	return del(x.ctx, x.tx, projectsT, id)
-}
-
-func (x txn) deleteSteps(project board.ID) error {
-	if _, err := x.tx.ExecContext(x.ctx, `DELETE FROM project_steps WHERE project_id = ?`, project); err != nil {
-		return fmt.Errorf("project_steps : %w", err)
-	}
-	return nil
-}
-
-// attachSteps range chaque étape, lue par projet puis par rang, dans son projet ; une étape sans
-// projet est ignorée.
-func attachSteps(projects []board.Project, steps []stepRow) {
-	byProject := map[board.ID][]stepRow{}
-	for _, s := range steps {
-		byProject[s.project] = append(byProject[s.project], s)
-	}
-	for i := range projects {
-		projects[i].Steps = stepsOf(byProject[projects[i].ID])
-	}
-}
-
-// stepsOf rend nil sans étape, comme un projet qui n'en a jamais eu.
-func stepsOf(rows []stepRow) []board.ProjectStep {
-	var out []board.ProjectStep
-	for _, r := range rows {
-		out = append(out, r.ProjectStep)
-	}
-	return out
-}
+func (x txn) PutProject(v board.Project) error        { return put(x.ctx, x.tx, projectsT, v) }
+func (x txn) DeleteProject(id board.ID) (bool, error) { return del(x.ctx, x.tx, projectsT, id) }
 
 func (x txn) Item(id board.ID) (board.Item, bool, error) {
 	it, found, err := get(x.ctx, x.tx, itemsT, id)
