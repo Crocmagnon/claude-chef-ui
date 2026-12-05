@@ -96,7 +96,7 @@ de la base à côté d'elle (`sqlite3 .backup`, en 600), import des cartes, cont
 (cartes après = avant + importées, sinon arrêt avant tout retrait), puis retrait des entrées
 migrées. Rejouée d'abord sur une copie de la vraie base. Elle passe après le déploiement des
 tâches 1 et 2 : l'import doit connaître les champs, et la page doit montrer l'attente, sans quoi
-cinq cartes prêtes en attente s'y afficheraient comme du travail à lancer.
+les six cartes prêtes, toutes en attente, s'y afficheraient comme du travail à lancer.
 
 ## Retrait de « Plus tard »
 
