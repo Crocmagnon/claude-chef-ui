@@ -22,8 +22,8 @@ if ! has projects chef; then
 	cb project set chef --title Chef --repo Crocmagnon/claude-chef-ui \
 		--phase "v0.6.0 : backlog, écritures depuis la page, OIDC"
 fi
-cb project set liseuses --title Liseuses --repo Crocmagnon/reader-hub
-cb project set dotfiles --title Dotfiles --repo Crocmagnon/dotfiles
+if ! has projects liseuses; then cb project set liseuses --title Liseuses --repo Crocmagnon/reader-hub; fi
+if ! has projects dotfiles; then cb project set dotfiles --title Dotfiles --repo Crocmagnon/dotfiles; fi
 
 # Les cartes déjà là dans les deux anciens projets passent dans chef, id préfixé chef-, dates
 # gardées ; leur rang se refait dans l'ordre de leurs anciens rangs, avant les cartes de la table.
