@@ -695,6 +695,7 @@ func TestImportItemsValidation(t *testing.T) {
 		"rang négatif":               {ID: "k", Project: "p", Title: "T", State: ready, Rank: -1},
 		"stateAt dans le futur":      {ID: "l", Project: "p", Title: "T", State: ready, StateAt: future},
 		"createdAt dans le futur":    {ID: "m", Project: "p", Title: "T", State: ready, CreatedAt: future},
+		"updatedAt dans le futur":    {ID: "o", Project: "p", Title: "T", State: ready, UpdatedAt: future},
 		"identifiant avec une barre": {ID: "a/b", Project: "p", Title: "T", State: ready},
 		"projet avec une barre":      {ID: "n", Project: "a/b", Title: "T", State: ready},
 	}

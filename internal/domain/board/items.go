@@ -102,7 +102,7 @@ func checkMove(it Item, to ItemState, as string) error {
 		return fmt.Errorf("carte %s : %s → %s : %w (depuis %s, %s)", it.ID, it.State, to, ErrTransition, it.State, from)
 	}
 	if actorBits(it, as)&w == 0 {
-		return fmt.Errorf("carte %s : %s → %s réservé à %s, pas à %s : %w", it.ID, it.State, to, w, as, ErrForbidden)
+		return fmt.Errorf("carte %s : %s → %s à faire par %s, pas par %s : %w", it.ID, it.State, to, w, as, ErrForbidden)
 	}
 	return nil
 }
@@ -424,7 +424,7 @@ func (s *Service) importItems(tx Tx, items []Item) error {
 		if it.UpdatedAt.IsZero() {
 			it.UpdatedAt = now
 		}
-		for _, at := range []*time.Time{&it.CreatedAt, &it.StateAt} {
+		for _, at := range []*time.Time{&it.CreatedAt, &it.StateAt, &it.UpdatedAt} {
 			if at.After(now) { // dans la tolérance de checkImportedItem
 				*at = now
 			}
@@ -461,6 +461,10 @@ func (s *Service) checkImportedItem(it Item, now time.Time) error {
 	if !it.StateAt.IsZero() {
 		at := it.StateAt
 		errs = append(errs, checkNotFuture("carte "+string(it.ID)+", stateAt", &at, now))
+	}
+	if !it.UpdatedAt.IsZero() {
+		at := it.UpdatedAt
+		errs = append(errs, checkNotFuture("carte "+string(it.ID)+", updatedAt", &at, now))
 	}
 	return validate(errs...)
 }

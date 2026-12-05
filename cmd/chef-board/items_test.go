@@ -45,8 +45,8 @@ func TestItemLifecycle(t *testing.T) {
 
 	// Gabriel valide depuis la page seule : la CLI refuse son nom, et une session ne sort pas la carte.
 	b.fails("n'existe que sur la page", "item", "move", "p-a", "ready", "--as", "gabriel")
-	b.fails("réservé à Gabriel", "item", "move", "p-a", "ready", "--as", "chef")
-	b.fails("réservé à Gabriel", "item", "move", "p-a", "ready", "--as", "worker")
+	b.fails("à faire par Gabriel", "item", "move", "p-a", "ready", "--as", "chef")
+	b.fails("à faire par Gabriel", "item", "move", "p-a", "ready", "--as", "worker")
 	if a := b.get("items", "p-a"); a["state"] != "validate" {
 		t.Fatalf("carte déplacée malgré le refus : %v", a)
 	}
@@ -91,7 +91,7 @@ func TestItemMoveAssignRankAndPRs(t *testing.T) {
 	}
 
 	b.fails("n'existe que sur la page", "item", "move", "p-1", "done", "--as", "gabriel")
-	b.fails("réservé à Gabriel", "item", "move", "p-1", "done", "--as", "chef")
+	b.fails("à faire par Gabriel", "item", "move", "p-1", "done", "--as", "chef")
 
 	b.ok("item", "rank", "p-3", "1", "--as", "chef")
 	ready := b.list("items", "--state", "ready")
