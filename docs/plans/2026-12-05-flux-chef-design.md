@@ -313,12 +313,12 @@ porter les nouvelles.
    fusionne d'abord. Après la fusion, le chef en cours la lit au prochain démarrage (passation).
 
 **Déploiement** *(d'après la pratique en place)* : le déploiement depuis `main` installe ensemble
-le serveur et `chef-board` et redémarre le service ; la montée de schéma de la tâche 1 passe donc
+le serveur et `chef-board` et redémarre le service ; la montée de schéma de la première tâche passe donc
 d'un coup, et un binaire plus ancien qui refuse la base plus récente ne reste pas en service. La
-PR dotfiles de la tâche 3 ne fusionne qu'une fois les tâches 1 et 2 déployées : `chef.md` appelle
+PR dotfiles ne fusionne qu'une fois les deux premières tâches déployées : `chef.md` appelle
 des commandes que la CLI doit déjà connaître.
 
-**Mesure du succès**, une semaine après la tâche 3, avec le même relevé que plus haut : la part
+**Mesure du succès**, une semaine après la PR dotfiles, avec le même relevé que plus haut : la part
 des mots du chef qui ne répondent pas à Gabriel, de 50 à 70 % vers presque rien ; le nombre de réponses
 de Gabriel données sur la page plutôt que dans le chat.
 
