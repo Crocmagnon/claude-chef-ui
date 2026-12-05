@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Kanban : la pastille d'une colonne compte les cartes à lancer et dit à part celles en attente
+  (« 6 + 2 en attente »), comme l'en-tête d'un projet ; plus de « Prêt 12 » dont la moitié ne se lance pas.
 - Kanban : les contradictions des cartes (« fusionnée, à passer À tester », session arrêtée,
   « travaillée par ») apparaissent et disparaissent sans recharger la page. Le serveur les relit
   toutes les 30 s tant qu'une page est ouverte (la forge garde chaque PR 2 minutes, sans appel de plus quand aucune carte en
