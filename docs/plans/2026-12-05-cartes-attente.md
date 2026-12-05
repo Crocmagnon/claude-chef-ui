@@ -41,7 +41,10 @@ Deux champs de plus sur `Item`, sans changer les états ni les transitions :
 - **Un seul ordre** dans une colonne, pour la page et pour le chef (`board.CompareItemsInColumn`) :
   les cartes à lancer avant celles en attente ; dans chaque groupe, les datées d'abord, par
   échéance, puis les autres par rang. `list items` (texte et JSON) suit cet ordre : la première
-  carte de `list items --state ready` est la première à lancer, comme sur la page.
+  carte de `list items --state ready` est la première à lancer, comme sur la page. L'ordre
+  s'écrit deux fois, en Go et dans le JS de la page (`inColumn`, qui trie aussi la vue d'un seul
+  projet) : un jeu d'essai commun, `internal/adapters/httpui/page/testdata/column-order.json`,
+  est lu par un test Go (`column_order_test.go`) et par `page_test.mjs`, et fige les deux.
 - `list items` : le texte montre `due` et `waiting` ; le JSON les porte. Nouveau filtre
   **`--due`** (`list items` seulement) : les cartes dont l'échéance est atteinte (`due` ≤
   aujourd'hui à Paris), ni `done` ni `dropped`. C'est ce que le chef relit pour ses rappels, à la
@@ -139,7 +142,8 @@ binaire ne rouvre plus une base plus récente. D'où, pour chaque tâche qui mig
    ~/.local/state/claude-chef-ui/board.db.avant-<tâche>-<AAAAMMJJ-HHMM>"`, puis `chmod 600`.
    C'est le seul retour arrière.
 2. **Les deux binaires ensemble**, depuis `main` au commit de la fusion :
-   `GOBIN="$HOME/.local/bin" go install ./cmd/claude-chef-ui ./cmd/chef-board`.
+   `GOBIN="$HOME/.local/bin" go install github.com/Crocmagnon/claude-chef-ui/cmd/claude-chef-ui@<sha>`
+   puis de même `…/cmd/chef-board@<sha>` (`docs/install.md`).
 3. **Serveur aussitôt** : `systemctl --user restart claude-chef-ui`. Le nouveau serveur trouve une
    base v7 et attend sa migration (`lazy.go` : « elle migre au prochain appel de chef-board »),
    sans tomber.
