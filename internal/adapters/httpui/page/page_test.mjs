@@ -2006,17 +2006,17 @@ const columns = (p) => descendants(p.byId["backlog-body"], "kcol");
 const titlesIn = (col) => texts(descendants(col, "k-title"));
 const colHead = (col) => col.children[0].textContent;
 
-test("backlog : cinq colonnes, Conception, Implémentation et Relecture réunies dans « En cours », « À tester » juste après « À valider », « Fait » repliée", () => {
+test("backlog : cinq colonnes, Conception, Implémentation et Relecture réunies dans « En cours », dans l'ordre du flux (empilées ainsi sur téléphone), « Fait » repliée", () => {
   const p = backlogPage([
     item("a2", "ready", { rank: 2 }), item("a1", "ready", { rank: 1 }), item("b", "validate"), item("c", "build"),
     item("c3", "review"), item("c2", "design", { rank: 4 }), item("d", "done"), item("e", "trial"),
   ], {}, "#backlog");
   const cols = columns(p);
-  assert.deepEqual(plain(cols.map(colHead)), ["À valider1", "À tester1", "Prêt2", "En cours3", "Fait1"]);
+  assert.deepEqual(plain(cols.map(colHead)), ["À valider1", "Prêt2", "En cours3", "À tester1", "Fait1"]);
   assert.deepEqual(cols.map((c) => c.open), [true, true, true, true, false]);
-  assert.deepEqual(titlesIn(cols[2]), ["Carte a1", "Carte a2"]);
+  assert.deepEqual(titlesIn(cols[1]), ["Carte a1", "Carte a2"]);
   // En cours : par étape, de la conception à la relecture, puis par rang.
-  assert.deepEqual(titlesIn(cols[3]), ["Carte c2", "Carte c", "Carte c3"]);
+  assert.deepEqual(titlesIn(cols[2]), ["Carte c2", "Carte c", "Carte c3"]);
   // « Fait » hors de la grille des quatre autres : elle prend toute la largeur, et la grille replie
   // ses pistes vides.
   const kanban = descendants(p.byId["backlog-body"], "kanban")[0];
@@ -2054,9 +2054,9 @@ test("backlog : une carte en cours montre son étape dans une frise ; les autres
 
 test("backlog : une carte écartée n'est dans aucune colonne ; le téléphone n'ouvre d'abord que À valider et À tester", () => {
   const p = backlogPage([item("a", "validate"), item("b", "build"), item("c", "trial"), item("x", "dropped", { title: "Écartée" })], {}, "#backlog", true);
-  assert.deepEqual(columns(p).map((c) => c.open), [true, true, false, false, false]);
+  assert.deepEqual(columns(p).map((c) => c.open), [true, false, false, true, false]);
   assert.equal(columns(p).length, 5);
-  assert.match(columns(p)[2].textContent, /Rien\./);
+  assert.match(columns(p)[1].textContent, /Rien\./);
   assert.equal(p.byId["backlog-body"].textContent.includes("Écartée"), false);
 });
 
@@ -2065,7 +2065,7 @@ test("backlog : le sélecteur filtre par projet, « Tous les projets » groupe p
   const sel = p.byId["backlog-project"];
   assert.deepEqual(texts(sel.children), ["Tous les projets", "Vue web", "Liseuse"]);
   assert.deepEqual(plain(sel.children.map((o) => o.attrs.value)), ["", "web", "kobo"]);
-  const ready = () => columns(p)[2];
+  const ready = () => columns(p)[1];
   assert.deepEqual(texts(descendants(ready(), "kproj")), ["Vue web", "Liseuse"]);
   assert.deepEqual(titlesIn(ready()), ["Carte a", "Carte c", "Carte b"]);
   sel.value = "kobo";
@@ -2079,14 +2079,14 @@ test("backlog : le projet d'une carte inconnu du tableau entre dans le sélecteu
   const p = backlogPage([item("a", "ready", { project: "orphelin" }), item("b", "ready", { project: "kobo", rank: 2 })]);
   const sel = p.byId["backlog-project"];
   assert.deepEqual(texts(sel.children), ["Tous les projets", "Vue web", "Liseuse", "orphelin"]);
-  assert.deepEqual(texts(descendants(columns(p)[2], "kproj")), ["Liseuse", "orphelin"]);
+  assert.deepEqual(texts(descendants(columns(p)[1], "kproj")), ["Liseuse", "orphelin"]);
   sel.value = "orphelin";
   sel.listeners.change();
-  assert.deepEqual(titlesIn(columns(p)[2]), ["Carte a"]);
+  assert.deepEqual(titlesIn(columns(p)[1]), ["Carte a"]);
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("b", "ready", { project: "kobo" })], readAt: "2026-12-05T12:01:00Z" }) });
   p.get("renderBoard")(NOW5);
   assert.equal(sel.value, "");
-  assert.deepEqual(titlesIn(columns(p)[2]), ["Carte b"]);
+  assert.deepEqual(titlesIn(columns(p)[1]), ["Carte b"]);
 });
 
 test("backlog : le détail ouvert d'une carte se garde d'un tableau au suivant", () => {
@@ -2096,7 +2096,7 @@ test("backlog : le détail ouvert d'une carte se garde d'un tableau au suivant",
   details.listeners.toggle();
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("a", "ready", { text: "le texte" }), item("b", "validate")], readAt: "2026-12-05T12:01:00Z" }) });
   p.get("renderBoard")(NOW5);
-  const again = descendants(columns(p)[2], "kcard")[0].children.find((c) => c.tagName === "details");
+  const again = descendants(columns(p)[1], "kcard")[0].children.find((c) => c.tagName === "details");
   assert.equal(again.open, true);
 });
 
@@ -2563,7 +2563,7 @@ test("backlog : dans À valider et Prêt, les datées d'abord par échéance, pu
     item("v1", "validate", { rank: 1 }), item("vd", "validate", { rank: 2, due: "2099-12-01" }),
     item("b1", "build", { rank: 1 }), item("b2", "build", { rank: 2, due: "2099-12-01" }), item("rv", "review", { due: "2099-01-01" }),
   ]);
-  const [validate, , ready, doing] = columns(p);
+  const [validate, ready, doing] = columns(p);
   assert.deepEqual(titlesIn(ready), ["Carte soon", "Carte late", "Carte r1", "Carte wd", "Carte w1"]);
   assert.deepEqual(subsIn(ready), ["En attente"]);
   // L'intertitre précède la première carte en attente.
@@ -2581,8 +2581,8 @@ test("backlog : « Tous les projets » met « En attente » une fois par projet 
     item("a", "ready"), item("aw", "ready", { rank: 2, waiting: "x" }),
     item("k", "ready", { project: "kobo" }), item("kw", "ready", { project: "kobo", rank: 2, waiting: "y" }),
   ]);
-  assert.deepEqual(subsIn(columns(p)[2]), ["En attente", "En attente"]);
-  assert.deepEqual(subsIn(columns(backlogPage([item("a", "ready")]))[2]), []);
+  assert.deepEqual(subsIn(columns(p)[1]), ["En attente", "En attente"]);
+  assert.deepEqual(subsIn(columns(backlogPage([item("a", "ready")]))[1]), []);
 });
 
 test("backlog : la carte montre son attente et son échéance, en alerte une fois atteinte", () => {
