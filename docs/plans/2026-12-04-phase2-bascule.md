@@ -1233,8 +1233,10 @@ migré ; ces points attendent jusque-là) :
 - ~~Tableaux Markdown : plafond, cellules en trop, nom de test trompeur~~ (relecture de #27) : #73
   (64 colonnes au plus, 5 000 cellules par message, budget sur tout `renderMarkdown` ; cellules en
   trop rendues une par une dans la dernière).
-- ~~`summarize` : masquer `Authorization` et `Bearer` dans le détail d'un appel Bash~~ : `maskCredentials`
-  (en-tête `Authorization` et jeton après `Bearer`, avant la coupe du détail).
+- ~~`summarize` : masquer `Authorization` et `Bearer` dans le détail d'un appel Bash~~ : #79
+  (`maskCredentials`, avant la coupe du détail). Non masqués, hors périmètre : `export TOKEN=…`,
+  `curl -u user:pass`, `https://user:pw@host`, `X-Api-Key`, le champ `description` d'un appel ;
+  sur-masquage assumé (`echo Bearer of bad news`, `authorization=x` dans un `sed`).
 - Bloc de code : le texte après les ``` d'une ligne d'ouverture (chaîne d'info, ou texte collé)
   n'est jamais affiché (fuzz du chef sur #73 : 26 messages ; antérieur à #73).
 - Résumés d'outils vides (154 constatés : outils MCP à tableaux, `AskUserQuestion`).

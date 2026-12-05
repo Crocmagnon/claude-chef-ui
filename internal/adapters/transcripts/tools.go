@@ -20,15 +20,63 @@ const (
 )
 
 var (
-	authHeader  = regexp.MustCompile(`(?i)(\bauthorization\s*[:=]\s*)(?:(?:bearer|basic|token|digest)\s+)?[^\s'"]+`)
-	bearerToken = regexp.MustCompile(`(?i)(\bbearer\s+)[^\s'"]+`)
+	authHeader  = regexp.MustCompile(`(?i)\bauthorization\s*[:=]\s*`)
+	bearerToken = regexp.MustCompile(`(?i)\bbearer(?:\s|\\\s)+`)
+	// word est un mot de shell : les espaces échappés (\ ) en font partie.
+	word = regexp.MustCompile(`^(?:\\.|[^\s'"\\])+`)
 )
 
 // maskCredentials cache la valeur d'un en-tête Authorization et tout jeton après « Bearer » dans
-// une commande, que la page affiche à qui ouvre le transcript.
+// une commande, que la page affiche à qui ouvre le transcript. Entre guillemets, la valeur d'un
+// en-tête va jusqu'au guillemet fermant (ou la fin de ligne), quel que soit son schéma ; sans
+// guillemets, c'est un mot de shell.
 func maskCredentials(command string) string {
-	command = authHeader.ReplaceAllString(command, "${1}***")
-	return bearerToken.ReplaceAllString(command, "${1}***")
+	var out strings.Builder
+	rest := command
+	for {
+		loc := authHeader.FindStringIndex(rest)
+		if loc == nil {
+			break
+		}
+		out.WriteString(rest[:loc[1]])
+		before := byte(0)
+		if loc[0] > 0 {
+			before = rest[loc[0]-1]
+		}
+		tail := rest[loc[1]:]
+		n := 0
+		if before == '"' || before == '\'' {
+			n = strings.IndexAny(tail, string(before)+"\r\n")
+			if n < 0 {
+				n = len(tail)
+			}
+		} else if m := word.FindString(tail); m != "" {
+			n = len(m)
+		}
+		if n > 0 {
+			out.WriteString("***")
+		}
+		rest = tail[n:]
+	}
+	out.WriteString(rest)
+	command = out.String()
+
+	var b strings.Builder
+	for {
+		loc := bearerToken.FindStringIndex(command)
+		if loc == nil {
+			break
+		}
+		b.WriteString(command[:loc[1]])
+		tail := command[loc[1]:]
+		n := len(word.FindString(tail))
+		if n > 0 {
+			b.WriteString("***")
+		}
+		command = tail[n:]
+	}
+	b.WriteString(command)
+	return b.String()
 }
 
 // field est un argument d'outil ; l'ordre de l'entrée JSON est gardé.

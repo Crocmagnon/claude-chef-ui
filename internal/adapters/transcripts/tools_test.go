@@ -98,6 +98,10 @@ func TestSummarizeBashMasksCredentials(t *testing.T) {
 		{`curl -H "X-Auth: Bearer abc123" https://x`, `curl -H "X-Auth: Bearer ***" https://x`},
 		{`export TOKEN="Bearer abc123"`, `export TOKEN="Bearer ***"`},
 		{`echo bearer abc123 | wc`, `echo bearer *** | wc`},
+		{`curl -H "Authorization: Negotiate abc" https://x`, `curl -H "Authorization: ***" https://x`},
+		{`curl -H "Authorization: AWS4-HMAC-SHA256 Credential=a, Signature=b" https://x`, `curl -H "Authorization: ***" https://x`},
+		{`curl -H"Authorization:Bearer abc" https://x`, `curl -H"Authorization:***" https://x`},
+		{`wget --header=Authorization:\ Bearer\ abc https://x`, `wget --header=Authorization:*** https://x`},
 		{`echo Bearer`, `echo Bearer`},
 		{`go test ./...`, `go test ./...`},
 	}
