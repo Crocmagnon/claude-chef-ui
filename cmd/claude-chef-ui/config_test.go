@@ -108,17 +108,29 @@ func TestServeListenersAnswersOnEveryAddress(t *testing.T) {
 }
 
 func TestListenAllClosesOpenedListenersOnFailure(t *testing.T) {
-	first, err := net.Listen("tcp", "127.0.0.1:0")
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = first.Close() }()
-	if lns, err := listenAll([]string{"127.0.0.1:0", first.Addr().String()}); err == nil {
+	free := probe.Addr().String()
+	_ = probe.Close()
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = taken.Close() }()
+
+	if lns, err := listenAll([]string{free, taken.Addr().String()}); err == nil {
 		for _, ln := range lns {
 			_ = ln.Close()
 		}
 		t.Fatal("adresse déjà prise acceptée")
 	}
+	again, err := net.Listen("tcp", free)
+	if err != nil {
+		t.Fatalf("la première écoute n'a pas été refermée : %v", err)
+	}
+	_ = again.Close()
 }
 
 func TestHashFromEnv(t *testing.T) {

@@ -1,6 +1,8 @@
 package httpui
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -395,11 +397,31 @@ func TestOIDCLoginAndCallbackAreGetOnly(t *testing.T) {
 	}
 }
 
-func TestOIDCNextIsSanitisedAtLoginAndCallback(t *testing.T) {
+func TestOIDCLoginSanitisesNextInLoginCookie(t *testing.T) {
 	o := newOIDCFixture(t)
-	w := o.connect(t, "//evil.example/x")
-	if got := returnPage(t, w.Body.String()).Next; got != "/" {
-		t.Fatalf("next hostile : %q", got)
+	_, login := o.start("//evil.example/x")
+	ls, ok := o.gate.oidc.open(login.Value)
+	if !ok || ls.Next != "/" {
+		t.Fatalf("next du cookie de connexion : %+v", ls)
+	}
+}
+
+func TestOIDCCallbackSanitisesNextOfLoginCookie(t *testing.T) {
+	o := newOIDCFixture(t)
+	w, login := o.start("/")
+	back := o.idp.authorize(w.Header().Get("Location"))
+	ls, ok := o.gate.oidc.open(login.Value)
+	if !ok {
+		t.Fatal("cookie de connexion illisible")
+	}
+	ls.Next = "//evil.example/x"
+	forged := &http.Cookie{Name: login.Name, Value: o.gate.oidc.seal(ls)}
+	got := o.callback(back, forged)
+	if got.Code != 200 {
+		t.Fatalf("%d\n%s", got.Code, got.Body.String())
+	}
+	if next := returnPage(t, got.Body.String()).Next; next != "/" {
+		t.Fatalf("next hostile : %q", next)
 	}
 }
 
@@ -709,5 +731,43 @@ func TestOIDCLogsNeverCarrySecrets(t *testing.T) {
 		if s != "" && strings.Contains(out, s) {
 			t.Errorf("journal contient %q :\n%s", s, out)
 		}
+	}
+}
+
+// sealWithKey chiffre ls comme le cookie de connexion, avec la clé dérivée de purpose.
+func sealWithKey(t *testing.T, signingKey []byte, purpose string, ls loginState) string {
+	t.Helper()
+	o, err := newOIDCClient(OIDCConfig{Issuer: "https://x", ClientID: "c"}, signingKey, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := aes.NewCipher(derive(signingKey, purpose))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.login, err = cipher.NewGCM(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o.seal(ls)
+}
+
+func TestKeysDerivedPerUseSeparateLoginAndSessionCookies(t *testing.T) {
+	o := newOIDCFixture(t)
+	ls := loginState{State: "s", Nonce: "n", Verifier: "v", RedirectURI: "https://localhost:8743/auth/callback", Next: "/", EXP: o.now().Add(time.Minute).Unix()}
+	if _, ok := o.gate.oidc.open(sealWithKey(t, o.key, "login", ls)); !ok {
+		t.Fatal("le témoin chiffré avec la clé « login » est refusé : le test ne prouve rien")
+	}
+	if _, ok := o.gate.oidc.open(sealWithKey(t, o.key, "session", ls)); ok {
+		t.Fatal("un cookie de connexion chiffré avec la clé « session » est lu")
+	}
+
+	claims := sessionClaims{V: sessionVersion, User: testUser, Method: "oidc", LoginAt: o.now().Unix(), IAT: o.now().Unix(), EXP: o.now().Add(day).Unix()}
+	if _, reason := newSessionCodec(o.key).open(newSessionCodec(o.key).seal(claims)); reason != "" {
+		t.Fatalf("témoin refusé : %s", reason)
+	}
+	foreign := &sessionCodec{key: derive(o.key, "login")}
+	if _, reason := newSessionCodec(o.key).open(foreign.seal(claims)); reason != "bad_signature" {
+		t.Fatalf("session signée avec la clé « login » : %q", reason)
 	}
 }
