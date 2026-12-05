@@ -943,11 +943,12 @@ const FROM_STATUS = new Map([["waiting", "you"], ["busy", "run"], ["idle", "idle
 const stateNamed = (key) => ({ key, label: STATES[key] });
 const lineStateOf = (line) => (line && LINE_STATES.has(line.state) ? line.state : "");
 
-function stateOf(s, line) {
+// viewKnown : la liste de claude agents est chargée ; avant, l'absence d'une session ne prouve rien.
+function stateOf(s, line, viewKnown = true) {
   const asked = lineStateOf(line);
   if (!s) {
     // Un id de session que la vue ne connaît plus : la session n'existe plus, sa ligne est périmée.
-    return stateNamed(line && line.sessionId && asked && asked !== "done" ? "stopped" : asked || "idle");
+    return stateNamed(viewKnown && line && line.sessionId && asked && asked !== "done" ? "stopped" : asked || "idle");
   }
   if (s.state === "stopped" || s.state === "failed" || (!s.live && s.state !== "done")) return stateNamed("stopped");
   if (s.state === "done") return stateNamed(s.live && (asked === "you" || asked === "hold") ? asked : "done");
@@ -976,7 +977,7 @@ function repoAndWorktree(cwd, worktree) {
 
 // Rattache les lignes du tableau aux sessions de claude agents (id court, sinon nom) et range les
 // cartes : celle du chef, les vivantes, les terminées (sessions arrêtées et lignes done).
-function joinSessions(agents, lines, chef) {
+function joinSessions(agents, lines, chef, viewKnown = true) {
   const free = new Set(agents);
   const take = (match) => {
     const a = agents.find((x) => free.has(x) && match(x));
@@ -991,9 +992,10 @@ function joinSessions(agents, lines, chef) {
     else unmatched.push(l);
   }
   const orphans = [];
-  // Par nom, une session vivante d'abord : une session arrêtée peut porter le même nom.
+  // Par nom, seulement les lignes sans id de session (§ 3 : jamais par nom quand l'id existe), une
+  // session vivante d'abord : une session arrêtée peut porter le même nom.
   for (const l of unmatched) {
-    const a = take((x) => x.live && x.name === l.name) || take((x) => x.name === l.name);
+    const a = !l.sessionId && (take((x) => x.live && x.name === l.name) || take((x) => x.name === l.name));
     if (a) lineOf.set(a, l);
     else orphans.push(l);
   }
@@ -1007,7 +1009,7 @@ function joinSessions(agents, lines, chef) {
     agents.find(isChefId);
   const card = (a, l) => {
     const { repo, wt } = repoParts(a ? a.cwd : l.repo, l && l.worktree);
-    const state = stateOf(a, l);
+    const state = stateOf(a, l, viewKnown);
     const asked = lineStateOf(l);
     return {
       name: a ? a.name || "(sans nom)" : l.name,
@@ -1041,7 +1043,7 @@ function joinSessions(agents, lines, chef) {
   }
   for (const l of orphans) {
     const c = card(null, l);
-    (c.state.key === "done" ? out.ended : out.live).push(c);
+    (c.state.key === "done" || c.state.key === "stopped" ? out.ended : out.live).push(c);
   }
   return out;
 }
@@ -1125,7 +1127,7 @@ function sessionCard(c) {
 let shown = null;
 
 function renderList() {
-  joined = joinSessions(sessions, board ? board.sessions : [], board ? board.chef : {});
+  joined = joinSessions(sessions, board ? board.sessions : [], board ? board.chef : {}, loaded);
   // Les compteurs dépendent aussi des faits du tableau, absents de la clé : avant la garde.
   renderFigs();
   const key = JSON.stringify([selected, loaded, joined]);

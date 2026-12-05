@@ -843,6 +843,29 @@ test("état : une ligne dont l'id de session est absent de la vue est arrêtée,
   assert.equal(stateOf(null, { name: "s", state: "run" }).key, "run");
 });
 
+test("carte : une ligne orpheline arrêtée est rangée parmi les terminées et n'est pas comptée", () => {
+  const p = fns();
+  const j = p.get("joinSessions")([], [{ name: "w", sessionId: "abcd1234", state: "run" }], {});
+  assert.equal(j.ended[0].state.key, "stopped");
+  assert.deepEqual([j.live.length, p.get("unfinished")(j).length], [0, 0]);
+});
+
+test("carte : avant le chargement de claude agents, la ligne garde son état", () => {
+  const join = fns().get("joinSessions");
+  const j = join([], [{ name: "w", sessionId: "abcd1234", state: "run" }], {}, false);
+  assert.equal(j.live[0].state.key, "run");
+});
+
+test("carte : une ligne avec un id de session n'est pas rattachée par nom", () => {
+  const join = fns().get("joinSessions");
+  const fresh = agent({ ...READINGS.busy, name: "w", shortId: "ffffffff" });
+  const j = join([fresh], [{ name: "w", sessionId: "abcd1234", state: "you" }], {});
+  assert.equal(j.ended[0].state.key, "stopped");
+  assert.equal(j.live[0].line, null);
+  // Sans id de session, le rattachement par nom reste.
+  assert.equal(join([fresh], [{ name: "w", state: "you" }], {}).live[0].line.name, "w");
+});
+
 test("carte : le rôle de la ligne et ce qu'elle dit quand elle est contredite", () => {
   const join = fns().get("joinSessions");
   const lines = [{ name: "w", sessionId: "abcd1234", role: "reviewer", state: "you", now: "Question" }];
