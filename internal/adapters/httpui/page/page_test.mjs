@@ -1653,6 +1653,21 @@ test("en-tête : « N sessions » compte les non terminées, comme le bouton des
   assert.equal(p.byId["side-toggle"].textContent, "Sessions (0)");
 });
 
+test("en-tête : avant la première liste, les lignes du tableau ne sont pas comptées comme sessions", async () => {
+  const p = page([ok("[]")]);
+  const b = sampleBoard();
+  b.sessions = [
+    { name: "jardin", state: "run", now: "a", updatedAt: "2026-12-05T09:00:00Z" },
+    { name: "atelier", state: "hold", now: "b", updatedAt: "2026-12-05T09:00:00Z" },
+  ];
+  p.board.on.board({ data: JSON.stringify(b) });
+  // Sans la liste, rien ne dit si ces lignes ont une session : seuls les faits du jour s'affichent.
+  assert.doesNotMatch(p.byId["board-figs"].textContent, /session|travaille|attend/);
+  assert.match(p.byId["board-figs"].textContent, /aujourd'hui/);
+  await p.tick();
+  assert.match(p.byId["board-figs"].textContent, /^2 sessions1 travaille1 attend/);
+});
+
 test("quotas : la semaine est découpée en 7 jours, avec la part déjà écoulée et le jour en cours", () => {
   const p = usageFns();
   const day = 24 * 60;
