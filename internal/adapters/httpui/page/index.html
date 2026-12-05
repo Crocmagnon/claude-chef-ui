@@ -1399,8 +1399,7 @@ function doneFacts(b, now) {
   const items = b.items || [];
   const prs = new Set(items.flatMap((it) => it.prs || []));
   // Une URL citée par la ligne, comparée en entier : .../pull/8 ne prend pas la ligne de .../pull/83.
-  const cited = (d) => ((d.title || "") + " " + (d.text || "")).match(/https?:\/\/[^\s<>"')\]]+/g) || [];
-  const ofCard = (d) => cited(d).some((u) => prs.has(u.replace(/[.,;:]+$/, "")));
+  const ofCard = (d) => urlsIn((d.title || "") + " " + (d.text || "")).some((u) => prs.has(u));
   const cards = items
     .filter((it) => (it.state === "trial" || it.state === "done") && validDate(it.stateAt))
     .map((it) => ({ id: "card:" + it.id, title: it.title, text: it.text || "", at: it.stateAt, tag: it.state === "trial" ? "dispo" : "vu" }));
@@ -1697,6 +1696,7 @@ const mineOf = (items) => ({
 // tableau reçu au suivant.
 let backlogProject = "";
 const kanbanOpen = new Map();
+let kanbanScroll = 0;
 
 // Session de l'assigné : sa ligne (ou sa session) porte l'id court copié à l'assignation, le nom
 // ne sert pas (une passation le réutilise).
@@ -1804,16 +1804,18 @@ function renderBacklog() {
     fig("run", inProgress, "en cours", "en cours"),
   );
   const body = el("div", "kanban");
-  // Le kanban défile : le reconstruire sans garder où Gabriel en était le ramène à gauche.
-  const scrolled = $("backlog-body").children[0];
-  const scrollLeft = scrolled && scrolled.scrollLeft;
   for (const [state, label] of ITEM_STATES) {
     const list = items.filter((it) => it.state === state)
       .sort(state === "done" ? (a, b) => cmp(timeOr(b.stateAt, 0), timeOr(a.stateAt, 0)) : byRank);
     body.append(kanbanColumn(state, label, list, !backlogProject));
   }
   $("backlog-body").replaceChildren(all.length ? body : el("p", "placeholder", "Aucune carte pour l'instant."));
-  if (all.length && scrollLeft) body.scrollLeft = scrollLeft;
+  // Le kanban défile : reconstruit, il reprend où Gabriel en était. La position se retient au
+  // défilement, car le kanban caché (vue Tableau) rend scrollLeft = 0.
+  if (all.length) {
+    body.scrollLeft = kanbanScroll;
+    body.addEventListener("scroll", () => { kanbanScroll = body.scrollLeft; });
+  }
 }
 
 $("backlog-project").addEventListener("change", () => {
@@ -2223,6 +2225,19 @@ function urlAt(t, i) {
   }
   const u = full.slice(0, end);
   return /^https?:\/\/./.test(u) ? u : "";
+}
+
+// urlsIn rend les URL http(s) de t, comme linkify les reconnaît.
+function urlsIn(t) {
+  const out = [];
+  let from = 0;
+  for (let i = t.indexOf("http"); i >= 0; i = t.indexOf("http", i + 1)) {
+    const u = i < from ? "" : urlAt(t, i);
+    if (!u) continue;
+    out.push(u);
+    from = i + u.length;
+  }
+  return out;
 }
 
 // linkify ajoute à parent le texte, avec un <a> pour chaque URL http(s).
