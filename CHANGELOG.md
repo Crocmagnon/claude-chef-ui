@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Kanban : « Modifier », dans le détail de chaque carte, change son titre et son texte (ajouter un
+  détail ou une question, renommer). Le serveur l'enregistre comme les autres gestes de la page
+  (`POST /api/board/items/<id>/edit`). Entrée dans le titre ou Ctrl+Entrée dans le texte
+  enregistrent, Échap annule. Le détail est désormais présent sur toutes les cartes, même sans
+  texte.
+
 ## v0.7.0 - 2026-12-05
 
 - Kanban : une mise à jour reçue en direct (carte, session) ne ramène plus les colonnes en haut ;

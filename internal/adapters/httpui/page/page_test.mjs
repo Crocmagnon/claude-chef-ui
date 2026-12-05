@@ -2400,6 +2400,91 @@ test("backlog : Écarter prend une note facultative ; Annuler referme sans rien 
   ]);
 });
 
+// Modifier : dans le détail de la carte, un formulaire titre et texte.
+const editButton = (card) => descendants(card, "k-edit")[0];
+const editTitle = (card) => descendants(card, "k-edit-title")[0];
+const editText = (card) => descendants(card, "k-edit-text")[0];
+const typeIn = (field, value) => { field.value = value; field.listeners.input(); };
+
+test("backlog : Modifier, dans le détail de chaque carte, même sans texte", () => {
+  const p = backlogPage([item("v", "validate", { text: "un détail" }), item("b", "build"), item("d", "done")]);
+  for (const id of ["v", "b", "d"]) {
+    const details = descendants(cardOf(p, id), "k-detail")[0];
+    assert.ok(details, "pas de détail sur " + id);
+    assert.equal(editButton(details).textContent, "Modifier");
+  }
+  assert.deepEqual(texts(descendants(cardOf(p, "v"), "k-text")), ["un détail"]);
+  // Le bouton n'est pas un geste de la ligne d'actions.
+  assert.deepEqual(actsOf(cardOf(p, "v")), ["Valider", "Écarter"]);
+});
+
+test("backlog : Modifier envoie le titre et le texte, puis referme le formulaire", async () => {
+  const p = backlogPage([item("v", "validate", { text: "un détail" })]);
+  await click(p, editButton(cardOf(p, "v")));
+  assert.equal(editTitle(cardOf(p, "v")).value, "Carte v");
+  assert.equal(editText(cardOf(p, "v")).value, "un détail");
+  assert.equal(editText(cardOf(p, "v")).tagName.toUpperCase(), "TEXTAREA");
+  assert.deepEqual(actsOf(cardOf(p, "v")), ["Enregistrer", "Annuler"]);
+  assert.equal(p.doc.activeElement, editTitle(cardOf(p, "v")));
+  typeIn(editTitle(cardOf(p, "v")), "  Nouveau titre ");
+  typeIn(editText(cardOf(p, "v")), "un détail\nune question ?\n");
+  await click(p, button(cardOf(p, "v"), "Enregistrer"));
+  assert.deepEqual(plain(p.posts), [{
+    url: "/api/board/items/v/edit", body: { title: "Nouveau titre", text: "un détail\nune question ?" },
+    headers: { "Content-Type": "application/json" },
+  }]);
+  assert.equal(editTitle(cardOf(p, "v")), undefined);
+  assert.deepEqual(actsOf(cardOf(p, "v")), ["Valider", "Écarter"]);
+});
+
+test("backlog : Modifier sans titre ne part pas ; sans changement, referme sans rien envoyer", async () => {
+  const p = backlogPage([item("v", "validate")]);
+  await click(p, editButton(cardOf(p, "v")));
+  typeIn(editTitle(cardOf(p, "v")), "  ");
+  await click(p, button(cardOf(p, "v"), "Enregistrer"));
+  assert.equal(p.posts.length, 0);
+  assert.deepEqual(texts(descendants(cardOf(p, "v"), "k-error")), ["Il faut un titre."]);
+  typeIn(editTitle(cardOf(p, "v")), "Carte v");
+  await click(p, button(cardOf(p, "v"), "Enregistrer"));
+  assert.equal(p.posts.length, 0);
+  assert.equal(editTitle(cardOf(p, "v")), undefined);
+  assert.deepEqual(descendants(cardOf(p, "v"), "k-error"), []);
+});
+
+test("backlog : Modifier, Annuler ou Échap referment sans rien envoyer ; refusé, le formulaire reste", async () => {
+  const p = backlogPage([item("v", "validate")]);
+  await click(p, editButton(cardOf(p, "v")));
+  typeIn(editTitle(cardOf(p, "v")), "Autre");
+  await click(p, button(cardOf(p, "v"), "Annuler"));
+  assert.equal(editTitle(cardOf(p, "v")), undefined);
+  await click(p, editButton(cardOf(p, "v")));
+  assert.equal(editTitle(cardOf(p, "v")).value, "Carte v");
+  editText(cardOf(p, "v")).listeners.keydown({ key: "Escape" });
+  assert.equal(editTitle(cardOf(p, "v")), undefined);
+  assert.equal(p.posts.length, 0);
+  await click(p, editButton(cardOf(p, "v")));
+  typeIn(editText(cardOf(p, "v")), "texte");
+  p.replies.push({ status: 400, body: JSON.stringify({ error: "titre : trop long" }) });
+  // Ctrl+Entrée dans le texte enregistre ; Entrée seule y va à la ligne.
+  editText(cardOf(p, "v")).listeners.keydown({ key: "Enter" });
+  assert.equal(p.posts.length, 0);
+  editText(cardOf(p, "v")).listeners.keydown({ key: "Enter", ctrlKey: true });
+  await p.tick();
+  await p.tick();
+  assert.equal(p.posts.length, 1);
+  assert.deepEqual(texts(descendants(cardOf(p, "v"), "k-error")), ["titre : trop long"]);
+  assert.equal(editText(cardOf(p, "v")).value, "texte");
+});
+
+test("backlog : le formulaire de Modifier survit à un nouveau tableau et garde la saisie", async () => {
+  const p = backlogPage([item("v", "validate")]);
+  await click(p, editButton(cardOf(p, "v")));
+  typeIn(editText(cardOf(p, "v")), "en cours");
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("v", "validate", { text: "autre" })], readAt: "2026-12-05T12:01:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(editText(cardOf(p, "v")).value, "en cours");
+});
+
 test("backlog : Reprendre renvoie une carte prête à valider", async () => {
   const p = backlogPage([item("r", "ready")]);
   await click(p, button(cardOf(p, "r"), "Reprendre"));
