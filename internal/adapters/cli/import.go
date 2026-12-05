@@ -374,7 +374,7 @@ func (e *entry) point() board.Point {
 		ID: e.id(), Author: e.str("author"), Session: e.str("session"), SessionID: e.shortID("sessionId"),
 		Context: e.str("context"), Where: e.str("where"), Priority: e.priority(),
 		CreatedAt: e.date("createdAt"), ClosedAt: e.date("closedAt"), Outcome: e.str("outcome"),
-		UpdatedAt: e.date("updatedAt"),
+		UpdatedAt: e.date("updatedAt"), Item: board.ID(e.str("item")), Replies: e.replies(),
 	}
 	kind, err := board.ParsePointKind(e.str("kind"))
 	e.check(err)
@@ -456,6 +456,39 @@ func (e *entry) integer(name string) int {
 	return n
 }
 
+// replies lit les réponses d'un point, comme list points --json les sert ; pos est ignorée (la
+// position vient de l'ordre).
+func (e *entry) replies() []board.Reply {
+	v, ok := e.raw("replies")
+	if !ok {
+		return nil
+	}
+	var in []struct {
+		At          string `json:"at"`
+		Text        string `json:"text"`
+		ForwardedAt string `json:"forwardedAt"`
+	}
+	if err := json.Unmarshal(v, &in); err != nil {
+		e.fail("replies : liste de {at, text, forwardedAt} attendue : %v", err)
+		return nil
+	}
+	var out []board.Reply
+	for i, r := range in {
+		rep := board.Reply{Text: r.Text}
+		var err error
+		if rep.At, err = parseDate(r.At, 0); err != nil {
+			e.fail("replies[%d].at : %v", i, err)
+		}
+		if r.ForwardedAt != "" {
+			if rep.ForwardedAt, err = parseDate(r.ForwardedAt, 0); err != nil {
+				e.fail("replies[%d].forwardedAt : %v", i, err)
+			}
+		}
+		out = append(out, rep)
+	}
+	return out
+}
+
 // item lit une carte. L'import est le seul chemin qui crée une carte dans n'importe quel état ;
 // assigneeId n'est pas lu : le service le recopie de la ligne de session de l'assigné.
 func (e *entry) item() board.Item {
@@ -466,6 +499,7 @@ func (e *entry) item() board.Item {
 		CreatedAt: e.date("createdAt"), StateAt: e.date("stateAt"), UpdatedAt: e.date("updatedAt"),
 		Status: e.str("status"), StatusAt: e.date("statusAt"), StatusBy: e.str("statusBy"), WaitingAt: e.date("waitingAt"), ReadAt: e.date("readAt"),
 	}
+	e.raw("newAt") // calculé par le serveur : relu pour ne pas être « inconnu », jamais importé
 	it.Title = e.title(it.Text)
 	state, err := board.ParseItemState(e.str("state"))
 	e.check(err)

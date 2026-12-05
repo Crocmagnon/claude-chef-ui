@@ -39,7 +39,7 @@ func (l *Lazy) Read(ctx context.Context) (board.Snapshot, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err := l.openLocked(ctx); err != nil {
-		return board.Snapshot{}, err
+		return board.Snapshot{}, fmt.Errorf("%w : %w", board.ErrUnavailable, err)
 	}
 	return l.s.Read(ctx)
 }

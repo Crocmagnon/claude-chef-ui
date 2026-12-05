@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 	_ "time/tzdata" // le jour, minuit et midi de Paris ne dépendent pas de la base de fuseaux de l'hôte
 
@@ -55,10 +57,34 @@ func execute(db string, args []string, getenv func(string) string, now func() ti
 	if !filepath.IsAbs(path) && db == "" && getenv("CHEF_BOARD_DB") == "" {
 		return errors.New("HOME vide : donne le chemin de la base par -db ou CHEF_BOARD_DB")
 	}
+	if c.Object == "wait" {
+		return waitReplies(c, path, now, stdout)
+	}
 	store, err := sqlitestore.Open(path)
 	if err != nil {
 		return fmt.Errorf("base %s : %w", path, err)
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
 	return cli.Execute(context.Background(), c, board.New(store, now), stdin, stdout)
+}
+
+// waitContext donne le contexte de `wait replies`, que SIGINT et SIGTERM terminent ; seule cette
+// commande les attrape : pour les autres, Ctrl-C garde son effet par défaut (une commande bloquée
+// sur l'entrée standard ou sur un verrou SQLite doit rester interrompable).
+var waitContext = func() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+}
+
+// waitReplies n'ouvre pas la base par sqlitestore.Open (il la créerait ou la migrerait, et
+// garderait une connexion des heures) : un Lazy la suit, même si elle n'existe pas encore.
+func waitReplies(c cli.Command, path string, now func() time.Time, stdout io.Writer) error {
+	ctx, stop := waitContext()
+	defer stop()
+	interval := c.Interval
+	if interval == 0 {
+		interval = cli.DefaultWaitInterval
+	}
+	lazy := sqlitestore.NewLazy(path, interval)
+	defer func() { _ = lazy.Close() }()
+	return cli.WaitReplies(ctx, board.New(lazy, now), lazy.Watch, stdout)
 }

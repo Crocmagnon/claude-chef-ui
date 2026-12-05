@@ -54,13 +54,32 @@ func TestLazyAppearsLater(t *testing.T) {
 	l, ch := newLazy(t, path)
 	_, err := l.Read(context.Background())
 	want := "base absente (" + path + ") : elle naît au premier appel de chef-board"
-	if !errors.Is(err, fs.ErrNotExist) || err.Error() != want {
+	if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), want) {
 		t.Fatalf("got %v, want %q", err, want)
 	}
 
 	cli := open(t, path)
 	putNote(t, cli, "n1")
 	eventually(t, l, ch, "base apparue", hasNote("n1"))
+}
+
+// Read dit « indisponible » comme Update : une base absente ou en migration n'est pas une panne, et
+// `chef-board wait replies` en dépend pour continuer d'attendre ; une base plus récente reste
+// ErrSchemaTooNew, fatale pour lui.
+func TestLazyReadUnavailableWhileMissing(t *testing.T) {
+	path := tempPath(t)
+	l := NewLazy(path, time.Hour)
+	t.Cleanup(func() { _ = l.Close() })
+	_, err := l.Read(context.Background())
+	if !errors.Is(err, board.ErrUnavailable) || errors.Is(err, board.ErrSchemaTooNew) {
+		t.Errorf("base absente : %v", err)
+	}
+	putNote(t, open(t, path), "n1")
+	setVersion(t, path, 99)
+	_, err = l.Read(context.Background())
+	if !errors.Is(err, board.ErrUnavailable) || !errors.Is(err, board.ErrSchemaTooNew) {
+		t.Errorf("base plus récente : %v", err)
+	}
 }
 
 func TestLazySeesDeletion(t *testing.T) {

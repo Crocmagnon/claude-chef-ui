@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
@@ -35,6 +36,9 @@ type Command struct {
 	Queue  *[]string
 	// Stdin nomme l'option dont la valeur ("-") se lit sur l'entrée standard.
 	Stdin string
+	// Upto de point forwarded ; Interval de wait replies (0 : celui par défaut).
+	Upto     int
+	Interval time.Duration
 	// Due : list items --due, les cartes dont l'échéance est atteinte.
 	JSON, Open, Today, Checked, Due, Resume bool
 }
@@ -58,6 +62,9 @@ var stdinTexts = []string{"title", "context", "where", "outcome", "label", "now"
 var argNames = map[string]string{"collection": "collection", "priority": "priorité",
 	"file": "fichier", "state": "état", "url": "URL", "rank": "rang"}
 
+// minWaitInterval : sous cette durée, la sonde de la base ne ferait que la charger.
+const minWaitInterval = 100 * time.Millisecond
+
 // byItems remplace l'avancement, les textes « fait » et « reste » et le « next » d'un projet.
 const byItems = "les cartes du backlog les remplacent : chef-board item add|move|set… (fait/total se calcule sur les cartes)"
 
@@ -74,9 +81,9 @@ var collections = []string{"points", "sessions", "resources", "notes", "done", "
 
 var specs = map[string]spec{
 	"point open": {
-		usage:    "point open <id> --as <session> --kind <question|decision|approval|pr|trial> --title … --context … [--where …] [--session-id …] [--session <nom>]",
+		usage:    "point open <id> --as <session> --kind <question|decision|approval|pr|trial> --title … --context … [--where …] [--session-id …] [--session <nom>] [--item <carte>]",
 		args:     []string{"id"},
-		values:   []string{"as", "kind", "title", "context", "where", "session-id", "session"},
+		values:   []string{"as", "kind", "title", "context", "where", "session-id", "session", "item"},
 		required: []string{"as", "kind", "title", "context"},
 	},
 	"point close": {
@@ -87,10 +94,20 @@ var specs = map[string]spec{
 	},
 	"point priority": {usage: "point priority <id> <1-3>", args: []string{"id", "priority"}},
 	"point edit": {
-		usage:    "point edit <id> --as <session> [--title …] [--context …] [--where …]",
+		usage:    "point edit <id> --as <session> [--title …] [--context …] [--where …] [--item <carte> (\"\" le détache)]",
 		args:     []string{"id"},
-		values:   []string{"as", "title", "context", "where"},
+		values:   []string{"as", "title", "context", "where", "item"},
 		required: []string{"as"},
+	},
+	"point forwarded": {
+		usage:    "point forwarded <id> --upto <n> --as chef (marque transmises les réponses de position < n, celles que wait replies a rendues)",
+		args:     []string{"id"},
+		values:   []string{"upto", "as"},
+		required: []string{"upto", "as"},
+	},
+	"wait replies": {
+		usage:  "wait replies [--interval <durée>] (attend une réponse de Gabriel non transmise et l'écrit en JSON ; Ctrl-C l'arrête)",
+		values: []string{"interval"},
 	},
 	"session set": {
 		usage:  "session set <nom> [--state <run|you|hold|done>] [--role …] [--label …] [--now …] [--pr …] [--repo …] [--worktree …] [--session-id …] [--item <carte> (\"\" la vide)]",
@@ -329,6 +346,22 @@ func Parse(args []string) (Command, error) {
 		if p != string(board.PauseStart) && p != string(board.PauseFull) {
 			return fail("--pause %q : start ou full ; --resume lève la pause", p)
 		}
+	}
+	if v, ok := c.Values["upto"]; ok {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return fail("--upto %q : entier à partir de 0 attendu", v)
+		}
+		c.Upto = n
+		delete(c.Values, "upto")
+	}
+	if v, ok := c.Values["interval"]; ok {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < minWaitInterval {
+			return fail("--interval %q : durée d'au moins %s attendue (2s, 500ms…)", v, minWaitInterval)
+		}
+		c.Interval = d
+		delete(c.Values, "interval")
 	}
 	if as, ok := c.Values["as"]; ok {
 		c.As = as
