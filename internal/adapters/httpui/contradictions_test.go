@@ -69,9 +69,15 @@ func liveSessions() *fakeLister {
 
 type contraEvents func(wait time.Duration) (map[string][]contradictionJSON, bool)
 
-// contraStream ouvre le flux du tableau ; l'appel rend le prochain événement « contradictions »
-// reçu, ou false au bout de wait. Les autres événements sont lus et ignorés.
 func contraStream(t *testing.T, h http.Handler) contraEvents {
+	t.Helper()
+	next, _ := contraStreamStoppable(t, h)
+	return next
+}
+
+// contraStreamStoppable ouvre le flux du tableau ; next rend le prochain événement « contradictions »
+// reçu, ou false au bout de wait (les autres événements sont lus et ignorés), et stop ferme le flux.
+func contraStreamStoppable(t *testing.T, h http.Handler) (next contraEvents, stop func()) {
 	t.Helper()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -124,7 +130,7 @@ func contraStream(t *testing.T, h http.Handler) contraEvents {
 				return nil, false
 			}
 		}
-	}
+	}, cancel
 }
 
 // Une PR fusionnée puis rouverte fait apparaître puis disparaître « fusionnée, à passer À tester »
@@ -179,6 +185,9 @@ func TestContradictionsRecomputedOnBoardChange(t *testing.T) {
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300, ContradictionsEvery: time.Hour})
 	next := contraStream(t, h)
 	changed := <-src.watching
+	if got, ok := next(2 * time.Second); !ok || len(got) != 0 {
+		t.Fatalf("à l'ouverture = %v (reçu : %v), attendu l'état vide", got, ok)
+	}
 
 	src.set(board.Snapshot{
 		Items:    []board.Item{{ID: "carte", State: board.ItemBuild, Assignee: "a"}},
@@ -197,8 +206,11 @@ func TestContradictionsWatcherSkipsForgeWhenNothingInProgress(t *testing.T) {
 	src := &fakeBoard{snap: board.Snapshot{Items: []board.Item{{ID: "prete", State: board.ItemReady, PRs: []string{prURL}}}}}
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Forge: forge, Backlog: 300, ContradictionsEvery: 5 * time.Millisecond})
 	next := contraStream(t, h)
+	if got, ok := next(2 * time.Second); !ok || len(got) != 0 {
+		t.Errorf("à l'ouverture = %v (reçu : %v), attendu l'état vide", got, ok)
+	}
 	if _, ok := next(100 * time.Millisecond); ok {
-		t.Error("événement reçu alors que rien n'est contredit")
+		t.Error("événement reçu alors que rien ne change")
 	}
 	if n := forge.reads(); n != 0 {
 		t.Errorf("forge lue %d fois, attendu 0", n)
@@ -246,5 +258,60 @@ func TestContradictionsWatcherLogsBoardFailureAndRecovers(t *testing.T) {
 	src.set(good, nil)
 	if got, ok := next(2 * time.Second); !ok || len(got["fusionnee"]) != 1 {
 		t.Fatalf("après retour du tableau = %v (reçu : %v)", got, ok)
+	}
+}
+
+// Le même échec de lecture, à chaque passage, n'est journalisé qu'une fois.
+func TestContradictionsWatcherLogsSameFailureOnce(t *testing.T) {
+	var logs bytes.Buffer
+	var mu sync.Mutex
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(syncWriter{&mu, &logs}, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	src := &fakeBoard{err: errors.New("base absente")}
+	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300, ContradictionsEvery: 5 * time.Millisecond})
+	contraStream(t, h)
+	time.Sleep(200 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if n := strings.Count(logs.String(), "rafraîchissement impossible"); n != 1 {
+		t.Errorf("échec journalisé %d fois, attendu 1 :\n%s", n, logs.String())
+	}
+}
+
+// Sans abonné, le serveur ne lit ni les sessions ni la forge ; le premier abonné les fait lire.
+func TestContradictionsWatcherIdleWithoutSubscriber(t *testing.T) {
+	forge := &liveForge{state: board.PRMerged}
+	h := New(t.Context(), Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
+		Board: contradictionsBoard(), Forge: forge, Backlog: 300, ContradictionsEvery: 5 * time.Millisecond})
+	time.Sleep(150 * time.Millisecond)
+	if n := forge.reads(); n != 0 {
+		t.Fatalf("forge lue %d fois sans abonné", n)
+	}
+	next := contraStream(t, h)
+	if got, ok := next(2 * time.Second); !ok || len(got["fusionnee"]) != 1 {
+		t.Fatalf("premier abonné = %v (reçu : %v)", got, ok)
+	}
+}
+
+// Un abonné qui arrive quand l'état est devenu vide, après un état non vide publié à un autre,
+// reçoit l'état vide : sans lui, sa page garderait une mention périmée.
+func TestContradictionsNewSubscriberGetsEmptyAfterNonEmpty(t *testing.T) {
+	forge := &liveForge{state: board.PRMerged}
+	h := New(t.Context(), Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
+		Board: contradictionsBoard(), Forge: forge, Backlog: 300, ContradictionsEvery: 10 * time.Millisecond})
+	first, stop := contraStreamStoppable(t, h)
+	if got, ok := first(2 * time.Second); !ok || len(got["fusionnee"]) != 1 {
+		t.Fatalf("premier abonné = %v (reçu : %v)", got, ok)
+	}
+	stop()
+	time.Sleep(100 * time.Millisecond)
+	forge.set(board.PROpen)
+	time.Sleep(100 * time.Millisecond)
+	second := contraStream(t, h)
+	got, ok := second(2 * time.Second)
+	if !ok || len(got["fusionnee"]) != 0 {
+		t.Fatalf("second abonné = %v (reçu : %v), attendu l'état sans « fusionnée »", got, ok)
 	}
 }

@@ -4,7 +4,7 @@
 
 - Kanban : les contradictions des cartes (« fusionnée, à passer À tester », session arrêtée,
   « travaillée par ») apparaissent et disparaissent sans recharger la page. Le serveur les relit
-  toutes les 30 s (la forge garde chaque PR 2 minutes, sans appel de plus quand aucune carte en
+  toutes les 30 s tant qu'une page est ouverte (la forge garde chaque PR 2 minutes, sans appel de plus quand aucune carte en
   cours ne porte de PR) et dès que le tableau change, et ne pousse que ce qui change, sur le flux
   du tableau (événement `contradictions`). La page ne les interroge plus ; la route
   `GET /api/board/contradictions` disparaît. Un échec de lecture du tableau est journalisé.

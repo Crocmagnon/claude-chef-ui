@@ -44,37 +44,57 @@ func (s *server) contradictionsEvent(ctx context.Context) (boardEvent, error) {
 	return boardEvent{name: "contradictions", data: data}, nil
 }
 
-// watchContradictions recalcule les contradictions toutes les every, et dès que recheck reçoit
-// (le tableau a changé), jusqu'à la fin de ctx. Il ne publie que quand le résultat change : à
-// l'ouverture, un résultat vide n'est pas publié, c'est l'état que la page suppose. La lecture
-// des PR des cartes en cours est celle de la forge, et elle ne touche à rien d'autre : sans carte
-// en cours qui porte une PR, la forge n'est pas appelée.
-func (s *server) watchContradictions(ctx context.Context, every time.Duration, recheck <-chan struct{}) {
-	last := []byte(`{"items":{}}`)
+// kickContradictions demande un recalcul sans attendre le rythme.
+func (s *server) kickContradictions() {
+	select {
+	case s.recheck <- struct{}{}:
+	default:
+	}
+}
+
+// watchContradictions recalcule les contradictions toutes les every, et dès que kickContradictions
+// l'y invite (le tableau a changé, un abonné arrive), jusqu'à la fin de ctx. Sans abonné, il ne
+// lit rien : ni claude agents ni la forge. Il ne publie que quand le résultat change, sauf après
+// l'arrivée d'un abonné : celui-ci reçoit toujours l'état courant, un résultat vide compris. Le
+// cache de la forge limite ses lectures de PR ; sans carte en cours qui porte une PR, elle n'est
+// pas appelée.
+func (s *server) watchContradictions(ctx context.Context, every time.Duration) {
+	var last []byte
+	var lastErr string
 	refresh := func() {
+		if s.contradictions.subscribers() == 0 {
+			last = nil
+			return
+		}
+		force := s.forceContradictions.Swap(false)
 		ev, err := s.contradictionsEvent(ctx)
 		if err != nil {
-			if ctx.Err() == nil {
+			// Le même échec, toutes les every, n'est journalisé qu'une fois.
+			if msg := err.Error(); ctx.Err() == nil && msg != lastErr {
 				slog.Warn("contradictions : rafraîchissement impossible, les précédentes restent affichées", "err", err)
+				lastErr = msg
+			}
+			if force {
+				s.forceContradictions.Store(true)
 			}
 			return
 		}
-		if bytes.Equal(ev.data, last) {
+		lastErr = ""
+		if !force && bytes.Equal(ev.data, last) {
 			return
 		}
 		last = ev.data
-		slog.Info("contradictions changées", "octets", len(ev.data))
+		slog.Info("contradictions publiées", "octets", len(ev.data))
 		s.contradictions.publish(ev)
 	}
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
-	refresh()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-		case <-recheck:
+		case <-s.recheck:
 		}
 		refresh()
 	}

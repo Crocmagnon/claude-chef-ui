@@ -271,6 +271,9 @@ func (s *server) boardStream(w http.ResponseWriter, r *http.Request) {
 	defer unsubscribe()
 	contradictions, unsubscribeContradictions := s.contradictions.subscribe()
 	defer unsubscribeContradictions()
+	// Le suivi ne tourne que pour des abonnés : le nouvel arrivant reçoit l'état courant, même vide.
+	s.forceContradictions.Store(true)
+	s.kickContradictions()
 	pinger := st.pingEvery(ctx, cancel, pingInterval)
 	defer pinger.Wait()
 	for {
@@ -307,7 +310,9 @@ type boardEvent struct {
 type broadcaster struct {
 	mu     sync.Mutex
 	latest *boardEvent
-	subs   map[chan boardEvent]struct{}
+	// stateless : publish ne garde rien, un abonné tardif n'est pas servi d'un état périmé.
+	stateless bool
+	subs      map[chan boardEvent]struct{}
 }
 
 func newBroadcaster() *broadcaster {
@@ -330,10 +335,18 @@ func (b *broadcaster) subscribe() (<-chan boardEvent, func()) {
 	}
 }
 
+func (b *broadcaster) subscribers() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.subs)
+}
+
 func (b *broadcaster) publish(ev boardEvent) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.latest = &ev
+	if !b.stateless {
+		b.latest = &ev
+	}
 	for ch := range b.subs {
 		// Seul publish envoie, sous le verrou : après la vidange, la place est libre.
 		select {

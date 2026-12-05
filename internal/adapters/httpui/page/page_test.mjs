@@ -2184,6 +2184,10 @@ test("backlog : un événement hors contrat garde les contradictions déjà reç
   p.board.on.contradictions({ data: "pas du json" });
   p.board.on.contradictions({ data: '{"items":null}' });
   p.board.on.contradictions({ data: '{"error":"x"}' });
+  p.board.on.contradictions({ data: '{"items":{"a":null}}' });
+  p.board.on.contradictions({ data: '{"items":{"a":[null]}}' });
+  p.board.on.contradictions({ data: '{"items":{"a":"texte"}}' });
+  p.board.on.contradictions({ data: '{"items":[]}' });
   assert.deepEqual(texts(descendants(p.byId["backlog-body"], "k-contra")), ["PR fusionnée"]);
 });
 

@@ -2812,6 +2812,12 @@ function renderBoardProblem() {
   $("board").classList.toggle("stale", Boolean(boardProblem && board));
 }
 
+// Chaque carte porte une liste d'objets (ou de chaînes) non nuls : le rendu lit kind et text.
+function contradictionsShapeOk(body) {
+  if (!body || !body.items || typeof body.items !== "object" || Array.isArray(body.items)) return false;
+  return Object.values(body.items).every((cs) => Array.isArray(cs) && cs.every((c) => c !== null && (typeof c === "object" || typeof c === "string")));
+}
+
 function openBoard() {
   const es = new EventSource(withKey("/api/board/stream"));
   boardSource = es;
@@ -2862,7 +2868,7 @@ function openBoard() {
     if (boardSource !== es) return;
     let body;
     try { body = JSON.parse(e.data); } catch (_) { return; }
-    if (!body || !body.items || typeof body.items !== "object") return;
+    if (!contradictionsShapeOk(body)) return;
     if (JSON.stringify(body.items) === JSON.stringify(contradictions)) return;
     contradictions = body.items;
     renderBacklog();

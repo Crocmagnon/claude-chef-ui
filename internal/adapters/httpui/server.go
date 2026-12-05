@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
@@ -58,6 +59,9 @@ type server struct {
 	boards      *broadcaster
 	// contradictions : le dernier calcul des contradictions, poussé sur le flux du tableau.
 	contradictions *broadcaster
+	recheck        chan struct{}
+	// forceContradictions : le prochain calcul publie même sans changement (un abonné arrive).
+	forceContradictions atomic.Bool
 
 	mu              sync.Mutex
 	subagentsFailed map[sessions.SessionID]bool // sessions dont l'échec de Running est déjà journalisé
@@ -100,15 +104,11 @@ func New(ctx context.Context, d Deps) http.Handler {
 	if s.board != nil {
 		s.boards = newBroadcaster()
 		s.contradictions = newBroadcaster()
+		s.contradictions.stateless = true
 		every := cmp.Or(d.ContradictionsEvery, defaultContradictionsEvery)
-		recheck := make(chan struct{}, 1)
-		go s.boards.run(ctx, s.board, func() {
-			select {
-			case recheck <- struct{}{}:
-			default:
-			}
-		})
-		go s.watchContradictions(ctx, every, recheck)
+		s.recheck = make(chan struct{}, 1)
+		go s.boards.run(ctx, s.board, s.kickContradictions)
+		go s.watchContradictions(ctx, every)
 		mux.HandleFunc("GET /api/board", s.boardSnapshot)
 		mux.HandleFunc("GET /api/board/stream", s.boardStream)
 		if s.items != nil {
