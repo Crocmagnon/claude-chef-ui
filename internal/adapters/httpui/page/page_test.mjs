@@ -2880,7 +2880,7 @@ test("backlog : « Tous les projets » met « En attente » une fois par projet 
 test("backlog : la carte montre son attente et son échéance, en alerte une fois atteinte", () => {
   const p = backlogPage([
     item("w", "ready", { waiting: "réception de la X4 Pro", due: "2099-12-07" }), item("old", "ready", { due: "2026-01-02" }), item("n", "ready"),
-  ]);
+  ], {}, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}' } });
   assert.deepEqual(texts(descendants(cardOf(p, "w"), "k-wait")), ["En attente : réception de la X4 Pro"]);
   const due = (id) => descendants(cardOf(p, id), "due");
   assert.deepEqual(texts(due("w")), ["07/12"]);
@@ -2904,7 +2904,7 @@ test("backlog : la poignée seulement sur les cartes sans échéance ni attente,
     item("v2", "validate", { rank: 3 }), item("v3", "validate", { rank: 4 }),
     item("r1", "ready", { rank: 1 }), item("rw", "ready", { rank: 2, waiting: "x" }),
     item("t1", "trial", { rank: 1, assignee: "w" }), item("td", "trial", { rank: 2, assignee: "w", due: "2099-12-07" }),
-  ]);
+  ], {}, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}' } });
   for (const id of ["v1", "v2", "v3"]) assert.ok(grip(p, id), id);
   // Une datée ou en attente n'a pas de poignée ; une carte libre seule de sa colonne non plus.
   for (const id of ["vd", "r1", "rw", "t1", "td"]) assert.equal(grip(p, id), undefined, id);
@@ -2961,7 +2961,7 @@ test("backlog : ↑ et ↓ seulement sur une carte prête sans échéance ni att
   const p = backlogPage([
     item("r1", "ready", { rank: 1 }), item("d", "ready", { rank: 2, due: "2099-12-07" }), item("r2", "ready", { rank: 3 }),
     item("w", "ready", { rank: 4, waiting: "x" }), item("r3", "ready", { rank: 6 }),
-  ]);
+  ], {}, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}' } });
   assert.deepEqual(actsOf(cardOf(p, "d")), ["Reprendre"]);
   assert.deepEqual(actsOf(cardOf(p, "w")), ["Reprendre"]);
   assert.deepEqual(actsOf(cardOf(p, "r1")), ["↓", "Reprendre"]);

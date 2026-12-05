@@ -7,6 +7,10 @@
   (`POST /api/board/items/<id>/edit`). Entrée dans le titre ou Ctrl+Entrée dans le texte
   enregistrent, Échap annule. Le détail est désormais présent sur toutes les cartes, même sans
   texte.
+- Kanban : dans chaque colonne sauf « Fait », les cartes en attente forment en bas un sous-groupe
+  « En attente (N) », replié par défaut ; un clic le déplie, et ce choix est gardé par colonne dans
+  le navigateur. Une carte en attente dont l'échéance est atteinte n'est pas repliée : elle reste en
+  tête avec son alerte.
 
 ## v0.7.0 - 2026-12-05
 
