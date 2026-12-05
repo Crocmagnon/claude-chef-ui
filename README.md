@@ -70,7 +70,7 @@ Le serveur lit aussi le tableau du chef dans une base SQLite, sans jamais la cr�
 `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/board.db`. Une base absente ou illisible ne
 l'empêche pas de démarrer : il la rouvre dès qu'elle devient lisible.
 
-- `GET /api/board` : le tableau en JSON (points ouverts, sessions, ressources, plus tard, notes,
+- `GET /api/board` : le tableau en JSON (points ouverts, sessions, ressources, notes,
   faits, consignes, projets, `chef`, `readAt`) ; 502 avec `{"error": …}` si la base est illisible.
 - `GET /api/board/stream` : SSE, `event: board` (le tableau entier) ou `event: error` à
   l'ouverture puis à chaque changement (base sondée chaque seconde), `: ping` toutes les 15 s.
@@ -98,11 +98,11 @@ chef-board list points --open --json
 ```
 
 Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|priority|edit`,
-`session set|rm`, `resource set|rm`, `later add|edit|rm`, `note set|rm`, `done add`,
+`session set|rm`, `resource set|rm`, `note set|rm`, `done add`,
 `rule set|rm`, `project set|rm`, `friction add|rm|import`, `item add|set|move|pr add|rank|rm`, `chef set`, puis `list <collection>
 [--open] [--today] [--json]`, `get <collection> <id> [--json]` et `import <export.json>`
 (`import -` lit l'export sur l'entrée standard). Les collections : `points`, `sessions`,
-`resources`, `later`, `notes`, `done`, `rules`, `projects`, `frictions`, `items`, `chef`.
+`resources`, `notes`, `done`, `rules`, `projects`, `frictions`, `items`, `chef`.
 
 - Les options non données ne changent rien (fusion) ; les dates sont posées par la CLI.
 - Un texte libre donné `-` (`--context -`, `--text -`…) se lit sur l'entrée standard, un seul par

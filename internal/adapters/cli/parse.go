@@ -15,7 +15,7 @@ import (
 // Command est une ligne de commande lue et vérifiée dans sa forme ; les valeurs, elles, sont
 // validées par le domaine.
 type Command struct {
-	// Object : point, session, resource, later, note, done, rule, project, friction, item, chef,
+	// Object : point, session, resource, note, done, rule, project, friction, item, chef,
 	// list, get ou import. Verb a deux mots pour les PR d'une carte : "pr add".
 	Object, Verb string
 	ID           string
@@ -65,7 +65,11 @@ const byItems = "les cartes du backlog les remplacent : chef-board item add|move
 const stepsRemoved = "project step est retiré : les cartes du backlog remplacent les étapes de projet " +
 	"(chef-board item add|move|set|rm…, chef-board list items --project <projet>)"
 
-var collections = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects",
+// laterRemoved est le message de later, list later, get later et d'un import qui en porte.
+const laterRemoved = "« Plus tard » est retiré : ses entrées sont des cartes du backlog " +
+	"(chef-board item add|set <id> --waiting … --due AAAA-MM-JJ, chef-board list items --due)"
+
+var collections = []string{"points", "sessions", "resources", "notes", "done", "rules", "projects",
 	"frictions", "items", "chef"}
 
 var specs = map[string]spec{
@@ -100,18 +104,6 @@ var specs = map[string]spec{
 		values: []string{"name", "holder", "queue", "note"},
 	},
 	"resource rm": {usage: "resource rm <id>", args: []string{"id"}},
-	"later add": {
-		usage:    "later add <id> --kind <commitment|idea> --title … [--text …] [--when …] [--due AAAA-MM-JJ] [--project …]",
-		args:     []string{"id"},
-		values:   []string{"kind", "title", "text", "when", "due", "project"},
-		required: []string{"kind", "title"},
-	},
-	"later edit": {
-		usage:  "later edit <id> [--kind …] [--title …] [--text …] [--when …] [--due AAAA-MM-JJ] [--project …]",
-		args:   []string{"id"},
-		values: []string{"kind", "title", "text", "when", "due", "project"},
-	},
-	"later rm": {usage: "later rm <id>", args: []string{"id"}},
 	"note set": {
 		usage:  "note set <id> [--title …] [--text …]",
 		args:   []string{"id"},
@@ -224,6 +216,9 @@ func Usage() string {
 func Parse(args []string) (Command, error) {
 	if len(args) == 0 {
 		return Command{}, errors.New("commande manquante\n" + Usage())
+	}
+	if args[0] == "later" || (len(args) > 1 && (args[0] == "list" || args[0] == "get") && args[1] == "later") {
+		return Command{}, errors.New(laterRemoved)
 	}
 	c := Command{Object: args[0], Values: map[string]string{}}
 	key, rest := c.Object, args[1:]

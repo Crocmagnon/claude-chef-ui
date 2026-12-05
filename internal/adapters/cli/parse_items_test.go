@@ -43,7 +43,7 @@ func TestParseItemCommandsRefuse(t *testing.T) {
 		"option inconnue : --assignee":    {"item", "add", "p-a", "--project", "p", "--title", "T", "--as", "w", "--assignee", "w"},
 		"argument en trop":                {"item", "rm", "p-a", "extra", "--as", "chef"},
 		"--state : état invalide":         {"list", "items", "--state", "fini"},
-		"--project ne vaut que pour list": {"list", "later", "--project", "p"},
+		"--project ne vaut que pour list": {"list", "notes", "--project", "p"},
 		"ne se lit pas sur l'entrée":      {"item", "move", "p-a", "ready", "--as", "w", "--assignee", "-"},
 	} {
 		if _, err := cli.Parse(args); err == nil || !strings.Contains(err.Error(), want) {

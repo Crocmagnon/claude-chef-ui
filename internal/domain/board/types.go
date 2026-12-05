@@ -94,15 +94,6 @@ func ParseSessionState(s string) (SessionState, error) {
 	return SessionState(v), err
 }
 
-type LaterKind string
-
-var laterKinds = []string{"commitment", "idea"}
-
-func ParseLaterKind(s string) (LaterKind, error) {
-	v, err := parseClosed("kind", s, laterKinds)
-	return LaterKind(v), err
-}
-
 func parseClosed(field, s string, allowed []string) (string, error) {
 	if !slices.Contains(allowed, s) {
 		return "", fmt.Errorf("%s invalide : %q (valeurs : %s)", field, s, strings.Join(allowed, ", "))
@@ -193,16 +184,6 @@ type Resource struct {
 	Queue        []string
 	Note         string
 	UpdatedAt    time.Time
-}
-
-type LaterItem struct {
-	ID                   ID
-	Kind                 LaterKind
-	Title                Title
-	Text, When           string
-	Due                  Due
-	Project              string
-	CreatedAt, UpdatedAt time.Time
 }
 
 type Note struct {
@@ -316,7 +297,6 @@ type Snapshot struct {
 	Points    []Point
 	Sessions  []SessionLine
 	Resources []Resource
-	Later     []LaterItem
 	Notes     []Note
 	Done      []DoneItem
 	Rules     []Rule

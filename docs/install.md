@@ -320,7 +320,7 @@ identifiants lisibles (une migration reprise réutilise les mêmes) :
 | En bref et Workers | `sessions` (sa propre ligne : `chef set --session-id`) ; faits durables : `notes` |
 | Consigne de Gabriel | `rules` |
 | Questions ouvertes | `points` (`--as chef`) |
-| Engagements et Idées de chantiers | `later` (`commitment`, `idea`) |
+| Engagements et Idées de chantiers | `items` (`item add … --project`, avec `--waiting` et `--due` pour un engagement) |
 | Ressources exclusives | `resources` |
 | Rappels | `chef set --reminders` |
 | « Fait le AAAA-MM-JJ » | `done add … --at AAAA-MM-JJ` (midi, heure de Paris) |
@@ -338,15 +338,17 @@ collection à l'export, puis supprime l'export. Il faut les outils `claude-artif
 *Cas C (base d'une version plus ancienne)* : après la sauvegarde et l'installation des binaires,
 le premier appel de `chef-board` migre (v0.3.0 : schéma 1 ; v0.4.0 : 3 ; v0.5.0 : 4 ; v0.5.2 : 5 ; v0.5.3 : 6).
 Les lignes de session existantes gardent un rôle vide ; les projets passent de « fait / reste »
-en étapes. Rien d'autre à faire.
+en étapes. Rien d'autre à faire. Seules exceptions : la migration qui retire les étapes de projet
+(schéma 7) et celle qui retire « Plus tard » (schéma 9) refusent une base qui en a encore, sans la
+modifier ; leur message dit quel script de bascule passer d'abord.
 
 ### 6. Contrôler la migration
 
 ```sh
 chef-board list points --open
 chef-board list sessions
-chef-board list later
 chef-board list resources
+chef-board list items
 chef-board list notes
 chef-board list rules
 chef-board list done
@@ -354,8 +356,7 @@ chef-board get chef
 ```
 
 Compare avec `BOARD.md.avant-migration`, section par section. Le chef donne aussi un `title` aux
-entrées de `later`, `notes` et `rules` qui n'en ont pas, et un `project` à chaque entrée de
-`later`.
+entrées de `notes` et `rules` qui n'en ont pas.
 
 ### 7. Frictions
 

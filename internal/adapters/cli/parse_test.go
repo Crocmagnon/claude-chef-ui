@@ -90,7 +90,7 @@ func TestParseStdinOnlyForText(t *testing.T) {
 		{"point", "close", "p", "--as", "-", "--outcome", "fait"},
 		{"session", "set", "w", "--state", "-"},
 		{"session", "set", "w", "--session-id", "-"},
-		{"later", "add", "l", "--kind", "idea", "--title", "T", "--due", "-"},
+		{"item", "add", "i", "--project", "p", "--title", "T", "--due", "-", "--as", "w"},
 		{"done", "add", "d", "--title", "T", "--at", "-"},
 	} {
 		if _, err := cli.Parse(args); err == nil || !strings.Contains(err.Error(), "entrée standard") {
@@ -184,6 +184,26 @@ func TestParseProjectStepRemoved(t *testing.T) {
 		}
 	}
 	if u := cli.Usage(); strings.Contains(u, "project step") || strings.Contains(u, "--next") {
+		t.Errorf("usage avec une commande retirée : %s", u)
+	}
+}
+
+func TestParseLaterRemoved(t *testing.T) {
+	for _, args := range [][]string{
+		{"later"},
+		{"later", "add", "l", "--kind", "idea", "--title", "T"},
+		{"later", "edit", "l", "--title", "T"},
+		{"later", "rm", "l"},
+		{"list", "later"},
+		{"get", "later", "l"},
+	} {
+		_, err := cli.Parse(args)
+		if err == nil || !strings.Contains(err.Error(), "« Plus tard » est retiré") ||
+			!strings.Contains(err.Error(), "chef-board item add|set <id> --waiting … --due AAAA-MM-JJ") {
+			t.Errorf("%v : erreur %v", args, err)
+		}
+	}
+	if u := cli.Usage(); strings.Contains(u, "later") {
 		t.Errorf("usage avec une commande retirée : %s", u)
 	}
 }

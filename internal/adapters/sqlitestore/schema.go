@@ -201,11 +201,30 @@ ALTER TABLE projects DROP COLUMN next;
 ALTER TABLE items ADD COLUMN waiting TEXT NOT NULL DEFAULT '';
 ALTER TABLE items ADD COLUMN due TEXT NOT NULL DEFAULT '';
 `,
+	// Les cartes remplacent « Plus tard » ; guards[9] refuse tant qu'une entrée reste.
+	`
+DROP TABLE later;
+`,
 }
 
 // guards[v] vérifie, avant la migration qui mène à la version v, qu'elle ne perd rien.
 var guards = map[int]func(ctx context.Context, tx *sql.Tx) error{
 	7: refuseWhileStepsRemain,
+	9: refuseWhileLaterRemains,
+}
+
+func refuseWhileLaterRemains(ctx context.Context, tx *sql.Tx) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM later`).Scan(&n); err != nil {
+		return fmt.Errorf("lecture de later : %w", err)
+	}
+	if n > 0 {
+		return fmt.Errorf("entrées restantes dans « Plus tard » : %d ; bascule-les en cartes d'abord : "+
+			"installe d'abord le chef-board d'avant le retrait (go install "+
+			"github.com/Crocmagnon/claude-chef-ui/cmd/chef-board@e1b03c7), puis lance "+
+			"docs/plans/2026-12-05-cartes-attente-migration.sh ; la base n'est pas modifiée", n)
+	}
+	return nil
 }
 
 func refuseWhileStepsRemain(ctx context.Context, tx *sql.Tx) error {
@@ -316,7 +335,7 @@ type table[V any] struct {
 }
 
 // tableNames : les tables du tableau, schema_version exclue.
-var tableNames = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects",
+var tableNames = []string{"points", "sessions", "resources", "notes", "done", "rules", "projects",
 	"frictions", "items", "item_prs", "chef"}
 
 var pointsT = table[board.Point]{
@@ -361,20 +380,6 @@ var resourcesT = table[board.Resource]{
 	scan: func(scan func(...any) error) (r board.Resource, err error) {
 		err = scan(&r.ID, &r.Name, &r.Holder, textList{&r.Queue}, &r.Note, textTime{&r.UpdatedAt})
 		return r, err
-	},
-}
-
-var laterT = table[board.LaterItem]{
-	name:  "later",
-	cols:  []string{"id", "kind", "title", "text", `"when"`, "due", "project", "created_at", "updated_at"},
-	order: "created_at, id",
-	values: func(l board.LaterItem) []any {
-		return []any{l.ID, l.Kind, l.Title, l.Text, l.When, l.Due, l.Project, ts(l.CreatedAt), ts(l.UpdatedAt)}
-	},
-	scan: func(scan func(...any) error) (l board.LaterItem, err error) {
-		err = scan(&l.ID, &l.Kind, &l.Title, &l.Text, &l.When, &l.Due, &l.Project,
-			textTime{&l.CreatedAt}, textTime{&l.UpdatedAt})
-		return l, err
 	},
 }
 

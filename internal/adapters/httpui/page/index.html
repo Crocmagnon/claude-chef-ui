@@ -427,7 +427,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 }
 .copy:hover { border-color: color-mix(in srgb, var(--run) 45%, var(--line)); }
 
-/* Listes : faits, plus tard, consignes, notes */
+/* Listes : faits, consignes, notes */
 .lst { margin: 0; padding: 0; list-style: none; }
 .lst > li { border-top: 1px solid var(--line); font-size: 14px; }
 .lst > li:first-child { border-top: 0; }
@@ -455,31 +455,6 @@ details[open] > summary.entry::before { content: "▾"; }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.grp {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  margin: 14px 0 2px;
-  padding-bottom: 5px;
-  border-bottom: 2px solid color-mix(in srgb, var(--hold) 35%, var(--line));
-  font-size: 14.5px;
-  font-weight: 700;
-}
-button.grp {
-  width: 100%;
-  padding: 0 0 5px;
-  border-width: 0 0 2px;
-  background: none;
-  color: inherit;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-button.grp::before { content: "▸"; color: var(--muted); }
-button.grp[aria-expanded="true"]::before { content: "▾"; }
-div.grp::before { content: "▸"; visibility: hidden; }
-h2 + .grp { margin-top: 0; }
-.grp-name { min-width: 0; overflow-wrap: anywhere; }
 .grp-count {
   padding: 0 8px;
   border-radius: 999px;
@@ -1518,27 +1493,6 @@ function doneToday(done, now) {
   };
 }
 
-const OTHERS = "Autres";
-const LATER_RANK = new Map([["commitment", 1], ["idea", 2]]);
-const laterRank = (it) => (it.due ? 0 : LATER_RANK.get(it.kind) ?? 3);
-
-// Plus tard groupé par projet, groupes par ordre alphabétique, « Autres » (sans projet) en dernier ;
-// dans un groupe : les datées par échéance, puis les engagements, puis les idées.
-function groupLater(items) {
-  const groups = new Map();
-  for (const it of items) {
-    // Un projet nommé « Autres » rejoint le groupe sans projet : deux groupes du même nom
-    // partageraient aussi leur dépli.
-    const k = it.project && it.project !== OTHERS ? it.project : "";
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(it);
-  }
-  const names = [...groups.keys()].filter((k) => k).sort((a, b) => a.localeCompare(b, "fr"));
-  if (groups.has("")) names.push("");
-  const order = (a, b) => laterRank(a) - laterRank(b) || (a.due && b.due ? cmp(a.due, b.due) : 0);
-  return names.map((k) => ({ project: k || OTHERS, items: [...groups.get(k)].sort(order) }));
-}
-
 function headline(openCount) {
   if (openCount === 0) return "Rien ne t'attend";
   if (openCount === 1) return "1 point t'attend";
@@ -1756,40 +1710,6 @@ function projectCard(pr) {
   card.append(head);
   li.append(card);
   return li;
-}
-
-// Un groupe de « Plus tard » replié ne montre que ses entrées dont l'échéance est atteinte
-// (aujourd'hui ou avant, jour de Paris).
-function laterGroup(parent, g, now) {
-  const today = parisDay(new Date(now).toISOString());
-  const reached = (it) => it.due && it.due <= today;
-  const key = "later-group:" + g.project;
-  const row = (it) => entry("later:" + it.id, it.title, [dueChip(it.due), when(it.when)], it.text);
-  const name = [el("span", "grp-name", g.project), el("span", "grp-count", String(g.items.length))];
-  const list = el("ul", "lst");
-  // Tout est échu : rien à déplier.
-  if (g.items.every(reached)) {
-    const head = el("div", "grp");
-    head.append(...name);
-    list.append(...g.items.map(row));
-    parent.append(head, list);
-    return;
-  }
-  const head = el("button", "grp");
-  head.type = "button";
-  head.append(...name);
-  const fill = () => {
-    const open = boardOpen.has(key);
-    head.setAttribute("aria-expanded", String(open));
-    const rows = open ? g.items : g.items.filter(reached);
-    list.replaceChildren(...rows.map(row));
-  };
-  fill();
-  head.addEventListener("click", () => {
-    setOpen(key, !boardOpen.has(key));
-    fill();
-  });
-  parent.append(head, list);
 }
 
 function foldList(title, items, row) {
@@ -2443,11 +2363,6 @@ function boardBody(now) {
     res.append(el("p", "empty-note", "Aucune ressource suivie."));
   }
   right.append(res);
-  const later = section("later", "Plus tard", "par projet");
-  const groups = groupLater(board.later);
-  for (const g of groups) laterGroup(later, g, now);
-  if (!groups.length) later.append(el("p", "empty-note", "Rien de prévu."));
-  right.append(later);
 
   const grid = el("div", "board-grid");
   grid.append(left, right);
@@ -2552,7 +2467,7 @@ let boardProblem = "";
 let boardKey = "";
 const boardKeyOf = (b) => parisDay(new Date().toISOString()) + JSON.stringify({ ...b, readAt: "" });
 
-const COLLECTIONS = ["points", "sessions", "resources", "later", "notes", "done", "rules", "projects", "frictions"];
+const COLLECTIONS = ["points", "sessions", "resources", "notes", "done", "rules", "projects", "frictions"];
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 
 // Ce qui ne va pas dans la forme d'un tableau reçu, ou "" : un objet, des collections qui sont des

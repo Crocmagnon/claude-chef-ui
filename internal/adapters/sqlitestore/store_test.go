@@ -217,9 +217,6 @@ func v1Snapshot(t *testing.T) board.Snapshot {
 			UpdatedAt: at(9)}},
 		Resources: []board.Resource{{ID: "stack", Name: "Pile locale", Holder: "worker-a",
 			Queue: []string{"worker-c", "worker-b"}, Note: "port fixe", UpdatedAt: at(9)}},
-		Later: []board.LaterItem{{ID: "idee-1", Kind: "idea", Title: "Plus tard", Text: "texte",
-			When: "après la phase 2", Due: "2026-12-24", Project: "depot", CreatedAt: at(8),
-			UpdatedAt: at(9)}},
 		Notes: []board.Note{{ID: "n1", Title: "Note", Text: "durable", UpdatedAt: at(9)}},
 		Done:  []board.DoneItem{{ID: "d1", Title: "Fait", Text: "ok", At: at(13), UpdatedAt: at(13)}},
 		Rules: []board.Rule{{ID: "r1", Title: "Consigne", Text: "texte", Given: "le 04/12",
@@ -242,7 +239,7 @@ func putV1(tx board.Tx, snap board.Snapshot) error {
 	return errors.Join(
 		tx.PutPoint(snap.Points[0]), tx.PutPoint(snap.Points[1]),
 		putV1Session(tx, snap.Sessions[0]), tx.PutResource(snap.Resources[0]),
-		tx.PutLater(snap.Later[0]), tx.PutNote(snap.Notes[0]), tx.PutDone(snap.Done[0]),
+		tx.PutNote(snap.Notes[0]), tx.PutDone(snap.Done[0]),
 		tx.PutRule(snap.Rules[0]), tx.PutChef(snap.Chef),
 	)
 }
@@ -300,10 +297,6 @@ func toUTC(s *board.Snapshot) {
 	}
 	for i := range s.Resources {
 		u(&s.Resources[i].UpdatedAt)
-	}
-	for i := range s.Later {
-		u(&s.Later[i].CreatedAt)
-		u(&s.Later[i].UpdatedAt)
 	}
 	for i := range s.Notes {
 		u(&s.Notes[i].UpdatedAt)
@@ -932,5 +925,86 @@ func testStaleWAL(t *testing.T, path string, closeOld func() error) {
 	var check string
 	if err := again.db.QueryRow(`PRAGMA integrity_check`).Scan(&check); err != nil || check != "ok" {
 		t.Errorf("integrity_check : %q, %v", check, err)
+	}
+}
+
+// writeV8Base écrit une base en version 8, la dernière avec la table later, et n entrées « Plus
+// tard ».
+func writeV8Base(t *testing.T, path string, n int) {
+	t.Helper()
+	writeOldBase(t, path, 8, func(tx board.Tx) error {
+		var err error
+		for i := range n {
+			_, e := tx.(txn).tx.Exec(`INSERT INTO later (id, kind, title, text, "when", due, project, created_at, updated_at)
+				VALUES (?, 'idea', 'Idée', '', '', '', '', '2026-12-05T10:00:00Z', '2026-12-05T10:00:00Z')`,
+				fmt.Sprintf("l%d", i+1))
+			err = errors.Join(err, e)
+		}
+		return err
+	})
+}
+
+// Vide, la table later disparaît à la migration 9.
+func TestMigrateV8DropsEmptyLater(t *testing.T) {
+	path := tempPath(t)
+	writeV8Base(t, path, 0)
+	s := openMigrated(t, path, board.Snapshot{})
+	if tableExists(t, s, "later") {
+		t.Error("la table later est restée")
+	}
+}
+
+// Une seule entrée « Plus tard » refuse la migration 9 : la base reste en version 8, entrée
+// comprise, et l'erreur renvoie au script de bascule.
+func TestMigrateV8RefusesWhileLaterRemains(t *testing.T) {
+	path := tempPath(t)
+	writeV8Base(t, path, 1)
+	_, err := Open(path)
+	if err == nil {
+		t.Fatal("base avec une entrée later migrée sans erreur")
+	}
+	for _, want := range []string{"version 9 refusée", "entrées restantes dans « Plus tard » : 1",
+		"docs/plans/2026-12-05-cartes-attente-migration.sh", "cmd/chef-board@e1b03c7"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("erreur %q sans %q", err, want)
+		}
+	}
+	s, err := connect(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if v, err := readVersion(context.Background(), s.db); err != nil || v != 8 {
+		t.Errorf("version %d, %v ; want 8", v, err)
+	}
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM later`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("entrées restantes : %d, %v ; want 1", n, err)
+	}
+}
+
+// Une base plus ancienne passe la migration 8 puis bute sur la garde 9 : la transaction entière
+// est annulée, la base reste dans sa version.
+func TestMigrateV7RefusesWhileLaterRemains(t *testing.T) {
+	path := tempPath(t)
+	writeOldBase(t, path, 7, func(tx board.Tx) error {
+		_, err := tx.(txn).tx.Exec(`INSERT INTO later (id, kind, title, text, "when", due, project, created_at, updated_at)
+			VALUES ('l1', 'idea', 'Idée', '', '', '', '', '2026-12-05T10:00:00Z', '2026-12-05T10:00:00Z')`)
+		return err
+	})
+	if _, err := Open(path); err == nil || !strings.Contains(err.Error(), "version 9 refusée") {
+		t.Fatalf("erreur %v, want le refus de la version 9", err)
+	}
+	s, err := connect(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if v, err := readVersion(context.Background(), s.db); err != nil || v != 7 {
+		t.Errorf("version %d, %v ; want 7", v, err)
+	}
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('items') WHERE name = 'waiting'`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("colonne waiting : %d, %v ; want la migration 8 annulée", n, err)
 	}
 }

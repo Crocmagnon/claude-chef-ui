@@ -21,20 +21,35 @@ func readExport(t *testing.T, s string) (board.Snapshot, cli.ImportReport) {
 
 func TestImportReportsUnknownFields(t *testing.T) {
 	snap, rep := readExport(t, `{
-		"later": [{"id": "x", "data": {"kind": "idea", "title": "Une idée", "foo": 1}}],
+		"notes": [{"id": "x", "data": {"title": "Une note", "foo": 1}}],
 		"meta": [{"id": "chef", "data": {"word": "Bonjour", "pageSha256": "abc"}}]
 	}`)
-	if !slices.Equal(rep.Unknown, []string{"later/x.foo", "meta/chef.pageSha256"}) {
+	if !slices.Equal(rep.Unknown, []string{"meta/chef.pageSha256", "notes/x.foo"}) {
 		t.Errorf("inconnus : %v", rep.Unknown)
 	}
 	if len(rep.Invalid) != 0 {
 		t.Errorf("invalides : %v", rep.Invalid)
 	}
-	if len(snap.Later) != 1 || snap.Later[0].Title != "Une idée" || snap.Chef.Word != "Bonjour" {
+	if len(snap.Notes) != 1 || snap.Notes[0].Title != "Une note" || snap.Chef.Word != "Bonjour" {
 		t.Errorf("instantané : %+v", snap)
 	}
-	if rep.Counts["later"] != 1 || rep.Counts["meta"] != 1 {
+	if rep.Counts["notes"] != 1 || rep.Counts["meta"] != 1 {
 		t.Errorf("comptes : %v", rep.Counts)
+	}
+}
+
+// Une clé later non vide refuse tout l'import ; vide, elle est ignorée.
+func TestImportRefusesLater(t *testing.T) {
+	_, _, err := cli.ReadExport(strings.NewReader(`{"later": [{"id": "x", "data": {"kind": "idea", "title": "T"}}]}`))
+	if err == nil || !strings.Contains(err.Error(), "« Plus tard » est retiré") {
+		t.Errorf("erreur %v", err)
+	}
+	_, rep := readExport(t, `{"later": [], "notes": [{"id": "n", "data": {"title": "T"}}]}`)
+	if len(rep.Invalid) != 0 {
+		t.Errorf("invalides : %v", rep.Invalid)
+	}
+	if _, found := rep.Counts["later"]; found {
+		t.Errorf("later compté dans le rapport : %v", rep.Counts)
 	}
 }
 
@@ -55,14 +70,14 @@ func TestImportDerivesMissingTitle(t *testing.T) {
 
 func TestImportInvalidListsAll(t *testing.T) {
 	_, rep := readExport(t, `{
-		"later": [{"id": "z", "data": {"kind": "idea"}}],
+		"notes": [{"id": "z", "data": {}}],
 		"points": [{"id": "p", "data": {"kind": "demande", "title": "T"}}],
 		"done": [{"id": "d", "data": {"title": "Fait", "at": "2026-12-04"}}]
 	}`)
 	if len(rep.Invalid) != 2 {
 		t.Fatalf("invalides : %v", rep.Invalid)
 	}
-	if !strings.HasPrefix(rep.Invalid[0], "later/z") || !strings.Contains(rep.Invalid[0], "titre et texte absents") ||
+	if !strings.HasPrefix(rep.Invalid[0], "notes/z") || !strings.Contains(rep.Invalid[0], "titre et texte absents") ||
 		!strings.HasPrefix(rep.Invalid[1], "points/p") || !strings.Contains(rep.Invalid[1], "demande") {
 		t.Errorf("invalides : %v", rep.Invalid)
 	}

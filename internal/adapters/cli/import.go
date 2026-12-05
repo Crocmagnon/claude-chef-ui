@@ -17,12 +17,12 @@ import (
 // ImportReport dit ce que l'import a lu de l'export, et ce qu'il n'a pas versé tel quel.
 type ImportReport struct {
 	Counts map[string]int // entrées par collection de l'export
-	// Unknown : champs ou collections non versés ("later/x.foo").
+	// Unknown : champs ou collections non versés ("notes/x.foo").
 	Unknown []string
 	// Derived : champs tirés d'un autre champ (titre depuis le texte "notes/y.title", déployé
 	// dans la note "resources/r.deployed").
 	Derived []string
-	// Invalid : entrées refusées ("later/z : titre et texte absents") ; non vide, rien n'est importé.
+	// Invalid : entrées refusées ("notes/z : titre et texte absents") ; non vide, rien n'est importé.
 	Invalid []string
 }
 
@@ -63,6 +63,12 @@ func ReadExport(r io.Reader) (board.Snapshot, ImportReport, error) {
 		var entries []json.RawMessage
 		if err := json.Unmarshal(list, &entries); err != nil {
 			return refuse("export illisible : %s : liste d'entrées attendue (%s)", coll, exportShape)
+		}
+		if coll == "later" {
+			if len(entries) > 0 {
+				return refuse("import refusé, rien n'est écrit : %s", laterRemoved)
+			}
+			continue
 		}
 		rep.Counts[coll] = len(entries)
 		ids := map[string]bool{}
@@ -105,8 +111,6 @@ func ReadExport(r io.Reader) (board.Snapshot, ImportReport, error) {
 				e.add(func() { snap.Sessions = append(snap.Sessions, e.session()) })
 			case "resources":
 				e.add(func() { snap.Resources = append(snap.Resources, e.resource()) })
-			case "later":
-				e.add(func() { snap.Later = append(snap.Later, e.later()) })
 			case "notes":
 				e.add(func() { snap.Notes = append(snap.Notes, e.note()) })
 			case "done":
@@ -416,19 +420,6 @@ func (e *entry) resource() board.Resource {
 		e.rep.Derived = append(e.rep.Derived, e.path+".deployed")
 	}
 	return r
-}
-
-func (e *entry) later() board.LaterItem {
-	l := board.LaterItem{
-		ID: e.id(), Text: e.str("text"), When: e.str("when"), Project: e.str("project"),
-		CreatedAt: e.date("createdAt"), UpdatedAt: e.date("updatedAt"),
-	}
-	kind, err := board.ParseLaterKind(e.str("kind"))
-	e.check(err)
-	due, err := board.ParseDue(e.str("due"))
-	e.check(err)
-	l.Kind, l.Due, l.Title = kind, due, e.title(l.Text)
-	return l
 }
 
 func (e *entry) note() board.Note {

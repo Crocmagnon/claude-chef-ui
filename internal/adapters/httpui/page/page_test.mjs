@@ -1142,7 +1142,7 @@ test("tableau : le flux donne le nombre de points ouverts dans la pastille", asy
   const p = page([ok("[]")]);
   await p.tick();
   assert.equal(p.byId["board-badge"].hidden, true);
-  const board = { points: [{ id: "a", open: true }, { id: "b", open: true }], sessions: [], resources: [], later: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:00Z" };
+  const board = { points: [{ id: "a", open: true }, { id: "b", open: true }], sessions: [], resources: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:00Z" };
   p.board.on.board({ data: JSON.stringify(board) });
   assert.equal(p.byId["board-badge"].hidden, false);
   assert.equal(p.byId["board-badge"].textContent, "2");
@@ -1153,7 +1153,7 @@ test("tableau : le flux donne le nombre de points ouverts dans la pastille", asy
 test("tableau : le favicon porte le nombre de points ouverts, rien quand il n'y en a pas", async () => {
   const p = page([ok("[]")]);
   await p.tick();
-  const board = (points) => ({ data: JSON.stringify({ points, sessions: [], resources: [], later: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
+  const board = (points) => ({ data: JSON.stringify({ points, sessions: [], resources: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
   p.board.on.board(board([{ id: "a", open: true }, { id: "b", open: true }, { id: "c", open: false }]));
   assert.equal(p.byId.favicon.href, "/favicon.svg?n=2");
   let sets = 0;
@@ -1169,7 +1169,7 @@ test("tableau : le favicon porte le nombre de points ouverts, rien quand il n'y 
 test("tableau : un événement qui ne change pas les cartes ne les reconstruit pas (focus gardé)", async () => {
   const p = page([ok(`[${live}]`)]);
   await p.tick();
-  const board = (points, now) => ({ data: JSON.stringify({ points, sessions: [{ name: "x", state: "run", now, updatedAt: "2026-01-01T00:00:00Z" }], resources: [], later: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
+  const board = (points, now) => ({ data: JSON.stringify({ points, sessions: [{ name: "x", state: "run", now, updatedAt: "2026-01-01T00:00:00Z" }], resources: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
   p.board.on.board(board([], "a"));
   const card = p.byId.live.children[0];
   const [ageOfNow] = descendants(card, "age");
@@ -1245,36 +1245,6 @@ test("tableau : doneToday compte le jour de Paris, plus récents d'abord", () =>
   assert.deepEqual(ids(doneToday(done, Date.parse(MIDNIGHT)).today), ["z", "x"]);
 });
 
-test("tableau : groupLater, groupes alphabétiques, Autres en dernier, datées puis engagements puis idées", () => {
-  const groupLater = fns().get("groupLater");
-  const items = [
-    { id: "i1", kind: "idea", project: "Vue web" },
-    { id: "o1", kind: "idea" },
-    { id: "c1", kind: "commitment", project: "Vue web" },
-    { id: "d2", kind: "idea", project: "Vue web", due: "2026-12-20" },
-    { id: "l1", kind: "commitment", project: "Liseuses" },
-    { id: "d1", kind: "commitment", project: "Vue web", due: "2026-12-08" },
-    { id: "e1", kind: "idea", project: "Établi" },
-    { id: "o2", kind: "commitment", due: "2026-12-07" },
-  ];
-  const got = groupLater(items);
-  assert.deepEqual(plain(got.map((g) => g.project)), ["Établi", "Liseuses", "Vue web", "Autres"]);
-  assert.deepEqual(ids(got[2].items), ["d1", "d2", "c1", "i1"]);
-  assert.deepEqual(ids(got[3].items), ["o2", "o1"]);
-  assert.deepEqual(plain(groupLater([])), []);
-});
-
-test("tableau : groupLater, un projet nommé « Autres » rejoint le groupe sans projet", () => {
-  const groupLater = fns().get("groupLater");
-  const got = groupLater([
-    { id: "a", kind: "idea", project: "Autres" },
-    { id: "b", kind: "commitment" },
-    { id: "c", kind: "idea", project: "Zinc" },
-  ]);
-  assert.deepEqual(plain(got.map((g) => g.project)), ["Zinc", "Autres"]);
-  assert.deepEqual(ids(got[1].items), ["b", "a"]);
-});
-
 test("tableau : headline", () => {
   const headline = fns().get("headline");
   assert.equal(headline(0), "Rien ne t'attend");
@@ -1290,7 +1260,7 @@ test("tableau : counters", () => {
   assert.deepEqual(plain(counters(cards, done, MIDNIGHT)), { sessions: 5, travaillent: 2, attendent: 1, faitsAujourdhui: 1 });
 });
 
-// Un tableau inventé : 2 points, 7 faits aujourd'hui (5 décembre à Paris), un groupe de 4 « plus tard ».
+// Un tableau inventé : 2 points, 7 faits aujourd'hui (5 décembre à Paris).
 const NOW5 = Date.parse("2026-12-05T15:00:00+01:00");
 const at5 = (h) => new Date(Date.parse("2026-12-05T00:00:00+01:00") + h * 3600e3).toISOString();
 const CHECKED = new Date(Date.now() - 4 * 60000).toISOString();
@@ -1302,11 +1272,6 @@ const sampleBoard = () => ({
   sessions: [], resources: [
     { id: "r1", name: "Banc d'essai", holder: "atelier", queue: ["jardin"], note: "Voir https://exemple.org/banc." },
     { id: "r2", name: "Imprimante" },
-  ],
-  later: [
-    ...[1, 2, 3].map((i) => ({ id: "l" + i, kind: "idea", title: "Idée " + i, project: "Cuisine" })),
-    { id: "l4", kind: "commitment", title: "Daté", due: "2026-12-10", project: "Cuisine" },
-    { id: "l5", kind: "commitment", title: "Échu", due: "2026-12-05", project: "Cuisine" },
   ],
   notes: [{ id: "n1", title: "Une note", text: "texte" }],
   done: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ id: "f" + i, title: "Fait " + i, at: at5(i) })),
@@ -1415,68 +1380,10 @@ test("tableau : Fait aujourd'hui montre 5 faits puis « Voir les 2 autres »", (
   assert.equal(descendants(again, "title").length, 7);
 });
 
-test("tableau : Plus tard, chaque groupe replié ne montre que ses échéances atteintes", () => {
-  const p = boardPage();
-  const [sec] = descendants(p.byId["board-body"], "later");
-  assert.deepEqual(texts(descendants(sec, "grp-name")), ["Cuisine"]);
-  assert.deepEqual(texts(descendants(sec, "grp-count")), ["5"]);
-  // Échue le jour même (Paris) : visible ; datée à venir : cachée.
-  assert.deepEqual(texts(descendants(sec, "title")), ["Échu"]);
-  const [head] = descendants(sec, "grp");
-  assert.equal(head.tagName, "button");
-  assert.equal(head.attrs["aria-expanded"], "false");
-  head.listeners.click();
-  assert.equal(head.attrs["aria-expanded"], "true");
-  assert.deepEqual(texts(descendants(sec, "title")), ["Échu", "Daté", "Idée 1", "Idée 2", "Idée 3"]);
-  // Un nouveau tableau garde le groupe déplié.
-  p.board.on.board({ data: JSON.stringify(sampleBoard()) });
-  p.get("renderBoard")(NOW5);
-  const [again] = descendants(p.byId["board-body"], "later");
-  assert.equal(descendants(again, "title").length, 5);
-});
-
-const laterOnly = (later) => {
-  const p = page([ok("[]")]);
-  const b = sampleBoard();
-  b.later = later;
-  p.board.on.board({ data: JSON.stringify(b) });
-  p.get("renderBoard")(NOW5);
-  const [sec] = descendants(p.byId["board-body"], "later");
-  return sec;
-};
-
-test("tableau : un groupe de Plus tard daté à venir est replié comme les autres", () => {
-  const sec = laterOnly([{ id: "d1", kind: "commitment", title: "À venir", due: "2026-12-06", project: "Jardin" }]);
-  const [head] = descendants(sec, "grp");
-  assert.equal(head.tagName, "button");
-  assert.deepEqual(texts(descendants(sec, "title")), []);
-});
-
-test("tableau : Plus tard, l'échéance suit le jour de Paris, pas le jour UTC", () => {
-  const p = page([ok("[]")]);
-  const b = sampleBoard();
-  b.later = [
-    { id: "d1", kind: "commitment", title: "Demain à Paris", due: "2026-12-06", project: "Jardin" },
-    { id: "i1", kind: "idea", title: "Idée", project: "Jardin" },
-  ];
-  p.board.on.board({ data: JSON.stringify(b) });
-  // 23:30Z le 05 : déjà le 06 à Paris.
-  p.get("renderBoard")(Date.parse("2026-12-05T23:30:00Z"));
-  const [sec] = descendants(p.byId["board-body"], "later");
-  assert.deepEqual(texts(descendants(sec, "title")), ["Demain à Paris"]);
-});
-
-test("tableau : un groupe de Plus tard tout échu n'a rien à déplier", () => {
-  const sec = laterOnly([{ id: "d1", kind: "commitment", title: "En retard", due: "2026-12-01", project: "Jardin" }]);
-  const [head] = descendants(sec, "grp");
-  assert.equal(head.tagName, "div");
-  assert.deepEqual(texts(descendants(sec, "title")), ["En retard"]);
-});
-
-test("tableau : Ressources exclusives toujours visibles, au-dessus de Plus tard", () => {
+test("tableau : Ressources exclusives toujours visibles, seules sous Projets", () => {
   const p = boardPage();
   const col = descendants(p.byId["board-body"], "col")[1];
-  assert.deepEqual(plain(col.children.map((c) => c.className)), ["pane resources", "pane later"]);
+  assert.deepEqual(plain(col.children.map((c) => c.className)), ["pane resources"]);
   const [sec] = descendants(col, "resources");
   assert.equal(sec.children[0].textContent, "Ressources exclusives");
 });
@@ -1498,7 +1405,7 @@ const sampleProjects = () => [
 test("tableau : Projets en tête de la colonne de droite, le plus récent d'abord", () => {
   const p = projectsPage(sampleProjects());
   const col = descendants(p.byId["board-body"], "col")[1];
-  assert.deepEqual(plain(col.children.map((c) => c.className)), ["pane projects", "pane resources", "pane later"]);
+  assert.deepEqual(plain(col.children.map((c) => c.className)), ["pane projects", "pane resources"]);
   const [sec] = descendants(col, "projects");
   assert.equal(sec.children[0].textContent, "Projets");
   assert.deepEqual(texts(descendants(sec, "proj-title")), ["Vue web du chef", "Liseuse"]);
@@ -1552,7 +1459,7 @@ test("tableau : sans ressource, le bloc reste et le dit, comme l'artifact", () =
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), resources: [] }) });
   p.get("renderBoard")(NOW5);
   const col = descendants(p.byId["board-body"], "col")[1];
-  assert.deepEqual(plain(col.children.map((c) => c.className)), ["pane resources", "pane later"]);
+  assert.deepEqual(plain(col.children.map((c) => c.className)), ["pane resources"]);
   const [sec] = descendants(col, "resources");
   assert.deepEqual(texts(descendants(sec, "empty-note")), ["Aucune ressource suivie."]);
 });
@@ -1660,7 +1567,6 @@ test("tableau : des dates absentes ou illisibles n'affichent rien et ne cassent 
   const b = sampleBoard();
   b.points = [{ id: "p", title: "Sans date", open: true }, { id: "q", title: "Date folle", open: true, createdAt: "n'importe" }];
   b.done = [{ id: "d1", title: "Sans at" }, { id: "d2", title: "At fou", at: "xx" }];
-  b.later = [{ id: "l", title: "Échéance folle", due: "bientôt", createdAt: "?" }];
   b.chef = { word: "Mot", wordAt: "??", checkedAt: "" };
   b.rules = [{ id: "r", title: "R" }];
   p.board.on.board({ data: JSON.stringify(b) });
@@ -1673,7 +1579,7 @@ test("tableau : des dates absentes ou illisibles n'affichent rien et ne cassent 
 
 test("tableau : vide", () => {
   const p = page([ok("[]")]);
-  p.board.on.board({ data: JSON.stringify({ points: [], sessions: [], resources: [], later: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "" }) });
+  p.board.on.board({ data: JSON.stringify({ points: [], sessions: [], resources: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "" }) });
   assert.equal(p.byId["board-title"].textContent, "Rien ne t'attend");
   assert.equal(p.byId["board-word"].textContent, "");
 });
@@ -1741,9 +1647,9 @@ test("tableau : un tableau hors contrat est refusé, le précédent reste, le ba
   }
   // Sans tableau précédent, rien n'est rendu et la liste des sessions vit.
   const q = page([ok("[]")]);
-  q.board.on.board({ data: JSON.stringify({ ...sampleBoard(), later: 3 }) });
+  q.board.on.board({ data: JSON.stringify({ ...sampleBoard(), notes: 3 }) });
   assert.equal(q.get("board"), null);
-  assert.match(banner(q), /later/);
+  assert.match(banner(q), /notes/);
 });
 
 test("tableau : un champ de type inattendu qui casse le rendu remet le tableau précédent et le dit", () => {

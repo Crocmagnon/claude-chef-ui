@@ -26,10 +26,6 @@ type Tx interface {
 	PutResource(Resource) error
 	DeleteResource(ID) (bool, error)
 
-	Later(ID) (LaterItem, bool, error)
-	PutLater(LaterItem) error
-	DeleteLater(ID) (bool, error)
-
 	Note(ID) (Note, bool, error)
 	PutNote(Note) error
 	DeleteNote(ID) (bool, error)
