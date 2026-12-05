@@ -107,7 +107,11 @@ func (s *server) write(w http.ResponseWriter, r *http.Request, what string, id b
 	}
 	if err := fn(r.Context()); err != nil {
 		code := writeStatus(err)
-		log.Warn("écriture refusée par le domaine", "statut", code, "err", err)
+		if code == http.StatusInternalServerError {
+			log.Error("écriture en échec", "statut", code, "err", err)
+		} else {
+			log.Warn("écriture refusée par le domaine", "statut", code, "err", err)
+		}
 		writeJSON(w, code, map[string]string{"error": err.Error()})
 		return
 	}
@@ -126,8 +130,11 @@ func writeStatus(err error) int {
 		return http.StatusForbidden
 	case errors.Is(err, board.ErrTransition), errors.Is(err, board.ErrExists):
 		return http.StatusConflict
+	case errors.Is(err, board.ErrInvalid):
+		return http.StatusBadRequest
 	}
-	return http.StatusBadRequest
+	// La base elle-même (occupée, E/S) : pas la faute de la requête.
+	return http.StatusInternalServerError
 }
 
 // slug rend le titre en minuscules ASCII, mots joints par des tirets, accents français retirés ; « idee »

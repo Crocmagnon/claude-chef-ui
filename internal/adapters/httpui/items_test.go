@@ -178,7 +178,8 @@ func TestItemWriteDomainErrors(t *testing.T) {
 		{fmt.Errorf("carte web-a : à faire par Gabriel : %w", board.ErrForbidden), http.StatusForbidden},
 		{fmt.Errorf("carte web-a : %w", board.ErrNotFound), http.StatusNotFound},
 		{fmt.Errorf("%w : base absente", board.ErrUnavailable), http.StatusServiceUnavailable},
-		{errors.New("note : sur plusieurs lignes"), http.StatusBadRequest},
+		{fmt.Errorf("note : sur plusieurs lignes : %w", board.ErrInvalid), http.StatusBadRequest},
+		{errors.New("database is locked (5) (SQLITE_BUSY)"), http.StatusInternalServerError},
 	}
 	for _, tt := range tests {
 		t.Run(tt.err.Error(), func(t *testing.T) {

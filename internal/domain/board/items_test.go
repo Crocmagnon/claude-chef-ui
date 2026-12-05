@@ -352,11 +352,21 @@ func TestMoveItemUnknownOrInvalid(t *testing.T) {
 		t.Errorf("carte inconnue : %v", err)
 	}
 	f.put("c", validate)
-	if err := f.s.MoveItem(ctx, "c", "fini", gabriel, board.MoveOpts{}); err == nil || !strings.Contains(err.Error(), "valeurs") {
+	// ErrInvalid sépare une donnée refusée d'une erreur de la base : la page en fait un 400.
+	if err := f.s.MoveItem(ctx, "c", "fini", gabriel, board.MoveOpts{}); !errors.Is(err, board.ErrInvalid) || !strings.Contains(err.Error(), "valeurs") {
 		t.Errorf("état inconnu : %v", err)
 	}
-	if err := f.s.MoveItem(ctx, "c", ready, "", board.MoveOpts{}); err == nil {
-		t.Error("acteur vide accepté")
+	if err := f.s.MoveItem(ctx, "c", ready, "", board.MoveOpts{}); !errors.Is(err, board.ErrInvalid) {
+		t.Errorf("acteur vide : %v", err)
+	}
+	if err := f.s.MoveItem(ctx, "c", "dropped", gabriel, board.MoveOpts{Note: new("a\nb")}); !errors.Is(err, board.ErrInvalid) {
+		t.Errorf("note sur deux lignes : %v", err)
+	}
+	if err := f.s.RankItem(ctx, "c", gabriel, 0); !errors.Is(err, board.ErrInvalid) {
+		t.Errorf("rang 0 : %v", err)
+	}
+	if err := f.s.AddItem(ctx, gabriel, board.Item{ID: "d", Project: "p"}); !errors.Is(err, board.ErrInvalid) {
+		t.Errorf("idée sans titre : %v", err)
 	}
 }
 

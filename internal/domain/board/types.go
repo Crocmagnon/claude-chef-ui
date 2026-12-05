@@ -30,6 +30,9 @@ var (
 	ErrForbidden  = errors.New("acteur non autorisé")
 	// ErrUnavailable : la base ne peut pas être ouverte (absente, en migration) ; réessayer plus tard.
 	ErrUnavailable = errors.New("base indisponible")
+	// ErrInvalid : une donnée refusée avant tout accès à la base (identifiant, titre, état,
+	// rang…), à distinguer d'une erreur de la base.
+	ErrInvalid = errors.New("donnée invalide")
 )
 
 // Chef est le nom de session du chef : il peut traiter les points des autres sessions.

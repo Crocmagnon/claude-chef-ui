@@ -338,11 +338,12 @@ func (s *Service) AddItemPR(ctx context.Context, id ID, prURL, as string) error 
 // RankItem place la carte à la position pos (de 1, la première) de sa colonne et renumérote la
 // colonne de 1 à n. Elle ne change pas StateAt.
 func (s *Service) RankItem(ctx context.Context, id ID, as string, pos int) error {
-	if err := validate(checkID(string(id)), checkID(as)); err != nil {
-		return err
-	}
+	var badPos error
 	if pos < 1 {
-		return fmt.Errorf("carte %s : rang %d invalide (à partir de 1)", id, pos)
+		badPos = fmt.Errorf("carte %s : rang %d invalide (à partir de 1)", id, pos)
+	}
+	if err := validate(checkID(string(id)), checkID(as), badPos); err != nil {
+		return err
 	}
 	return s.store.Update(ctx, func(tx Tx) error {
 		it, err := mustGet(tx.Item, "carte", id)
