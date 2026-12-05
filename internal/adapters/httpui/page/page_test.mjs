@@ -2907,13 +2907,61 @@ test("backlog : une carte en attente à l'échéance atteinte n'est pas repliée
   assert.deepEqual(subsIn(done), []);
 });
 
-test("backlog : « Tous les projets » met « En attente » une fois par projet ; sans carte en attente, pas d'intertitre", () => {
-  const p = backlogPage([
+test("backlog : « Tous les projets » met un seul « En attente » en bas de la colonne, après tous les projets ; sans carte en attente, pas d'intertitre", () => {
+  const items = [
     item("a", "ready"), item("aw", "ready", { rank: 2, waiting: "x" }),
     item("k", "ready", { project: "kobo" }), item("kw", "ready", { project: "kobo", rank: 2, waiting: "y" }),
-  ]);
-  assert.deepEqual(subsIn(columns(p)[1]), ["En attente (1) ▸", "En attente (1) ▸"]);
+    item("kw2", "ready", { project: "kobo", rank: 3, waiting: "z" }),
+  ];
+  const p = backlogPage(items);
+  const ready = columns(p)[1];
+  assert.deepEqual(subsIn(ready), ["En attente (3) ▸"]);
+  assert.equal(fold(ready).dataset.field, "fold:ready");
+  const ul = descendants(ready, "klist")[0];
+  assert.equal(ul.children.at(-1).className, "ksub");
+  assert.deepEqual(titlesIn(ready), ["Carte a", "Carte k"]);
+  // Déplié : les cartes en attente rangées par projet, chacune rappelle le sien.
+  fold(ready).listeners.click();
+  const open = columns(p)[1];
+  assert.deepEqual(titlesIn(open), ["Carte a", "Carte k", "Carte aw", "Carte kw", "Carte kw2"]);
+  assert.deepEqual(texts(descendants(cardOf(p, "kw"), "k-proj")), ["Liseuse"]);
+  assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-proj")), []);
   assert.deepEqual(subsIn(columns(backlogPage([item("a", "ready")]))[1]), []);
+});
+
+test("backlog : le groupe du bas de « Tous les projets » range les datées d'abord par échéance, puis l'ordre des projets", () => {
+  const p = backlogPage([
+    item("aw", "ready", { waiting: "x" }), item("aw2", "ready", { rank: 2, waiting: "x" }),
+    item("kw", "ready", { project: "kobo", waiting: "y", due: "2099-01-02" }),
+    item("kw2", "ready", { project: "kobo", rank: 2, waiting: "y" }),
+    item("ad", "ready", { rank: 3, waiting: "x", due: "2099-01-03" }),
+  ], {}, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}' } });
+  assert.deepEqual(titlesIn(columns(p)[1]), ["Carte kw", "Carte ad", "Carte aw", "Carte aw2", "Carte kw2"]);
+});
+
+test("backlog : l'en-tête d'un projet compte à part ses cartes parties dans le groupe du bas ; l'échéance atteinte et « Fait » comptent comme visibles", () => {
+  const p = backlogPage([
+    item("a", "ready"), item("aw", "ready", { rank: 2, waiting: "x" }), item("ar", "ready", { rank: 3, waiting: "x", due: "2026-01-02" }),
+    item("f", "done", { waiting: "x" }),
+  ]);
+  const cols = columns(p);
+  assert.deepEqual(texts(descendants(cols[1], "kproj")), ["Vue web (2 + 1 en attente) ▾"]);
+  assert.deepEqual(texts(descendants(cols.at(-1), "kproj")), ["Vue web (1) ▾"]);
+});
+
+test("backlog : sous « Tous les projets », un projet replié ne compte pas ses cartes en attente dans le groupe du bas", () => {
+  const items = [
+    item("a", "ready"), item("aw", "ready", { rank: 2, waiting: "x" }),
+    item("k", "ready", { project: "kobo" }), item("kw", "ready", { project: "kobo", rank: 2, waiting: "y" }),
+  ];
+  const p = backlogPage(items, {}, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}', kanban_projects_closed: '{"kobo":true}' } });
+  const ready = columns(p)[1];
+  assert.deepEqual(subsIn(ready), ["En attente (1) ▾"]);
+  assert.deepEqual(titlesIn(ready), ["Carte a", "Carte aw"]);
+  // Un projet sans carte libre garde son en-tête : c'est là qu'on le replie.
+  const only = backlogPage([item("a", "ready"), item("kw", "ready", { project: "kobo", waiting: "y" })]);
+  assert.deepEqual(texts(descendants(columns(only)[1], "kproj")), ["Vue web (1) ▾", "Liseuse (0 + 1 en attente) ▾"]);
+  assert.deepEqual(subsIn(columns(only)[1]), ["En attente (1) ▸"]);
 });
 
 const pfold = (col, i = 0) => descendants(col, "k-pfold")[i];
@@ -2928,7 +2976,8 @@ test("backlog : replier un projet masque ses cartes dans toutes les colonnes, le
   assert.equal(pfold(columns(p)[1]).attrs["aria-expanded"], "true");
   pfold(columns(p)[1]).listeners.click();
   const [v2, r2] = columns(p);
-  assert.deepEqual(texts(descendants(r2, "kproj")), ["Vue web (2) ▸", "Liseuse (1) ▾"]);
+  // Replié, l'en-tête dit encore ce qu'il cache.
+  assert.deepEqual(texts(descendants(r2, "kproj")), ["Vue web (1 + 1 en attente) ▸", "Liseuse (1) ▾"]);
   assert.deepEqual(titlesIn(r2), ["Carte b"]);
   assert.deepEqual(titlesIn(v2), ["Carte d"]);
   assert.deepEqual(subsIn(r2), []);

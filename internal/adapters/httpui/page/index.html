@@ -568,6 +568,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .k-fold:hover, .k-pfold:hover { color: var(--ink); }
 /* Une carte en attente ne se lance pas : elle s'efface un peu devant celles à lancer. */
 .kcard.waiting { opacity: 0.78; }
+.k-proj { font-size: 11.5px; font-weight: 600; color: var(--faint); overflow-wrap: anywhere; }
 .k-wait, .k-due { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .kcard .due:not(.reached) { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
 .kcard {
@@ -2339,7 +2340,8 @@ function grip(it, li) {
   return g;
 }
 
-function itemCard(it) {
+// project : le nom du projet à rappeler sur la carte, vide quand l'en-tête de projet est au-dessus.
+function itemCard(it, project = "") {
   const li = el("li", it.waiting ? "kcard waiting" : "kcard");
   const r = columnRank.get(it.id);
   if (RANKED.has(it.state) && r && (r.up || r.down)) {
@@ -2348,6 +2350,7 @@ function itemCard(it) {
     li.append(grip(it, li));
   }
   if (IN_PROGRESS.has(it.state)) li.append(stepsOf(it));
+  if (project) li.append(el("div", "k-proj", project));
   li.append(el("div", "k-title", it.title));
   const due = dueChip(it.due);
   if (due) {
@@ -2445,36 +2448,48 @@ const projectFold = foldStore("kanban_projects_closed");
 const waitingOpen = waitingFold.load;
 const setWaitingOpen = waitingFold.set;
 
-// Les cartes d'un projet dans une colonne. Sauf dans « Fait », celles en attente forment en bas un
-// sous-groupe « En attente (N) » replié par défaut ; une carte en attente dont l'échéance est
-// atteinte n'y entre pas : elle passe en tête, avec son alerte.
-function cards(state, list) {
-  if (state === "done") return list.map(itemCard);
+// Les cartes d'une colonne, partagées entre celles qui restent visibles et celles du sous-groupe
+// « En attente » (sauf dans « Fait ») ; une carte en attente dont l'échéance est atteinte n'y entre
+// pas : elle passe en tête, avec son alerte.
+function splitWaiting(state, list) {
+  if (state === "done") return { shown: list, waiting: [] };
   const today = parisDay(new Date().toISOString());
   const reached = (it) => it.waiting && it.due && it.due <= today;
-  const waiting = list.filter((it) => it.waiting && !reached(it));
-  const out = [...list.filter(reached), ...list.filter((it) => !it.waiting)].map(itemCard);
-  if (!waiting.length) return out;
+  return {
+    shown: [...list.filter(reached), ...list.filter((it) => !it.waiting)],
+    waiting: list.filter((it) => it.waiting && !reached(it)),
+  };
+}
+
+// Le sous-groupe « En attente (N) » en bas d'une colonne, replié par défaut. Sous « Tous les
+// projets », l'en-tête de projet n'est plus au-dessus : chaque carte rappelle le sien.
+function waitingGroup(state, waiting, withProject) {
+  if (!waiting.length) return [];
   const open = !!waitingOpen()[state];
   const btn = el("button", "k-fold", "En attente (" + waiting.length + ") " + (open ? "▾" : "▸"));
   btn.setAttribute("type", "button");
   btn.setAttribute("aria-expanded", String(open));
   // Le kanban reconstruit rend le focus au bouton (au clavier, il partirait sur la page).
-  btn.dataset.field = "fold:" + state + ":" + (list[0] ? list[0].project : "");
+  btn.dataset.field = "fold:" + state;
   btn.addEventListener("click", () => {
     setWaitingOpen(state, !open);
     renderBacklog();
   });
   const sub = el("li", "ksub");
   sub.append(btn);
-  out.push(sub);
-  if (open) out.push(...waiting.map(itemCard));
-  return out;
+  if (!open) return [sub];
+  const projectOf = (it) => {
+    const pr = board.projects.find((p) => p.id === it.project);
+    return (pr && pr.title) || it.project;
+  };
+  return [sub, ...waiting.map((it) => itemCard(it, withProject ? projectOf(it) : ""))];
 }
 
 // L'en-tête d'un projet sous « Tous les projets » : un clic replie ses cartes dans toutes les
-// colonnes, les autres projets restent visibles.
-function projectHead(state, id, title, count, closed) {
+// colonnes, les autres projets restent visibles. Son compte met à part les cartes parties dans le
+// groupe « En attente » du bas ; replié, il dit encore ce qu'il cache.
+function projectHead(state, id, title, shown, waiting, closed) {
+  const count = waiting ? shown + " + " + waiting + " en attente" : String(shown);
   const btn = el("button", "k-pfold", title + " (" + count + ") " + (closed ? "▸" : "▾"));
   btn.setAttribute("type", "button");
   btn.setAttribute("aria-expanded", String(!closed));
@@ -2498,16 +2513,29 @@ function kanbanColumn(state, label, list, grouped) {
   if (state === "validate" && board.projects.length) col.append(ideaForm());
   const ul = el("ul", "klist");
   if (!list.length) ul.append(el("li", "empty-note", "Rien."));
-  else if (!grouped) ul.append(...cards(state, list));
-  else {
+  else if (!grouped) {
+    const { shown, waiting } = splitWaiting(state, list);
+    ul.append(...shown.map((it) => itemCard(it)), ...waitingGroup(state, waiting, false));
+  } else {
+    // Un seul « En attente » en bas de la colonne, après tous les projets ; un projet replié n'y
+    // met rien.
+    const waitingAll = [];
     const order = [...new Set([...board.projects.map((p) => p.id), ...list.map((it) => it.project)])];
     for (const id of order) {
       const mine = list.filter((it) => it.project === id);
       if (!mine.length) continue;
       const pr = board.projects.find((p) => p.id === id);
       const closed = !!projectFold.load()[id];
-      ul.append(projectHead(state, id, (pr && pr.title) || id, mine.length, closed), ...(closed ? [] : cards(state, mine)));
+      const { shown, waiting } = splitWaiting(state, mine);
+      ul.append(projectHead(state, id, (pr && pr.title) || id, shown.length, waiting.length, closed));
+      if (closed) continue;
+      ul.append(...shown.map((it) => itemCard(it)));
+      waitingAll.push(...waiting);
     }
+    // Comme dans une colonne : les datées d'abord par échéance ; à égalité, le tri stable garde
+    // l'ordre des projets puis celui de chaque projet.
+    waitingAll.sort((a, b) => !a.due - !b.due || cmp(a.due || "", b.due || ""));
+    ul.append(...waitingGroup(state, waitingAll, true));
   }
   col.append(ul);
   return col;
