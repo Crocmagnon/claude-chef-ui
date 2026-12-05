@@ -165,6 +165,8 @@ test("l'événement model remplit l'en-tête sans entrer dans le transcript ni t
   assert.equal(p.byId["title-model"].textContent, "sonnet-5-5");
   assert.equal(p.byId.transcript.children.length, shown);
   assert.equal(p.get("lastId"), "10");
+  send("10", { kind: "reset" });
+  assert.equal(p.byId["title-model"].textContent, "");
 });
 
 const cases = {

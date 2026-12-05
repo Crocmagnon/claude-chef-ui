@@ -182,7 +182,9 @@ type tail struct {
 type modelState struct{ model, effort string }
 
 // emitModel émet le modèle actuel s'il a changé depuis le dernier envoi. Le backlog ne garde que
-// les derniers événements : le modèle d'une réponse plus ancienne n'y serait plus.
+// les derniers événements : le modèle d'une réponse plus ancienne n'y serait plus. Une reprise à
+// From > 0 ne relit pas le début : rien n'est émis avant la prochaine réponse, le client garde
+// le modèle qu'il a déjà.
 func (t *tail) emitModel(emit func(sessions.Event) error) error {
 	if t.current == t.sent || t.current.model == "" {
 		return nil
@@ -208,6 +210,7 @@ func (t *tail) observeModel(line []byte) {
 	if json.Unmarshal(line, &l) != nil || l.Type != "assistant" || l.Message.Model == "" || strings.HasPrefix(l.Message.Model, "<") {
 		return
 	}
+	// Certaines lignes n'ont que perTurnEffort.
 	t.current = modelState{model: l.Message.Model, effort: cmp.Or(l.Effort, l.PerTurnEffort)}
 }
 

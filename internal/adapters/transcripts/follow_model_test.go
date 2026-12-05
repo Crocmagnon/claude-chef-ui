@@ -55,6 +55,29 @@ func TestFollowEmitsModelChange(t *testing.T) {
 	modelEvent(t, f.next(t, 20*testPoll), "claude-sonnet-5-5", "low")
 }
 
+func TestFollowEmitsEffortChangeOnly(t *testing.T) {
+	dir, path := setup(t, assistantLine("claude-opus-5-5", "high"))
+	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
+	f.drain(t, 2)
+
+	appendTo(t, path, assistantLine("claude-opus-5-5", "low"))
+	f.next(t, 20*testPoll)
+	modelEvent(t, f.next(t, 20*testPoll), "claude-opus-5-5", "low")
+}
+
+func TestFollowResendsModelAfterReset(t *testing.T) {
+	dir, path := setup(t, assistantLine("claude-opus-5-5", "high")+userLines(3))
+	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
+	f.drain(t, 5)
+
+	writeFile(t, path, assistantLine("claude-opus-5-5", "high"))
+	if e := f.next(t, 20*testPoll); e.Kind != sessions.KindReset {
+		t.Fatalf("attendu reset, reçu %+v", e)
+	}
+	f.next(t, 20*testPoll)
+	modelEvent(t, f.next(t, 20*testPoll), "claude-opus-5-5", "high")
+}
+
 func TestFollowModelWithoutEffort(t *testing.T) {
 	dir, _ := setup(t, assistantLine("claude-opus-5-5", ""))
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
