@@ -6,8 +6,11 @@ modèle des cartes, migration précédente).
 
 **Avancement** : tâche 1 fusionnée (#113) et déployée le 05/12 à 20 h 15 ; tâche 2 fusionnée
 (#116) et déployée à 20 h 47 ; tâche 3 (#117) : bascule de la vraie base faite à 20 h 55 sur
-l'accord de Gabriel (sauvegarde `board.db.avant-bascule-later-20261205-205505`) ; tâche 4a en
-relecture, #118 (branche `cartes-attente-retrait`).
+l'accord de Gabriel (sauvegarde `board.db.avant-bascule-later-20261205-205505`) ; tâche 4a
+fusionnée (#118) et déployée à 21 h 07 (base en schéma 9, sauvegarde
+`board.db.avant-4a-20261205-2106`) ; tâche 4b (remplaçant du bloc « Plus tard ») abandonnée,
+choix C de Gabriel ; tâche 5 (`chef.md`, cartes en attente à la place de `later`) fusionnée
+(dotfiles #36). Plan terminé.
 
 ## Décision de Gabriel (05/12, relayée par le chef comme décidée)
 
@@ -73,8 +76,8 @@ Deux champs de plus sur `Item`, sans changer les états ni les transitions :
   parmi ces seules cartes : le geste envoie le rang de la carte voisine visible (au-dessus ou
   au-dessous), que `RankItem` prend comme position dans toute la colonne ; les cartes datées ou en
   attente, placées par l'ordre commun, n'en changent pas de place.
-- **Tableau** : le bloc « Plus tard » disparaît avec la collection. Ce qui le remplace est la
-  question ouverte ci-dessous.
+- **Tableau** : le bloc « Plus tard » disparaît avec la collection. Rien ne le remplace pour
+  l'instant (choix C de Gabriel, voir la question tranchée ci-dessous).
 - La page n'écrit ni l'attente ni l'échéance (non-objectif) : Gabriel dit au chef qu'une attente
   est levée (« la X4 Pro est arrivée »), comme aujourd'hui.
 
@@ -148,8 +151,11 @@ sauvegarde. Le script ne se rejoue pas après la tâche 4a : `later` n'existe pl
 - Domaine : `LaterItem`, `LaterKind` et le service correspondant retirés ; `/api/board` ne porte
   plus `later` ; la page retire le bloc et son code.
 - Se déploie après la bascule, comme #106 après la migration des étapes. Entre la bascule et ce
-  déploiement, le bloc « Plus tard » de la page dit « Rien de prévu » : les échéances ne se voient
-  que dans le backlog. Écart court accepté ; la tâche 4a suit la bascule de près.
+  déploiement, le bloc « Plus tard » de la page dit « Rien de prévu » (écart de 12 minutes le
+  05/12). Depuis, le tableau n'a plus de bloc : les échéances se voient sur les cartes du backlog.
+- Autres machines : pas vérifié avant 4a. Sans risque : une base dont `later` est vide migre, une
+  base qui a encore des entrées refuse la migration sans rien toucher, et le message dit quoi
+  faire.
 
 ## Chef et sessions (`chef.md`, dotfiles)
 
@@ -264,47 +270,22 @@ Que montre le tableau à la place du bloc « Plus tard » ?
 
 ## Handoff
 
-Session `cartes-attente` (id court `0020f407`, relève de `72751e35`), 05/12 vers 20 h 30 (Paris).
-Relève pour la taille du contexte et parce que le travail change de nature (4a = nouvelle
-implémentation), pas pour un blocage.
+Session `cartes-attente` (id court `808be2f6`, relève de `0020f407`), clôture le 05/12 vers
+21 h 15 (Paris). Le mandat est rempli ; pas de relève nécessaire.
 
-- **But** : la carte `chef-cartes-attente-echeance` (en `build`, assignée à `cartes-attente`).
-  Mandat : ce plan, la bascule de la vraie base sur l'accord de Gabriel **dans la session**, le
-  retrait de `later`, puis `chef.md`.
-- **Fait** :
-  - #111 (plan), #113 (tâche 1), #117 (tâche 3, script de bascule) fusionnées.
-  - #113 **déployée** le 05/12 à 20 h 15 (binaires `@fb9179a`, sauvegarde
-    `~/.local/state/claude-chef-ui/board.db.avant-1-20261205-2015`, base en v8). `kanban-gestes`
-    prévenue ; elle a redéployé sa branche #115 (rebasée sur main) à 20 h 17 : le serveur local
-    tourne sa branche.
-- **PR en cours** : #116 (tâche 2, page, branche `cartes-attente-page`, worktree
-  `.claude/worktrees/cartes-attente`) : prête, relue (retouches `72156ec`), captures faites, en
-  revue chez le chef. Elle porte aussi les mineurs du plan demandés par le chef (retour arrière dans
-  l'ordre, reprise, ligne d'Avancement) : ne pas les refaire ici.
-- **Points ouverts à Gabriel** (à fermer soi-même une fois répondus) :
-  - `cartes-attente-bascule` : accord donné, bascule faite, point fermé.
-  - `cartes-attente-tableau` : tranché, C (rien), point fermé ; 4b abandonnée.
-- **Suite, dans l'ordre** :
-  1. À la fusion de #116 : demander `chef-ui-local` au chef (kanban-gestes y a sa branche),
-     redéployer depuis main (`go install …@<sha>` des deux binaires, redémarrage), vérifier la page.
-  2. Bascule : accord de Gabriel, puis `docs/plans/2026-12-05-cartes-attente-migration.sh` **sans
-     argument** (chemin par défaut ; un chemin faux crée une base vide), après avoir demandé au chef
-     de geler les écritures dans `later` pendant la minute du lancement (le contrôle
-     `fromUpdatedAt` précède `later rm` de quelques secondes). Si le script s'arrête sur une entrée
-     changée, mettre la table à jour (même règle) par une petite PR.
-  3. 4a (retrait de `later`) : **écrite**, PR #118 (relue, rebasée sur main après #116 et la
-     bascule), branche `cartes-attente-retrait`, worktree
-     `.claude/worktrees/cartes-attente-retrait` (session `808be2f6`). Déploiement : accord de
-     Gabriel dans la session, et `chef-board list later` vide avec l'ancien binaire avant (section
-     Déploiement).
-  4. 4b abandonnée (C) ; 5 (`chef.md`) après dotfiles #35 (`role-worker`).
-- **Captures** (recette qui marche) : `~/.claude/jobs/0020f407/tmp/cap.sh` construit les binaires
-  de la branche et une copie de la base avec les cartes d'essai, puis serveur
-  `XDG_STATE_HOME=<dossier> <srv> -db <copie> -socket <dossier>/s` en arrière-plan, `socat
-  TCP-LISTEN:18762,… UNIX-CONNECT:<socket>`, `chromium --headless=new --screenshot=…` (sombre :
-  `--blink-settings=preferredColorScheme=0`), `firefox --headless --profile <dossier neuf>
-  --screenshot`. Arrêter par `kill <pid>` lu à part : un `pgrep -f` dans la même commande se
-  trouve lui-même et la commande sort en 144.
-- **Pièges** : ne pas changer la branche d'un worktree pendant une relecture par sous-agent ;
-  scripts hors du worktree : les écrire dans `~/.claude/jobs/<id>/tmp/` puis les lancer.
-- **Ne pas refaire** : relectures de #113, #116, #117 ; rejeux du script (8 scénarios, dans #117).
+- **Fait** : #111, #113, #116, #117, #118 fusionnées et déployées (serveur et `chef-board`
+  `@fe2bf8a`, base en schéma 9) ; bascule des 6 entrées faite à 20 h 55 sur l'accord de Gabriel ;
+  4b abandonnée (C) ; dotfiles #36 (`chef.md`) fusionnée par Gabriel. Points
+  `cartes-attente-bascule` et `cartes-attente-tableau` fermés.
+- **Sauvegardes** (`~/.local/state/claude-chef-ui/`) : `board.db.avant-1-20261205-2015`,
+  `board.db.avant-116-20261205-2046`, `board.db.avant-bascule-later-20261205-205505`,
+  `board.db.avant-4a-20261205-2106`. À supprimer quand Gabriel le juge bon.
+- **Carte** `chef-cartes-attente-echeance` passée en `trial` ; reste à Gabriel de l'essayer : la
+  page avec les cartes en attente et datées, sans bloc « Plus tard ».
+- **Ménage proposé** (avec l'accord de Gabriel) : les worktrees `.claude/worktrees/cartes-attente`
+  et `.claude/worktrees/cartes-attente-retrait` de ce dépôt, celui des dotfiles
+  (`~/.local/share/chezmoi/.claude/worktrees/cartes-attente`), et l'ancien worktree temporaire
+  détaché `~/.claude/jobs/0020f407/tmp/retrait`. Les branches sont fusionnées.
+- **Vu au déploiement de 4a** : à 21 h 06 min 15 s, un serveur `…-36c89fc14cc6+dirty` avait été
+  démarré par une autre session pendant que `chef-ui-local` était tenu ici ; mon redémarrage l'a
+  remplacé. Le chef est prévenu.
