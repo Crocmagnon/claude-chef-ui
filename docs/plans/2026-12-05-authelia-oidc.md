@@ -347,8 +347,11 @@ inchangée : la redirection vers Authelia est une navigation, pas une requête d
   127.0.0.1. D'où (décision de Gabriel) : `-listen` répétable (phase B), un second
   `-listen 127.0.0.1:21761`, et le tunnel `ssh -L 21761:127.0.0.1:21761`. Par ce tunnel, l'hôte
   est `localhost:21761` : la connexion Authelia (URI déclarée pour le client du bureau) et le
-  repli par mot de passe y marchent tous deux. Tant que le second `-listen` n'est pas en place,
-  seule la connexion Authelia passe par un tunnel.
+  repli par mot de passe y marchent tous deux. Tant que le serveur du bureau n'écoute que sur l'adresse
+  NATée (avant la phase B), le tunnel `ssh -L 21761:127.0.0.1:21761` ne mène à rien, même pour
+  la voie Authelia : il faut d'ici là un tunnel vers `<adresse>:21761`, par lequel seule la
+  connexion Authelia passe (l'hôte est `localhost:21761`, mais la connexion n'arrive pas du
+  bouclage).
 - **`/auth/basic`** : demande la basic auth (401 + `WWW-Authenticate`, seule route qui l'envoie
   quand OIDC est configuré) ; une fois passée, rend la même page de retour que `/auth/callback`
   (cookie `method=basic` et clé), puis `next`.
