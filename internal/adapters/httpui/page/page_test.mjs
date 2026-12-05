@@ -2571,6 +2571,50 @@ test("backlog : Nouveau projet crée un projet et l'affiche quand le tableau l'a
   assert.equal(p.posts.length, 2);
 });
 
+test("backlog : Nouveau projet au clavier, pendant l'envoi et sans aucune carte", async () => {
+  const p = backlogPage([]);
+  const btn = p.byId["backlog-new-project"];
+  const form = () => descendants(p.byId["backlog-body"], "k-newproj")[0];
+  const field = (cls) => descendants(form(), cls)[0];
+  const type = (cls, v) => { field(cls).value = v; field(cls).listeners.input(); };
+  // Des projets, aucune carte : le kanban vide et « Nouvelle idée » restent là.
+  assert.equal(descendants(p.byId["backlog-body"], "k-idea").length, 1);
+  assert.equal(btn.attrs["aria-expanded"], "false");
+  await click(p, btn);
+  assert.equal(btn.attrs["aria-expanded"], "true");
+  assert.equal(p.doc.activeElement, field("k-np-id"));
+  // Le flux reconstruit le kanban : la saisie et le focus restent.
+  type("k-np-title", "Lis");
+  field("k-np-title").focus();
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("v", "validate")] }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(field("k-np-title").value, "Lis");
+  assert.equal(p.doc.activeElement, field("k-np-title"));
+  // Échap referme, vide, et rend le focus au bouton.
+  field("k-np-title").listeners.keydown({ key: "Escape" });
+  assert.equal(form(), undefined);
+  assert.equal(p.doc.activeElement, btn);
+  await click(p, btn);
+  assert.equal(field("k-np-title").value, "");
+  // Pendant l'envoi, le bouton ne referme pas le formulaire : le refus s'y affiche.
+  type("k-np-id", "web");
+  type("k-np-title", "Encore");
+  p.replies.push({ status: 409, body: JSON.stringify({ error: "projet web : existe déjà" }) });
+  descendants(form(), "k-act")[0].listeners.click();
+  assert.equal(btn.disabled, true);
+  await p.tick(); await p.tick();
+  assert.equal(btn.disabled, false);
+  assert.deepEqual(texts(descendants(form(), "k-error")), ["projet web : existe déjà"]);
+  // Créé, puis Gabriel choisit un autre projet avant que le tableau n'apporte le nouveau : son choix tient.
+  type("k-np-id", "lis");
+  await click(p, descendants(form(), "k-act")[0]);
+  p.byId["backlog-project"].value = "web";
+  p.byId["backlog-project"].listeners.change();
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "lis", title: "Lis" }], items: [] }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(p.byId["backlog-project"].value, "web");
+});
+
 test("backlog : Nouvelle idée crée une carte à valider dans le projet choisi", async () => {
   const p = backlogPage([item("v", "validate")]);
   const idea = () => descendants(p.byId["backlog-body"], "k-idea")[0];
