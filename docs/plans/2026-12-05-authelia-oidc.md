@@ -547,58 +547,68 @@ obligatoire.
 
 ## Handoff
 
-Session `authelia-oidc` (id `e9411337`), worktree `.claude/worktrees/authelia-oidc` (branche
-`authelia-oidc`, phase A, partie de `origin/main` à `abc027d`). Les implémenteurs (Sonnet,
-décision de la vision) sont lancés depuis ce worktree.
+Passation de la session `authelia-oidc` (05/12, id `e9411337`, contexte plein) vers une session
+neuve, lancée par le chef dans le worktree `.claude/worktrees/authelia-oidc` (branche
+`authelia-oidc`). Elle garde le nom `authelia-oidc` et pose son nouvel id sur sa ligne du board.
+Les implémenteurs (Sonnet, décision de la vision) sont lancés depuis ce worktree.
 
-**État (05/12, `origin/main` à `08169d0`)** :
+**État (05/12)** :
 
-- Plan : #87 fusionnée. Les décisions et retouches suivantes sont dans la PR #93 (branche
-  `authelia-oidc-plan-2fa`, worktree `.claude/worktrees/authelia-oidc-plan`), relue par le chef
-  qui la fusionne. La branche `authelia-oidc-plan` n'existe plus. Page :
-  https://claude.ai/artifact/VAD5SFx6Qc36NoRWqZMqRx (à republier avec md2page si le plan change ;
-  à proposer à la suppression une fois le plan lu).
-- DNS : terraform-ovh#12 fusionnée et appliquée ; `sdev.g4b.ovh` → `5.196.197.1` (adresse NAT
-  confirmée par Gabriel).
-- nixos-config#90 fusionnée (05/12, 14 h 22) et déployée sur srv-1 (`4eb78c3`) : politique
-  `admins_seulement` en `two_factor`, trois clients publics, dont le bureau avec
-  `https://localhost:21761/auth/callback`. Authelia 4.39.20 redémarré sans erreur ; clients et
-  politique pas encore essayés par une vraie connexion (essai de la phase B). nixos-config#91
-  (`CLAUDE.md` : avant la phase B, le tunnel du bureau vise `<adresse>:21761`) fusionnée aussi.
-- `-tls-name` : fusionnée dans `main` (#89).
-- Session `install-doc` prévenue ; `docs/install.md` est mis à jour par la phase B.
-- Mot de passe seul au bureau : tranché par Gabriel (VM où il est seul, accepté en local comme
-  partout ; § « Le repli »).
+- **Phase A : PR #94** (branche `authelia-oidc`), prête, à fusionner par le chef. Relecture
+  indépendante : fusionnable après dix retouches, faites en commits séparés (`c3d296d`,
+  `78d3e58`, `30c592c`), puis contre-relecture : fusionnable, aucun défaut restant. Lint et
+  tests verts (node 248/248, `go test -race`). Mesure de `X-Forwarded-For` (critère de sortie)
+  faite et notée dans la tâche 3. Après la fusion : redéploiement local par le chef
+  (`web-view-live-deploy`), sans changement visible (pas de mode session sans `-oidc-issuer`).
+- Plan : #87 et #93 fusionnées ; la passkey comme second facteur est écrite dans #94. Page :
+  https://claude.ai/artifact/VAD5SFx6Qc36NoRWqZMqRx, à republier avec md2page quand le plan
+  change, et à proposer à la suppression une fois le plan lu (la lecture de #87 et #93 est
+  finie : la proposer à Gabriel).
+- nixos-config#90 (politique `admins_seulement` en `two_factor`, trois clients publics, dont le
+  bureau avec `https://localhost:21761/auth/callback`) fusionnée et déployée sur srv-1
+  (`4eb78c3`) ; nixos-config#91 (`CLAUDE.md`, tunnel du bureau avant la phase B) fusionnée.
+  Clients et politique pas encore essayés par une vraie connexion.
+- DNS : terraform-ovh#12 fusionnée et appliquée ; `sdev.g4b.ovh` → `5.196.197.1`.
+- Worktrees à nettoyer : `.claude/worktrees/authelia-oidc-plan` (branche
+  `authelia-oidc-plan-2fa`, fusionnée) et, dans nixos-config,
+  `.claude/worktrees/claude-chef-ui-oidc` (branche `claude-chef-ui-oidc-tunnel`, fusionnée) :
+  `git worktree remove` une fois la session finie.
+- Points du board de cette session : tous fermés.
 
-**À faire** : phase A (tâche 3), puis phase B (tâche 4), puis dotfiles (tâche 6), puis l'essai.
-Une PR en brouillon par phase, relecture indépendante, retouches en commits séparés, fusion par le
-chef, redéploiement local (`web-view-live-deploy`).
+**À faire** : phase B (tâche 4, branche `authelia-oidc-b` partie de `origin/main` après la fusion
+de #94), puis dotfiles (tâche 6), puis l'essai (tâche 7). Une PR en brouillon par phase,
+relecture indépendante, retouches en commits séparés, fusion par le chef.
 
-**Choix de lecture de l'implémenteur (non écrits ; à reprendre tels quels sauf raison)** :
+**Pour la phase B, en plus de la tâche 4** :
 
-- Phase A : `session.go` (cookie signé, clé dérivée « session », clé de page, fichier de clé 0600,
-  réémission 24 h, plafond 90 j, journaux dédoublonnés par adresse) ; `gate.go`, un type `Gate`
-  réglé par une `GateConfig` interne (`Basic`, `SigningKey`, `OIDCUsers`, `LoginPath`, `Now`) ;
-  chaîne `AccessLog` → `guard` → `Protect` → routes via `Deps.Protect` ; page de retour en
-  `html/template` ; `index.html` (clé en `X-Chef-Key` / `k`, redirection sur 401 avec
-  `X-Chef-Login` seulement, marqueur anti-boucle) ; test node.
-- Phase A n'ajoute aucune option à `main.go` : le mode session n'est atteint que par les tests
-  (la PR le dit) ; `LoginPath` vide en A, donc pas d'`X-Chef-Login` hors tests.
-- Le dédoublonnage des couples refusés (8 derniers) vit dans `Auth`, pour les deux modes : trois tests de
-  `auth_test.go` qui réutilisent un même mauvais mot de passe prennent des mots de passe
-  distincts (écart à dire dans la PR, avec le 401 → 403 de l'`Origin`).
-- Session basic : champ `pw` (8 octets de HMAC du hash bcrypt, clé dérivée « basic-pw »).
-- Phase B : `-oidc-client-id` ou `-oidc-users` sans `-oidc-issuer` → refus de démarrer
-  (réponse de la session `authelia-oidc` à la question de l'implémenteur).
+- `-listen` répétable, et les noms du certificat pris sur toutes les adresses `-listen`
+  (`CertNames` et `main.go` n'en prennent qu'une).
+- Observabilité (remarque de la relecture de #94) : derrière `tailscale serve`, l'adresse
+  distante est toujours 127.0.0.1, donc les lignes `auth session invalid` sont dédoublonnées
+  pour tous les clients du tailnet ensemble ; y ajouter `X-Forwarded-For` (ou `tailscale`).
+- `EventSource` rouvre le flux du tableau avec l'ancienne clé `k` lors d'une reconnexion
+  automatique (signalé par l'implémenteur de la phase A ; la relecture dit la clé relue à chaque
+  réouverture par la page : à vérifier à l'essai).
+- Le mode session est branché sur `-oidc-issuer` ; `LoginPath` devient `/auth/login`.
 
-**À ne pas refaire** : les relectures du plan, la validation Authelia de #90, les questions à
-Gabriel tranchées (voir l'en-tête du plan), dont celles du 05/12 après #87 : deux facteurs
-(sans passkey comptée pour deux), mot de passe seul en local seulement, tunnel du bureau sur
-`127.0.0.1:21761` avec `-listen` répétable (phase B) et `https://localhost:21761/auth/callback`
-déclarée pour le client du bureau (8743 est pris sur le poste).
+**Choix de la phase A (dans le code de #94)** : `session.go` (codec signé, clés dérivées
+« session » et « basic-pw », fichier de clé 0600, `LoadSigningKey(dir)` exportée mais pas encore
+appelée), `gate.go` (`Gate`, `GateConfig`, `isLocal`, `validHostPort`, cookie
+`__Host-chef_session-<port>`, 400 sur port invalide), chaîne `AccessLog` → `guard` → `Protect`,
+`Auth.Wrap` sans en-têtes de sécurité (posés par `guard`), page : `localStorage["chef_key"]`,
+`sessionStorage["chef_login_at"]`, `#login-error`. Phase B : `-oidc-client-id` ou `-oidc-users`
+sans `-oidc-issuer` → refus de démarrer.
+
+**À ne pas refaire** : les relectures du plan et de #94, la validation Authelia de #90, la
+mesure de `X-Forwarded-For`, les questions à Gabriel tranchées (en-tête du plan : deux facteurs
+avec passkey, mot de passe seul en local seulement, VM du bureau où il est seul, tunnel du bureau
+sur `127.0.0.1:21761`).
+
+**Étapes qui demandent l'accord direct de Gabriel** : la fusion de la PR dotfiles (tâche 6),
+l'essai (tâche 7).
 
 Lancement (fish), si le chef le demande :
 
 ```fish
-cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/authelia-oidc; and claude -n authelia-oidc "Reprends la connexion OIDC de claude-chef-ui : lis le § Handoff de docs/plans/2026-12-05-authelia-oidc.md (sur origin/main, ou origin/authelia-oidc-plan-2fa tant que #93 n'est pas fusionnée) et continue la phase en cours."
+cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/authelia-oidc; and claude -n authelia-oidc "Reprends la connexion OIDC de claude-chef-ui : lis le § Handoff de docs/plans/2026-12-05-authelia-oidc.md (origin/main une fois #94 fusionnée, sinon origin/authelia-oidc) et commence la phase B."
 ```
