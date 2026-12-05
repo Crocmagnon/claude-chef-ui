@@ -4,8 +4,8 @@
 
 - La page montre le backlog : un bouton « Backlog » dans la barre latérale ouvre une vue kanban,
   cinq colonnes (à valider, à tester, prêt, en cours, et fait repliée sur toute la largeur), qui
-  passent à la ligne quand la fenêtre est étroite (écran partagé) au lieu de défiler à l'horizontale
-  ; une longue colonne défile en elle-même, sauf au téléphone. « En cours » réunit conception,
+  passent à la ligne quand la fenêtre est étroite (écran partagé) au lieu de défiler à l'horizontale ;
+  une longue colonne défile en elle-même, sauf au téléphone. « En cours » réunit conception,
   implémentation et relecture : chaque carte y montre son étape dans une frise. Un sélecteur de
   projet (« Tous les projets » groupe par projet), et sur chaque carte l'assigné avec son rôle, son
   état et sa phrase « maintenant », les PR, la note et depuis quand l'état tient. Elle ne fait que
