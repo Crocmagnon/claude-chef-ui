@@ -2907,13 +2907,41 @@ test("backlog : une carte en attente à l'échéance atteinte n'est pas repliée
   assert.deepEqual(subsIn(done), []);
 });
 
-test("backlog : « Tous les projets » met « En attente » une fois par projet ; sans carte en attente, pas d'intertitre", () => {
-  const p = backlogPage([
+test("backlog : « Tous les projets » met un seul « En attente » en bas de la colonne, après tous les projets ; sans carte en attente, pas d'intertitre", () => {
+  const items = [
     item("a", "ready"), item("aw", "ready", { rank: 2, waiting: "x" }),
     item("k", "ready", { project: "kobo" }), item("kw", "ready", { project: "kobo", rank: 2, waiting: "y" }),
-  ]);
-  assert.deepEqual(subsIn(columns(p)[1]), ["En attente (1) ▸", "En attente (1) ▸"]);
+    item("kw2", "ready", { project: "kobo", rank: 3, waiting: "z" }),
+  ];
+  const p = backlogPage(items);
+  const ready = columns(p)[1];
+  assert.deepEqual(subsIn(ready), ["En attente (3) ▸"]);
+  assert.equal(fold(ready).dataset.field, "fold:ready");
+  const ul = descendants(ready, "klist")[0];
+  assert.equal(ul.children.at(-1).className, "ksub");
+  assert.deepEqual(titlesIn(ready), ["Carte a", "Carte k"]);
+  // Déplié : les cartes en attente rangées par projet, chacune rappelle le sien.
+  fold(ready).listeners.click();
+  const open = columns(p)[1];
+  assert.deepEqual(titlesIn(open), ["Carte a", "Carte k", "Carte aw", "Carte kw", "Carte kw2"]);
+  assert.deepEqual(texts(descendants(cardOf(p, "kw"), "k-proj")), ["Liseuse"]);
+  assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-proj")), []);
   assert.deepEqual(subsIn(columns(backlogPage([item("a", "ready")]))[1]), []);
+});
+
+test("backlog : sous « Tous les projets », un projet replié ne compte pas ses cartes en attente dans le groupe du bas", () => {
+  const items = [
+    item("a", "ready"), item("aw", "ready", { rank: 2, waiting: "x" }),
+    item("k", "ready", { project: "kobo" }), item("kw", "ready", { project: "kobo", rank: 2, waiting: "y" }),
+  ];
+  const p = backlogPage(items, {}, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}', kanban_projects_closed: '{"kobo":true}' } });
+  const ready = columns(p)[1];
+  assert.deepEqual(subsIn(ready), ["En attente (1) ▾"]);
+  assert.deepEqual(titlesIn(ready), ["Carte a", "Carte aw"]);
+  // Un projet sans carte libre garde son en-tête : c'est là qu'on le replie.
+  const only = backlogPage([item("a", "ready"), item("kw", "ready", { project: "kobo", waiting: "y" })]);
+  assert.deepEqual(texts(descendants(columns(only)[1], "kproj")), ["Vue web (1) ▾", "Liseuse (1) ▾"]);
+  assert.deepEqual(subsIn(columns(only)[1]), ["En attente (1) ▸"]);
 });
 
 const pfold = (col, i = 0) => descendants(col, "k-pfold")[i];
