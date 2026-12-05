@@ -409,7 +409,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        retour ; attributs exacts ;
        cookie de connexion présenté comme cookie de session refusé, et l'inverse ; contenu du
        cookie de connexion illisible en clair (ni `state` ni `code_verifier` dans sa valeur),
-       cookie de connexion altéré d'un octet refusé ;
+       cookie de connexion altéré d'un octet refusé ; deux cookies de connexion de même
+       contenu différents (nonce GCM aléatoire) ;
      - Authelia injoignable → serveur démarré, page d'erreur avec repli, découverte retentée au
        plus une fois par minute ;
      - refus de démarrer : issuer sans client, sans utilisateurs, ou avec `-socket` ; sans
