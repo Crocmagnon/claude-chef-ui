@@ -2,9 +2,11 @@ package httpui
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -133,6 +135,43 @@ func TestNewIdeaWithoutLettersStillGetsAnID(t *testing.T) {
 	}
 }
 
+func TestSlug(t *testing.T) {
+	for title, want := range map[string]string{
+		"Élan vers l'été":              "elan-vers-l-ete",
+		"Straße":                       "strasse",
+		"Œuvre et æther":               "oeuvre-et-aether",
+		"ﬁchier ﬂou":                   "fichier-flou",
+		"   ":                          "idee",
+		strings.Repeat("a", 70):        strings.Repeat("a", 60),
+		strings.Repeat("a", 59) + "ﬃ":  strings.Repeat("a", 59) + "f",
+		strings.Repeat("a", 59) + " ﬃ": strings.Repeat("a", 59),
+	} {
+		if got := slug(title); got != want {
+			t.Errorf("slug(%q) = %q, want %q", title, got, want)
+		}
+	}
+}
+
+// Le journal d'une idée porte l'id que la route lui a donné.
+func TestNewIdeaLogsItsID(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	rec := post(t, itemsHandler(t, &fakeItems{}), "/api/board/items", `{"project":"web","title":"Idée"}`, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("statut %d (%s), want 204", rec.Code, rec.Body)
+	}
+	for line := range strings.Lines(logs.String()) {
+		if strings.Contains(line, "écriture depuis la page") && !strings.Contains(line, "carte=web-idee") {
+			t.Errorf("journal sans l'id de la carte : %s", line)
+		}
+	}
+	if !strings.Contains(logs.String(), "écriture depuis la page") {
+		t.Errorf("pas de journal de l'écriture : %s", logs.String())
+	}
+}
+
 func TestItemWriteRefused(t *testing.T) {
 	tests := []struct {
 		name, body string
@@ -146,6 +185,7 @@ func TestItemWriteRefused(t *testing.T) {
 		{"JSON illisible", `{"to":`, nil, http.StatusBadRequest},
 		{"champ inconnu", `{"to":"ready","as":"chef"}`, nil, http.StatusBadRequest},
 		{"deux objets", `{"to":"ready"}{"to":"done"}`, nil, http.StatusBadRequest},
+		{"trop gros", `{"to":"` + strings.Repeat("a", maxWriteBody) + `"}`, nil, http.StatusRequestEntityTooLarge},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

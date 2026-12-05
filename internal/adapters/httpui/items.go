@@ -33,7 +33,7 @@ func (s *server) itemMove(w http.ResponseWriter, r *http.Request) {
 		Note *string `json:"note"`
 	}
 	id := board.ID(r.PathValue("id"))
-	s.write(w, r, "déplacement", id, &body, func(ctx context.Context) error {
+	s.write(w, r, "déplacement", &id, &body, func(ctx context.Context) error {
 		return s.items.MoveItem(ctx, id, board.ItemState(body.To), board.Gabriel, board.MoveOpts{Note: body.Note})
 	})
 }
@@ -43,7 +43,7 @@ func (s *server) itemRank(w http.ResponseWriter, r *http.Request) {
 		Rank int `json:"rank"`
 	}
 	id := board.ID(r.PathValue("id"))
-	s.write(w, r, "rang", id, &body, func(ctx context.Context) error {
+	s.write(w, r, "rang", &id, &body, func(ctx context.Context) error {
 		return s.items.RankItem(ctx, id, board.Gabriel, body.Rank)
 	})
 }
@@ -57,7 +57,7 @@ func (s *server) itemAdd(w http.ResponseWriter, r *http.Request) {
 		Text    string `json:"text"`
 	}
 	var id board.ID
-	s.write(w, r, "nouvelle idée", "", &body, func(ctx context.Context) error {
+	s.write(w, r, "nouvelle idée", &id, &body, func(ctx context.Context) error {
 		base := body.Project + "-" + slug(body.Title)
 		var err error
 		for n := 1; n <= maxIdeaSuffix; n++ {
@@ -81,9 +81,9 @@ func (s *server) itemAdd(w http.ResponseWriter, r *http.Request) {
 
 // write refuse ce qu'un navigateur n'enverrait pas depuis la page (guard a déjà refusé une autre
 // origine), lit le corps JSON dans body, écrit par fn, puis renvoie le tableau aux pages ouvertes
-// sans attendre la sonde.
-func (s *server) write(w http.ResponseWriter, r *http.Request, what string, id board.ID, body any, fn func(context.Context) error) {
-	log := slog.With("geste", what, "carte", string(id))
+// sans attendre la sonde. *id est relu après fn, qui le donne à une nouvelle idée.
+func (s *server) write(w http.ResponseWriter, r *http.Request, what string, id *board.ID, body any, fn func(context.Context) error) {
+	log := slog.With("geste", what, "carte", string(*id))
 	if r.Header.Get("Origin") == "" {
 		log.Warn("écriture refusée : sans en-tête Origin")
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "écriture refusée : origine absente"})
@@ -101,11 +101,17 @@ func (s *server) write(w http.ResponseWriter, r *http.Request, what string, id b
 		err = errors.New("un seul objet JSON attendu")
 	}
 	if err != nil {
-		log.Warn("écriture refusée : corps illisible", "err", err)
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "corps illisible : " + err.Error()})
+		code := http.StatusBadRequest
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			code = http.StatusRequestEntityTooLarge
+		}
+		log.Warn("écriture refusée : corps illisible", "statut", code, "err", err)
+		writeJSON(w, code, map[string]string{"error": "corps illisible : " + err.Error()})
 		return
 	}
-	if err := fn(r.Context()); err != nil {
+	err = fn(r.Context())
+	log = slog.With("geste", what, "carte", string(*id))
+	if err != nil {
 		code := writeStatus(err)
 		if code == http.StatusInternalServerError {
 			log.Error("écriture en échec", "statut", code, "err", err)
@@ -137,22 +143,23 @@ func writeStatus(err error) int {
 	return http.StatusInternalServerError
 }
 
-// slug rend le titre en minuscules ASCII, mots joints par des tirets, accents français retirés ; « idee »
-// quand il ne reste rien.
+// slug rend le titre en minuscules ASCII, mots joints par des tirets, accents français retirés,
+// ß et ligatures décomposés ; « idee » quand il ne reste rien.
 func slug(title string) string {
 	const maxSlug = 60
 	var b strings.Builder
 	dash := false
 	for _, r := range strings.ToLower(title) {
+		s := string(r)
 		if a, ok := unaccent[r]; ok {
-			r = a
+			s = a
 		}
 		switch {
-		case r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)):
+		case s[0] < unicode.MaxASCII && (unicode.IsLetter(rune(s[0])) || unicode.IsDigit(rune(s[0]))):
 			if dash && b.Len() > 0 {
 				b.WriteByte('-')
 			}
-			b.WriteRune(r)
+			b.WriteString(s)
 			dash = false
 		default:
 			dash = true
@@ -164,10 +171,12 @@ func slug(title string) string {
 	if b.Len() == 0 {
 		return "idee"
 	}
-	return b.String()
+	// Une ligature décomposée peut dépasser la borne de deux lettres.
+	return strings.TrimSuffix(b.String()[:min(b.Len(), maxSlug)], "-")
 }
 
-var unaccent = map[rune]rune{
-	'à': 'a', 'â': 'a', 'ä': 'a', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e', 'î': 'i', 'ï': 'i',
-	'ô': 'o', 'ö': 'o', 'ù': 'u', 'û': 'u', 'ü': 'u', 'ÿ': 'y', 'ç': 'c', 'œ': 'o', 'æ': 'a',
+var unaccent = map[rune]string{
+	'à': "a", 'â': "a", 'ä': "a", 'é': "e", 'è': "e", 'ê': "e", 'ë': "e", 'î': "i", 'ï': "i",
+	'ô': "o", 'ö': "o", 'ù': "u", 'û': "u", 'ü': "u", 'ÿ': "y", 'ç': "c", 'œ': "oe", 'æ': "ae",
+	'ß': "ss", 'ﬀ': "ff", 'ﬁ': "fi", 'ﬂ': "fl", 'ﬃ': "ffi", 'ﬄ': "ffl", 'ﬅ': "st", 'ﬆ': "st",
 }
