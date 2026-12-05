@@ -101,10 +101,10 @@ voisin) gagne seulement de quoi poser la pause. Pas de
 confirmation (mon choix : le geste se défait d'un clic ; voir « Choix laissés ou faits »).
 
 ```
-┌ Tableau ───────────────────────────── [ Normal | Pause démarrage | Pause complète ] ┐
-│ ⏸ Pause complète depuis 23 h 10 : les sessions finissent leur étape — 2 travaillent  │
-│   encore.                                                                            │
-│ Mot du chef…                                                                         │
+Tableau      [ Normal | Pause démarrage | Pause complète ]
+⏸ Pause complète depuis 23 h 10 : les sessions finissent
+  leur étape — 2 travaillent encore.
+Mot du chef…
 ```
 
 ### Ce qui se voit
