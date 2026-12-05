@@ -115,19 +115,22 @@ Celui qui écrit relit d'abord l'état en place (`chef-board get items <carte> -
 réécrit en entier, avec ce qui reste vrai. Plafond : 1 200 caractères *(choix de la session : au-delà,
 c'est un compte rendu ; le plan peut le revoir)*.
 
-**Qui l'écrit.** Celui qui sait :
+**Qui l'écrit** *(décidé par le chef à la relecture)* : **la session assignée**, seule, tant
+qu'elle vit ; **le chef** seulement pour une carte sans session vivante.
 
 | Moment | Qui | Exemple de première ligne |
 |---|---|---|
 | Conception, plan, construction, retouches | la session assignée | « PR #131 ouverte en brouillon, la relecture démarre » |
-| Verdict d'une relecture | le chef (le relecteur lui rend son rapport, il n'écrit pas sur la carte) | « Relecture : une retouche, contradictions-sse corrige » |
-| Fusion, passage à tester, passation, carte rendue à « Prêt » | le chef | « Fusionnée, à tester : … » |
+| Verdict d'une relecture | la session assignée : le chef lui transmet le verdict, elle l'intègre à son état (le relecteur n'écrit pas sur la carte) | « Relecture : une retouche, en cours » |
+| Fusion et passage à tester (la session est arrêtée), carte rendue à « Prêt », session partie | le chef | « Fusionnée, à tester : … » |
 
-Pas de garde sur l'auteur : la dernière écriture l'emporte, comme pour le titre et le texte.
+Pas de garde dans le domaine (pas d'`--expect-at`) : la dernière écriture l'emporte, comme pour le
+titre et le texte ; la règle d'un seul écrivain à la fois suffit à l'éviter.
 
 **CLI** : `chef-board item status <carte> --as <session> --text <texte|->` (`-` : l'entrée
-standard). `--text ""` vide l'état. Ni `State`, ni `StateAt`, ni `UpdatedAt` des autres champs ne
-bougent ; `list items --json` et `get items` portent les quatre champs.
+standard). `--text ""` vide l'état. `UpdatedAt` de la carte bouge, comme pour toute écriture ;
+ni `State` ni `StateAt` ne bougent ; `list items --json` et `get items` portent les quatre champs.
+Un « lu » sur une carte écartée est refusé (409), comme toute écriture sur elle.
 
 **Le « lu ».** *(« Lu » et non « Vu » : la page a déjà un bouton « Vu », qui passe une carte à tester en « Fait ».)* Une carte est **nouvelle** quand `StatusAt` est plus récent que `ReadAt`. La page
 l'affiche ; un bouton « lu » envoie `POST /api/board/items/{id}/read` avec le `StatusAt` que la
@@ -135,6 +138,10 @@ page montrait, et le serveur pose `ReadAt` à cette valeur. Un état réécrit e
 le clic reste donc nouveau. Une carte sans état n'est jamais nouvelle. Pas de « tout marquer lu »
 pour l'instant *(choix de la session : il effacerait d'un geste ce qu'on veut justement lire ; à
 ajouter si l'usage le demande)*.
+
+Écart connu, laissé : `StatusAt` est à la seconde ; un état réécrit dans la même seconde que
+celui que Gabriel vient de marquer lu ne repasse pas « nouveau ». Le cas demande deux écritures et
+un clic dans la même seconde.
 
 Le `ReadAt` vit dans la base : un seul lecteur, Gabriel ; le même « lu » au téléphone et à
 l'ordinateur. Le geste suit les autres écritures de la page (même garde, même journal
@@ -150,6 +157,10 @@ tester ; la fusion des deux champs n'est pas l'objet de ce document.
 `point open … --item <carte>` et `point edit … --item <carte>` ; le domaine refuse une carte qui
 n'existe pas. Une session qui a une carte y rattache tous ses points. Les points sans carte (les
 questions du chef, un accord sans lien avec une carte) restent seulement dans « T'attend ».
+`point edit … --item ""` détache un point de sa carte. **Une carte qui disparaît** *(décidé par
+le chef)* : `item rm` refuse une carte tant qu'un point ouvert la porte ; la purge des cartes
+écartées détache leurs points (leur `Item` se vide). Un point sans carte visible ne s'affiche que
+dans « T'attend ».
 
 **La page** montre un point ouvert à deux endroits : dans « T'attend », comme aujourd'hui, avec le
 titre de sa carte ; sur sa carte, sous le dernier état.
@@ -191,13 +202,20 @@ Le chef ne lit pas la page ; il doit apprendre qu'une réponse attend, même au 
   chaque tour où elle ne tourne plus. Quand elle sort, Claude Code le réveille.
 - Pour chaque réponse : le chef la transmet à la session auteur du point par `SendMessage`
   (« Gabriel a répondu sur la page au point `<id>` : « … » »), mot pour mot, puis
-  `chef-board point forwarded <id> --as chef` pose `ForwardedAt` sur les réponses transmises.
-  Point du chef lui-même : il la traite. Session auteur arrêtée : il reprend le point (cas déjà
-  prévu par `chef.md`).
+  `chef-board point forwarded <id> --upto <n> --as chef` pose `ForwardedAt` sur les réponses que
+  `wait replies` lui a rendues (positions `< n`, que son JSON donne) : une réponse arrivée pendant
+  la transmission reste à transmettre et réveille le `wait` suivant. Point du chef lui-même : il la
+  traite. Session auteur arrêtée : il reprend le point (cas déjà prévu par `chef.md`) et marque
+  quand même la réponse transmise.
+- **Ordre** *(décidé par le chef)* : transmettre, marquer, puis relancer `wait replies`. Pendant
+  une passation, un seul chef la fait tourner : l'ancien l'arrête avant de s'arrêter, le nouveau
+  la lance à son démarrage.
 - `wait replies` rend toute réponse non transmise, que le point soit encore ouvert ou non (la page
   refuse une réponse sur un point fermé, mais l'auteur peut fermer le point entre la réponse et sa
   transmission) ; `point forwarded` marche aussi sur un point fermé. Le chef transmet quand même
-  la réponse : l'auteur juge si elle change quelque chose *(choix de la session)*.
+  la réponse : l'auteur juge si elle change quelque chose *(choix de la session)*. La page, elle,
+  ne montre que les points ouverts : une réponse sur un point fermé avant sa transmission n'y
+  paraît plus, mais elle n'est pas perdue (`wait replies` la rend, le chef la transmet).
 - La commande ne s'arrête pas toute seule *(choix de la session ; le plan vérifie qu'une commande
   de fond qui dure des heures n'est pas tuée par Claude Code, et sinon lui donne un délai, au bout
   duquel elle sort avec un code distinct et le chef la relance sans rien dire)*.
@@ -214,9 +232,11 @@ une PR dotfiles que Gabriel fusionne :
   plus tard (le résultat d'une chose qu'il a demandée). Un tour déclenché par une session, une
   notification ou un rappel se termine sans texte. Plus de compte rendu de fusion sous règle, de
   relecture rendue, de session lancée ou arrêtée, de passation de worker.
-- **À la place**, à chaque nouvelle qui compte pour Gabriel : il réécrit le dernier état de la
-  carte (§ 1). Ce qui ne tient à aucune carte (le chef repris après un redémarrage, une ressource
-  bloquée) va dans son mot du haut de la page (`chef set --word`), qu'il tient déjà.
+- **À la place**, à chaque nouvelle qui compte pour Gabriel : le dernier état de la carte (§ 1),
+  écrit par la session ou, sans session vivante, par lui. Ce qui ne tient à aucune carte (le chef
+  repris après un redémarrage, une ressource bloquée, **une passation du chef qu'il propose**
+  *(décidé par le chef)*) va dans son mot du haut de la page (`chef set --word`), qu'il tient
+  déjà.
 - **Ce qui attend Gabriel** reste un point, rattaché à sa carte ; l'onglet de la page en donne le
   compte. Un worker bloqué sur une permission : le point que le chef ouvre déjà, rattaché à la
   carte du worker.
@@ -225,8 +245,8 @@ une PR dotfiles que Gabriel fusionne :
   carte, une fois l'échéance atteinte.
 - **Les réponses de la page** : `chef-board wait replies` en fond, la transmission et
   `point forwarded` (§ 3).
-- **Le relecteur** rend toujours son rapport au chef ; le chef en met le verdict dans le dernier
-  état de la carte.
+- **Le relecteur** rend toujours son rapport au chef ; le chef en transmet le verdict à la session
+  assignée, qui l'intègre au dernier état de sa carte.
 
 ### 5. Les sessions écrivent l'état de leur carte
 
@@ -237,8 +257,9 @@ Changement proposé à `~/.claude/roles/worker.md`, dans la même PR dotfiles :
 - Ses points portent `--item <carte>`.
 - Une session sans carte n'a pas lieu d'être : tout ce qui se fait est une carte (décision du
   05/12, `chef.md` : « Everything to do is a card »). Le chef crée la carte avant de lancer une
-  petite tâche ; un relecteur travaille sur la carte qu'il relit (`--item`), dont le chef tient
-  l'état.
+  petite tâche ; un relecteur travaille sur la carte qu'il relit (`--item` de sa ligne de
+  session), dont la session assignée tient l'état.
+- Le verdict d'une relecture, que le chef lui transmet, entre dans le dernier état de sa carte.
 - Le rapport au chef ne change pas de forme ; son « résultat » peut reprendre le dernier état mot
   pour mot plutôt que d'écrire deux textes.
 
@@ -292,9 +313,10 @@ du projet. **Onglet** : le favicon garde le compte des points ouverts, sans les 
 - **`chef-permettre-aux-sessions-au-chef-de-signaler-quand-une-carte-a`** (à valider) : le point
   rattaché à sa carte y répond en partie (« lier un point à une carte permettrait peut-être de
   résoudre ? ») ; reste la trace d'une carte prête que le chef ne prend pas faute de détails.
-- **`chef-mode-pause`** (en conception, session `pause-chef`) : touche aussi `chef.md` ; les deux
-  PR dotfiles sont à faire l'une après l'autre. Le réveil du § 3 pourrait servir à la sortie de
-  pause.
+- **`chef-mode-pause`** (session `pause-chef`, en construction) : **passe en premier** *(décidé par
+  le chef)*. Il prend la migration 10 de la base ; ce travail prend les 11 et 12 et se rebase sur
+  lui (tests de migration compris). Sa PR dotfiles fusionne avant celle-ci, qui se rebase. Le réveil
+  du § 3 pourrait servir à la sortie de pause.
 
 ## Découpage proposé pour le plan
 
@@ -302,20 +324,21 @@ Chaque tâche livrable seule, dans cet ordre (le plan, `docs/plans/2026-12-05-fl
 porter les nouvelles.
 
 1. **Domaine, base et CLI** : dernier état et « lu » sur les cartes, carte et réponses sur les
-   points, `item status`, `point open|edit --item`, `point forwarded`, `wait replies`, schéma de la
-   base monté d'une version (les cartes existantes sans état, les points sans carte).
+   points, `item status`, `point open|edit --item`, `point forwarded`, `wait replies` ; deux
+   migrations de la base, une par tâche du plan (les cartes existantes sans état, les points sans
+   carte).
 2. **Page** : dernier état et « nouveau » sur le kanban et dans la carte ouverte, bouton « lu »,
    points sur leur carte, zone de réponse, compte des nouvelles par projet, carte dans
    « T'attend ».
 3. **`worker.md` et `chef.md`** (PR dans `Crocmagnon/dotfiles`, la source chezmoi
    `~/.local/share/chezmoi` : `dot_claude/agents/chef.md` et `dot_claude/roles/worker.md`,
-   fusionnée par Gabriel) : § 4 et § 5. Elle se rebase sur la PR de `chef-mode-pause` si celle-ci
-   fusionne d'abord. Après la fusion, le chef en cours la lit au prochain démarrage (passation).
+   fusionnée par Gabriel) : § 4 et § 5. Elle fusionne après celle de `chef-mode-pause` et se
+   rebase sur elle. Après la fusion, le chef en cours la lit au prochain démarrage (passation).
 
 **Déploiement** *(d'après la pratique en place)* : le déploiement depuis `main` installe ensemble
-le serveur et `chef-board` et redémarre le service ; la montée de schéma de la première tâche passe donc
-d'un coup, et un binaire plus ancien qui refuse la base plus récente ne reste pas en service. La
-PR dotfiles ne fusionne qu'une fois les deux premières tâches déployées : `chef.md` appelle
+le serveur et `chef-board` et redémarre le service. Chacune des deux migrations passe ainsi d'un
+coup, à son propre déploiement, et un binaire plus ancien qui refuse la base plus récente ne reste
+pas en service. La PR dotfiles ne fusionne qu'une fois les deux premières tâches déployées : `chef.md` appelle
 des commandes que la CLI doit déjà connaître.
 
 **Mesure du succès**, une semaine après la PR dotfiles, avec le même relevé que plus haut : la part
