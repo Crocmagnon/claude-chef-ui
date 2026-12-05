@@ -78,14 +78,24 @@ tous, sous un autre libellé pour l'un (`powerdevil-684` dit « poste maison »,
 un engagement devient une carte `ready` ; son déclencheur passe dans `Waiting`, sa date dans
 `Due`, son texte et son `when` dans le texte de la carte.
 
+Rien ne se perd :
+
+- **Titre** : celui de l'entrée, tel quel.
+- **`when`** : recopié entier en tête du texte de la carte (« Quand : … »), même quand l'attente en
+  reprend une part ; la montée de srv-1 du 11 au 20/12 y reste ainsi.
+- **Texte** : à la suite, tel quel.
+- **Dates** : `createdAt` de l'entrée gardé (l'import le garde), `stateAt` égal à `createdAt`
+  (« dans cet état depuis » dit depuis quand l'engagement tient), `updatedAt` à la bascule.
+- Le `kind` (`commitment` pour les six) n'a pas d'équivalent : un engagement devient `ready`.
+
 | Entrée | Carte | Attente | Échéance |
 |---|---|---|---|
 | `colour-crash` | `liseuses-colour-crash` Diagnostic du crash de la Colour | prochaine occurrence du crash | — |
 | `x4pro-procedure` | `liseuses-x4pro-installation` Procédure d'installation X4 Pro | réception de la X4 Pro | — |
-| `nixos-2611-upgrade` | `srv-1-nixos-2611` Monter srv-1 en NixOS 26.11 | lundi 7/12 (relance de Gabriel) | 2026-12-07 (montée du 11 au 20/12, au plus tard le 31/12, dans le texte) |
+| `nixos-2611-upgrade` | `srv-1-nixos-2611` Monter srv-1 en NixOS 26.11 | lundi 7/12 (relance de Gabriel) | 2026-12-07 (la montée du 11 au 20/12 reste dans le texte, par le `when`) |
 | `powerdevil-684` | `poste-maison-powerdevil-684` PowerDevil 6.8.4 : vérifier le correctif et retirer le debug | arrivée de powerdevil 6.8.4 | — |
 | `rtk-autres-machines` | `dotfiles-rtk-autres-machines` Retirer rtk des trois autres machines | prochaine session sur chacune des trois autres machines | — |
-| `dashboard-rm-autres-machines` | `dotfiles-dashboard-autres-machines` Retrait de dashboard.html sur les trois autres machines | prochain passage sur chacune des trois autres machines | — |
+| `dashboard-rm-autres-machines` | `dotfiles-dashboard-autres-machines` Appliquer le retrait de dashboard.html sur les 3 autres machines | prochain passage sur chacune des trois autres machines | — |
 
 La table est relevée à nouveau le jour de la bascule : une entrée ajoutée d'ici là y entre selon
 la même règle (une idée en `validate`).
