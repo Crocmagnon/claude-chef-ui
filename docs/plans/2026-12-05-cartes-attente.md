@@ -4,7 +4,8 @@
 (relecture indépendante intégrée). Part du backlog par projet (`docs/plans/2026-12-05-backlog.md` :
 modèle des cartes, migration précédente).
 
-**Avancement** : tâche 1 en relecture, #113 (branche `cartes-attente-champs`).
+**Avancement** : tâche 1 fusionnée (#113) et déployée le 05/12 à 20 h 15 ; tâche 2 en relecture,
+#116 (branche `cartes-attente-page`).
 
 ## Décision de Gabriel (05/12, relayée par le chef comme décidée)
 
@@ -119,14 +120,15 @@ la même règle (une idée en `validate`).
 `2026-12-05-backlog-migration.sh`), **sur l'accord de Gabriel dans cette session** : vérifier
 que `later` existe (`chef-board list later` accepté, sinon arrêt, voir la reprise), sauvegarde de
 la base à côté d'elle (`sqlite3 .backup`, en 600), import des cartes, contrôle (chacune des cartes
-de la table existe, sinon arrêt avant tout retrait), puis retrait des entrées migrées. Rejouée d'abord sur une copie de la vraie base. Elle passe après le déploiement des
-tâches 1 et 2 : l'import doit connaître les champs, et la page doit montrer l'attente, sans quoi
-les six cartes prêtes, toutes en attente, s'y afficheraient comme du travail à lancer.
+de la table existe, sinon arrêt avant tout retrait), puis retrait des entrées migrées. Rejouée
+d'abord sur une copie de la vraie base. Elle passe après le déploiement des tâches 1 et 2 :
+l'import doit connaître les champs, et la page doit montrer l'attente, sans quoi les six cartes
+prêtes, toutes en attente, s'y afficheraient comme du travail à lancer.
 
 **Reprise après un échec** : relancé, le script reprend où il s'est arrêté. L'import (tout ou
 rien) est sauté si les six cartes existent déjà ; s'il n'en existe qu'une partie, il s'arrête sans
-rien retirer (état imprévu, à regarder). Le contrôle du compte se fait sur les cartes de la table,
-et chaque retrait d'une entrée déjà retirée est passé. Chaque relance prend une nouvelle
+rien retirer (état imprévu, à regarder). Le contrôle vérifie que chaque carte de la table existe, et
+chaque retrait d'une entrée déjà retirée est passé. Chaque relance prend une nouvelle
 sauvegarde. Le script ne se rejoue pas après la tâche 4a : `later` n'existe plus, il le constate
 (`chef-board list later` refusé) et s'arrête avant la sauvegarde et tout changement.
 
@@ -189,11 +191,12 @@ Fenêtre de panne acceptée : entre l'étape 2 et l'étape 4, quelques secondes 
 migration) dit la base indisponible ; la page le montre et se rétablit seule. Les écritures des
 autres sessions par `chef-board` ne se perdent pas : elles migrent ou attendent.
 
-**Retour arrière** : arrêter le serveur ; supprimer `board.db-wal` et `board.db-shm` s'ils
-existent, sans quoi SQLite peut rejouer sur la copie remise les trames de la base migrée
-(`docs/install.md`, sauvegarde avant migration) ; remettre la sauvegarde à la place de la base
-(une copie `.backup` n'a pas de WAL) ; `go install` des deux binaires à la version d'avant
-(`@<sha>`) ; si le tag épinglé de `.chezmoidata/claude-chef-ui.yaml` (dotfiles) a été monté depuis,
+**Retour arrière** : arrêter le serveur ; `go install` des deux binaires à la version d'avant
+(`@<sha>`) d'abord, sans quoi un `chef-board` neuf, lancé entre-temps par une autre session,
+migrerait de nouveau la copie remise ; supprimer `board.db-wal` et `board.db-shm` s'ils existent :
+SQLite rejoue à l'ouverture le WAL resté à côté d'une base, ici les trames de la base migrée sur
+la copie remise ; remettre la sauvegarde à la place de la base (une copie `.backup` n'a pas de
+WAL) ; si le tag épinglé de `.chezmoidata/claude-chef-ui.yaml` (dotfiles) a été monté depuis,
 le remettre à celui d'avant, sans quoi un `chezmoi apply` réinstalle le binaire qui migre ;
 redémarrer. Les écritures faites entre-temps sont perdues : à relever avant (`chef-board list …
 --json`).
