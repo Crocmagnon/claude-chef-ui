@@ -1809,7 +1809,16 @@ function alignments(sep, n) {
   return c.map((x) => (x.startsWith(":") ? (x.endsWith(":") ? "center" : "left") : x.endsWith(":") ? "right" : ""));
 }
 
-const tableAt = (lines, i) => PIPE.test(lines[i]) && i + 1 < lines.length && alignments(lines[i + 1], cells(lines[i]).length);
+// Plafonds d'un tableau : chaque ligne est complétée jusqu'au nombre de colonnes, donc quelques Kio
+// de « | » feraient des millions de cellules. Au-delà, le reste s'affiche en texte.
+const MAX_TABLE_COLS = 64;
+const MAX_TABLE_CELLS = 5000;
+
+const tableAt = (lines, i) => {
+  if (!PIPE.test(lines[i]) || i + 1 >= lines.length) return null;
+  const n = cells(lines[i]).length;
+  return n <= MAX_TABLE_COLS ? alignments(lines[i + 1], n) : null;
+};
 
 function renderTable(head, aligns, rows) {
   const wrap = el("div", "table-wrap");
@@ -1819,7 +1828,9 @@ function renderTable(head, aligns, rows) {
     aligns.forEach((a, k) => {
       const c = el(tag);
       if (a) c.style.textAlign = a;
-      inline(c, row[k] || "");
+      // Les cellules en trop vont dans la dernière plutôt que d'être perdues.
+      const last = k === aligns.length - 1 && row.length > aligns.length;
+      inline(c, last ? row.slice(k).join(" | ") : row[k] || "");
       tr.append(c);
     });
     parent.append(tr);
@@ -2080,7 +2091,8 @@ function renderMarkdown(text) {
       const head = cells(line);
       const aligns = alignments(lines[i + 1], head.length);
       const rows = [];
-      for (i += 2; i < lines.length && PIPE.test(lines[i]) && !isBlockStart(lines[i]); i++) rows.push(cells(lines[i]));
+      const maxRows = Math.floor(MAX_TABLE_CELLS / head.length) - 1;
+      for (i += 2; i < lines.length && rows.length < maxRows && PIPE.test(lines[i]) && !isBlockStart(lines[i]); i++) rows.push(cells(lines[i]));
       out.append(renderTable(head, aligns, rows));
     } else {
       const para = [];
