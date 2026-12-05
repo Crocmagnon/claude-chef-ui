@@ -2031,10 +2031,11 @@ test("backlog : sept colonnes dans l'ordre des états, « Fait » repliée, chaq
   assert.equal(columns(p)[6].open, true);
 });
 
-test("backlog : une carte écartée n'a pas de colonne ; le téléphone n'ouvre d'abord que À valider et À tester", () => {
-  const p = backlogPage([item("a", "validate"), item("b", "build"), item("c", "trial")], {}, "#backlog", true);
+test("backlog : une carte écartée n'est dans aucune colonne ; le téléphone n'ouvre d'abord que À valider et À tester", () => {
+  const p = backlogPage([item("a", "validate"), item("b", "build"), item("c", "trial"), item("x", "dropped", { title: "Écartée" })], {}, "#backlog", true);
   assert.deepEqual(columns(p).map((c) => c.open), [true, false, false, false, false, true, false]);
   assert.equal(columns(p).length, 7);
+  assert.equal(p.byId["backlog-body"].textContent.includes("Écartée"), false);
 });
 
 test("backlog : le sélecteur filtre par projet, « Tous les projets » groupe par projet", () => {
@@ -2049,7 +2050,34 @@ test("backlog : le sélecteur filtre par projet, « Tous les projets » groupe p
   sel.listeners.change();
   assert.deepEqual(titlesIn(ready()), ["Carte b"]);
   assert.equal(descendants(ready(), "kproj").length, 0);
-  assert.equal(descendants(p.byId["backlog-figs"], "you").length, 2);
+  assert.equal(p.byId["backlog-figs"].textContent, "0 à valider0 à tester0 en cours");
+});
+
+test("backlog : le projet d'une carte inconnu du tableau entre dans le sélecteur ; un projet choisi qui disparaît ramène à « Tous »", () => {
+  const p = backlogPage([item("a", "ready", { project: "orphelin" }), item("b", "ready", { project: "kobo", rank: 2 })]);
+  const sel = p.byId["backlog-project"];
+  assert.deepEqual(texts(sel.children), ["Tous les projets", "Vue web", "Liseuse", "orphelin"]);
+  assert.deepEqual(texts(descendants(columns(p)[1], "kproj")), ["Liseuse", "orphelin"]);
+  sel.value = "orphelin";
+  sel.listeners.change();
+  assert.deepEqual(titlesIn(columns(p)[1]), ["Carte a"]);
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("b", "ready", { project: "kobo" })], readAt: "2026-12-05T12:01:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(sel.value, "");
+  assert.deepEqual(titlesIn(columns(p)[1]), ["Carte b"]);
+});
+
+test("backlog : un nouveau tableau garde le défilement du kanban et le détail ouvert d'une carte", () => {
+  const p = backlogPage([item("a", "ready", { text: "le texte" })]);
+  descendants(p.byId["backlog-body"], "kanban")[0].scrollLeft = 340;
+  const details = descendants(p.byId["backlog-body"], "kcard")[0].children.find((c) => c.tagName === "details");
+  details.open = true;
+  details.listeners.toggle();
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("a", "ready", { text: "le texte" }), item("b", "validate")], readAt: "2026-12-05T12:01:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(descendants(p.byId["backlog-body"], "kanban")[0].scrollLeft, 340);
+  const again = descendants(columns(p)[1], "kcard")[0].children.find((c) => c.tagName === "details");
+  assert.equal(again.open, true);
 });
 
 test("backlog : la carte montre l'assigné par son id de session : rôle, état, phrase now ; un homonyme d'une autre session ne compte pas", () => {
@@ -2120,14 +2148,16 @@ test("tableau : « Fait aujourd'hui » liste les cartes à tester et faites du j
   ], {
     done: [
       { id: "m", title: "Ménage", at: at5(9) },
-      { id: "pr", title: "PR fusionnée", text: "https://example.test/web/pull/83", at: at5(12) },
+      { id: "pr", title: "PR fusionnée", text: "https://example.test/web/pull/83.", at: at5(12) },
+      { id: "autre", title: "Autre PR", text: "https://example.test/web/pull/830", at: at5(8) },
     ],
   }, "");
   const [sec] = descendants(p.byId["board-body"], "done-today");
-  assert.deepEqual(texts(descendants(sec, "title")), ["Page du backlog", "Vue des sessions", "Ménage"]);
+  // La PR 830 n'est pas la PR 83 de la carte : sa ligne reste dans la liste.
+  assert.deepEqual(texts(descendants(sec, "title")), ["Page du backlog", "Vue des sessions", "Ménage", "Autre PR"]);
   assert.deepEqual(texts(descendants(sec, "tag")), ["vu", "dispo"]);
-  assert.equal(sec.children[0].textContent, "Fait aujourd'hui3");
-  assert.match(p.byId["board-figs"].textContent, /3 faits aujourd'hui/);
+  assert.equal(sec.children[0].textContent, "Fait aujourd'hui4");
+  assert.match(p.byId["board-figs"].textContent, /4 faits aujourd'hui/);
   const folds = descendants(p.byId["board-body"], "fold");
   const named = (title) => folds.find((f) => f.children[0].textContent.startsWith(title));
   assert.equal(named("Détail (1)").children[0].textContent, "Détail (1)");

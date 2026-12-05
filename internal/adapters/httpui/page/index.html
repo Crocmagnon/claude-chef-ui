@@ -1397,18 +1397,14 @@ function counters(cards, done, now, items = []) {
 // Paris ; les lignes done qui citent l'URL d'une PR de carte restent à part, pour le chef (detail).
 function doneFacts(b, now) {
   const items = b.items || [];
-  const prs = items.flatMap((it) => it.prs || []);
-  const ofCard = (d) => prs.some((u) => (d.text || "").includes(u) || (d.title || "").includes(u));
+  const prs = new Set(items.flatMap((it) => it.prs || []));
+  // Une URL citée par la ligne, comparée en entier : .../pull/8 ne prend pas la ligne de .../pull/83.
+  const cited = (d) => ((d.title || "") + " " + (d.text || "")).match(/https?:\/\/[^\s<>"')\]]+/g) || [];
+  const ofCard = (d) => cited(d).some((u) => prs.has(u.replace(/[.,;:]+$/, "")));
   const cards = items
     .filter((it) => (it.state === "trial" || it.state === "done") && validDate(it.stateAt))
     .map((it) => ({ id: "card:" + it.id, title: it.title, text: it.text || "", at: it.stateAt, tag: it.state === "trial" ? "dispo" : "vu" }));
-  const day = parisDay(new Date(now).toISOString());
-  const newest = [...cards, ...b.done.filter((d) => !ofCard(d))].sort((a, c) => cmp(timeOr(c.at, -Infinity), timeOr(a.at, -Infinity)));
-  return {
-    today: newest.filter((d) => parisDay(d.at) === day),
-    earlier: newest.filter((d) => parisDay(d.at) !== day),
-    detail: b.done.filter(ofCard),
-  };
+  return { ...doneToday([...cards, ...b.done.filter((d) => !ofCard(d))], now), detail: b.done.filter(ofCard) };
 }
 
 // Dépliés et « Voir les N autres » ouverts, gardés d'un tableau reçu au suivant.
@@ -1745,7 +1741,7 @@ function itemCard(it) {
     li.append(since);
   }
   if (it.text) {
-    const d = el("details");
+    const d = remembered(el("details"), "item:" + it.id);
     d.append(el("summary", "", "Détail"), linkified("div", "k-text", it.text));
     li.append(d);
   }
@@ -1808,12 +1804,16 @@ function renderBacklog() {
     fig("run", inProgress, "en cours", "en cours"),
   );
   const body = el("div", "kanban");
+  // Le kanban défile : le reconstruire sans garder où Gabriel en était le ramène à gauche.
+  const scrolled = $("backlog-body").children[0];
+  const scrollLeft = scrolled && scrolled.scrollLeft;
   for (const [state, label] of ITEM_STATES) {
     const list = items.filter((it) => it.state === state)
       .sort(state === "done" ? (a, b) => cmp(timeOr(b.stateAt, 0), timeOr(a.stateAt, 0)) : byRank);
     body.append(kanbanColumn(state, label, list, !backlogProject));
   }
   $("backlog-body").replaceChildren(all.length ? body : el("p", "placeholder", "Aucune carte pour l'instant."));
+  if (all.length && scrollLeft) body.scrollLeft = scrollLeft;
 }
 
 $("backlog-project").addEventListener("change", () => {
