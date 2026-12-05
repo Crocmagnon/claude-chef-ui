@@ -1636,3 +1636,19 @@ test("en-tête : « N sessions » compte les non terminées, comme le bouton des
   assert.match(p.byId["board-figs"].textContent, /^0 sessions/);
   assert.equal(p.byId["side-toggle"].textContent, "Sessions (0)");
 });
+
+test("quotas : la semaine est découpée en 7 jours, avec la part déjà écoulée et le jour en cours", () => {
+  const p = usageFns();
+  const day = 24 * 60;
+  // Remise à zéro dans 4 jours : 3 jours sur 7 sont écoulés, on est au 4e.
+  p.get("renderUsage")({ fiveHour: { usedPercent: 10, resetsAt: iso(60) }, sevenDay: { usedPercent: 50, resetsAt: iso(4 * day) }, writtenAt: iso(-1) }, NOW);
+  const [five, week] = p.byId["usage-bars"].children;
+  const marks = (q) => q.children[1].children.filter((c) => c.tagName === "i");
+  assert.equal(marks(five).length, 0);
+  const ticks = marks(week).filter((c) => c.className === "tick");
+  assert.deepEqual(ticks.map((t) => t.style.left), [1, 2, 3, 4, 5, 6].map((i) => (i / 7) * 100 + "%"));
+  const [pace] = marks(week).filter((c) => c.className === "pace");
+  assert.equal(parseFloat(pace.style.left).toFixed(6), ((3 / 7) * 100).toFixed(6));
+  assert.match(week.children[2].textContent, /jour 4\/7$/);
+  assert.doesNotMatch(five.children[2].textContent, /jour/);
+});
