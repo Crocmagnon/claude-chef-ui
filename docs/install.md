@@ -444,8 +444,8 @@ D'après le message de la session `sans-caddy` du 05/12 (PR code en cours ; PR d
    (umask 077; printf 'CLAUDE_CHEF_UI_HASH=%s\n' '<hash>' > ~/.config/claude-chef-ui/server.env)
    ```
 
-3. Port : **21761**, fixé par Gabriel dans sa plage `SDEV_PORT_MIN`–`SDEV_PORT_MAX` de
-   `/etc/ovh.conf.d/sdev.conf` ; ne le choisis pas automatiquement. L'adresse est celle du serveur
+3. Port : **21761**, fixé par Gabriel dans sa plage de ports sur ce serveur ; ne le choisis pas
+   automatiquement. L'adresse est celle du serveur
    côté NAT (son nom d'hôte n'est pas dans ce dépôt public). Vérifie que le port est libre avant
    de démarrer (aucune ligne `LISTEN` attendue) :
 
