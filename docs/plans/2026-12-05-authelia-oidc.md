@@ -402,7 +402,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
    - Laisse en attente : la déclaration des clients (nixos-config) et les options sur chaque
      machine (dotfiles).
    - Tests d'abord, avec un faux Authelia `httptest` :
-     - flux complet ; le faux Authelia exige `client_id`, `code_verifier` et la même
+     - flux complet ; le faux Authelia exige `client_id`, un `code_verifier` d'au moins
+       43 caractères et la même
        `redirect_uri` qu'à l'autorisation ; réponse non 200 du point de jeton, échec de
        `userinfo` ;
      - `state`, `nonce`, `aud` (chaîne et tableau), `azp`, `iss` (jeton, retour, retour absent
