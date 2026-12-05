@@ -1905,7 +1905,7 @@ test("quotas : la légende nomme le jour où chaque cran commence, de la remise 
   assert.deepEqual(cells.map((c) => c.textContent), ["ven. 4", "sam. 5", "dim. 6", "lun. 7", "mar. 8", "mer. 9", "jeu. 10"]);
   assert.equal(cells[0].attrs.title, "ven. 4 21:00 → sam. 5 21:00");
   assert.equal(cells[6].attrs.title, "jeu. 10 21:00 → ven. 11 21:00");
-  // Au 1er jour (remise à zéro dans 7 jours moins une heure) : le premier cran est le courant.
+  // La remise à zéro est à plus de 7 jours de NOW : le jour est borné à 1, le premier cran est le courant.
   assert.deepEqual(cells.map((c) => c.className ?? ""), ["cur", "", "", "", "", "", ""]);
   // L'heure suit la remise à zéro réelle, pas une constante.
   cells = legend("2026-12-11T18:30:00Z");

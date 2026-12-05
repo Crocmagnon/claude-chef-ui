@@ -908,7 +908,9 @@ function quota(label, w, now, days = 0) {
     reset += " · jour " + day + "/" + days;
     legend = weekLegend(w.resetsAt, days, day);
   }
-  q.append(head, bar, ...(legend ? [legend] : []), el("div", "quota-reset", reset));
+  q.append(head, bar);
+  if (legend) q.append(legend);
+  q.append(el("div", "quota-reset", reset));
   return q;
 }
 
