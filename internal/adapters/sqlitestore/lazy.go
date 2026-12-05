@@ -2,6 +2,7 @@ package sqlitestore
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"sync"
@@ -48,6 +49,24 @@ func (l *Lazy) Purge(ctx context.Context, before time.Time) (points, done, items
 		return 0, 0, 0, err
 	}
 	return l.s.Purge(ctx, before)
+}
+
+// Update écrit dans la base du chemin, ouverte au besoin ; une base qui ne s'ouvre pas rend
+// board.ErrUnavailable avec la raison. Un fichier remplacé depuis l'ouverture est rouvert
+// d'abord : sans quoi l'écriture irait dans le fichier supprimé, perdue sans erreur.
+func (l *Lazy) Update(ctx context.Context, fn func(board.Tx) error) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.s != nil {
+		if fi, err := os.Stat(l.path); err != nil || !os.SameFile(fi, l.fi) {
+			slog.Warn("base supprimée ou remplacée avant une écriture : rouverte", "path", l.path)
+			l.closeLocked()
+		}
+	}
+	if err := l.openLocked(ctx); err != nil {
+		return fmt.Errorf("%w : %w", board.ErrUnavailable, err)
+	}
+	return l.s.Update(ctx, fn)
 }
 
 // Watch sonde la base toutes les interval et appelle changed quand le tableau a pu changer : une

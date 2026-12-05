@@ -28,6 +28,8 @@ var (
 	ErrHasItems   = errors.New("projet qui a encore des cartes")
 	ErrTransition = errors.New("transition impossible")
 	ErrForbidden  = errors.New("acteur non autorisé")
+	// ErrUnavailable : la base ne peut pas être ouverte (absente, en migration) ; réessayer plus tard.
+	ErrUnavailable = errors.New("base indisponible")
 )
 
 // Chef est le nom de session du chef : il peut traiter les points des autres sessions.
