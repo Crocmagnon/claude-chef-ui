@@ -902,6 +902,12 @@ test("tableau : le favicon porte le nombre de points ouverts, rien quand il n'y 
   const board = (points) => ({ data: JSON.stringify({ points, sessions: [], resources: [], later: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
   p.board.on.board(board([{ id: "a", open: true }, { id: "b", open: true }, { id: "c", open: false }]));
   assert.equal(p.byId.favicon.href, "/favicon.svg?n=2");
+  let sets = 0;
+  Object.defineProperty(p.byId.favicon, "href", { get: () => "http://x/favicon.svg?n=2", set: () => { sets++; }, configurable: true });
+  p.board.on.board(board([{ id: "a", open: true }, { id: "b", open: true }]));
+  // Le même compte ne réaffecte pas l'icône, même si link.href rend une URL absolue.
+  assert.equal(sets, 0);
+  delete p.byId.favicon.href;
   p.board.on.board(board([{ id: "c", open: false }]));
   assert.equal(p.byId.favicon.href, "/favicon.svg");
 });

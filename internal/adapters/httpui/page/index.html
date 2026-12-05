@@ -40,7 +40,7 @@
   --done: #237a4b;
   --idle: #6b6f76;
   --err: #b42318;
-  /* Part permise de la semaine : sur la piste grise du clair, 28 % se voyait mal. */
+  /* Part permise de la semaine : en clair, la piste grise demande plus de contraste. */
   --allowed: color-mix(in srgb, var(--run) 38%, transparent);
   /* Codelia est une police sous licence installée localement : nommée seulement, jamais fournie. */
   --mono: "Codelia", monospace;
@@ -1569,7 +1569,6 @@ function wordWhen(iso, now) {
   return parisWhen(iso);
 }
 
-// href posé sur l'icône de l'onglet.
 let faviconHref = "/favicon.svg";
 
 // Jour de Paris du dernier rendu du tableau.
