@@ -537,7 +537,8 @@ Optionnelle ; sans `-oidc-issuer`, la forme ci-dessus ne change pas (plan
   passe, depuis la machine du serveur seulement. Pas depuis le téléphone ni par `ts.net`.
 - Journal : `auth login start` (hôte, `redirect_uri`), `auth login ok`, `auth login refused` avec
   sa raison, `auth session invalid` avec sa raison (`journalctl --user -u claude-chef-ui`).
-  Essayé le 05/12 sur desktop-gab par le tailnet (laptop, iPhone) ; pas encore au bureau.
+  Essayé le 05/12 sur desktop-gab par le tailnet (laptop, iPhone, desktop) ; pas encore par
+  `localhost` jusqu'au retour, ni au bureau.
 
 ### Changer le mot de passe
 
