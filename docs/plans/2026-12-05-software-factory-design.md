@@ -1,9 +1,8 @@
 # Software factory : des agents spécialisés autour du chef (conception)
 
-État : conception du 05/12 (session factory-design), **en attente des réponses de Gabriel** aux
-questions de la fin (point du board `factory-design-choix`). Pas d'implémentation dans ce
-document. Ce qui ne dépend pas de ses réponses est écrit comme recommandation ; ce qui en dépend
-est marqué.
+État : conception du 05/12 (session factory-design). **Choix de Gabriel reçus le 05/12** (point
+`factory-design-choix`) et intégrés, avec ses nouveaux objectifs : un backlog par projet (§ 7)
+et une économie de tokens mesurable (§ 5). Pas d'implémentation dans ce document.
 
 ## Intention
 
@@ -88,6 +87,14 @@ viennent des permissions, de l'état tenu à la main et des passations.
   d'oublis (date UTC, ligne de session, plafond mémoire).
 - Une page qui ne ment pas sur l'état des sessions.
 - La vision de chaque projet lisible par n'importe quelle session neuve.
+- Ajoutés par Gabriel le 05/12 :
+  - **Plus de visibilité et de contrôle sur l'état des projets** : savoir ce qui vient ensuite,
+    qui fait quoi et quand, et décider ce qui part en travail, sans avoir à le demander au chef
+    (ce qui coûte des tokens et n'est pas efficace).
+  - **Voir au niveau de la fonctionnalité** : ce qui est disponible et qu'il n'a pas encore vu ;
+    pas le détail des PR, qui remplit aujourd'hui « Fait ».
+  - **Faire aussi bien qu'aujourd'hui ou mieux, sans consommer plus de tokens, voire en
+    économisant, de façon mesurable.**
 
 ## Non-objectifs
 
@@ -162,7 +169,7 @@ Permissions, état des sessions déduit, et c'est tout.
 | Coordinateur global | **Existe** | L'agent chef | `chef.md` ; on l'allège (§ 4) |
 | QA / relecteur | **Oui, en premier** | Défauts réels trouvés sur #6, #7, #9, #22, #29, #38, #41 ; 13 briefs réécrits à la main | Rôle `reviewer` |
 | Implémenteur / développeur | **Oui, comme socle** | C'est le worker d'aujourd'hui ; son brief répète à chaque fois les mêmes paragraphes (points, ligne, passation, accords, heures UTC) | Rôle `worker` |
-| Spécificateur / concepteur / architecte | **Phase, pas agent permanent** | La chaîne brainstorming → plan existe et marche ; ce qui change est l'effort et le fait qu'elle parle à Gabriel | Rôle `designer` léger, ou `worker` avec `--effort high` (question 2) |
+| Spécificateur / concepteur / architecte | **Phase, pas agent permanent** | La chaîne brainstorming → plan existe et marche ; ce qui change est l'effort et le fait qu'elle parle à Gabriel | `worker` sur Opus, effort élevé (choix 2A) |
 | Chef de projet / PO | **Pas maintenant** | Un seul projet a eu plusieurs workers en même temps (claude-chef-ui), le chef l'a tenu ; la vision vit mieux dans un document (§ 2) ; un PO poserait des questions de plus à Gabriel | Seuil de réévaluation (ci-dessous) |
 | Agent qui tient le board | **Non** | Une mise à jour coûte une commande ; un agent dédié saurait l'état des autres en retard ; les frictions de lignes périmées se règlent en déduisant l'état (§ 3) | Automatisation |
 
@@ -258,12 +265,17 @@ sans rien écrire.
 
 | Nature de la tâche | Rôle | Modèle / effort | Exemples récents |
 |---|---|---|---|
-| Conception, étude, diagnostic qui demande des choix à Gabriel | `worker` (ou `designer`, question 2) | Opus, effort élevé | bascule-plan, web-view-study, factory-design, diag-lag |
+| Conception, étude, diagnostic qui demande des choix à Gabriel | `worker` | Opus, effort élevé | bascule-plan, web-view-study, factory-design, diag-lag |
 | Plan d'implémentation | `worker` | Opus, effort moyen | bascule-plan-2 |
-| Construction d'un plan (PR par tâche) | `worker` | Opus, effort moyen | phase2-build, chef-ui |
-| Petite tâche isolée (doc, config, ménage) | `worker` | effort moyen (ou Sonnet, question 3) | eco-doc, kobo-versions, rtk-remove |
+| Construction d'un plan (PR par tâche) | `worker` | **Sonnet** (essai, voir ci-dessous) | phase2-build, chef-ui |
+| Petite tâche isolée (doc, config, ménage) | `worker` | Sonnet | eco-doc, kobo-versions, rtk-remove |
 | Relecture d'une PR de code | `reviewer`, session à part | Opus, effort moyen | review-57, review-109 |
-| Relecture d'une PR de doc, de plan, ou minuscule | `reviewer` en sous-agent du chef | effort moyen (ou Sonnet, question 3) | review-44, review-46 |
+| Relecture d'une PR de doc, de plan, ou minuscule | `reviewer` en sous-agent du chef | Sonnet | review-44, review-46 |
+
+**Choix de Gabriel (05/12)** : concevoir avec Opus, implémenter avec un modèle moins cher
+(Sonnet), relire avec Opus ; il a déjà des problèmes de quota. À juger sur la mesure (§ 5) : une
+implémentation Sonnet qui demande trois tours de relecture Opus peut coûter plus qu'une
+implémentation Opus relue une fois. Si la mesure le montre, la construction repasse sur Opus.
 
 **Le lancement** : `claude --bg -w <nom> -n <nom> --model <modèle> --effort <effort>
 --append-system-prompt-file ~/.claude/roles/<rôle>.md "<but>"`, le but avant toute option
@@ -300,10 +312,10 @@ surveiller.
 - « Bothering the user » : rien ne change sur qui décide ; chaque point mécanique (fusion refusée, accord redonné) porte « [méca] »
   en tête de titre, pour la mesure des phases 3 et 6.
 
-**Ce qui change dans le board** : rien d'obligatoire. Option (question 4) : un champ `role` sur
-la ligne de session, affiché sur la carte, pour voir d'un coup d'œil qui relit et qui construit ;
-il demande une option `--role` à `chef-board session set` et une migration de la base (comme la
-v2 des projets).
+**Ce qui change dans le board** : un champ `role` sur la ligne de session, affiché sur la carte,
+pour voir d'un coup d'œil qui relit et qui construit (choix de Gabriel) ; il demande une option
+`--role` à `chef-board session set` et une migration de la base (comme la v2 des projets). Le
+backlog par projet (§ 7) change davantage le board.
 
 ### 5. Le coût
 
@@ -324,15 +336,32 @@ v2 des projets).
   le même texte quitte le brief : bilan nul pour le worker, gain pour le chef (~1 Ko de moins par
   brief dans son contexte, un brief par session lancée ; 19 briefs gardés dans le cache depuis
   le 4/12 au soir).
-- Les relecteurs existent déjà : pas de session de plus. Passer les relectures de doc et les
-  petites tâches sur un modèle moins cher réduirait la dépense, au prix d'une relecture moins
-  fine ; le quota de la semaine était à ~80 % le 4/12 (question 3).
+- Les relecteurs existent déjà : pas de session de plus. Sonnet pour la construction, les petites
+  tâches et les relectures de doc réduit la dépense si le nombre de tours de relecture n'augmente
+  pas ; le quota de la semaine était à ~80 % le 4/12.
+
+**Mesurer les tokens** (objectif de Gabriel : économie mesurable). Les transcripts que
+claude-chef-ui lit déjà portent, pour chaque réponse, le modèle et l'usage (tokens d'entrée, de
+sortie, de cache). La phase 0 en tire un relevé par session, ramené à ce qui compte :
+
+- **par fonctionnalité livrée** (élément du backlog, § 7) : somme des sessions qui y ont
+  travaillé, conception, construction et relectures comprises ;
+- **par rôle et par modèle** ;
+- **tours de relecture par PR** (relectures lancées avant la fusion).
+
+Une base est relevée avant tout changement, sur les transcripts des derniers jours ; chaque phase
+est comparée à elle. Les tokens bruts ne se comparent pas d'un modèle à l'autre : le relevé les
+pondère par le prix relatif des modèles, faute de mieux pour approcher le quota.
 - Un rôle permanent (chef de projet, agent du board) coûterait une session vivante de plus par
   projet et des messages à chaque changement d'état : non retenu.
 
 ### 6. Phases
 
 Chaque phase est livrable seule et mesurable sur le board.
+
+0. **Mesure des tokens** (claude-chef-ui, petite). Relevé par session, rôle et modèle tiré des
+   transcripts, base des derniers jours, affiché sur la page ou par une commande. Vient avant
+   tout changement de modèle, pour avoir la base.
 
 1. **Relecteur** (petite). Essai jetable de `--append-system-prompt-file` avec `claude --bg` ;
    `~/.claude/roles/reviewer.md` dans dotfiles ; la section « Reviews » de `chef.md` ; le préfixe
@@ -345,8 +374,8 @@ Chaque phase est livrable seule et mesurable sur le board.
    consigne passée du brief au rôle (rapport au chef, points, passation). Les lignes oubliées ne
    sont pas son critère : le texte est déjà dans chaque brief et les workers l'oublient quand
    même ; c'est la phase 4 qui les traite. PR dotfiles à Gabriel.
-3. **Permissions des accords récurrents (expérience)**. Règle(s) `autoMode.allow` choisies par
-   Gabriel (question 1) et texte de l'exception de fusion revu. Jugée sur une journée de
+3. **Permissions des accords récurrents (expérience)**. Règle `autoMode.allow` du choix 1B
+   (ci-dessous) et texte de l'exception de fusion revu. Jugée sur une journée de
    construction de la vue web : nombre de points « [méca] » et de refus, comparé aux 12 du 4/12.
    Si les refus restent, on s'arrête là et on groupe les refus dans un `/feedback`. PR dotfiles à
    Gabriel, qui en valide le texte.
@@ -354,45 +383,96 @@ Chaque phase est livrable seule et mesurable sur le board.
    `claude agents --json --all` par `sessionId`, selon la table du § 3 ; la carte dit « arrêtée »,
    « bloquée sur une permission » ou « finie » quand la ligne le contredit. `chef-board` refuse
    une date `--at` dans le futur. Plan et PR dans ce dépôt ; fusion par le chef sous
-   `web-view-merge`. Option : champ `role` (question 4).
+   `web-view-merge`. Champ `role` sur la carte.
 5. **Vision des projets**. `docs/vision.md` de claude-chef-ui, renvoi dans les `CLAUDE.md` ;
    entrées du board migrées retirées. PR de doc, fusion par le chef ; lecture par Gabriel en page.
-6. **Réévaluation** (deux semaines après la phase 2). Relire les points et frictions des deux
-   semaines : la part mécanique a-t-elle baissé, le seuil du chef de projet est-il atteint,
-   `designer` vaut-il un texte à part.
+6. **Réévaluation** (deux semaines après la phase 2). Relire les points, frictions et tokens des
+   deux semaines : la part mécanique a-t-elle baissé, la construction sur Sonnet coûte-t-elle
+   moins par fonctionnalité que sur Opus (tours de relecture compris), le seuil du chef de projet
+   est-il atteint, `designer` vaut-il un texte à part.
+7. **Backlog par projet** (§ 7) : d'abord une conception à part avec le chef, puis ses phases.
 
-Ordre proposé : 1, 3, 2 **en série** (toutes touchent `chef.md` ou `settings.json` dans dotfiles
-et passent par Gabriel : en parallèle, elles se mettraient en conflit et ses PR s'empileraient ;
-3 avant 2 parce qu'elle vise le plus de points évités). 4 et 5 touchent claude-chef-ui et
-peuvent avancer en parallèle de la série.
+Ordre (Gabriel : on parallélise ce qui peut l'être) :
+
+- **Série dotfiles** : 1, 3, 2. Elles touchent toutes `chef.md` ou `settings.json` et passent par
+  Gabriel ; en parallèle elles se mettraient en conflit et ses PR s'empileraient.
+- **En parallèle, dans claude-chef-ui** : 0 d'abord (la base de mesure), puis 4 et 5, et la
+  conception du backlog (7).
 
 **Observabilité** : chaque phase se juge sur le board, qui garde déjà les points (30 jours) et les
 frictions. Ce qui manque : la nature mécanique ou non d'un point. Le préfixe « [méca] » commence
 avec la phase 1, pour que les phases 3 et 6 aient une base de comparaison.
 
-## Questions pour Gabriel
+### 7. Backlog par projet (demande de Gabriel du 05/12)
 
-Regroupées dans le point du board `factory-design-choix`. Recommandation en premier.
+> [!IMPORTANT]
+> Gabriel veut voir et piloter ce qui vient ensuite, qui le fait et quand, au niveau de la
+> fonctionnalité. Cette section pose le modèle ; sa conception détaillée se fait à part, avec le
+> chef, parce qu'elle touche `chef.md`, la base et l'écriture depuis la page.
 
-1. **Accords récurrents en règle permanente** : lesquels deviennent une règle du mode auto ?
-   - A (recommandé) : le redéploiement local de claude-chef-ui depuis un worktree du dépôt
-     (7 points en un jour), en expérience : le mode auto refuse parfois des actions pourtant
-     couvertes (fusions, stack reader-hub).
-   - B : A, plus `chezmoi apply` d'un seul fichier cible après fusion d'une PR dotfiles.
-   - C : aucun, on garde l'accord dans chaque session.
-2. **Concepteur** : rôle à part ou non ?
-   - A (recommandé) : non pour l'instant ; un `worker` lancé avec `--effort high` et la skill de
-     brainstorming ; réévalué en phase 6.
-   - B : un `roles/designer.md` à part (texte : conception seulement, questions groupées dans un point,
-     jamais de code).
-3. **Modèle des petites tâches et des relectures de doc** :
-   - A (recommandé) : tout reste sur Opus, effort moyen ; on regarde le quota avant de changer.
-   - B : Sonnet pour les relectures de doc ou de plan et les petites tâches isolées.
-4. **Rôle sur la carte de session** :
-   - A (recommandé) : oui, un champ `role` affiché sur la carte (phase 4).
-   - B : non, le nom (`review-…`) suffit.
-5. **Chef de projet / PO** : d'accord pour ne pas le construire maintenant, avec le seuil
-   ci-dessus ? (recommandé : oui).
+**Un élément de backlog** = une fonctionnalité ou un chantier, nommé comme Gabriel le dirait
+(règle `parler-sans-numeros`), rattaché à un projet. Il remplace à terme les étapes des projets
+(`project step`) et les idées de « plus tard » liées à un projet.
+
+**États**, dans l'ordre où un élément les traverse :
+
+| État | Qui y met | Qui en sort |
+|---|---|---|
+| À valider | une session, le chef, ou Gabriel (une idée) | Gabriel seul : il valide ou rejette |
+| Prêt pour un agent | Gabriel (validé) | le chef, quand il lance une session |
+| Conception | le chef, au lancement | la session, quand la conception est approuvée |
+| Implémentation | la session | la session, à l'ouverture de la PR |
+| Relecture | la session | le chef, à la fusion |
+| À tester par Gabriel | le chef, à la fusion (et au déploiement) | Gabriel : essayé, ou renvoyé avec un retour |
+| Fait | Gabriel (vu) | — |
+
+Une fonctionnalité sans conception passe directement de « Prêt » à « Implémentation ».
+
+**Assigné** : le nom de la session qui porte l'élément (et son rôle) ; le chef quand personne ne
+le porte. Un élément a au plus une session à la fois.
+
+**Ce que ça donne à Gabriel** :
+
+- **le contrôle** : rien ne part en travail sans être passé par « Prêt pour un agent », qu'il
+  fixe lui-même ; l'ordre de la colonne « Prêt » est l'ordre de travail du chef ;
+- **la visibilité** : une vue kanban par projet (colonnes = états, cartes = éléments avec leur
+  assigné), lisible d'un coup d'œil ;
+- **« disponible et pas encore vu »** : la colonne « À tester par Gabriel ». Elle remplace, pour
+  lui, la liste « Fait » au niveau des PR : les PR restent en détail dans l'élément.
+
+**Ce que ça demande** :
+
+- la page écrit dans la base (valider, rejeter, ordonner, marquer vu) : c'est l'idée
+  `vue-web-ecrire-depuis-page`, dont ce serait la première utilisation ; le chef sait ce qui
+  change en lisant le board, sans message ;
+- `chef-board` : une collection d'éléments (`item add|set|move`), l'état et l'assigné ;
+- `chef.md` : le chef prend le travail dans « Prêt », tient l'assigné, passe les éléments en
+  « Relecture » et « À tester » ; une session tient l'état de son élément comme elle tient sa
+  ligne ;
+- la mesure des tokens (§ 5) se rapporte à l'élément : le coût d'une fonctionnalité devient
+  visible.
+
+**À discuter avec le chef** : migration des étapes de projet et des « plus tard » ; qui écrit un
+élément « À valider » (toute session, ou seulement le chef) ; ce qui reste dans « Fait »
+(probablement les tâches hors projet : ménage, diagnostics).
+
+## Choix de Gabriel (05/12)
+
+Répondus dans la session factory-design (point `factory-design-choix`).
+
+1. **Accords récurrents : B, élargi.** Ce qui est fusionné est déployable : une session peut
+   déployer ce qui est fusionné sur `main` à la maison (redéploiement local de claude-chef-ui,
+   `chezmoi apply` d'un fichier cible après fusion d'une PR dotfiles). **Au bureau, on passe par
+   les pipelines de CI/CD : pas de déploiement manuel, sauf demande explicite.** La règle
+   `autoMode.allow` doit donc être limitée aux machines de la maison. Toujours en expérience
+   (§ 3).
+2. **Concepteur : A.** Pas de rôle à part ; un `worker` sur Opus, effort élevé, avec la skill de
+   brainstorming ; réévalué en phase 6.
+3. **Modèle : B, et plus.** Sonnet pour l'implémentation, les petites tâches et les relectures de
+   doc ; Opus pour la conception et les relectures de code. Qualité et nombre de tours de
+   relecture réévalués sur la mesure (§ 5).
+4. **Rôle sur la carte : A.** Un champ `role` (phase 4).
+5. **Chef de projet / PO : pas maintenant**, avec le seuil de réévaluation.
 
 ## Calls de la session (à vérifier par Gabriel en lisant)
 
@@ -405,12 +485,13 @@ Regroupées dans le point du board `factory-design-choix`. Recommandation en pre
   le relecteur en sous-agent lit le même texte.
 - Correspondance entre `claude agents` et la carte établie sur un seul relevé (§ 3).
 - La vision vit dans le dépôt, pas dans le board.
-- Ordre des phases : 1, 3, 2, 4, 5.
+- Ordre des phases : 1, 3, 2 en série ; 0, 4, 5 et la conception du backlog en parallèle.
+- Gabriel a accepté ces calls le 05/12.
 
 ## Laissé au constructeur
 
 - Le texte exact de `roles/worker.md` et `roles/reviewer.md`, en partant des briefs existants
   (`~/.cache/claude-chef-briefs/`) et du paragraphe standard de `chef.md`.
 - Le texte exact de la règle `autoMode.allow`, d'après les commandes de redéploiement de
-  phase2-build (à faire valider par Gabriel).
+  phase2-build, limitée à la maison (à faire valider par Gabriel).
 - La présentation sur la carte de l'état déduit et sa contradiction avec la ligne.
