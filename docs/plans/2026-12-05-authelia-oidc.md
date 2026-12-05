@@ -178,7 +178,8 @@ D'où :
 ### Cookie de connexion
 
 `__Host-chef_login` (`Max-Age` 10 min, mêmes attributs) : `state`, `nonce`, `code_verifier`,
-`redirect_uri`, `next`, **chiffrés** en AES-256-GCM (décision de Gabriel, 05/12, relayée par le
+`redirect_uri`, `next` et `exp` (émission + 10 min, vérifié par `/auth/callback` : `Max-Age`
+n'est appliqué que par le navigateur), **chiffrés** en AES-256-GCM (décision de Gabriel, 05/12, relayée par le
 chef ; nonce GCM aléatoire de 12 octets, clé dérivée « login », bibliothèque standard) : le cookie
 part aussi vers les autres ports de l'hôte, et le `code_verifier` n'a pas à y être lisible. Il lie le retour d'Authelia au navigateur qui a commencé
 la connexion (pas de *login CSRF*), et il est effacé (`Max-Age=0`) à la fin de `/auth/callback`,
@@ -404,7 +405,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        quand annoncé), `exp`, `sub` faux refusés ; `id_token` sans `iss`, `aud`, `exp` ou
        `nonce` refusé ; `issuer` de découverte différent refusé ;
        utilisateur non autorisé refusé, et retiré de `-oidc-users` après la connexion ;
-     - cookie de connexion absent, expiré, et effacé après le retour ; attributs exacts ;
+     - cookie de connexion absent, expiré (son `exp` chiffré dépassé), et effacé après le
+       retour ; attributs exacts ;
        cookie de connexion présenté comme cookie de session refusé, et l'inverse ; contenu du
        cookie de connexion illisible en clair (ni `state` ni `code_verifier` dans sa valeur),
        cookie de connexion altéré d'un octet refusé ;
