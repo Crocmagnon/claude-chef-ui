@@ -3,7 +3,6 @@ package transcripts
 import (
 	"bytes"
 	"encoding/json"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -18,91 +17,6 @@ const (
 	cutMark     = "…"
 	detailMark  = "… (tronqué)"
 )
-
-var (
-	authHeader  = regexp.MustCompile(`(?i)authorization["']?\s*[:=]\s*`)
-	bearerToken = regexp.MustCompile(`(?i)\bbearer(?:\s|\\\s)+["']*`)
-	// word est un mot de shell : les espaces échappés (\ ) en font partie.
-	word   = regexp.MustCompile(`^(?:\\.|[^\s'"\\])+`)
-	scheme = regexp.MustCompile(`(?i)^(?:basic|bearer|token|digest|negotiate|ntlm)$`)
-)
-
-// maskCredentials cache la valeur d'un en-tête Authorization et tout jeton après « Bearer » dans
-// une commande, que la page affiche à qui ouvre le transcript. Entre guillemets (celui qui
-// précède le nom, ou qui suit les deux-points), la valeur va jusqu'au guillemet fermant ou la fin
-// de ligne, quel que soit son schéma. Sans guillemets, c'est un mot de shell, et le mot suivant
-// aussi si le premier est un schéma connu.
-func maskCredentials(command string) string {
-	var out strings.Builder
-	rest := command
-	for {
-		loc := authHeader.FindStringIndex(rest)
-		if loc == nil {
-			break
-		}
-		out.WriteString(rest[:loc[1]])
-		quote := byte(0)
-		if loc[0] > 0 && (rest[loc[0]-1] == '"' || rest[loc[0]-1] == '\'') {
-			quote = rest[loc[0]-1]
-		}
-		tail := rest[loc[1]:]
-		if tail != "" && (tail[0] == '"' || tail[0] == '\'') {
-			quote = tail[0]
-			out.WriteByte(quote)
-			tail = tail[1:]
-		}
-		n := 0
-		if quote != 0 {
-			n = strings.IndexAny(tail, string(quote)+"\r\n")
-			if n < 0 {
-				n = len(tail)
-			}
-			if n > 0 {
-				out.WriteString("***")
-			}
-		} else {
-			n = maskWords(&out, tail, true)
-		}
-		rest = tail[n:]
-	}
-	out.WriteString(rest)
-	command = out.String()
-
-	var b strings.Builder
-	for {
-		loc := bearerToken.FindStringIndex(command)
-		if loc == nil {
-			break
-		}
-		b.WriteString(command[:loc[1]])
-		tail := command[loc[1]:]
-		n := maskWords(&b, tail, false)
-		command = tail[n:]
-	}
-	b.WriteString(command)
-	return b.String()
-}
-
-// maskWords écrit « *** » pour le mot au début de tail (et pour le suivant si le premier est un
-// schéma d'authentification et que followScheme est vrai) et rend le nombre d'octets consommés.
-func maskWords(out *strings.Builder, tail string, followScheme bool) int {
-	first := word.FindString(tail)
-	if first == "" {
-		return 0
-	}
-	out.WriteString("***")
-	n := len(first)
-	if followScheme && scheme.MatchString(first) {
-		if sp := len(tail[n:]) - len(strings.TrimLeft(tail[n:], " \t")); sp > 0 {
-			if second := word.FindString(tail[n+sp:]); second != "" {
-				out.WriteString(tail[n : n+sp])
-				out.WriteString("***")
-				n += sp + len(second)
-			}
-		}
-	}
-	return n
-}
 
 // field est un argument d'outil ; l'ordre de l'entrée JSON est gardé.
 type field struct {
@@ -135,7 +49,7 @@ func summarize(name string, input json.RawMessage) sessions.ToolCall {
 	var summary string
 	switch name {
 	case "Bash":
-		command := maskCredentials(str("command"))
+		command := redact(str("command"))
 		summary = firstLine(str("description"))
 		if summary == "" {
 			summary = command

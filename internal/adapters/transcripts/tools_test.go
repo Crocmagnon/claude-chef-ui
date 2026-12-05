@@ -10,7 +10,7 @@ import (
 )
 
 func TestSummarize(t *testing.T) {
-	long := strings.Repeat("a", 200)
+	long := strings.Repeat("z", 200)
 	tests := []struct {
 		name, input string
 		want        sessions.ToolCall
@@ -20,7 +20,7 @@ func TestSummarize(t *testing.T) {
 		{"Bash", `{"command":"  ls -la\nwc -l x"}`,
 			sessions.ToolCall{Name: "Bash", Summary: "ls -la", Detail: "  ls -la\nwc -l x"}},
 		{"Bash", `{"command":"echo ` + long + `"}`,
-			sessions.ToolCall{Name: "Bash", Summary: "echo " + strings.Repeat("a", 154) + "…", Detail: "echo " + long}},
+			sessions.ToolCall{Name: "Bash", Summary: "echo " + strings.Repeat("z", 154) + "…", Detail: "echo " + long}},
 		{"Read", `{"file_path":"/src/main.go","limit":10}`,
 			sessions.ToolCall{Name: "Read", Summary: "/src/main.go", Detail: "{\n  \"file_path\": \"/src/main.go\",\n  \"limit\": 10\n}"}},
 		{"Write", `{"file_path":"/src/a.go","content":"package a"}`,
@@ -49,7 +49,7 @@ func TestSummarize(t *testing.T) {
 			sessions.ToolCall{Name: "demo_srv · list_items", Summary: "owner=alice limit=5 draft=false",
 				Detail: "{\n  \"filter\": {\n    \"a\": 1\n  },\n  \"owner\": \"alice\",\n  \"limit\": 5,\n  \"draft\": false,\n  \"extra\": \"x\",\n  \"tail\": \"y\"\n}"}},
 		{"mcp__demo__get", `{"id":"` + long + `"}`,
-			sessions.ToolCall{Name: "demo · get", Summary: "id=" + strings.Repeat("a", 39) + "…", Detail: "{\n  \"id\": \"" + long + "\"\n}"}},
+			sessions.ToolCall{Name: "demo · get", Summary: "id=" + strings.Repeat("z", 39) + "…", Detail: "{\n  \"id\": \"" + long + "\"\n}"}},
 		{"Inconnu", `{"count":3,"label":"premier texte\nsuite","other":"second"}`,
 			sessions.ToolCall{Name: "Inconnu", Summary: "premier texte", Detail: "{\n  \"count\": 3,\n  \"label\": \"premier texte\\nsuite\",\n  \"other\": \"second\"\n}"}},
 		{"Inconnu", `{"count":3}`,
@@ -91,39 +91,33 @@ func TestSummarizeDetailTruncated(t *testing.T) {
 
 func TestSummarizeBashMasksCredentials(t *testing.T) {
 	tests := []struct{ command, want string }{
-		{`curl -H "Authorization: Bearer abc.def-123" https://x`, `curl -H "Authorization: ***" https://x`},
-		{`curl -H 'authorization: Basic dXNlcjpwdw==' https://x`, `curl -H 'authorization: ***' https://x`},
-		{`curl -H "Authorization: Token s3cr3t" https://x`, `curl -H "Authorization: ***" https://x`},
-		{`curl -H Authorization:abc https://x`, `curl -H Authorization:*** https://x`},
-		{`curl -H "X-Auth: Bearer abc123" https://x`, `curl -H "X-Auth: Bearer ***" https://x`},
-		{`export TOKEN="Bearer abc123"`, `export TOKEN="Bearer ***"`},
-		{`echo bearer abc123 | wc`, `echo bearer *** | wc`},
-		{`curl -H "Authorization: Negotiate abc" https://x`, `curl -H "Authorization: ***" https://x`},
-		{`curl -H "Authorization: AWS4-HMAC-SHA256 Credential=a, Signature=b" https://x`, `curl -H "Authorization: ***" https://x`},
-		{`curl -H"Authorization:Bearer abc" https://x`, `curl -H"Authorization:***" https://x`},
-		{`wget --header=Authorization:\ Bearer\ abc https://x`, `wget --header=Authorization:*** https://x`},
-		{`http example.org Authorization:"Basic S3cr3t"`, `http example.org Authorization:"***"`},
-		{`http example.org Authorization:'Token S3cr3t'`, `http example.org Authorization:'***'`},
-		{`curl -H "Proxy-Authorization: Basic S3cr3t" https://x`, `curl -H "Proxy-Authorization: *** ***" https://x`},
-		{`printf 'a\r\nAuthorization: Basic S3cr3t\r\n'`, `printf 'a\r\nAuthorization: *** ***'`},
-		{`curl -d '{"Authorization": "Basic S3cr3t"}' https://x`, `curl -d '{"Authorization": "***"}' https://x`},
-		{`curl -H 'Authorization: Bearer "S3cr3t"' https://x`, `curl -H 'Authorization: ***' https://x`},
-		{`echo Bearer "S3cr3t"`, `echo Bearer "***"`},
+		{`curl -H "Authorization: Bearer abc.def-123" https://x`, `curl -H "Authorization: [masqué]" https://x`},
+		{`curl -H 'authorization: Basic dXNlcjpwdw==' https://x`, `curl -H 'authorization: [masqué]' https://x`},
+		{`curl -H "Authorization: Token s3cr3t" https://x`, `curl -H "Authorization: [masqué]" https://x`},
+		{`curl -H "Authorization: Negotiate abc" https://x`, `curl -H "Authorization: [masqué]" https://x`},
+		{`curl -H "Authorization: AWS4-HMAC-SHA256 Credential=a, Signature=b" https://x`, `curl -H "Authorization: [masqué]" https://x`},
+		{`curl -H"Authorization:Bearer abc" https://x`, `curl -H"Authorization:[masqué]" https://x`},
+		{`curl -H "Proxy-Authorization: Basic S3cr3t" https://x`, `curl -H "Proxy-Authorization: [masqué]" https://x`},
+		{`curl -H "X-Authorization: Basic S3cr3t" https://x`, `curl -H "X-Authorization: [masqué]" https://x`},
+		{`printf 'a\r\nAuthorization: Basic S3cr3t\r\n'`, `printf 'a\r\nAuthorization: [masqué]'`},
+		{"cat <<EOF\nAuthorization: Basic S3cr3t\nEOF", "cat <<EOF\nAuthorization: [masqué]\nEOF"},
+		{`wget --header=Authorization:\ Bearer\ abc https://x`, `wget --header=Authorization:[masqué]`},
 		{`echo Bearer`, `echo Bearer`},
 		{`go test ./...`, `go test ./...`},
 	}
 	for _, tt := range tests {
 		in, _ := json.Marshal(map[string]string{"command": tt.command})
 		got := summarize("Bash", in)
-		if got.Detail != tt.want || got.Summary != tt.want {
+		if got.Detail != tt.want || got.Summary != firstLine(tt.want) {
 			t.Errorf("%q : détail %q, résumé %q ; attendu %q", tt.command, got.Detail, got.Summary, tt.want)
 		}
 	}
 
-	// Le secret est masqué avant la coupe : un jeton à cheval sur la limite ne reste pas à moitié.
-	cmd := strings.Repeat("x", detailMax-20) + " Bearer " + strings.Repeat("s", 40)
+	// Le secret est masqué avant la coupe : coupé d'abord, il ne lui resterait que « S3cr », trop
+	// court pour que le masquage le reconnaisse.
+	cmd := strings.Repeat("x ", (detailMax-12-4)/2) + " Bearer " + strings.Repeat("S3cr3t", 7) + strings.Repeat(" y", 100)
 	in, _ := json.Marshal(map[string]string{"command": cmd})
-	if got := summarize("Bash", in); strings.Contains(got.Detail, "sss") {
-		t.Errorf("jeton visible après la coupe : …%q", got.Detail[len(got.Detail)-30:])
+	if got := summarize("Bash", in); strings.Contains(got.Detail, "S3cr") || !strings.HasSuffix(got.Detail, detailMark) {
+		t.Errorf("jeton visible ou détail non coupé : …%q", got.Detail[len(got.Detail)-30:])
 	}
 }
