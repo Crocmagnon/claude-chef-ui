@@ -218,6 +218,11 @@ la version de la distribution et le shell ne sont pas connus : ils se détectent
 C'est donc le cas **A** ci-dessus ; B et C sont rédigés pour les autres machines et pour une
 reprise après échec.
 
+**Shell.** Les blocs de ce cas sont en bash (le serveur est sous zsh, pas fish, et plusieurs
+commandes y utilisent des constructions que fish n'a pas) : tape `bash` avant, ou passe chaque bloc
+par `bash -c '…'`. Les blocs du cas 1 et de « Vérifier » sont des commandes simples, valables sous
+fish comme sous bash ou zsh.
+
 Principe : le chef sait migrer seul un ancien `BOARD.md` (étape 3 de son démarrage). Ce qu'il ne
 sait pas faire : installer les binaires, poser l'agent à jour, importer le fichier de frictions.
 L'ordre compte, car **le chef ne migre que sur une base vide** :
@@ -225,20 +230,24 @@ L'ordre compte, car **le chef ne migre que sur une base vide** :
 1. sauvegardes ; 2. binaires ; 3. agent à jour (dotfiles) ; 4. accès à la vue ;
 5. démarrage du chef, qui migre `BOARD.md` ; 6. contrôle ; 7. **ensuite** les frictions.
 
-Importer les frictions avant l'étape 5 rend la base « non vide » : le chef sauterait la migration
-de `BOARD.md`, d'après la condition de son étape 2 (`~/.claude/agents/chef.md`, non rejouée) ; que
-`chef-board import` refuse une base non vide, lui, est vérifié.
+Importer les frictions avant l'étape 5 rend la base « non vide » : le chef ne migrerait pas
+`BOARD.md` : la condition « base vide » est la sienne (étape 3 de `~/.claude/agents/chef.md`, non
+rejouée), pas celle du code. Que `chef-board import` refuse une base non vide, lui, est vérifié.
 
 ### 1. Sauvegardes (tous cas)
 
 `BOARD_DIR` est le dossier du board (voir [Détecter](#détecter-létat-de-la-machine)). Les copies
 vont **hors du dépôt**, pour qu'un `git add -A` ne les embarque pas :
 
-```sh
+```bash
 BOARD_DIR=<dossier du board>
+FRICTIONS=<chemin du fichier de frictions que detect.sh a trouvé, ex. $BOARD_DIR/frictions.md>   # vide s'il n'y en a pas
 cp -a "$BOARD_DIR/BOARD.md" ~/BOARD.md.avant-migration
-cp -a "$BOARD_DIR"/[Ff][Rr][Ii][Cc][Tt][Ii][Oo][Nn][Ss].md ~/ 2>/dev/null   # s'il existe (FRICTIONS.md ou frictions.md)
+[ -n "$FRICTIONS" ] && cp -a "$FRICTIONS" ~/frictions.md.avant-import
 ```
+
+Le fichier s'appelle `FRICTIONS.md` ou `frictions.md` selon la machine (sur le serveur du travail :
+`frictions.md`) ; `FRICTIONS` garde le nom réel pour l'import (étape 7).
 
 Le chef commite aussi `BOARD.md` tel quel avant de le toucher. Si une base existe déjà (cas C),
 arrête le serveur (`systemctl --user stop claude-chef-ui` ou ton lanceur), puis copie
@@ -253,7 +262,7 @@ Arch il vient de decman ; sur le serveur, vérifie `command -v mise` et installe
 manque, par le moyen habituel de la machine). `GOBIN` fixe, parce que le dossier `bin` de mise change avec la
 version de Go :
 
-```sh
+```bash
 v=v0.5.2   # la version épinglée dans dotfiles, .chezmoidata/claude-chef-ui.yaml, ou plus récente
 GOBIN="$HOME/.local/bin" mise exec go@1.27 -- go install github.com/Crocmagnon/claude-chef-ui/cmd/claude-chef-ui@$v
 GOBIN="$HOME/.local/bin" mise exec go@1.27 -- go install github.com/Crocmagnon/claude-chef-ui/cmd/chef-board@$v
@@ -293,7 +302,9 @@ claude --agent chef -n chef "Reprends depuis BOARD.md, section Passation."
 ### 4. Accès à la vue
 
 Voir [Serveur et accès](#serveur-et-accès), cas « port NATé, sans Caddy ». Ce n'est pas bloquant
-pour la migration : le chef et `chef-board` n'ont pas besoin du serveur.
+pour la migration : le chef et `chef-board` n'ont pas besoin du serveur. L'adresse, le port et le
+mot de passe du montage retenu s'y décident ; cette étape est la seule à refaire quand l'accès
+change.
 
 ### 5. Démarrer le chef (migration de `BOARD.md`, cas A)
 
@@ -345,20 +356,38 @@ entrées de `later`, `notes` et `rules` qui n'en ont pas, et un `project` à cha
 
 ### 7. Frictions
 
-Une fois la migration contrôlée :
+Une fois la migration contrôlée, **avant de lancer un worker** : le chef et les workers notent des
+frictions dès qu'ils démarrent, et `friction import` refuse dès que la collection n'est pas vide.
 
-```sh
+```bash
 chef-board list frictions          # doit être vide
-chef-board friction import "$BOARD_DIR/FRICTIONS.md" --as chef
+chef-board friction import "$FRICTIONS" --as chef
 chef-board list frictions | head
 ```
 
 Chaque ligne doit être `- AAAA-MM-JJ : texte` ou `- AAAA-MM-JJ (précision) : texte` (titres `#`
 et lignes vides ignorés). Une autre ligne fait **tout refuser**, avec son numéro : corrige-la et
-recommence. L'import n'a lieu qu'une fois : sur `frictions` non vide il refuse. Gabriel pense les
-avoir déjà importées sur le desktop perso : c'est le cas (plus de 50 frictions dans sa base,
-05/12) ; celles du serveur sont un autre fichier, à importer ici. Puis retire le fichier du dépôt
-du board (`git rm` s'il est suivi, sinon `rm`, puis commit) ; sa copie de l'étape 1 reste jusqu'à ce que tu aies relu la page.
+recommence. L'import n'a lieu qu'une fois.
+
+**Si une friction a déjà été notée** (`list frictions` n'est pas vide), l'import est refusé. Mets
+les frictions déjà notées de côté, importe, puis remets-les avec leur date (testé sur une base de
+test) :
+
+```bash
+chef-board list frictions --json > ~/frictions-deja-notees.json
+jq -r '.[].id' ~/frictions-deja-notees.json | while read -r id; do chef-board friction rm "$id"; done
+chef-board friction import "$FRICTIONS" --as chef
+jq -c '.[]' ~/frictions-deja-notees.json | while read -r f; do
+  chef-board friction add "$(jq -r .id <<<"$f")" --as "$(jq -r .author <<<"$f")" \
+    --text "$(jq -r .text <<<"$f")" --at "$(jq -r .at <<<"$f")"
+done
+chef-board list frictions
+```
+
+Gabriel pense les avoir déjà importées sur le desktop perso : c'est le cas (plus de 50 frictions
+dans sa base, 05/12) ; celles du serveur sont un autre fichier, à importer ici. Puis retire le
+fichier du dépôt du board (`git rm` s'il est suivi, sinon `rm`, puis commit) ; sa copie de
+l'étape 1 reste jusqu'à ce que tu aies relu la page.
 
 ## Serveur et accès
 
@@ -410,7 +439,7 @@ D'après le message de la session `sans-caddy` du 05/12 (PR code en cours ; PR d
    cette doc : prends celui que la version installée annonce dans son README.
 2. Fichier d'environnement :
 
-   ```sh
+   ```bash
    install -d -m 700 ~/.config/claude-chef-ui
    (umask 077; printf 'CLAUDE_CHEF_UI_HASH=%s\n' '<hash>' > ~/.config/claude-chef-ui/server.env)
    ```
@@ -423,6 +452,7 @@ D'après le message de la session `sans-caddy` du 05/12 (PR code en cours ; PR d
    Description=claude-chef-ui
 
    [Service]
+   Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
    EnvironmentFile=%h/.config/claude-chef-ui/server.env
    ExecStart=%h/.local/bin/claude-chef-ui -listen <adresse du port NATé>:<port> -db %S/claude-chef-ui/board.db
    Restart=on-failure
@@ -431,10 +461,12 @@ D'après le message de la session `sans-caddy` du 05/12 (PR code en cours ; PR d
    WantedBy=default.target
    ```
 
-   puis `systemctl --user daemon-reload`, `systemctl --user enable --now claude-chef-ui`,
+   Le serveur lance `claude agents` : `claude` doit être dans le `PATH` de l'unité. La ligne
+   `Environment=PATH` y met `~/.local/bin` ; si `claude` est ailleurs au travail (`command -v claude`),
+   change-la. Puis `systemctl --user daemon-reload`, `systemctl --user enable --now claude-chef-ui`,
    `sudo loginctl enable-linger $USER`. Sans systemd, lance la commande dans un panneau Herdr.
 4. Écoute d'abord sur `127.0.0.1` et teste par tunnel SSH (`ssh -L 8743:127.0.0.1:8743 <serveur>`,
-   puis `https://localhost:8743`) avant d'ouvrir le port NATé : le mot de passe est la seule
+   puis `https://localhost:8743` dans le navigateur du poste) avant d'ouvrir le port NATé : le mot de passe est la seule
    barrière et la limite d'essais est globale, pas par adresse.
 5. Mets l'adresse dans `## Vue` de `BOARD.md`.
 
@@ -459,10 +491,10 @@ dans ce dépôt ni dans un `.md`.
 ```sh
 chef-board list chef                       # sans erreur : la base est créée et migrée
 systemctl --user is-active claude-chef-ui  # active (si unité)
-curl -sk -o /dev/null -w '%{http_code}\n' https://localhost:8743/   # 401 : le mot de passe est exigé
+curl -sk -o /dev/null -w '%{http_code}\n' <adresse de la vue>/   # 401 : le mot de passe est exigé (https://localhost:8743 sur le desktop perso ; au travail, l'adresse du port NATé, ou le tunnel SSH)
 journalctl --user -u claude-chef-ui -n 20 --no-pager
 claude agents --json --all | jq 'map(select(.name == "chef"))'
-fish -c 'functions -q chef'; and echo oui  # fonction fish chef (si fish ; ces blocs sont en sh, pas en fish)
+fish -c 'functions -q chef' && echo oui    # fonction fish chef (si fish est installé)
 herdr agent list | head -c 300             # dans un panneau Herdr
 ```
 
