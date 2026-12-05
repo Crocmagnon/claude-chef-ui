@@ -2032,6 +2032,36 @@ test("backlog : cinq colonnes, Conception, Implémentation et Relecture réunies
   assert.equal(columns(p)[4].open, true);
 });
 
+test("backlog : un tableau reçu (SSE) garde le défilement de chaque colonne", () => {
+  const boardWith = (items) => JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items });
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("v", "validate"), item("d", "done")]);
+  const list = (i) => descendants(columns(p)[i], "klist")[0];
+  list(1).scrollTop = 120;
+  list(4).scrollTop = 30;
+  // Une carte change ailleurs : le kanban se reconstruit.
+  p.board.on.board({ data: boardWith([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("v", "validate", { title: "Autre" }), item("d", "done")]) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(titlesIn(columns(p)[0])[0], "Autre", "kanban reconstruit");
+  assert.equal(list(1).scrollTop, 120);
+  assert.equal(list(4).scrollTop, 30);
+  assert.equal(list(0).scrollTop || 0, 0);
+});
+
+test("backlog : un autre projet choisi ouvre ses colonnes en haut", () => {
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("k", "ready", { project: "kobo" })]);
+  const ready = () => descendants(columns(p)[1], "klist")[0];
+  ready().scrollTop = 400;
+  const sel = p.byId["backlog-project"];
+  sel.value = "kobo";
+  sel.listeners.change();
+  assert.deepEqual(titlesIn(columns(p)[1]), ["Carte k"]);
+  assert.equal(ready().scrollTop || 0, 0);
+  ready().scrollTop = 50;
+  sel.value = "";
+  sel.listeners.change();
+  assert.equal(ready().scrollTop || 0, 0);
+});
+
 test("backlog : une carte en cours montre son étape dans une frise ; les autres n'en ont pas", () => {
   const p = backlogPage([item("c", "build"), item("r", "review"), item("a", "ready")]);
   const frise = (id) => {
