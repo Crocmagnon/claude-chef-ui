@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.2 - 2026-12-05
 
 - Tableaux Markdown des messages : un tableau de plus de 64 colonnes, ou les tableaux d'un message
   au-delà de 5 000 cellules en tout, s'affichent en texte au lieu de bloquer la page (quelques Kio
