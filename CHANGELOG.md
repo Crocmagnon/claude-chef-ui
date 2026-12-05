@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- La jauge de la semaine porte une légende : chaque cran est nommé par le jour où il commence
+  (« ven. 4 »), le cran courant en gras, et l'infobulle donne ses bornes (« ven. 4 21:00 → sam. 5
+  21:00 »). Les crans vont de l'heure de remise à zéro à la même heure, pas de minuit à minuit ;
+  cette heure est lue dans les données, pas fixée dans la page.
+
 ## v0.5.2 - 2026-12-05
 
 - Tableaux Markdown des messages : un tableau de plus de 64 colonnes, ou les tableaux d'un message

@@ -1888,8 +1888,28 @@ test("quotas : la semaine est découpée en 7 jours, avec la part déjà écoul�
   assert.equal(week.children[1].className, "bar ahead");
   const split = ((4 / 7) * 100 * 100) / 60;
   assert.equal(week.children[1].children[0].style.background, `linear-gradient(to right, var(--run) ${split}%, var(--you) ${split}%)`);
-  assert.match(week.children[2].textContent, /jour 4\/7$/);
+  assert.match(week.children.at(-1).textContent, /jour 4\/7$/);
   assert.doesNotMatch(five.children[2].textContent, /jour/);
+});
+
+test("quotas : la légende nomme le jour où chaque cran commence, de la remise à zéro à la même heure", () => {
+  const p = usageFns();
+  const legend = (resetsAt) => {
+    p.get("renderUsage")({ fiveHour: { usedPercent: 10, resetsAt: iso(60) }, sevenDay: { usedPercent: 5, resetsAt }, writtenAt: iso(-1) }, NOW);
+    const [five, week] = p.byId["usage-bars"].children;
+    assert.equal(five.children.some((c) => c.className === "week-days"), false);
+    return week.children.find((c) => c.className === "week-days").children;
+  };
+  // Remise à zéro le vendredi 11 décembre à 21 h de Paris : les crans vont de 21 h à 21 h.
+  let cells = legend("2026-12-11T20:00:00Z");
+  assert.deepEqual(cells.map((c) => c.textContent), ["ven. 4", "sam. 5", "dim. 6", "lun. 7", "mar. 8", "mer. 9", "jeu. 10"]);
+  assert.equal(cells[0].attrs.title, "ven. 4 21:00 → sam. 5 21:00");
+  assert.equal(cells[6].attrs.title, "jeu. 10 21:00 → ven. 11 21:00");
+  // Au 1er jour (remise à zéro dans 7 jours moins une heure) : le premier cran est le courant.
+  assert.deepEqual(cells.map((c) => c.className ?? ""), ["cur", "", "", "", "", "", ""]);
+  // L'heure suit la remise à zéro réelle, pas une constante.
+  cells = legend("2026-12-11T18:30:00Z");
+  assert.equal(cells[0].attrs.title, "ven. 4 19:30 → sam. 5 19:30");
 });
 
 test("quotas : bornes de la semaine, jour 1/7 au-delà de 7 jours, jour 7/7 juste avant la remise à zéro", () => {
@@ -1898,7 +1918,7 @@ test("quotas : bornes de la semaine, jour 1/7 au-delà de 7 jours, jour 7/7 just
     p.get("renderUsage")({ fiveHour: null, sevenDay: { usedPercent: 5, resetsAt }, writtenAt: iso(-1) }, NOW);
     const q = p.byId["usage-bars"].children[0];
     const allowed = q.children[1].children.find((c) => c.className === "allowed");
-    return [allowed.dataset.part, q.children[2].textContent.match(/jour \d\/7$/)[0]];
+    return [allowed.dataset.part, q.children.at(-1).textContent.match(/jour \d\/7$/)[0]];
   };
   assert.deepEqual(week(iso(8 * 24 * 60)), [String(1 / 7), "jour 1/7"]);
   assert.deepEqual(week(iso(1)), ["1", "jour 7/7"]);
