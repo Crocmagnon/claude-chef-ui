@@ -217,9 +217,9 @@ choisie vit dans `location.hash`).
 Le serveur refuse de démarrer, avec un message clair (comme sans hash bcrypt), si l'issuer est
 configuré sans client ou sans utilisateurs, ou avec `-socket` (déprécié, sans TLS : les cookies
 `Secure` n'y marcheraient pas). Au bureau, le certificat autosigné doit porter `sdev.g4b.ovh` :
-l'hôte de `-listen` ne le donne pas avec `0.0.0.0:21761`. La session `sans-caddy` ajoute l'option
-répétable `-tls-name` (noms DNS ou IP ajoutés aux noms du certificat, refait quand la liste
-change) dans sa propre PR, après #86 ; le bureau passera `-tls-name sdev.g4b.ovh`.
+l'hôte de `-listen` ne le donne pas avec `0.0.0.0:21761`. L'option répétable `-tls-name` (noms DNS ou
+IP ajoutés aux noms du certificat, refait quand la liste change) est dans `main` (#89) ; le
+bureau passera `-tls-name sdev.g4b.ovh`.
 
 ## Le client Authelia
 
@@ -397,7 +397,7 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
 4. **Code, phase B : OIDC** (branche `authelia-oidc-b`, une PR), après la phase A.
    - `internal/adapters/httpui/oidc.go` (découverte, `/auth/login`, `/auth/callback`, cookie de
      connexion) ; câblage dans `cmd/claude-chef-ui/main.go` (options `-oidc-*`, refus de
-     démarrer). `-tls-name` vient de la PR de `sans-caddy`, pas d'ici.
+     démarrer). `-tls-name` est déjà dans `main` (#89).
    - Laisse en attente : la déclaration des clients (nixos-config) et les options sur chaque
      machine (dotfiles).
    - Tests d'abord, avec un faux Authelia `httptest` :
@@ -470,7 +470,7 @@ session dont le worktree est `authelia-oidc`.
   `admins_seulement` et les trois clients publics ; build à blanc et `authelia validate-config`
   (4.39.28, secrets factices) passent. **Reste** : relecture indépendante, puis prête ; Gabriel
   fusionne, le chef déploie `main` sur srv-1.
-- `-tls-name` : PR #89 de la session `sans-caddy` ; ne pas y toucher ici.
+- `-tls-name` : fusionnée dans `main` (#89) ; la branche `authelia-oidc` est partie de là.
 - Session `install-doc` prévenue ; `docs/install.md` est mis à jour par la phase B.
 - Points du board : tous fermés (`authelia-oidc-bureau`, `-secret`, `-cookie`, `-dns`).
 
