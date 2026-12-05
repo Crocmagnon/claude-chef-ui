@@ -195,8 +195,8 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
 .card > .l1 { display: flex; align-items: center; gap: 8px; }
 .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .l1 .chip { margin-left: auto; flex: none; }
-/* Le nom et la puce d'état passent avant le rôle : lui seul se raccourcit. */
-.role { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--faint); }
+/* Le rôle prend la place qui reste après le nom et la puce d'état : lui seul se raccourcit. */
+.role { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--faint); }
 .line-says { font-size: 12px; font-style: italic; color: var(--faint); }
 .where {
   margin-top: 1px;
@@ -986,9 +986,17 @@ function joinSessions(agents, lines, chef, viewKnown = true) {
     return a;
   };
   const lineOf = new Map();
+  // Par id, d'abord exact (id court ou UUID), puis par début d'UUID pour les sessions sans id court
+  // (interactives) : un début d'UUID ne prend pas la ligne d'une session qui l'a en id court.
   const unmatched = [];
+  const exact = [];
   for (const l of lines) {
-    const a = l.sessionId && take((x) => x.shortId === l.sessionId || x.sessionId === l.sessionId || (l.sessionId.length === 8 && x.sessionId.startsWith(l.sessionId)));
+    const a = l.sessionId && take((x) => x.shortId === l.sessionId || x.sessionId === l.sessionId);
+    if (a) lineOf.set(a, l);
+    else exact.push(l);
+  }
+  for (const l of exact) {
+    const a = l.sessionId && l.sessionId.length === 8 && take((x) => !x.shortId && x.sessionId.startsWith(l.sessionId));
     if (a) lineOf.set(a, l);
     else unmatched.push(l);
   }

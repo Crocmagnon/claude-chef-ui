@@ -885,6 +885,17 @@ test("carte : une session interactive (sans id court) est rattachée à sa ligne
   assert.deepEqual([j.live.length, j.ended.length, j.live[0].line.name], [1, 0, "w"]);
 });
 
+test("carte : un début d'UUID ne prend pas la ligne d'une session qui l'a en id court", () => {
+  const join = fns().get("joinSessions");
+  const owner = agent({ ...READINGS.busy, name: "a", shortId: "11111111", sessionId: "aaaaaaaa-0000-4000-8000-000000000001" });
+  // Une interactive dont l'UUID commence par l'id court de la première ; sa ligne vient en premier.
+  const inter = agent({ ...READINGS.busy, name: "b", shortId: "", sessionId: "11111111-2222-4222-8222-222222222222" });
+  const lines = [{ name: "a", sessionId: "11111111", state: "you" }, { name: "b", sessionId: "22222222", state: "hold" }];
+  const j = join([inter, owner], lines, {});
+  const byName = Object.fromEntries(j.live.map((c) => [c.name, c.line && c.line.name]));
+  assert.deepEqual(byName, { a: "a", b: "b" });
+});
+
 test("carte : le rôle de la ligne et ce qu'elle dit quand elle est contredite", () => {
   const join = fns().get("joinSessions");
   const lines = [{ name: "w", sessionId: "abcd1234", role: "reviewer", state: "you", now: "Question" }];
@@ -905,7 +916,7 @@ test("carte : un long rôle se raccourcit seul, le nom et la puce d'état resten
   const role = html.match(/\n\.role \{([^}]*)\}/)[1];
   assert.match(role, /min-width:\s*0/);
   assert.match(role, /text-overflow:\s*ellipsis/);
-  assert.match(role, /flex:\s*0 \d+ auto/);
+  assert.match(role, /flex:\s*1 1 0[;\s]/);
   assert.match(html.match(/\n\.l1 \.chip \{([^}]*)\}/)[1], /flex:\s*none/);
 });
 
