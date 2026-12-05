@@ -8,7 +8,7 @@ règles (dotfiles), le dépôt du board et Herdr. Deux cas :
 2. [une machine qui a déjà un chef](#cas-2--machine-qui-a-déjà-un-chef-le-serveur-du-travail) :
    le serveur du travail, avec un ancien `BOARD.md` et un fichier de frictions à migrer.
 
-Il décrit l'état du 05/12/2026 (binaires en `v0.5.2`). Les commandes ont été essayées en lecture
+Il décrit l'état du 05/12/2026 (binaires jusqu'à `v0.5.4`). Les commandes ont été essayées en lecture
 seule sur le desktop perso ; ce qui n'a pas pu l'être est dit dans
 [Ce qui n'a pas été vérifié](#ce-qui-na-pas-été-vérifié).
 
@@ -28,8 +28,8 @@ Ce que fait chezmoi **selon le profil** (`work`, `headless` dans `~/.config/chez
 
 - l'agent `chef`, `reviewer.md`, la fonction fish `chef`, les hooks, `settings.json` et Herdr
   arrivent sur **toutes** les machines ;
-- le script `run_onchange_after_claude-chef-ui.sh.tmpl` (binaires, base, unités du serveur et de Caddy ; un script voisin, `…-tailscale`, active la publication sur le tailnet) et les
-  fichiers Caddy et systemd de la vue ne sont posés que sur les **desktops perso Arch**
+- le script `run_onchange_after_claude-chef-ui.sh.tmpl` (binaires, base, unité du serveur ; un script voisin, `…-tailscale`, active la publication sur le tailnet) et les
+  fichiers systemd de la vue ne sont posés que sur les **desktops perso Arch**
   (`work` faux, `headless` faux, Arch). Il ne fait **rien** sur une machine `work` : au
   travail, la vue s'installe à la main (cas 2) ;
 - dans `settings.json`, les règles du mode auto qui redéploient claude-chef-ui ou appliquent une
@@ -121,6 +121,7 @@ for f in .claude/roles/reviewer.md .config/fish/functions/chef.fish .claude/hook
 done
 
 if has systemctl; then
+  # claude-chef-ui-caddy : seulement pour reconnaître une machine encore en forme Caddy (v0.5.2 et avant).
   for u in claude-chef-ui claude-chef-ui-caddy claude-chef-ui-tailscale; do
     say "unité $u" "$(systemctl --user is-enabled "$u" 2>&1 | head -1) / $(systemctl --user is-active "$u" 2>&1 | head -1)"
   done
@@ -155,17 +156,18 @@ chezmoi installe tout.
    Ce script clone dotfiles, le déverrouille avec la clé git-crypt (Bitwarden, entrée
    « git-crypt dotfiles chezmoi base64 »), répond « travail non », lance `chezmoi apply`,
    `mise install` puis un second `chezmoi apply` pour les scripts qui attendaient un outil mise.
-   Caddy, Tailscale, chezmoi, git-crypt et mise viennent de decman (arch-config) : ils doivent
-   être là avant, sans quoi le script du chef sort sans rien faire.
+   Caddy, Tailscale, chezmoi, git-crypt et mise viennent de decman (arch-config) ; le script du
+   chef ne teste que mise, et sort sans rien faire s'il manque. Caddy ne sert plus qu'à
+   `claude-proxy` (étape 3).
 2. **Ce que cet `apply` a posé pour le chef** (rien à faire, à vérifier plus bas) :
    `~/.claude/agents/chef.md`, `~/.claude/roles/reviewer.md`,
    `~/.claude/rules/personal/gabriel-workflow.md`, `~/.config/fish/functions/chef.fish`,
    `~/.claude/settings.json` (réglages et règles du mode auto), Herdr et son hook, `claude`
    (`~/.local/bin/claude`), les deux binaires dans `~/.local/bin`, la base (migrée par
-   `chef-board list chef`), et les unités utilisateur `claude-chef-ui`, `claude-chef-ui-caddy`
-   et `claude-chef-ui-tailscale`, activées et démarrées.
+   `chef-board list chef`), et les unités utilisateur `claude-chef-ui` et
+   `claude-chef-ui-tailscale`, activées et démarrées.
    Le mot de passe de la vue : seul son hash bcrypt est dans le dépôt (secret git-crypt
-   `.secrets/encrypted_claude_chef_ui_hash`, rendu dans `~/.config/claude-chef-ui/caddy.env`) ;
+   `.secrets/encrypted_claude_chef_ui_hash`, rendu dans `~/.config/claude-chef-ui/hash.env`) ;
    le mot de passe en clair n'y est pas, retrouve-le là où tu l'as rangé. Pour en changer :
    [Changer le mot de passe](#changer-le-mot-de-passe).
 3. **Se connecter à Claude Code** : `claude`, puis `/login`. Sur ce profil, `settings.json` pointe
@@ -264,7 +266,7 @@ manque, par le moyen habituel de la machine). `GOBIN` fixe, parce que le dossier
 version de Go :
 
 ```bash
-v=v0.5.2   # la version épinglée dans dotfiles, .chezmoidata/claude-chef-ui.yaml, ou plus récente
+v=v0.5.4   # la version épinglée dans dotfiles, .chezmoidata/claude-chef-ui.yaml, ou plus récente
 GOBIN="$HOME/.local/bin" mise exec go@1.27 -- go install github.com/Crocmagnon/claude-chef-ui/cmd/claude-chef-ui@$v
 GOBIN="$HOME/.local/bin" mise exec go@1.27 -- go install github.com/Crocmagnon/claude-chef-ui/cmd/chef-board@$v
 ```
@@ -334,7 +336,7 @@ collection à l'export, puis supprime l'export. Il faut les outils `claude-artif
 (`ToolSearch` les trouve) : sinon il s'arrête et te le dit.
 
 *Cas C (base d'une version plus ancienne)* : après la sauvegarde et l'installation des binaires,
-le premier appel de `chef-board` migre (v0.3.0 : schéma 1 ; v0.4.0 : 3 ; v0.5.0 : 4 ; v0.5.2 : 5 ; `main` après #86 : 6).
+le premier appel de `chef-board` migre (v0.3.0 : schéma 1 ; v0.4.0 : 3 ; v0.5.0 : 4 ; v0.5.2 : 5 ; v0.5.3 : 6).
 Les lignes de session existantes gardent un rôle vide ; les projets passent de « fait / reste »
 en étapes. Rien d'autre à faire.
 
@@ -393,10 +395,9 @@ l'étape 1 reste jusqu'à ce que tu aies relu la page.
 ## Serveur et accès
 
 > Cette section est la seule qui dépend du montage réseau. Deux formes : la forme Caddy
-> (`v0.5.2`, la dernière version publiée) et la forme sans Caddy, fusionnée dans `main` (#86) mais
-> pas encore dans une version.
+> (`v0.5.2` et avant) et la forme sans Caddy (depuis `v0.5.3`).
 
-### Forme Caddy (`v0.5.2`) : Caddy devant un socket Unix
+### Forme Caddy (`v0.5.2` et avant) : Caddy devant un socket Unix
 
 `claude-chef-ui` n'écoute que sur un socket Unix (`-socket`, dossier parent en `0700`, socket en
 `0600`) ; Caddy porte TLS (`tls internal`) et le mot de passe.
@@ -417,23 +418,20 @@ l'étape 1 reste jusqu'à ce que tu aies relu la page.
 - Sans session ouverte, les unités utilisateur s'arrêtent : sur un serveur, `sudo loginctl
   enable-linger $USER` (une fois ; desktop perso : `Linger=no`, inutile).
 
-### Forme sans Caddy (dans `main`, pas encore publiée)
+### Forme sans Caddy (depuis `v0.5.3`)
 
-Source : README et CHANGELOG (« Unreleased ») de `main` après #86. La dernière version publiée,
-`v0.5.2`, **n'a pas** cette forme : installe un tag plus récent dès qu'il existe (le CHANGELOG
-donne son numéro), ou, en attendant, le commit `f6ac557` (le merge de #86) à la place de `@$v` à l'étape 2
-(`GOPROXY=direct` évite un proxy en retard ; non essayé). Ce commit migre la base au schéma 6 (le
-CHANGELOG « Unreleased » le dit) sans retour arrière : réserve-le à une base neuve, comme celle du
-serveur du travail. Les dotfiles du desktop perso restent sur la forme Caddy tant
-que leur PR n'est pas fusionnée.
+Livrée en `v0.5.3` (#86) ; `-tls-name` arrive en `v0.5.4` (#89), et le serveur du travail en a
+besoin : installe `v0.5.4` ou plus récent. `v0.5.3` migre la base au schéma 6, sans retour
+arrière. Les dotfiles des desktops perso sont sur cette forme (dotfiles#31).
 
 - Un seul binaire : `claude-chef-ui -listen <adresse>` (défaut `127.0.0.1:8743`). `-socket` (sans
-  TLS, sans mot de passe ni journal d'accès, derrière un proxy) reste accepté une version de plus,
-  déprécié, et ne se combine pas avec `-listen`.
+  TLS, sans mot de passe ni journal d'accès, derrière un proxy) est encore accepté en `v0.5.4`,
+  déprécié (avertissement au démarrage), sans date de retrait, et ne se combine pas avec
+  `-listen`.
 - TLS auto-signé, créé au premier démarrage dans
   `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/tls/` (`cert.pem`, `key.pem`, dossier `0700`).
-  Noms du certificat : `localhost`, `127.0.0.1`, `::1`, le nom de la machine et l'hôte de
-  `-listen`. Réutilisé d'un démarrage à l'autre, refait s'il manque, si les noms changent ou à
+  Noms du certificat : `localhost`, `127.0.0.1`, `::1`, le nom de la machine, l'hôte de
+  `-listen` et chaque `-tls-name` (répétable). Réutilisé d'un démarrage à l'autre, refait s'il manque, si les noms changent ou à
   30 jours de l'expiration (825 jours de validité) : le navigateur redemande alors une exception.
 - Mot de passe : variable d'environnement `CLAUDE_CHEF_UI_HASH`, hash bcrypt de 60 caractères et de
   coût au moins 10, obligatoire (le serveur refuse de démarrer sans), sauf avec `-socket` ; utilisateur `gabriel`. Pour
@@ -479,20 +477,17 @@ que leur PR n'est pas fusionnée.
    [Service]
    Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
    EnvironmentFile=%h/.config/claude-chef-ui/server.env
-   ExecStart=%h/.local/bin/claude-chef-ui -listen 127.0.0.1:8743 -db %S/claude-chef-ui/board.db
+   ExecStart=%h/.local/bin/claude-chef-ui -listen 127.0.0.1:8743 -tls-name sdev.g4b.ovh -db %S/claude-chef-ui/board.db
    Restart=on-failure
 
    [Install]
    WantedBy=default.target
    ```
 
-   Le certificat ne porte `sdev.g4b.ovh` que si cet hôte est celui de `-listen` : sur l'adresse
-   locale, le navigateur signalera donc aussi une erreur de nom en plus de l'exception, et cette
-   version n'a pas d'option pour ajouter un nom. Un certificat déposé à la main ne
-   marche pas : le serveur compare ses noms à la liste ci-dessus et le refait au démarrage s'ils
-   diffèrent. Il reste `-listen sdev.g4b.ovh:21761` si ce nom résout vers l'adresse locale (non
-   essayé), sinon attendre l'option `-tls-name`, en cours de développement. À trancher avant
-   d'ouvrir le port.
+   `-tls-name sdev.g4b.ovh` (depuis `v0.5.4`) ajoute le nom public au certificat : `-listen` prend
+   une adresse locale, qui ne le donne pas, et sans lui le navigateur signalerait une erreur de nom
+   en plus de l'exception. Un certificat déposé à la main ne marche pas : le serveur compare ses
+   noms à la liste ci-dessus et le refait au démarrage s'ils diffèrent.
 
    Le serveur lance `claude agents` : `claude` doit être dans le `PATH` de l'unité. La ligne
    `Environment=PATH` y met `~/.local/bin` ; si `claude` est ailleurs au travail (`command -v claude`),
@@ -507,8 +502,8 @@ que leur PR n'est pas fusionnée.
    barrière et la limite d'essais est globale, pas par adresse.
 5. Mets l'adresse (`https://sdev.g4b.ovh:21761`) dans `## Vue` de `BOARD.md`.
 
-*Si tu n'installes que `v0.5.2`*, tu n'as que la forme Caddy, et **installe plutôt la forme sans
-Caddy (le commit `f6ac557` ou un tag plus récent) que d'improviser** : le montage Caddy n'est pas livré pour le
+*Avec `v0.5.2` ou avant*, tu n'as que la forme Caddy, et **installe plutôt la forme sans
+Caddy (`v0.5.4` ou plus récent) que d'improviser** : le montage Caddy n'est pas livré pour le
 serveur. Il faudrait au minimum : Caddy lui-même, `caddy.env` créé à la main (voir ci-dessus),
 le chemin du binaire de `ExecStart` corrigé (`/usr/bin/caddy` n'existe pas si Caddy vient de mise),
 le `bind` et l'adresse de site du Caddyfile changés pour l'hôte ou l'IP du port NATé (sans l'hôte
@@ -555,7 +550,7 @@ hook ne repasse qu'ensuite.
 
 1. Une nouvelle version : change le tag dans `.chezmoidata/claude-chef-ui.yaml` (dotfiles, PR
    que tu fusionnes), puis `chezmoi apply` : le script relance `go install`, migre la base
-   (`chef-board list chef`) et redémarre les deux unités. Au travail, refais l'étape 2 du cas 2
+   (`chef-board list chef`) et redémarre l'unité du serveur. Au travail, refais l'étape 2 du cas 2
    avec la nouvelle version, puis `systemctl --user restart claude-chef-ui`.
 2. Sauvegarde la base avant une version qui change le schéma (le CHANGELOG le dit).
 3. Retour arrière d'un binaire : impossible après migration sans restaurer la sauvegarde de la base.
@@ -570,7 +565,7 @@ unités, le `401` sans mot de passe.
 
 **Pas essayé** : tout ce qui se passe sur le serveur du travail (distribution, shell, chemin du
 board, accès au port NATé), l'installation complète d'une machine vierge, la forme sans Caddy
-(lue dans le README et le CHANGELOG de `main`, jamais lancée par moi), la génération d'un hash par
+(lue dans le README et le CHANGELOG de `v0.5.4`, jamais lancée par moi), la génération d'un hash par
 `htpasswd` ou `caddy hash-password`, le comportement d'un hook Herdr sans binaire herdr, et l'import réel d'un
 `BOARD.md` ancien (la procédure du chef est celle de `~/.claude/agents/chef.md`, non rejouée).
 
