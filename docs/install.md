@@ -28,8 +28,8 @@ Ce que fait chezmoi **selon le profil** (`work`, `headless` dans `~/.config/chez
 
 - l'agent `chef`, `reviewer.md`, la fonction fish `chef`, les hooks, `settings.json` et Herdr
   arrivent sur **toutes** les machines ;
-- le script `run_onchange_after_claude-chef-ui.sh.tmpl` (binaires, base, unités du serveur et de Caddy ; un script voisin, `…-tailscale`, active la publication sur le tailnet) et les
-  fichiers Caddy et systemd de la vue ne sont posés que sur les **desktops perso Arch**
+- le script `run_onchange_after_claude-chef-ui.sh.tmpl` (binaires, base, unité du serveur ; un script voisin, `…-tailscale`, active la publication sur le tailnet) et les
+  fichiers systemd de la vue ne sont posés que sur les **desktops perso Arch**
   (`work` faux, `headless` faux, Arch). Il ne fait **rien** sur une machine `work` : au
   travail, la vue s'installe à la main (cas 2) ;
 - dans `settings.json`, les règles du mode auto qui redéploient claude-chef-ui ou appliquent une
@@ -420,7 +420,7 @@ l'étape 1 reste jusqu'à ce que tu aies relu la page.
 
 Livrée en `v0.5.3` (#86) ; `-tls-name` arrive en `v0.5.4` (#89), et le serveur du travail en a
 besoin : installe `v0.5.4` ou plus récent. `v0.5.3` migre la base au schéma 6, sans retour
-arrière. Les dotfiles des desktops perso sont sur cette forme.
+arrière. Les dotfiles des desktops perso sont sur cette forme (dotfiles#31).
 
 - Un seul binaire : `claude-chef-ui -listen <adresse>` (défaut `127.0.0.1:8743`). `-socket` (sans
   TLS, sans mot de passe ni journal d'accès, derrière un proxy) reste accepté une version de plus,
@@ -547,7 +547,7 @@ hook ne repasse qu'ensuite.
 
 1. Une nouvelle version : change le tag dans `.chezmoidata/claude-chef-ui.yaml` (dotfiles, PR
    que tu fusionnes), puis `chezmoi apply` : le script relance `go install`, migre la base
-   (`chef-board list chef`) et redémarre les deux unités. Au travail, refais l'étape 2 du cas 2
+   (`chef-board list chef`) et redémarre l'unité du serveur. Au travail, refais l'étape 2 du cas 2
    avec la nouvelle version, puis `systemctl --user restart claude-chef-ui`.
 2. Sauvegarde la base avant une version qui change le schéma (le CHANGELOG le dit).
 3. Retour arrière d'un binaire : impossible après migration sans restaurer la sauvegarde de la base.
@@ -562,7 +562,7 @@ unités, le `401` sans mot de passe.
 
 **Pas essayé** : tout ce qui se passe sur le serveur du travail (distribution, shell, chemin du
 board, accès au port NATé), l'installation complète d'une machine vierge, la forme sans Caddy
-(lue dans le README et le CHANGELOG de `main`, jamais lancée par moi), la génération d'un hash par
+(lue dans le README et le CHANGELOG de `v0.5.4`, jamais lancée par moi), la génération d'un hash par
 `htpasswd` ou `caddy hash-password`, le comportement d'un hook Herdr sans binaire herdr, et l'import réel d'un
 `BOARD.md` ancien (la procédure du chef est celle de `~/.claude/agents/chef.md`, non rejouée).
 
