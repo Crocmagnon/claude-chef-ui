@@ -896,6 +896,22 @@ test("tableau : le flux donne le nombre de points ouverts dans la pastille", asy
   assert.match(banner(p), /base absente/);
 });
 
+test("tableau : le favicon porte le nombre de points ouverts, rien quand il n'y en a pas", async () => {
+  const p = page([ok("[]")]);
+  await p.tick();
+  const board = (points) => ({ data: JSON.stringify({ points, sessions: [], resources: [], later: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
+  p.board.on.board(board([{ id: "a", open: true }, { id: "b", open: true }, { id: "c", open: false }]));
+  assert.equal(p.byId.favicon.href, "/favicon.svg?n=2");
+  let sets = 0;
+  Object.defineProperty(p.byId.favicon, "href", { get: () => "http://x/favicon.svg?n=2", set: () => { sets++; }, configurable: true });
+  p.board.on.board(board([{ id: "a", open: true }, { id: "b", open: true }]));
+  // Le même compte ne réaffecte pas l'icône, même si link.href rend une URL absolue.
+  assert.equal(sets, 0);
+  delete p.byId.favicon.href;
+  p.board.on.board(board([{ id: "c", open: false }]));
+  assert.equal(p.byId.favicon.href, "/favicon.svg");
+});
+
 test("tableau : un événement qui ne change pas les cartes ne les reconstruit pas (focus gardé)", async () => {
   const p = page([ok(`[${live}]`)]);
   await p.tick();
@@ -1685,7 +1701,10 @@ test("quotas : la semaine n'est pas « en avance » tant que la consommation res
   // Début de semaine : 3 % après 2 h restent dans le premier jour permis.
   assert.equal(barFor(3, 7 - 2 / 24), "bar");
   assert.equal(barFor(57, 4), "bar");
-  assert.equal(barFor(58, 4), "bar ahead");
+  // Un dépassement de moins d'un point ferait un orange de quelques pixels : pas d'avance.
+  assert.equal(barFor(14.5, 6.2), "bar");
+  assert.equal(barFor(58, 4), "bar");
+  assert.equal(barFor(59, 4), "bar ahead");
   // À 80 % et plus, le seuil existant l'emporte, en avance ou non.
   assert.equal(barFor(85, 1), "bar high");
   assert.equal(barFor(85, 6), "bar high");

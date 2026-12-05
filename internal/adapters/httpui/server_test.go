@@ -583,7 +583,31 @@ func TestFavicon(t *testing.T) {
 	if !strings.HasPrefix(rec.Body.String(), "<svg ") {
 		t.Errorf("pas un SVG : %.40q", rec.Body.String())
 	}
-	if page := get(t, h, "/", nil).Body.String(); !strings.Contains(page, `<link rel="icon" href="/favicon.svg" type="image/svg+xml">`) {
+	if page := get(t, h, "/", nil).Body.String(); !strings.Contains(page, `<link id="favicon" rel="icon" href="/favicon.svg" type="image/svg+xml">`) {
 		t.Error("la page ne déclare pas le favicon")
+	}
+}
+
+func TestFaviconPointsBadge(t *testing.T) {
+	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
+	plain := get(t, h, "/favicon.svg", nil).Body.String()
+	for _, tc := range []struct{ query, label string }{
+		{"?n=3", ">3</text>"},
+		{"?n=9", ">9</text>"},
+		{"?n=12", ">9+</text>"},
+	} {
+		rec := get(t, h, "/favicon.svg"+tc.query, nil)
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" {
+			t.Errorf("%s : code %d, Content-Type %q", tc.query, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		if !strings.Contains(body, tc.label) || !strings.HasSuffix(body, "</svg>") {
+			t.Errorf("%s : pastille %q absente ou SVG mal fermé : %s", tc.query, tc.label, body)
+		}
+	}
+	for _, query := range []string{"?n=0", "?n=-2", "?n=abc", "?n="} {
+		if body := get(t, h, "/favicon.svg"+query, nil).Body.String(); body != plain {
+			t.Errorf("%s : l'icône sans pastille attendue, eu %s", query, body)
+		}
 	}
 }

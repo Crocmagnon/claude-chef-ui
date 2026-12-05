@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sessions Claude</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link id="favicon" rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
 @font-face {
   font-family: "Inter";
@@ -40,6 +40,8 @@
   --done: #237a4b;
   --idle: #6b6f76;
   --err: #b42318;
+  /* Part permise de la semaine : en clair, la piste grise demande plus de contraste. */
+  --allowed: color-mix(in srgb, var(--run) 38%, transparent);
   /* Codelia est une police sous licence installée localement : nommée seulement, jamais fournie. */
   --mono: "Codelia", monospace;
   --sans: "Inter", system-ui, sans-serif;
@@ -67,6 +69,7 @@
     --done: #6cc895;
     --idle: #9a9ea6;
     --err: #ff8a80;
+    --allowed: color-mix(in srgb, var(--run) 28%, transparent);
   }
 }
 
@@ -270,7 +273,7 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
    remplissage, un repère par jour par-dessus ; en avance, le dépassement est orange (style posé
    par quota). */
 .bar > i { position: absolute; top: 0; bottom: 0; left: 0; }
-.bar > .allowed { z-index: 0; background: color-mix(in srgb, var(--run) 28%, transparent); }
+.bar > .allowed { z-index: 0; background: var(--allowed); }
 .bar > .tick { z-index: 2; width: 1px; background: var(--glass-cover); }
 .bar > span { position: relative; z-index: 1; display: block; height: 100%; border-radius: 3px; background: var(--run); }
 .bar.high > span { background: var(--you); }
@@ -867,7 +870,8 @@ function quota(label, w, now, days = 0) {
     allowed.dataset.part = String(part);
     allowed.style.width = part * 100 + "%";
     bar.append(allowed);
-    if (shown < 80 && shown > Math.round(part * 100)) {
+    // Moins d'un point de dépassement ferait un orange de quelques pixels : pas d'avance.
+    if (shown < 80 && w.usedPercent - part * 100 >= 1) {
       bar.className += " ahead";
       const split = (part * 100 * 100) / w.usedPercent + "%";
       fill.style.background = "linear-gradient(to right, var(--run) " + split + ", var(--you) " + split + ")";
@@ -1565,6 +1569,8 @@ function wordWhen(iso, now) {
   return parisWhen(iso);
 }
 
+let faviconHref = "/favicon.svg";
+
 // Jour de Paris du dernier rendu du tableau.
 let boardDay = "";
 
@@ -1572,6 +1578,10 @@ function renderBoard(now = Date.now()) {
   const n = board ? board.points.filter((p) => p.open).length : 0;
   $("board-badge").textContent = String(n);
   $("board-badge").hidden = n === 0;
+  const icon = n ? "/favicon.svg?n=" + n : "/favicon.svg";
+  // Réaffecter le même href refait charger l'icône à certains navigateurs ; link.href, lui, rend
+  // l'URL absolue, d'où la copie.
+  if (faviconHref !== icon) $("favicon").href = faviconHref = icon;
   renderFigs(now);
   if (!board) return;
   boardDay = parisDay(new Date(now).toISOString());

@@ -3,6 +3,7 @@
 package httpui
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -78,7 +79,7 @@ func New(ctx context.Context, d Deps) http.Handler {
 	mux.HandleFunc("GET /api/sessions", s.sessions)
 	mux.HandleFunc("GET /api/usage", s.usageHandler)
 	mux.HandleFunc("GET /api/sessions/{id}/transcript", s.transcript)
-	mux.HandleFunc("GET /favicon.svg", static("image/svg+xml", favicon))
+	mux.HandleFunc("GET /favicon.svg", faviconHandler)
 	mux.HandleFunc("GET /fonts/inter.woff2", static("font/woff2", interFont))
 	mux.HandleFunc("GET /fonts/LICENSE.txt", static("text/plain; charset=utf-8", interLicense))
 	if s.board != nil {
@@ -97,6 +98,30 @@ func static(contentType string, body []byte) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		_, _ = w.Write(body)
 	}
+}
+
+// faviconHandler sert l'icône, avec une pastille quand ?n= donne un nombre de points ouverts
+// positif (9+ au-delà de 9).
+func faviconHandler(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.Atoi(r.URL.Query().Get("n"))
+	if err != nil || n <= 0 {
+		static("image/svg+xml", favicon)(w, r)
+		return
+	}
+	static("image/svg+xml", faviconWithBadge(n))(w, r)
+}
+
+// faviconWithBadge pose la pastille en haut à droite, cernée de la couleur du fond pour se
+// détacher de la toque.
+func faviconWithBadge(n int) []byte {
+	label, size := strconv.Itoa(n), 15
+	if n > 9 {
+		label, size = "9+", 12
+	}
+	badge := fmt.Sprintf(`<circle cx="22" cy="10" r="9.5" fill="#e5484d" stroke="#1d1f24" stroke-width="2"/>`+
+		`<text x="22" y="10" dy="0.35em" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="%d" fill="#fff">%s</text>`, size, label)
+	body := bytes.TrimSuffix(bytes.TrimSpace(favicon), []byte("</svg>"))
+	return slices.Concat(body, []byte(badge), []byte("</svg>"))
 }
 
 // guard pose les en-têtes de sécurité sur toute réponse et refuse les requêtes d'une autre
