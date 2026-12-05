@@ -448,7 +448,8 @@ func (s *Service) checkImportedItem(it Item, now time.Time) error {
 	errs := []error{checkItem(Item{ID: it.ID, Project: it.Project, Title: it.Title, State: it.State,
 		Rank: it.Rank, Assignee: it.Assignee, PRs: it.PRs, Note: it.Note})}
 	switch {
-	case needsAssignee(it.State) && it.Assignee == "":
+	case (needsAssignee(it.State) || it.State == ItemTrial) && it.Assignee == "":
+		// Un renvoi (trial → build) revient à l'assigné, et seul le chef peut en poser un.
 		errs = append(errs, fmt.Errorf("assigné requis en %s", it.State))
 	case (it.State == ItemValidate || it.State == ItemReady || it.State == ItemDone) && it.Assignee != "":
 		errs = append(errs, fmt.Errorf("pas d'assigné en %s", it.State))

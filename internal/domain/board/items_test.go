@@ -706,8 +706,11 @@ func TestImportItemsValidation(t *testing.T) {
 	if len(f.m.d.items) != 0 {
 		t.Errorf("cartes écrites : %v", f.m.d.items)
 	}
-	if err := f.s.Import(ctx, importSnap(board.Item{ID: "t", Project: "p", Title: "T", State: trial})); err != nil {
-		t.Errorf("trial sans assigné : %v", err)
+	if err := f.s.Import(ctx, importSnap(board.Item{ID: "t", Project: "p", Title: "T", State: trial})); err == nil {
+		t.Error("trial sans assigné accepté : un renvoi n'aurait personne à qui revenir")
+	}
+	if err := f.s.Import(ctx, importSnap(board.Item{ID: "t", Project: "p", Title: "T", State: trial, Assignee: assignee})); err != nil {
+		t.Errorf("trial assigné : %v", err)
 	}
 }
 
