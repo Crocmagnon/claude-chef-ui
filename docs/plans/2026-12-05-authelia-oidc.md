@@ -350,6 +350,12 @@ inchangée : la redirection vers Authelia est une navigation, pas une requête d
 - **Limite** : un autre proxy local qui ne pose pas `X-Forwarded-For` (nginx par défaut, socat,
   `ssh -R`, `tailscale serve --tcp`) rendrait ses clients « locaux ». Seul `tailscale serve` en
   `https+insecure://` est admis devant le serveur.
+- **Limite au bureau, à trancher** (point `chef-oidc-bureau-local`, question posée à Gabriel par
+  le chef) : sur l'hôte partagé, un simple compte d'un collègue joint `127.0.0.1:21761` avec un
+  `Host` local, sans `X-Forwarded-For` : il est « local ». Il atteint donc la voie du mot de
+  passe seul, dont bcrypt est le seul rempart, et peut épuiser la limite globale, ce qui bloque
+  aussi Gabriel en 429 sur cette voie (pas sur la voie Authelia). Options : garder cette limite,
+  ou pas de mot de passe seul au bureau.
 - Sans OIDC configuré, rien ne change : la basic auth de #86 est acceptée partout.
 - La limite globale d'essais et l'empreinte du couple accepté de #86 sont inchangées.
 - **Au bureau** : la forme sans Caddy y écoute sur l'adresse NATée (`-listen <adresse>:21761`).
