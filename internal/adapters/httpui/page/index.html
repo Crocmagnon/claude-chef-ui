@@ -988,15 +988,17 @@ function joinSessions(agents, lines, chef, viewKnown = true) {
   const lineOf = new Map();
   const unmatched = [];
   for (const l of lines) {
-    const a = l.sessionId && take((x) => x.shortId === l.sessionId || x.sessionId === l.sessionId);
+    const a = l.sessionId && take((x) => x.shortId === l.sessionId || x.sessionId === l.sessionId || (l.sessionId.length === 8 && x.sessionId.startsWith(l.sessionId)));
     if (a) lineOf.set(a, l);
     else unmatched.push(l);
   }
   const orphans = [];
-  // Par nom, seulement les lignes sans id de session (§ 3 : jamais par nom quand l'id existe), une
-  // session vivante d'abord : une session arrêtée peut porter le même nom.
+  // Par nom : les lignes sans id de session, et celles dont l'id ne correspond à aucune session de la
+  // vue quand la session du même nom n'a pas d'id court (interactive). Jamais une session qui a un id
+  // court (§ 3). Une session vivante d'abord : une session arrêtée peut porter le même nom.
   for (const l of unmatched) {
-    const a = !l.sessionId && (take((x) => x.live && x.name === l.name) || take((x) => x.name === l.name));
+    const byName = (x) => x.name === l.name && (!l.sessionId || !x.shortId);
+    const a = take((x) => x.live && byName(x)) || take(byName);
     if (a) lineOf.set(a, l);
     else orphans.push(l);
   }

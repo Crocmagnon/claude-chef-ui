@@ -866,6 +866,17 @@ test("carte : une ligne avec un id de session n'est pas rattachée par nom", () 
   assert.equal(join([fresh], [{ name: "w", state: "you" }], {}).live[0].line.name, "w");
 });
 
+test("carte : une session interactive (sans id court) est rattachée à sa ligne, une seule carte", () => {
+  const join = fns().get("joinSessions");
+  const inter = agent({ ...READINGS.busy, name: "w", shortId: "" });
+  // Par le début de son identifiant complet…
+  let j = join([inter], [{ name: "w", sessionId: ID.slice(0, 8), state: "you" }], {});
+  assert.deepEqual([j.live.length, j.ended.length, j.live[0].line.name], [1, 0, "w"]);
+  // …ou, l'id ne correspondant à rien, par son nom.
+  j = join([inter], [{ name: "w", sessionId: "abcd1234", state: "you" }], {});
+  assert.deepEqual([j.live.length, j.ended.length, j.live[0].line.name], [1, 0, "w"]);
+});
+
 test("carte : le rôle de la ligne et ce qu'elle dit quand elle est contredite", () => {
   const join = fns().get("joinSessions");
   const lines = [{ name: "w", sessionId: "abcd1234", role: "reviewer", state: "you", now: "Question" }];
