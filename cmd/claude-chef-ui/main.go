@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -161,7 +162,7 @@ func run() error {
 		srv.Handler = httpui.AccessLog(httpui.New(boardCtx, deps))
 		srv.TLSConfig = &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12}
 		purging.Go(func() { certs.Run(boardCtx, 24*time.Hour) })
-		slog.Info("démarrage", "version", version(), "ecoute", addrs, "tls", dir, "echecs_max_par_minute", *maxFailures, "claude", claude, "base", dbPath, "oidc", oidcOpts.issuer)
+		slog.Info("démarrage", "version", version(), "ecoute", addrs, "tls", dir, "echecs_max_par_minute", *maxFailures, "claude", claude, "base", dbPath, "oidc_issuer", oidcOpts.issuer, "oidc_client_id", oidcOpts.clientID)
 		served = serveListeners(srv, lns)
 	}
 	select {
@@ -256,6 +257,9 @@ func parseOIDC(issuer, clientID, users, socket string) (oidcOptions, error) {
 			return oidcOptions{}, errors.New("-oidc-client-id et -oidc-users exigent -oidc-issuer")
 		}
 		return oidcOptions{}, nil
+	}
+	if u, err := url.Parse(issuer); err != nil || u.Scheme != "https" || u.Host == "" {
+		return oidcOptions{}, fmt.Errorf("-oidc-issuer %q : une URL https:// avec un hôte est attendue", issuer)
 	}
 	switch {
 	case clientID == "":

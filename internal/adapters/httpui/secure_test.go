@@ -192,7 +192,7 @@ func captureLogs(t *testing.T) *lockedBuffer {
 	t.Helper()
 	buf := &lockedBuffer{}
 	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(buf, nil)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(old) })
 	return buf
 }

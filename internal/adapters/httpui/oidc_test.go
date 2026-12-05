@@ -486,6 +486,14 @@ func TestOIDCIDTokenRefusals(t *testing.T) {
 	}
 }
 
+func TestOIDCJWKSFailureKeepsStatusButNotBody(t *testing.T) {
+	o := newOIDCFixture(t, func(f *fakeAuthelia) { f.jwksStatus = 500 })
+	o.wantRefused(t, o.connect(t, "/"), 400, "id_token")
+	if !strings.Contains(o.logs.String(), "get keys failed: 500 Internal Server Error") || strings.Contains(o.logs.String(), bodyMarker) {
+		t.Fatalf("journal :\n%s", o.logs.String())
+	}
+}
+
 func TestOIDCAudienceAsArrayContainingClientIsAccepted(t *testing.T) {
 	o := newOIDCFixture(t, func(f *fakeAuthelia) {
 		f.claims = func(m map[string]any) { m["aud"] = []string{"autre", testClientID} }
@@ -510,26 +518,23 @@ func TestOIDCCallbackIssParameter(t *testing.T) {
 	cases := []struct {
 		name     string
 		announce bool
-		mutate   func(url.Values)
+		mutate   func(q url.Values, issuer string)
 		ok       bool
 	}{
-		{"iss juste, annoncé", true, func(url.Values) {}, true},
-		{"iss faux, annoncé", true, func(q url.Values) { q.Set("iss", "https://autre.example") }, false},
-		{"iss faux, non annoncé", false, func(q url.Values) { q.Set("iss", "https://autre.example") }, false},
-		{"iss absent, annoncé", true, func(q url.Values) { q.Del("iss") }, false},
-		{"iss absent, non annoncé", false, func(url.Values) {}, true},
-		{"iss juste, non annoncé", false, func(q url.Values) { q.Set("iss", q.Get("iss")) }, true},
-		{"iss répété", true, func(q url.Values) { q.Add("iss", q.Get("iss")) }, false},
+		{"iss juste, annoncé", true, func(url.Values, string) {}, true},
+		{"iss faux, annoncé", true, func(q url.Values, _ string) { q.Set("iss", "https://autre.example") }, false},
+		{"iss faux, non annoncé", false, func(q url.Values, _ string) { q.Set("iss", "https://autre.example") }, false},
+		{"iss absent, annoncé", true, func(q url.Values, _ string) { q.Del("iss") }, false},
+		{"iss absent, non annoncé", false, func(url.Values, string) {}, true},
+		{"iss juste, non annoncé", false, func(q url.Values, issuer string) { q.Set("iss", issuer) }, true},
+		{"iss répété", true, func(q url.Values, _ string) { q.Add("iss", q.Get("iss")) }, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			o := newOIDCFixture(t, func(f *fakeAuthelia) { f.announceIss = c.announce })
 			w, login := o.start("/")
 			back := o.idp.authorize(w.Header().Get("Location"))
-			if c.name == "iss juste, non annoncé" {
-				back.Set("iss", o.idp.issuerURL())
-			}
-			c.mutate(back)
+			c.mutate(back, o.idp.issuerURL())
 			got := o.callback(back, login)
 			if c.ok {
 				if got.Code != 200 {
@@ -551,10 +556,15 @@ func TestOIDCStateMismatchAndAutheliaError(t *testing.T) {
 
 	w, login = o.start("/")
 	back = o.idp.authorize(w.Header().Get("Location"))
-	o.wantRefused(t, o.callback(url.Values{"state": {back.Get("state")}, "error": {"access_denied"}, "error_description": {bodyMarker}}, login), 400, "authelia_error")
+	o.wantRefused(t, o.callback(url.Values{"state": {back.Get("state")}, "error": {"access_denied"}, "error_description": {bodyMarker}, "iss": {back.Get("iss")}}, login), 400, "authelia_error")
 	if !strings.Contains(o.logs.String(), "erreur=access_denied") {
 		t.Fatalf("code d'erreur absent :\n%s", o.logs.String())
 	}
+
+	// RFC 9207 : l'iss d'une réponse d'erreur est contrôlé aussi.
+	w, login = o.start("/")
+	back = o.idp.authorize(w.Header().Get("Location"))
+	o.wantRefused(t, o.callback(url.Values{"state": {back.Get("state")}, "error": {"access_denied"}, "iss": {"https://autre.example"}}, login), 400, "iss_mismatch")
 }
 
 func TestOIDCAcceptsOnlyUsersOfTheList(t *testing.T) {
@@ -581,10 +591,9 @@ func TestOIDCUserRemovedAfterLoginIsRefused(t *testing.T) {
 func TestOIDCLoginCookie(t *testing.T) {
 	t.Run("absent", func(t *testing.T) {
 		o := newOIDCFixture(t)
-		w, login := o.start("/")
+		w, _ := o.start("/")
 		back := o.idp.authorize(w.Header().Get("Location"))
 		o.wantRefused(t, o.callback(back, nil), 400, "login_cookie_missing")
-		_ = login
 	})
 	t.Run("expiré", func(t *testing.T) {
 		o := newOIDCFixture(t)

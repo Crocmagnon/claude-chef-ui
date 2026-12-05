@@ -561,7 +561,7 @@ func TestSessionInvalidLogsDeduplicatedPerAddress(t *testing.T) {
 	f := newGateFixture(t, gateOpts{})
 	bad := &http.Cookie{Name: "__Host-chef_session-8743", Value: "bidon"}
 	expired, key := f.sealed(func(c *sessionClaims) { c.EXP = f.now().Add(-time.Second).Unix() })
-	count := func() int { return strings.Count(logs.String(), "auth session invalid") }
+	count := func() int { return strings.Count(logs.String(), `level=INFO msg="auth session invalid"`) }
 
 	for range 3 {
 		f.do("/api/sessions", withCookie(bad), withAddr("192.0.2.1:1000"))

@@ -180,8 +180,8 @@ func isShell(r *http.Request) bool {
 	return false
 }
 
-// isLocal (après validHostPort) dit si la requête vient d'un navigateur de la machine elle-même : bouclage, adressée à
-// localhost, sans trace de proxy. `tailscale serve` se connecte depuis 127.0.0.1 et garde le nom
+// isLocal (après validHostPort) dit si la requête vient d'un navigateur de la machine elle-même :
+// bouclage, adressée à localhost, sans trace de proxy. `tailscale serve` se connecte depuis 127.0.0.1 et garde le nom
 // ts.net comme hôte, mais il pose toujours X-Forwarded-For en remplaçant la valeur reçue : c'est la
 // présence de cet en-tête qui tient la condition. Tailscale-User-* n'est qu'un indice de plus,
 // absent pour un nœud étiqueté.

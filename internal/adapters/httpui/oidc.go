@@ -8,11 +8,13 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -221,15 +223,16 @@ func (o *oidcClient) exchange(r *http.Request, ls loginState) (user, sub string,
 	if subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(ls.State)) != 1 {
 		return fail("state_mismatch")
 	}
-	if e := q.Get("error"); e != "" {
-		return fail("authelia_error", "erreur", truncate(e, 64))
-	}
 	p, issInRet, err := o.discover()
 	if err != nil {
 		return "", "", &refusal{reason: "authelia_unreachable", status: http.StatusBadGateway, msg: "Authelia ne répond pas depuis le serveur."}
 	}
+	// RFC 9207 : l'iss vaut aussi pour une réponse d'erreur.
 	if iss, present := q["iss"]; (present && (len(iss) != 1 || iss[0] != o.cfg.Issuer)) || (!present && issInRet) {
 		return fail("iss_mismatch")
+	}
+	if e := q.Get("error"); e != "" {
+		return fail("authelia_error", "erreur", truncate(e, 64))
 	}
 	ctx := oidc.ClientContext(r.Context(), o.cfg.HTTPClient)
 	tok, err := o.oauth2Config(p, ls.RedirectURI).Exchange(ctx, q.Get("code"), oauth2.VerifierOption(ls.Verifier))
@@ -267,15 +270,25 @@ func (o *oidcClient) exchange(r *http.Request, ls loginState) (user, sub string,
 	return claims.PreferredUsername, idToken.Subject, nil
 }
 
-// withoutBody retire d'un message de go-oidc ou d'oauth2 ce qui suit le statut HTTP (« 401
-// Unauthorized: <corps> ») ou cite le JWKS : le corps d'une réponse d'Authelia n'entre pas au journal.
+// withoutBody retire d'un message de go-oidc ou d'oauth2 le corps de la réponse d'Authelia, qu'il
+// cite après le statut : « 401 Unauthorized: <corps> » pour la découverte et userinfo,
+// « get keys failed: 500 Internal Server Error <corps> » et « failed to decode keys: … <corps> »
+// pour le JWKS. Le statut reste.
 func withoutBody(err error) string {
 	msg := err.Error()
-	if status, _, found := strings.Cut(msg, ": "); found && msg != "" && msg[0] >= '0' && msg[0] <= '9' {
+	if status, _, found := strings.Cut(msg, ": "); found && msg[0] >= '0' && msg[0] <= '9' {
 		return status
 	}
-	if strings.Contains(msg, "keys") {
-		return "jwks illisible"
+	if _, rest, found := strings.Cut(msg, "get keys failed: "); found {
+		if len(rest) >= 3 {
+			if code, err := strconv.Atoi(rest[:3]); err == nil {
+				return fmt.Sprintf("get keys failed: %d %s", code, http.StatusText(code))
+			}
+		}
+		return "get keys failed"
+	}
+	if strings.Contains(msg, "failed to decode keys") {
+		return "failed to decode keys"
 	}
 	return msg
 }
