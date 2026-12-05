@@ -2699,6 +2699,47 @@ test("backlog : une carte faite garde son échéance sans alerte", () => {
   assert.equal(descendants(card, "due")[0].className, "due");
 });
 
+test("backlog : la poignée seulement sur les cartes sans échéance ni attente, rangées entre elles", async () => {
+  const p = backlogPage([
+    item("v1", "validate", { rank: 1 }), item("vd", "validate", { rank: 2, due: "2099-12-07" }),
+    item("v2", "validate", { rank: 3 }), item("v3", "validate", { rank: 4 }),
+    item("r1", "ready", { rank: 1 }), item("rw", "ready", { rank: 2, waiting: "x" }),
+    item("t1", "trial", { rank: 1, assignee: "w" }), item("td", "trial", { rank: 2, assignee: "w", due: "2099-12-07" }),
+  ]);
+  for (const id of ["v1", "v2", "v3"]) assert.ok(grip(p, id), id);
+  // Une datée ou en attente n'a pas de poignée ; une carte libre seule de sa colonne non plus.
+  for (const id of ["vd", "r1", "rw", "t1", "td"]) assert.equal(grip(p, id), undefined, id);
+  // Seules les cartes libres sont des places : la datée, affichée en tête, n'en est pas une.
+  layout(p, ["v1", "v2", "v3"]);
+  const g = grip(p, "v1");
+  press(g);
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 + 110 });
+  assert.ok(cardOf(p, "v3").classes.has("drop-before"));
+  assert.ok(!cardOf(p, "vd").classes.has("drop-before"));
+  g.listeners.pointerup({ pointerId: 1, clientY: 500 + 110 });
+  await p.tick(); await p.tick();
+  // v1 entre v2 et v3 : à la place de v3 dans toute la colonne par rang (v1 ôtée : vd, v2, v3).
+  // v3 en tête : à la place de v1, avant la datée par rang, ce qui ne la déplace pas à l'écran.
+  layout(p, ["v1", "v2", "v3"]);
+  await drag(p, "v3", -250);
+  assert.deepEqual(rankPosts(p), [["/api/board/items/v1/rank", { rank: 3 }], ["/api/board/items/v3/rank", { rank: 1 }]]);
+});
+
+test("backlog : une voisine datée ou mise en attente pendant le glisser n'est pas visée", async () => {
+  const boardWith = (items) => JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items });
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 })]);
+  layout(p, ["r1", "r2", "r3"]);
+  const g = grip(p, "r3");
+  press(g);
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 - 110 });
+  assert.ok(cardOf(p, "r2").classes.has("drop-before"));
+  p.board.on.board({ data: boardWith([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2, waiting: "x" }), item("r3", "ready", { rank: 3 })]) });
+  p.get("renderBoard")(NOW5);
+  g.listeners.pointerup({ pointerId: 1, clientY: 500 - 110 });
+  await p.tick(); await p.tick();
+  assert.equal(p.posts.length, 0);
+});
+
 test("backlog : ↑ et ↓ seulement sur une carte prête sans échéance ni attente, entre ces seules cartes", async () => {
   const p = backlogPage([
     item("r1", "ready", { rank: 1 }), item("d", "ready", { rank: 2, due: "2099-12-07" }), item("r2", "ready", { rank: 3 }),
