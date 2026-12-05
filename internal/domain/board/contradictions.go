@@ -97,16 +97,21 @@ func Contradictions(ctx context.Context, s Snapshot, view SessionView, forge For
 }
 
 func prContradictions(it Item, prs map[string]PRState) []Contradiction {
-	merged := 0
+	merged, live := 0, 0
 	for _, u := range it.PRs {
-		if prs[u] == PRMerged {
+		switch prs[u] {
+		case PRMerged:
 			merged++
+			live++
+		case PRClosed: // abandonnée : ne compte pas
+		default:
+			live++
 		}
 	}
 	switch {
 	case (it.State == ItemDesign || it.State == ItemBuild) && merged > 0:
 		return []Contradiction{{PRMergedEarly, "PR fusionnée"}}
-	case it.State == ItemReview && merged > 0 && merged == len(it.PRs):
+	case it.State == ItemReview && merged > 0 && merged == live:
 		return []Contradiction{{AllMerged, "fusionnée, à passer À tester"}}
 	}
 	return nil
