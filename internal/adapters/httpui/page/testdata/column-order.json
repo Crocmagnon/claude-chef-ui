@@ -1,0 +1,16 @@
+{
+  "items": [
+    {"id": "w-rank1", "rank": 1, "waiting": "x"},
+    {"id": "w-due", "rank": 5, "waiting": "x", "due": "2026-12-20"},
+    {"id": "same-z", "rank": 9},
+    {"id": "rank2", "rank": 2},
+    {"id": "tie-a", "rank": 2, "due": "2026-12-07", "createdAt": "2026-12-05T09:00:00Z"},
+    {"id": "due-late", "rank": 3, "due": "2026-12-10"},
+    {"id": "rank1", "rank": 1},
+    {"id": "same-y", "rank": 9},
+    {"id": "w-due-soon", "rank": 7, "waiting": "x", "due": "2026-12-08"},
+    {"id": "tie-b", "rank": 2, "due": "2026-12-07", "createdAt": "2026-12-05T08:00:00Z"},
+    {"id": "due-soon", "rank": 4, "due": "2026-12-07"}
+  ],
+  "want": ["tie-b", "tie-a", "due-soon", "due-late", "rank1", "rank2", "same-y", "same-z", "w-due-soon", "w-due", "w-rank1"]
+}
