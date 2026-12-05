@@ -5,6 +5,7 @@ package board
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ var (
 	ErrClosed       = errors.New("point déjà fermé")
 	ErrNotEmpty     = errors.New("la base n'est pas vide : l'import ne se fait que sur une base neuve")
 	ErrSchemaTooNew = errors.New("base plus récente que ce binaire")
+	ErrFuture       = errors.New("date dans le futur : vérifie l'heure avec `date -u` (UTC, pas l'heure de Paris suffixée Z)")
 
 	ErrFrictionsNotEmpty = errors.New("des frictions sont déjà dans la base : l'import ne se fait qu'une fois")
 )
@@ -54,6 +56,19 @@ var pointKinds = []string{"question", "decision", "approval", "pr", "trial"}
 func ParsePointKind(s string) (PointKind, error) {
 	v, err := parseClosed("kind", s, pointKinds)
 	return PointKind(v), err
+}
+
+// Role est la recette de lancement d'une session (worker, reviewer…) : 1 à 32 caractères parmi
+// a-z, 0-9 et '-', ou vide quand la session n'en a pas.
+type Role string
+
+var roleRe = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+
+func ParseRole(s string) (Role, error) {
+	if s != "" && (!roleRe.MatchString(s) || s == "-") {
+		return "", fmt.Errorf("rôle invalide : %q (1 à 32 caractères parmi a-z, 0-9 et '-')", s)
+	}
+	return Role(s), nil
 }
 
 type SessionState string
@@ -151,6 +166,7 @@ type SessionLine struct {
 	Repo, Worktree, PR string
 	State              SessionState
 	Label, Now         string
+	Role               Role
 	UpdatedAt          time.Time // depuis quand l'état tient
 }
 

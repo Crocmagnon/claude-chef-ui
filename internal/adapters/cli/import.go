@@ -247,6 +247,20 @@ func parseDate(s string, hour int) (time.Time, error) {
 	return d.Add(time.Duration(hour) * time.Hour).UTC(), nil
 }
 
+// parseAt lit un --at. Une date sans heure vaut midi à Paris, mais celle d'aujourd'hui, avant
+// midi, vaut maintenant : le service refuse une date après maintenant.
+func parseAt(s string, now time.Time) (time.Time, error) {
+	t, err := parseDate(s, 12)
+	if err != nil {
+		return time.Time{}, err
+	}
+	_, dateOnly := time.ParseInLocation(time.DateOnly, s, paris())
+	if dateOnly == nil && t.After(now) && t.In(paris()).Format(time.DateOnly) == now.In(paris()).Format(time.DateOnly) {
+		return now, nil
+	}
+	return t, nil
+}
+
 func (e *entry) boolean(name string, def bool) bool {
 	v, ok := e.raw(name)
 	if !ok {
@@ -317,6 +331,14 @@ func (e *entry) shortID(name string) sessions.ShortID {
 	return id
 }
 
+func (e *entry) role() board.Role {
+	r, err := board.ParseRole(e.str("role"))
+	if err != nil {
+		e.fail("role : %v", err)
+	}
+	return r
+}
+
 // title lit le titre, ou le tire de la première ligne non vide du champ text.
 func (e *entry) title(text string) board.Title {
 	s := e.str("title")
@@ -364,7 +386,7 @@ func (e *entry) point() board.Point {
 func (e *entry) session() board.SessionLine {
 	l := board.SessionLine{
 		Name: e.id(), SessionID: e.shortID("sessionId"), Repo: e.str("repo"), Worktree: e.str("worktree"),
-		PR: e.str("pr"), Label: e.str("label"), Now: e.str("now"), UpdatedAt: e.date("updatedAt"),
+		PR: e.str("pr"), Role: e.role(), Label: e.str("label"), Now: e.str("now"), UpdatedAt: e.date("updatedAt"),
 	}
 	if name := e.str("name"); name != "" && name != string(l.Name) {
 		e.fail("name %q différent de l'identifiant", name)

@@ -105,8 +105,13 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 			st := board.SessionState(*s)
 			state = &st
 		}
+		var role *board.Role
+		if s := v("role"); s != nil {
+			r := board.Role(*s)
+			role = &r
+		}
 		return svc.SetSession(ctx, id, board.SessionPatch{SessionID: shortID, Repo: v("repo"),
-			Worktree: v("worktree"), PR: v("pr"), State: state, Label: v("label"), Now: v("now")})
+			Worktree: v("worktree"), PR: v("pr"), State: state, Role: role, Label: v("label"), Now: v("now")})
 	case "session rm":
 		return svc.RemoveSession(ctx, id)
 	case "resource set":
@@ -138,8 +143,9 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 	case "done add":
 		d := board.DoneItem{ID: id, Title: board.Title(c.Values["title"]), Text: c.Values["text"]}
 		if s := v("at"); s != nil {
-			// Une date sans heure vaut midi à Paris : le fait reste dans ce jour-là.
-			if d.At, err = parseDate(*s, 12); err != nil {
+			// Une date sans heure vaut midi à Paris (maintenant, si c'est aujourd'hui avant midi) : le fait
+			// reste dans ce jour-là.
+			if d.At, err = parseAt(*s, svc.Now()); err != nil {
 				return fmt.Errorf("--at : %w", err)
 			}
 		}
@@ -165,7 +171,7 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 	case "friction add":
 		f := board.Friction{ID: id, Author: c.As, Text: c.Values["text"]}
 		if s := v("at"); s != nil {
-			if f.At, err = parseDate(*s, 12); err != nil {
+			if f.At, err = parseAt(*s, svc.Now()); err != nil {
 				return fmt.Errorf("--at : %w", err)
 			}
 		}
@@ -247,7 +253,7 @@ func entries(snap board.Snapshot, coll string) []fields {
 		for _, s := range snap.Sessions {
 			out = append(out, fields{{"name", string(s.Name)}, {"sessionId", string(s.SessionID)},
 				{"repo", s.Repo}, {"worktree", s.Worktree}, {"pr", s.PR}, {"state", string(s.State)},
-				{"label", s.Label}, {"now", s.Now}, {"updatedAt", s.UpdatedAt}})
+				{"role", string(s.Role)}, {"label", s.Label}, {"now", s.Now}, {"updatedAt", s.UpdatedAt}})
 		}
 	case "resources":
 		for _, r := range snap.Resources {
@@ -303,7 +309,7 @@ func chefFields(c board.ChefMeta) fields {
 // summary : les champs de la ligne de list en texte, par collection.
 var summary = map[string][]string{
 	"points":    {"id", "open", "kind", "priority", "title", "session", "createdAt"},
-	"sessions":  {"name", "state", "label", "now", "pr", "updatedAt"},
+	"sessions":  {"name", "state", "role", "label", "now", "pr", "updatedAt"},
 	"resources": {"id", "name", "holder", "queue", "note"},
 	"later":     {"id", "kind", "due", "title", "when", "project"},
 	"notes":     {"id", "title"},

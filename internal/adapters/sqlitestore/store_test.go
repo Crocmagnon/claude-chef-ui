@@ -229,11 +229,19 @@ func v1Snapshot(t *testing.T) board.Snapshot {
 	}
 }
 
+// putV1Session écrit une ligne de session avec les colonnes des versions 1 à 4, sans role.
+func putV1Session(tx board.Tx, l board.SessionLine) error {
+	_, err := tx.(txn).tx.Exec(`INSERT INTO sessions (name, session_id, repo, worktree, pr, state, label,
+		now, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		l.Name, l.SessionID, l.Repo, l.Worktree, l.PR, l.State, l.Label, l.Now, ts(l.UpdatedAt))
+	return err
+}
+
 // putV1 écrit les lignes des tables de la version 1.
 func putV1(tx board.Tx, snap board.Snapshot) error {
 	return errors.Join(
 		tx.PutPoint(snap.Points[0]), tx.PutPoint(snap.Points[1]),
-		tx.PutSession(snap.Sessions[0]), tx.PutResource(snap.Resources[0]),
+		putV1Session(tx, snap.Sessions[0]), tx.PutResource(snap.Resources[0]),
 		tx.PutLater(snap.Later[0]), tx.PutNote(snap.Notes[0]), tx.PutDone(snap.Done[0]),
 		tx.PutRule(snap.Rules[0]), tx.PutChef(snap.Chef),
 	)
@@ -418,6 +426,24 @@ func TestMigrateV2ToV3KeepsRows(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("écriture d'une friction après migration : %v", err)
+	}
+}
+
+// Une base v4 remplie passe à la version de ce binaire sans rien perdre : les lignes de session
+// gagnent un rôle vide, qui s'écrit ensuite.
+func TestMigrateV4ToV5AddsEmptyRole(t *testing.T) {
+	path := tempPath(t)
+	want := v1Snapshot(t)
+	writeOldBase(t, path, 4, func(tx board.Tx) error { return putV1(tx, want) })
+	s := openMigrated(t, path, want)
+	line := want.Sessions[0]
+	line.Role = "reviewer"
+	if err := s.Update(context.Background(), func(tx board.Tx) error { return tx.PutSession(line) }); err != nil {
+		t.Fatalf("écriture d'un rôle après migration : %v", err)
+	}
+	got, err := s.Read(context.Background())
+	if err != nil || got.Sessions[0].Role != "reviewer" {
+		t.Errorf("rôle relu : %+v, %v", got.Sessions, err)
 	}
 }
 

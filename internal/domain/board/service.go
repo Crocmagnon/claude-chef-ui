@@ -32,6 +32,7 @@ type (
 		Repo, Worktree, PR *string
 		State              *SessionState
 		Label, Now         *string
+		Role               *Role
 	}
 	ResourcePatch struct {
 		Name, Holder *string
@@ -167,6 +168,11 @@ func (s *Service) SetSession(ctx context.Context, name ID, p SessionPatch) error
 	if err := validate(checkID(string(name)), checkOptionalShortID(p.SessionID)); err != nil {
 		return err
 	}
+	if p.Role != nil {
+		if _, err := ParseRole(string(*p.Role)); err != nil {
+			return err
+		}
+	}
 	if p.State != nil {
 		if _, err := ParseSessionState(string(*p.State)); err != nil {
 			return err
@@ -188,6 +194,7 @@ func (s *Service) SetSession(ctx context.Context, name ID, p SessionPatch) error
 		set(&l.State, p.State)
 		set(&l.Label, p.Label)
 		set(&l.Now, p.Now)
+		set(&l.Role, p.Role)
 		return tx.PutSession(l)
 	})
 }
@@ -294,6 +301,21 @@ func (s *Service) RemoveNote(ctx context.Context, id ID) error {
 	return s.remove(ctx, "note", id, Tx.DeleteNote)
 }
 
+// futureTolerance : une heure arrondie à la minute suivante n'est pas une erreur.
+const futureTolerance = 2 * time.Minute
+
+// checkNotFuture refuse une date après now + futureTolerance et ramène à now une date dans la
+// tolérance.
+func checkNotFuture(what string, at *time.Time, now time.Time) error {
+	if at.After(now.Add(futureTolerance)) {
+		return fmt.Errorf("%s à %s, après maintenant (%s) : %w", what, at.UTC().Format(time.RFC3339), now.Format(time.RFC3339), ErrFuture)
+	}
+	if at.After(now) {
+		*at = now
+	}
+	return nil
+}
+
 // AddDone ajoute une ligne faite ; At vaut maintenant s'il est zéro.
 func (s *Service) AddDone(ctx context.Context, d DoneItem) error {
 	if err := validate(checkID(string(d.ID)), checkTitle(d.Title)); err != nil {
@@ -302,6 +324,9 @@ func (s *Service) AddDone(ctx context.Context, d DoneItem) error {
 	now := s.nowUTC()
 	if d.At.IsZero() {
 		d.At = now
+	}
+	if err := checkNotFuture("fait "+string(d.ID), &d.At, now); err != nil {
+		return err
 	}
 	d.At, d.UpdatedAt = d.At.UTC(), now
 	return s.store.Update(ctx, func(tx Tx) error {
@@ -459,6 +484,9 @@ func (s *Service) AddFriction(ctx context.Context, f Friction) error {
 	if f.At.IsZero() {
 		f.At = now
 	}
+	if err := checkNotFuture("friction "+string(f.ID), &f.At, now); err != nil {
+		return err
+	}
 	f.At, f.CreatedAt, f.UpdatedAt = f.At.UTC(), now, now
 	if err := checkFriction(f); err != nil {
 		return err
@@ -585,7 +613,8 @@ func validateSnapshot(snap Snapshot) error {
 		if l.State != "" {
 			_, state = ParseSessionState(string(l.State))
 		}
-		entry("session", l.Name, validate(checkID(string(l.Name)), state, checkShortID(l.SessionID)))
+		_, role := ParseRole(string(l.Role))
+		entry("session", l.Name, validate(checkID(string(l.Name)), state, checkShortID(l.SessionID), role))
 	}
 	for _, r := range snap.Resources {
 		entry("ressource", r.ID, checkID(string(r.ID)))

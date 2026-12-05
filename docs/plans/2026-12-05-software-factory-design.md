@@ -230,16 +230,23 @@ entendre la doc), les sessions remplacées par passation `done` sans `status`. S
 portent le nom `phase2-build` (une par passation) : **le croisement se fait par `sessionId`**,
 celui de la ligne (`--session-id`), jamais par nom.
 
-Correspondance proposée, à confirmer sur d'autres relevés réels pendant la phase 4 :
+Correspondance proposée, **confirmée en phase 4 sur des relevés réels du 05/12** (colonne
+« relevé ») :
 
-| `claude agents` | La carte montre |
-|---|---|
-| `working` + `busy` | travaille |
-| `working` + `idle` | au repos ; la ligne dit pourquoi (`you`, `hold`, `done`) |
-| `status: waiting` + `waitingFor: permission prompt` | bloquée sur une permission, quoi que dise la ligne |
-| `waiting` + autre `waitingFor` | attend une réponse dans la session |
-| `stopped`, `failed`, ou absente | arrêtée, quoi que dise la ligne |
-| `done` | finie ou remplacée |
+| `claude agents` | La carte montre | Relevé |
+|---|---|---|
+| `working` + `busy` | travaille, quoi que dise la ligne | vu (8 sessions) |
+| `working` + `idle` | au repos ; la ligne dit pourquoi (`you`, `hold`, `done`, `run`) | vu (le chef) |
+| `blocked` + `waiting` + `waitingFor: permission prompt` | bloquée sur une permission, quoi que dise la ligne | vu : session jetable qui demandait un `WebFetch` en mode `default` |
+| `waiting` + autre `waitingFor` | attend une réponse dans la session | non vu : valeurs de la doc |
+| `blocked` sans `waiting` | la ligne ; sinon « t'attend » | non vu : l'état existe dans les `timeline.jsonl` des jobs (59 fois, détail du type « awaiting user approval ») |
+| `stopped`, `failed` | arrêtée, quoi que dise la ligne | `stopped` vu (sans nom ni `status`) ; `failed` non vu |
+| ligne avec un id de session absent de la vue | arrêtée, sauf ligne `done` | non vu |
+| `done` sans `status` (processus mort) | finie, quoi que dise la ligne | vu (10 sessions) |
+| `done` + `idle` (processus vivant) | finie ; une ligne `you` ou `hold` l'emporte tant que le processus vit | vu : session jetable qui avait fini sa tâche |
+
+Deux lignes que la première table n'avait pas : l'état `blocked` (c'est lui qui accompagne
+`waiting`) et `done` + `idle`, une session finie dont le processus vit encore.
 
 La ligne du worker garde ce que seul lui sait : son libellé, sa phrase, sa PR, et `hold` (il
 attend un relecteur ou une ressource).
@@ -495,7 +502,8 @@ Répondus dans la session factory-design (point `factory-design-choix`).
 - Les hooks pour tenir les lignes : écartés au profit de l'état déduit (§ 3).
 - Un rôle est un texte ajouté au prompt par défaut, pas un fichier d'agent qui le remplace (§ B) ;
   le relecteur en sous-agent lit le même texte.
-- Correspondance entre `claude agents` et la carte établie sur un seul relevé (§ 3).
+- Correspondance entre `claude agents` et la carte établie sur un seul relevé (§ 3) ; confirmée
+  en phase 4, sauf les lignes marquées « non vu ».
 - La vision vit dans le dépôt, pas dans le board.
 - Ordre des phases : 1, 3, 2 en série ; 0, 4, 5 et la conception du backlog en parallèle.
 

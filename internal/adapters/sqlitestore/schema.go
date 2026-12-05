@@ -163,6 +163,8 @@ ALTER TABLE projects DROP COLUMN progress_total;
 ALTER TABLE projects DROP COLUMN done_text;
 ALTER TABLE projects DROP COLUMN left_text;
 `,
+	// Le rôle de la session (worker, reviewer…), vide tant qu'aucune session ne le donne.
+	`ALTER TABLE sessions ADD COLUMN role TEXT NOT NULL DEFAULT '';`,
 }
 
 // schemaVersion est la version que ce binaire connaît.
@@ -274,13 +276,13 @@ var pointsT = table[board.Point]{
 
 var sessionsT = table[board.SessionLine]{
 	name:  "sessions",
-	cols:  []string{"name", "session_id", "repo", "worktree", "pr", "state", "label", "now", "updated_at"},
+	cols:  []string{"name", "session_id", "repo", "worktree", "pr", "state", "label", "now", "role", "updated_at"},
 	order: "name",
 	values: func(l board.SessionLine) []any {
-		return []any{l.Name, l.SessionID, l.Repo, l.Worktree, l.PR, l.State, l.Label, l.Now, ts(l.UpdatedAt)}
+		return []any{l.Name, l.SessionID, l.Repo, l.Worktree, l.PR, l.State, l.Label, l.Now, l.Role, ts(l.UpdatedAt)}
 	},
 	scan: func(scan func(...any) error) (l board.SessionLine, err error) {
-		err = scan(&l.Name, &l.SessionID, &l.Repo, &l.Worktree, &l.PR, &l.State, &l.Label, &l.Now,
+		err = scan(&l.Name, &l.SessionID, &l.Repo, &l.Worktree, &l.PR, &l.State, &l.Label, &l.Now, &l.Role,
 			textTime{&l.UpdatedAt})
 		return l, err
 	},

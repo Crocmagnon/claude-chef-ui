@@ -145,11 +145,11 @@ func TestRejectsBadValues(t *testing.T) {
 
 func TestSessionSetMerges(t *testing.T) {
 	b := newBoard(t)
-	b.ok("session", "set", "w", "--state", "run")
+	b.ok("session", "set", "w", "--state", "run", "--role", "reviewer")
 	b.now = t0.Add(time.Minute)
 	b.ok("session", "set", "w", "--label", "travaille")
 	s := b.get("sessions", "w")
-	if s["state"] != "run" || s["label"] != "travaille" || s["updatedAt"] != "2026-12-04T09:00:00Z" {
+	if s["state"] != "run" || s["label"] != "travaille" || s["role"] != "reviewer" || s["updatedAt"] != "2026-12-04T09:00:00Z" {
 		t.Errorf("session : %v", s)
 	}
 }
@@ -280,6 +280,20 @@ func TestProjectStepSet(t *testing.T) {
 	if !reflect.DeepEqual(p["steps"], wantSteps) || p["updatedAt"] != "2026-12-04T09:01:00Z" {
 		t.Errorf("projet : %v", p)
 	}
+}
+
+func TestAtRefusesTheFuture(t *testing.T) {
+	b := newBoard(t) // maintenant : 2026-12-04T09:00:00Z, 10 h à Paris
+	// L'heure de Paris suffixée Z : une heure dans le futur.
+	b.fails("date dans le futur", "friction", "add", "f1", "--as", "a", "--text", "T", "--at", "2026-12-04T10:00:00Z")
+	b.fails("date dans le futur", "done", "add", "d1", "--title", "T", "--at", "2026-12-04T10:00:00Z")
+	b.fails("date dans le futur", "done", "add", "d1", "--title", "T", "--at", "2026-12-05")
+	// Aujourd'hui sans heure vaut midi à Paris, après maintenant : il se ramène à maintenant.
+	b.ok("done", "add", "d2", "--title", "T", "--at", "2026-12-04")
+	if d := b.get("done", "d2"); d["at"] != "2026-12-04T09:00:00Z" {
+		t.Errorf("--at du jour sans heure : maintenant attendu, lu %v", d["at"])
+	}
+	b.ok("friction", "add", "f2", "--as", "a", "--text", "T", "--at", "2026-12-04T09:00:00Z")
 }
 
 func TestFrictionLifecycle(t *testing.T) {
@@ -419,13 +433,13 @@ func TestDbFlagAndEnv(t *testing.T) {
 	}
 }
 
-// fieldNames : ceux de chef.md, plus id, project, updatedAt et les champs des projets, ceux de
+// fieldNames : ceux de chef.md, plus role, id, project, updatedAt et les champs des projets, ceux de
 // /api/board.
 var fieldNames = []string{
 	"id", "author", "session", "sessionId", "kind", "title", "context", "where", "priority", "open",
 	"createdAt", "closedAt", "outcome", "name", "repo", "worktree", "pr", "state", "label", "now",
 	"updatedAt", "holder", "queue", "note", "text", "when", "due", "project", "at", "given", "word",
-	"wordAt", "checkedAt", "chefSessionId", "reminders", "phase", "steps", "next",
+	"wordAt", "checkedAt", "chefSessionId", "reminders", "phase", "steps", "next", "role",
 }
 
 func TestJSONFieldNames(t *testing.T) {
@@ -433,13 +447,13 @@ func TestJSONFieldNames(t *testing.T) {
 	b.ok(openPoint("p", "w", "--where", "ici", "--session-id", "0123abcd")...)
 	b.ok("point", "priority", "p", "1")
 	b.ok("point", "close", "p", "--as", "w", "--outcome", "fait")
-	b.ok("session", "set", "s", "--state", "you", "--label", "L", "--now", "N", "--pr", "https://example.org/pr/1",
+	b.ok("session", "set", "s", "--state", "you", "--role", "worker", "--label", "L", "--now", "N", "--pr", "https://example.org/pr/1",
 		"--repo", "r", "--worktree", "wt", "--session-id", "0123abcd")
 	b.ok("resource", "set", "res", "--name", "Port", "--holder", "s", "--queue", "a,b", "--note", "N")
 	b.ok("later", "add", "l", "--kind", "commitment", "--title", "T", "--text", "X", "--when", "W",
 		"--due", "2026-12-24", "--project", "P")
 	b.ok("note", "set", "n", "--title", "T", "--text", "X")
-	b.ok("done", "add", "d", "--title", "T", "--text", "X", "--at", "2026-12-04")
+	b.ok("done", "add", "d", "--title", "T", "--text", "X", "--at", "2026-12-03")
 	b.ok("rule", "set", "r", "--title", "T", "--text", "X", "--given", "G")
 	b.ok("chef", "set", "--word", "Mot", "--checked", "--session-id", "0123abcd", "--reminders", "R")
 	b.ok("project", "set", "pj", "--title", "T", "--repo", "R", "--phase", "P", "--next", "N")
@@ -457,7 +471,7 @@ func TestJSONFieldNames(t *testing.T) {
 			}
 		}
 	}
-	if d := b.get("done", "d"); d["at"] != "2026-12-04T11:00:00Z" {
+	if d := b.get("done", "d"); d["at"] != "2026-12-03T11:00:00Z" {
 		t.Errorf("done --at AAAA-MM-JJ : midi de Paris attendu, lu %v", d["at"])
 	}
 }
