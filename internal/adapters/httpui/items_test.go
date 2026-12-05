@@ -231,7 +231,7 @@ func TestItemWriteRefused(t *testing.T) {
 // Modifier envoie toujours le titre et le texte : un champ absent effacerait ou garderait sans que
 // la page l'ait voulu.
 func TestItemEditNeedsTitleAndText(t *testing.T) {
-	for _, body := range []string{`{"title":"T"}`, `{"text":"x"}`, `{}`, `{"title":"T","text":"x","waiting":"w"}`} {
+	for _, body := range []string{`{"title":"T"}`, `{"text":"x"}`, `{}`, `{"title":"T","text":"x","waiting":"w"}`, `{"title":"  \t","text":"x"}`} {
 		t.Run(body, func(t *testing.T) {
 			items := &fakeItems{}
 			rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/edit", body, nil)
@@ -242,6 +242,15 @@ func TestItemEditNeedsTitleAndText(t *testing.T) {
 				t.Errorf("écriture faite malgré le refus : %q", got)
 			}
 		})
+	}
+}
+
+// Un texte trop long est dit en clair, avec la limite.
+func TestItemWriteTooLargeSaysTheLimit(t *testing.T) {
+	rec := post(t, itemsHandler(t, &fakeItems{}), "/api/board/items/web-a/edit",
+		`{"title":"T","text":"`+strings.Repeat("a", maxWriteBody)+`"}`, nil)
+	if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "16 Kio") {
+		t.Errorf("statut %d (%s), want 413 et la limite de 16 Kio", rec.Code, rec.Body)
 	}
 }
 

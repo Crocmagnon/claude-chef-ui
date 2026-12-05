@@ -2485,6 +2485,47 @@ test("backlog : le formulaire de Modifier survit à un nouveau tableau et garde 
   assert.equal(editText(cardOf(p, "v")).value, "en cours");
 });
 
+test("backlog : un tableau reçu pendant la saisie garde le défilement et la hauteur du texte de Modifier", async () => {
+  const p = backlogPage([item("v", "validate")]);
+  await click(p, editButton(cardOf(p, "v")));
+  const t = editText(cardOf(p, "v"));
+  typeIn(t, "une\nlongue\nsaisie");
+  t.focus();
+  t.setSelectionRange(5, 5);
+  t.scrollTop = 40;
+  t.style.height = "220px";
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("v", "validate", { text: "autre" })], readAt: "2026-12-05T12:01:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  const again = editText(cardOf(p, "v"));
+  assert.notEqual(again, t);
+  assert.equal(p.doc.activeElement, again);
+  assert.deepEqual([again.selectionStart, again.scrollTop, again.style.height], [5, 40, "220px"]);
+});
+
+test("backlog : Modifier est grisé tant qu'une note d'Écarter ou de Renvoyer est ouverte", async () => {
+  const p = backlogPage([item("v", "validate")]);
+  await click(p, button(cardOf(p, "v"), "Écarter"));
+  const note = descendants(cardOf(p, "v"), "k-note-input")[0];
+  typeIn(note, "doublon");
+  assert.equal(editButton(cardOf(p, "v")).disabled, true);
+  editButton(cardOf(p, "v")).listeners.click();
+  assert.equal(editTitle(cardOf(p, "v")), undefined);
+  assert.equal(descendants(cardOf(p, "v"), "k-note-input")[0].value, "doublon");
+});
+
+test("backlog : pendant l'envoi de Modifier, le titre et le texte sont en lecture seule", async () => {
+  const p = backlogPage([item("v", "validate")]);
+  await click(p, editButton(cardOf(p, "v")));
+  assert.equal(!!editTitle(cardOf(p, "v")).readOnly, false);
+  typeIn(editTitle(cardOf(p, "v")), "Neuf");
+  button(cardOf(p, "v"), "Enregistrer").listeners.click();
+  assert.equal(editTitle(cardOf(p, "v")).readOnly, true);
+  assert.equal(editText(cardOf(p, "v")).readOnly, true);
+  await p.tick();
+  await p.tick();
+  assert.equal(editTitle(cardOf(p, "v")), undefined);
+});
+
 test("backlog : Reprendre renvoie une carte prête à valider", async () => {
   const p = backlogPage([item("r", "ready")]);
   await click(p, button(cardOf(p, "r"), "Reprendre"));

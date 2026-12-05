@@ -1935,6 +1935,7 @@ function cardActions(it) {
 
 // openEdit ouvre « Modifier » sur la carte, rempli de son titre et de son texte, le titre au focus.
 function openEdit(it) {
+  if (gestures.forms.has(it.id)) return;
   gestures.forms.set(it.id, { kind: "edit", title: it.title || "", text: it.text || "" });
   gestures.errors.delete(it.id);
   renderBacklog();
@@ -1970,12 +1971,15 @@ function editForm(it, form) {
   title.dataset.field = "edit-title:" + it.id;
   title.type = "text";
   title.value = form.title;
+  // Pendant l'envoi, une saisie serait perdue : le formulaire se ferme au 204.
+  title.readOnly = busy;
   title.setAttribute("aria-label", "Titre de la carte");
   title.addEventListener("input", () => { form.title = title.value; });
   title.addEventListener("keydown", keys((e) => e.key === "Enter"));
   const text = el("textarea", "k-edit-text");
   text.dataset.field = "edit-text:" + it.id;
   text.value = form.text;
+  text.readOnly = busy;
   text.setAttribute("aria-label", "Détail de la carte");
   text.setAttribute("placeholder", "Détails, questions…");
   text.addEventListener("input", () => { form.text = text.value; });
@@ -2305,7 +2309,8 @@ function itemCard(it) {
     if (it.text) d.append(linkified("div", "k-text", it.text));
     const b = el("button", "k-edit", "Modifier");
     b.type = "button";
-    b.disabled = gestures.pending.has(it.id);
+    // Une note d'Écarter ou de Renvoyer ouverte serait perdue.
+    b.disabled = gestures.pending.has(it.id) || !!form;
     b.addEventListener("click", () => openEdit(it));
     d.append(b);
     li.append(d);
@@ -2431,6 +2436,9 @@ function renderBacklog() {
   const focused = document.activeElement;
   const field = focused && focused.dataset && focused.dataset.field;
   const caret = field && typeof focused.selectionStart === "number" && [focused.selectionStart, focused.selectionEnd];
+  // Le texte de Modifier défile et s'agrandit à la main : reconstruit, il repartirait en haut et à
+  // sa hauteur d'origine.
+  const fieldView = field && { scrollTop: focused.scrollTop, height: focused.style.height };
   const form = projectForm();
   // Un projet sans carte montre le kanban vide : « Nouvelle idée » y crée la première.
   const empty = !all.length && !board.projects.length;
@@ -2445,7 +2453,7 @@ function renderBacklog() {
   drawnProject = backlogProject;
   if (view.scrollTop !== viewTop) view.scrollTop = viewTop;
   if (window.scrollY !== pageTop && window.scrollTo) window.scrollTo(window.scrollX, pageTop);
-  if (field) refocus($("backlog-body"), field, caret);
+  if (field) refocus($("backlog-body"), field, caret, fieldView);
 }
 
 // byClass rend les descendants de root qui portent la classe cls, dans l'ordre du document.
@@ -2455,12 +2463,14 @@ const byClass = (root, cls) => [...(root.children || [])].flatMap((n) => [
 
 // refocus rend le focus, et le curseur, au champ du kanban reconstruit qui remplace celui où
 // Gabriel écrivait : la liste des sessions ou un geste reconstruisent le kanban sous ses doigts.
-function refocus(root, field, caret) {
+function refocus(root, field, caret, view) {
   const find = (n) => (n.dataset && n.dataset.field === field ? n : (n.children ? [...n.children].map(find).find(Boolean) : null));
   const target = find(root);
   if (!target) return;
+  if (view && view.height) target.style.height = view.height;
   target.focus();
   if (caret && target.setSelectionRange) target.setSelectionRange(caret[0], caret[1]);
+  if (view) target.scrollTop = view.scrollTop;
 }
 
 $("backlog-new-project").addEventListener("click", () => {

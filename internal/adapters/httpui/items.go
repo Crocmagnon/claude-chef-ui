@@ -63,6 +63,9 @@ func (s *server) itemEdit(w http.ResponseWriter, r *http.Request) {
 		if body.Title == nil || body.Text == nil {
 			return fmt.Errorf("carte %s : titre et texte attendus : %w", id, board.ErrInvalid)
 		}
+		if strings.TrimSpace(*body.Title) == "" {
+			return fmt.Errorf("carte %s : titre vide : %w", id, board.ErrInvalid)
+		}
 		return s.items.SetItem(ctx, id, board.Gabriel, board.ItemPatch{Title: new(board.Title(*body.Title)), Text: body.Text})
 	})
 }
@@ -141,7 +144,11 @@ func (s *server) write(w http.ResponseWriter, r *http.Request, what string, id *
 			code = http.StatusRequestEntityTooLarge
 		}
 		log.Warn("écriture refusée : corps illisible", "statut", code, "err", err)
-		writeJSON(w, code, map[string]string{"error": "corps illisible : " + err.Error()})
+		msg := "corps illisible : " + err.Error()
+		if code == http.StatusRequestEntityTooLarge {
+			msg = fmt.Sprintf("trop long : %d Kio au plus", maxWriteBody>>10)
+		}
+		writeJSON(w, code, map[string]string{"error": msg})
 		return
 	}
 	err = fn(r.Context())
