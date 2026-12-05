@@ -505,21 +505,21 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   font-size: 14px;
 }
 .figs .you b { color: var(--you); }
-/* Pas de défilement horizontal. Grand écran : les quatre colonnes dans l'ordre du flux. Écran moyen :
-   deux par rangée, celles de Gabriel (À valider, À tester) en haut. Plus étroit : empilées, dans
-   l'ordre du DOM. « Fait », hors de la grille, prend toute la largeur, en bas. Les seuils gardent
-   une colonne vers 14rem, barre latérale comprise. */
+/* Pas de défilement horizontal. Le DOM suit le flux (À valider, Prêt, En cours, À tester) : grand
+   écran, les quatre sur une rangée ; plus étroit, empilées dans cet ordre. Écran moyen : deux par
+   rangée, celles de Gabriel (À valider, À tester) en haut. « Fait », hors de la grille, prend toute
+   la largeur, en bas. Les seuils gardent une colonne vers 14rem, barre latérale comprise. */
 .kanban { display: grid; gap: 12px; padding: 1rem 1.6rem; }
 .kcols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
 @media (min-width: 900px) {
-  .kcols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (min-width: 1400px) {
-  .kcols { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "validate ready doing trial"; }
+  .kcols { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "validate trial" "ready doing"; }
   .kcols > .validate { grid-area: validate; }
   .kcols > .ready { grid-area: ready; }
   .kcols > .doing { grid-area: doing; }
   .kcols > .trial { grid-area: trial; }
+}
+@media (min-width: 1400px) {
+  .kcols { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "validate ready doing trial"; }
 }
 /* Une longue colonne défile en elle-même : celles d'à côté et de la ligne suivante restent en vue. */
 .kcol .klist { max-height: 70vh; overflow-y: auto; }
@@ -1738,7 +1738,7 @@ function frictionRow(f) {
 // Les deux colonnes de Gabriel viennent d'abord : empilées ou sur deux rangées, elles restent en
 // haut ; sur grand écran, le CSS remet les quatre dans l'ordre du flux.
 const KANBAN_COLUMNS = [
-  ["validate", "À valider"], ["trial", "À tester"], ["ready", "Prêt"], ["doing", "En cours"], ["done", "Fait"],
+  ["validate", "À valider"], ["ready", "Prêt"], ["doing", "En cours"], ["trial", "À tester"], ["done", "Fait"],
 ];
 const STEPS = [["design", "Conception"], ["build", "Implémentation"], ["review", "Relecture"]];
 const IN_PROGRESS = new Set(STEPS.map(([s]) => s));

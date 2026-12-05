@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Kanban sur téléphone (moins de 900 px) : les colonnes empilées suivent l'ordre du flux, À valider,
+  Prêt, En cours, À tester, au lieu de mettre À tester en 2e. Les dispositions à 2 et 4 colonnes
+  ne changent pas.
 - « Plus tard » est retiré : ses entrées sont des cartes du backlog, en attente ou datées. La page
   n'a plus le bloc « Plus tard » ; `/api/board` ne porte plus `later` ; `chef-board later
   add|edit|rm`, `list later` et `get later` répondent par un message qui renvoie à `item add|set
