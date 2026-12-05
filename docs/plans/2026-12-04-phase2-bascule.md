@@ -1211,12 +1211,17 @@ migré ; ces points attendent jusque-là) :
   « Sessions (N) » des non terminées (#57) ; rappels du chef sous son mot (#58).
 - ~~**Demandes de Gabriel du 05/12**~~ (décidées) : « N sessions » de l'en-tête compte les mêmes
   sessions que le bouton, les non terminées (#62) ; jauge du quota de la semaine en 7 jours, repères
-  par jour, trait cerné de la part écoulée, « jour N/7 » (#63).
+  par jour et « jour N/7 » (#63). Retour de Gabriel sur #63 vue en vrai (« on dirait que j'ai
+  franchi une limite déjà » : le trait de la part écoulée au bout du remplissage) : #66 remplace le
+  trait par une zone claire, la part permise jusqu'à la fin du jour en cours, derrière le
+  remplissage ; en avance, seul le dépassement est orange (les seuils 80 % et 100 % restent
+  prioritaires).
 - ~~Erreur de liste cachée quand les sessions sont repliées sur mobile~~ (relecture de #57) : #60.
 - Avant la première liste, l'en-tête prend les lignes du tableau pour des orphelines et les compte
   dans « N sessions » (le bouton n'affiche pas de compte à ce moment) (relecture de #62 par le chef).
-- Jauge de la semaine, en sombre : les repères de jour sont discrets sur la partie non remplie ; à
-  0 % écoulé, l'arrondi de la jauge rogne un peu le trait (relectures de #63).
+- Jauge de la semaine, en sombre : les repères de jour sont discrets sur la partie non remplie
+  (relecture de #63 par le chef). À 80 % et plus, une avance même énorme ne se voit pas : l'alarme
+  « presque épuisé » l'emporte (relecture de #66, choix assumé).
 - Rappels du chef (relecture de #58) : `.reminders` (13 px, 72ch) ne s'aligne pas sur le bord droit
   de la carte du mot ; le titre est un `<b>`, pas un titre pour les lecteurs d'écran.
 - Tableaux Markdown : plafonner colonnes × lignes dans `renderTable` (18 Kio de texte peuvent
@@ -1345,7 +1350,9 @@ l'inverse aussi) ; `version=` dans `journalctl --user -u claude-chef-ui` ; page 
 `curl -s --unix-socket /run/user/1000/claude-chef-ui/ui.sock http://x/` et `/api/board` ; note de la
 ressource (`déployé : <sha> (…)`), libérer (`--holder ""`), ligne pour Gabriel au chef. En
 service à la passation : `95bd9ad` (#63 ; `version=v0.5.1-0.20261205100748-95bd9ad1a5d8`), même
-schéma que `v0.5.0` (base v4) : pas de piège. Mais `main` a six entrées sous `## Unreleased`
+schéma que `v0.5.0` (base v4) : pas de piège. **#66 (jauge plus lisible) est prête chez le chef à
+la passation : après sa fusion, la redéployer** (accord de Gabriel à redemander d'abord, voir
+plus haut). `main` a six entrées sous `## Unreleased`
 (#57 à #63) absentes de la `v0.5.0` épinglée : un `chezmoi apply` complet qui relancerait le script
 réinstallerait la `v0.5.0` sans ces retouches (rien ne casse, elles disparaissent jusqu'au
 redéploiement). Une `v0.5.1` (PR de version, tag, PR dotfiles) est à proposer au chef.
@@ -1356,7 +1363,7 @@ soir) :
 1. ~~Renommer une étape~~ (#53, `project step set`), ~~`v0.5.0`~~ (#55, tag sur `773337e`),
    ~~PR dotfiles de version~~ (dotfiles#24, `chezmoi apply` fait), ~~PR dotfiles `chef.md`~~
    (dotfiles#23), ~~favicon~~ (#54) : faits le 04/12 dans la nuit (session `bbfa3ab9`). Petits
-   défauts faits depuis : #57, #58, #59, #60, #62, #63 (voir « Retouches après la 2.7 ») et #61
+   défauts faits depuis : #57, #58, #59, #60, #62, #63, #66 (voir « Retouches après la 2.7 ») et #61
    (deux tests JS supposaient que l'horloge réelle n'est jamais un jour des fixtures : rouges le
    05/12 ; `farFromFixtures` fige l'horloge de la page pour eux).
 2. Proposer au chef une `v0.5.1` (voir Redéploiement), puis la suite des petits défauts de
@@ -1380,7 +1387,7 @@ projets, déployée, base v4, `vue-web` 8/15).
 Fait pendant la session `bbfa3ab9` (04/12, nuit) : #53 (`project step set`), #54 (favicon),
 #55 et dotfiles#24 (`v0.5.0`, `chezmoi apply` complet, piège levé), dotfiles#23 (`chef.md`) ;
 accord permanent de déploiement redonné par Gabriel dans cette session ; #56 (plan), #57 à #60,
-puis le 05/12 (id `096c1ea8`) #61, #62, #63, tous déployés.
+puis le 05/12 (id `096c1ea8`) #61, #62, #63, déployés, et #66 (prête, pas encore fusionnée).
 
 **Pinailles laissées de côté** (relectures du 04/12, à ne pas rouvrir sans raison) : nom d'un
 message entre sessions coupé à 45 % même avec de la place (#38) ; espace insécable dans une URL du
