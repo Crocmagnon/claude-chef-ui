@@ -64,8 +64,11 @@ func ReadExport(r io.Reader) (board.Snapshot, ImportReport, error) {
 		if err := json.Unmarshal(list, &entries); err != nil {
 			return refuse("export illisible : %s : liste d'entrées attendue (%s)", coll, exportShape)
 		}
-		if coll == "later" && len(entries) > 0 {
-			return refuse("import refusé, rien n'est écrit : %s", laterRemoved)
+		if coll == "later" {
+			if len(entries) > 0 {
+				return refuse("import refusé, rien n'est écrit : %s", laterRemoved)
+			}
+			continue
 		}
 		rep.Counts[coll] = len(entries)
 		ids := map[string]bool{}

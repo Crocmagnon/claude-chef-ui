@@ -44,8 +44,12 @@ func TestImportRefusesLater(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "« Plus tard » est retiré") {
 		t.Errorf("erreur %v", err)
 	}
-	if _, rep := readExport(t, `{"later": [], "notes": [{"id": "n", "data": {"title": "T"}}]}`); len(rep.Invalid) != 0 {
+	_, rep := readExport(t, `{"later": [], "notes": [{"id": "n", "data": {"title": "T"}}]}`)
+	if len(rep.Invalid) != 0 {
 		t.Errorf("invalides : %v", rep.Invalid)
+	}
+	if _, found := rep.Counts["later"]; found {
+		t.Errorf("later compté dans le rapport : %v", rep.Counts)
 	}
 }
 

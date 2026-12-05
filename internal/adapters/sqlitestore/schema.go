@@ -220,9 +220,9 @@ func refuseWhileLaterRemains(ctx context.Context, tx *sql.Tx) error {
 	}
 	if n > 0 {
 		return fmt.Errorf("entrées restantes dans « Plus tard » : %d ; bascule-les en cartes d'abord : "+
-			"le script docs/plans/2026-12-05-cartes-attente-migration.sh prend le chef-board du PATH, "+
-			"installe donc avant celui d'avant le retrait (go install "+
-			"github.com/Crocmagnon/claude-chef-ui/cmd/chef-board@e1b03c7), la base n'est pas modifiée", n)
+			"installe d'abord le chef-board d'avant le retrait (go install "+
+			"github.com/Crocmagnon/claude-chef-ui/cmd/chef-board@e1b03c7), puis lance "+
+			"docs/plans/2026-12-05-cartes-attente-migration.sh ; la base n'est pas modifiée", n)
 	}
 	return nil
 }
