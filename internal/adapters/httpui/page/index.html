@@ -2061,6 +2061,7 @@ function dropPos(id, others, at) {
   return before ? i + 1 : i + 2;
 }
 
+const isCard = (n) => n && /\bkcard\b/.test(n.className);
 const translate = (n, dy) => { n.style.transform = dy ? "translateY(" + dy + "px)" : ""; };
 
 function showDrop(d, y) {
@@ -2079,7 +2080,6 @@ function showDrop(d, y) {
   const s = [...d.ul.children].indexOf(d.li);
   const k = at === d.startAt ? s : at < others.length ? rest.indexOf(others[at]) : rest.indexOf(others.at(-1)) + 1;
   // La place se dessine au-dessus de la carte qui la suit, sinon sous celle qui la précède.
-  const isCard = (n) => n && /\bkcard\b/.test(n.className);
   const below = isCard(rest[k]) ? rest[k] : null;
   rest.forEach((n, j) => {
     translate(n, j < s ? (j >= k ? d.step : 0) : (j < k ? -d.step : 0));
@@ -2134,7 +2134,7 @@ function grip(it, li) {
     // Le cran dont s'écartent les voisines : la carte et l'écart avec la carte d'à côté (une voisine
     // de son projet, au moins d'un côté), mesurés plutôt que lus dans le CSS.
     const next = li.nextElementSibling, prev = li.previousElementSibling;
-    drag.step = r.height + (next && /\bkcard\b/.test(next.className)
+    drag.step = r.height + (isCard(next)
       ? next.getBoundingClientRect().top - r.bottom : r.top - prev.getBoundingClientRect().bottom);
     drag.ul.style.setProperty("--slot", r.height + "px");
     drag.ul.style.setProperty("--slot-gap", drag.step - r.height + "px");

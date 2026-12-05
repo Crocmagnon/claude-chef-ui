@@ -2522,6 +2522,27 @@ test("backlog : une carte datée entre deux cartes libres (À tester, par rang) 
   assert.deepEqual(shifts(), ["", "", "translateY(-20px)"]);
   assert.ok(cardOf(p, "td").classes.has("drop-after"));
   assert.ok(!cardOf(p, "t1").classes.has("drop-after"));
+  g2.listeners.pointercancel({ pointerId: 1 });
+  // t2 montée au-dessus de t1 : t1 et la datée descendent d'un cran, la place est au-dessus de t1.
+  press(g2);
+  g2.listeners.pointermove({ pointerId: 1, clientY: 500 - 260 });
+  assert.deepEqual(shifts(), ["translateY(100px)", "translateY(100px)", "translateY(-260px)"]);
+  assert.ok(cardOf(p, "t1").classes.has("drop-before"));
+});
+
+test("backlog : l'intertitre « En attente » ne bouge pas ; la place sous la dernière carte libre", () => {
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("rw", "ready", { rank: 3, waiting: "x" })]);
+  cardOf(p, "r1").rect = { top: 0, bottom: 90, height: 90 };
+  cardOf(p, "r2").rect = { top: 100, bottom: 190, height: 90 };
+  const ul = cardOf(p, "r1").parentNode;
+  const sub = ul.children.find((c) => c.className === "ksub");
+  const g = grip(p, "r1");
+  press(g);
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 + 120 });
+  assert.equal(cardOf(p, "r2").style.transform, "translateY(-100px)");
+  assert.equal(sub.style.transform || "", "");
+  assert.equal(cardOf(p, "rw").style.transform || "", "");
+  assert.ok(cardOf(p, "r2").classes.has("drop-after"));
 });
 
 test("backlog : la barre de dépôt passe sous la dernière carte", () => {
