@@ -1171,7 +1171,7 @@ function headline(openCount) {
   return openCount + " points t'attendent";
 }
 
-// Compteurs de l'en-tête ; cards : les cartes des sessions vivantes, chef compris.
+// Compteurs de l'en-tête ; cards : les cartes des sessions non terminées (unfinished).
 function counters(cards, done, now) {
   const inState = (key) => cards.filter((c) => c.state.key === key).length;
   return {
