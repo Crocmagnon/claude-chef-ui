@@ -106,12 +106,12 @@ cinq cartes prêtes en attente s'y afficheraient comme du travail à lancer.
   comme celle de `project_steps`, pour ne rien perdre), avec un message qui renvoie au script de
   bascule et à la version de `chef-board` qui sait l'appliquer. La base du tableau vit sur cette
   machine seule (les autres machines n'ont que la CLI, sans base remplie) : à vérifier avant la
-  tâche 4.
+  tâche 4a.
 - Domaine : `LaterItem`, `LaterKind` et le service correspondant retirés ; `/api/board` ne porte
   plus `later` ; la page retire le bloc et son code.
 - Se déploie après la bascule, comme #106 après la migration des étapes. Entre la bascule et ce
   déploiement, le bloc « Plus tard » de la page dit « Rien de prévu » : les échéances ne se voient
-  que dans le backlog. Écart court accepté ; la tâche 4 suit la bascule de près.
+  que dans le backlog. Écart court accepté ; la tâche 4a suit la bascule de près.
 
 ## Chef et sessions (`chef.md`, dotfiles)
 
@@ -187,14 +187,16 @@ le chef, redéploiement local.
    Projets, clé de rendu datée ; `page_test.mjs` et captures 390 et 1280 px, clair et sombre ;
    CHANGELOG. Diff étroit (la session `kanban-gestes` change la même vue en parallèle : rebase).
 3. **Bascule** des 6 entrées (script, accord de Gabriel). Après le déploiement de 1 et 2.
-4. **Retrait de `later`** : CLI, domaine, migration SQL, page, et le remplaçant du bloc du tableau
-   selon la réponse de Gabriel ; CHANGELOG. Déployé après 3.
-5. **`chef.md`** (dotfiles), après la PR de `role-worker`.
+4. **Retrait de `later`** (4a) : CLI, domaine, migration SQL, `/api/board`, bloc « Plus tard » de
+   la page ; CHANGELOG. N'attend pas la réponse de Gabriel. Déployé après 3.
+5. **Remplaçant du bloc « Plus tard »** (4b) sur le tableau, selon la réponse de Gabriel au point
+   `cartes-attente-tableau` ; CHANGELOG. Après 4a, ou avec elle si la réponse arrive avant.
+6. **`chef.md`** (dotfiles), après la PR de `role-worker`.
 
 ## Accords de Gabriel à donner dans cette session
 
 - La bascule de la vraie base (tâche 3) : import, puis suppression des 6 entrées « Plus tard ».
-- Le déploiement de la tâche 4, qui supprime la table `later` (vide à ce moment).
+- Le déploiement de la tâche 4a, qui supprime la table `later` (vide à ce moment).
 
 ## Question ouverte (point `cartes-attente-tableau`)
 
