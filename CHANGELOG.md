@@ -3,19 +3,20 @@
 ## Unreleased
 
 - La page montre le backlog : un bouton « Backlog » dans la barre latérale ouvre une vue kanban,
-  cinq colonnes (à valider, prêt, en cours, à tester, et fait repliée sur toute la largeur), qui
-  passent à la ligne quand la fenêtre est étroite (écran partagé) au lieu de défiler à
-  l'horizontale. « En cours » réunit conception, implémentation et relecture : chaque carte y montre
-  son étape dans une frise. Un sélecteur de projet (« Tous les projets » groupe par projet), et sur
-  chaque carte l'assigné avec son rôle, son état et sa phrase « maintenant », les PR, la note et
-  depuis quand l'état tient. Elle ne fait que lire : les cartes se déplacent encore à la CLI. La
-  pastille du bouton compte les cartes à tester. L'en-tête du tableau ajoute « N à valider · N à
-  tester » dès qu'il y a des cartes, et « Fait aujourd'hui » compte les cartes passées à tester ou
-  faites dans la journée (« dispo », « vu ») avec les lignes faites qui ne sont pas d'une carte ;
-  celles qui citent l'URL d'une PR de carte passent dans « Détail ». L'avancement d'un projet vient
-  du serveur (`progress`, étapes tant qu'il y en a, cartes ensuite) ; un projet sans étape montre sa
-  prochaine carte « Prêt » et ses cartes en cours. `/api/board` porte `items` (sans les cartes
-  écartées), `progress` et `item` des lignes de session.
+  cinq colonnes (à valider, à tester, prêt, en cours, et fait repliée sur toute la largeur), qui
+  passent à la ligne quand la fenêtre est étroite (écran partagé) au lieu de défiler à l'horizontale
+  ; une longue colonne défile en elle-même, sauf au téléphone. « En cours » réunit conception,
+  implémentation et relecture : chaque carte y montre son étape dans une frise. Un sélecteur de
+  projet (« Tous les projets » groupe par projet), et sur chaque carte l'assigné avec son rôle, son
+  état et sa phrase « maintenant », les PR, la note et depuis quand l'état tient. Elle ne fait que
+  lire : les cartes se déplacent encore à la CLI. La pastille du bouton compte les cartes à tester.
+  L'en-tête du tableau ajoute « N à valider · N à tester » dès qu'il y a des cartes, et « Fait
+  aujourd'hui » compte les cartes passées à tester ou faites dans la journée (« dispo », « vu »)
+  avec les lignes faites qui ne sont pas d'une carte ; celles qui citent l'URL d'une PR de carte
+  passent dans « Détail ». L'avancement d'un projet vient du serveur (`progress`, étapes tant qu'il
+  y en a, cartes ensuite) ; un projet sans étape montre sa prochaine carte « Prêt » et ses cartes en
+  cours. `/api/board` porte `items` (sans les cartes écartées), `progress` et `item` des lignes de
+  session.
 
 ## v0.5.4 - 2026-12-05
 

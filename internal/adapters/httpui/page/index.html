@@ -547,6 +547,8 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
    largeur, en bas. */
 .kanban { display: grid; gap: 12px; padding: 1rem 1.6rem; }
 .kcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 12px; align-items: start; }
+/* Une longue colonne défile en elle-même : celles d'à côté et de la ligne suivante restent en vue. */
+.kcol .klist { max-height: 70vh; overflow-y: auto; }
 .kcol.done .klist { grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }
 .kcol.done .kproj, .kcol.done .empty-note { grid-column: 1 / -1; }
 .kcol { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass-card); }
@@ -758,6 +760,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   #transcript { padding-left: 1rem; padding-right: 1rem; overflow: visible; }
   #board, #backlog { overflow: visible; }
   .kanban, .kcols { display: block; }
+  .kcol .klist { max-height: none; overflow-y: visible; }
   .kanban { padding-left: 1rem; padding-right: 1rem; }
   .kcol { margin-bottom: 8px; }
   .hero, .board-grid, .folds, .placeholder { padding-left: 1rem; padding-right: 1rem; }
@@ -1686,8 +1689,10 @@ function frictionRow(f) {
 
 // Backlog : une colonne par état, les cartes d'un projet ou de tous (groupées par projet). Les trois
 // états que mène le chef partagent la colonne « En cours », l'étape de chaque carte dans sa frise.
+// Les deux colonnes de Gabriel viennent d'abord : quand les colonnes passent à la ligne, « À tester »
+// ne finit pas sous une longue colonne « Prêt ».
 const KANBAN_COLUMNS = [
-  ["validate", "À valider"], ["ready", "Prêt"], ["doing", "En cours"], ["trial", "À tester"], ["done", "Fait"],
+  ["validate", "À valider"], ["trial", "À tester"], ["ready", "Prêt"], ["doing", "En cours"], ["done", "Fait"],
 ];
 const STEPS = [["design", "Conception"], ["build", "Implémentation"], ["review", "Relecture"]];
 const IN_PROGRESS = new Set(STEPS.map(([s]) => s));
