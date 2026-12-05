@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -42,7 +43,13 @@ func NewCertStore(dir string, names []string, now func() time.Time) (*CertStore,
 	if now == nil {
 		now = time.Now
 	}
-	n := slices.Clone(names)
+	n := make([]string, len(names))
+	for i, name := range names {
+		n[i] = strings.ToLower(name)
+		if ip := net.ParseIP(name); ip != nil {
+			n[i] = ip.String()
+		}
+	}
 	slices.Sort(n)
 	c := &CertStore{dir: dir, names: slices.Compact(n), now: now}
 	if err := c.Refresh(); err != nil {

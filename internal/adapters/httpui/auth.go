@@ -88,12 +88,19 @@ func NewAuth(c AuthConfig) (*Auth, error) {
 // La limite est globale : derrière tailscale serve, tout arrive de 127.0.0.1.
 func (a *Auth) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for k, v := range securityHeaders {
+			w.Header().Set(k, v)
+		}
 		if _, ok := r.Header["Authorization"]; !ok {
 			a.challenge(w)
 			return
 		}
 		user, pass, ok := r.BasicAuth()
 		if !ok {
+			if wait, blocked := a.blocked(); blocked {
+				a.tooMany(w, wait)
+				return
+			}
 			a.recordFailure()
 			a.reject(w, r, "en-tête Authorization illisible")
 			return
@@ -104,39 +111,51 @@ func (a *Auth) Wrap(next http.Handler) http.Handler {
 			return
 		}
 		if wait, blocked := a.blocked(); blocked {
-			a.tooMany(w, r, wait)
+			a.tooMany(w, wait)
 			return
 		}
-		a.verify.Lock()
-		// Les requêtes en file derrière le verrou revérifient : l'état a pu changer pendant
-		// l'attente (couple accepté entre-temps, seuil atteint).
-		switch {
-		case a.isAccepted(fp):
-			a.verify.Unlock()
+		switch a.verifyOne(user, pass, fp) {
+		case verdictOK:
 			next.ServeHTTP(w, r)
-			return
+		case verdictBlocked:
+			wait, _ := a.blocked()
+			a.tooMany(w, wait)
 		default:
-			if wait, blocked := a.blocked(); blocked {
-				a.verify.Unlock()
-				a.tooMany(w, r, wait)
-				return
-			}
+			a.reject(w, r, "mot de passe refusé")
 		}
-		userOK := subtle.ConstantTimeCompare([]byte(user), a.user) == 1
-		// Le bcrypt tourne même pour un mauvais utilisateur : même durée dans les deux cas.
-		passErr := a.compare(a.hash, []byte(pass))
-		if userOK && passErr == nil {
-			a.mu.Lock()
-			a.accepted = fp
-			a.mu.Unlock()
-			a.verify.Unlock()
-			next.ServeHTTP(w, r)
-			return
-		}
-		a.recordFailure()
-		a.verify.Unlock()
-		a.reject(w, r, "mot de passe refusé")
 	})
+}
+
+type verdict int
+
+const (
+	verdictOK verdict = iota
+	verdictRefused
+	verdictBlocked
+)
+
+// verifyOne vérifie un couple, un bcrypt à la fois. Les requêtes en file derrière le verrou
+// revérifient : l'état a pu changer pendant l'attente (couple accepté entre-temps, seuil atteint).
+func (a *Auth) verifyOne(user, pass string, fp []byte) verdict {
+	a.verify.Lock()
+	defer a.verify.Unlock()
+	if a.isAccepted(fp) {
+		return verdictOK
+	}
+	if _, blocked := a.blocked(); blocked {
+		return verdictBlocked
+	}
+	userOK := subtle.ConstantTimeCompare([]byte(user), a.user) == 1
+	// Le bcrypt tourne même pour un mauvais utilisateur : même durée dans les deux cas.
+	passErr := a.compare(a.hash, []byte(pass))
+	if userOK && passErr == nil {
+		a.mu.Lock()
+		a.accepted = fp
+		a.mu.Unlock()
+		return verdictOK
+	}
+	a.recordFailure()
+	return verdictRefused
 }
 
 func (a *Auth) challenge(w http.ResponseWriter) {
@@ -150,8 +169,9 @@ func (a *Auth) reject(w http.ResponseWriter, r *http.Request, why string) {
 	a.challenge(w)
 }
 
-func (a *Auth) tooMany(w http.ResponseWriter, r *http.Request, wait time.Duration) {
-	slog.Warn("trop d'échecs d'authentification", "adresse", r.RemoteAddr, "hote", r.Host, "attente", wait)
+// tooMany répond 429 ; le journal d'accès garde la ligne de chaque requête, le seuil atteint est
+// journalisé une fois par recordFailure.
+func (a *Auth) tooMany(w http.ResponseWriter, wait time.Duration) {
 	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 	http.Error(w, "trop d'essais, réessaie plus tard", http.StatusTooManyRequests)
 }
@@ -190,4 +210,7 @@ func (a *Auth) recordFailure() {
 		a.windowStart, a.failures = now, 0
 	}
 	a.failures++
+	if a.failures == a.maxFailures {
+		slog.Warn("trop d'échecs d'authentification : nouvelles connexions refusées jusqu'à la fin de la fenêtre", "echecs", a.failures, "fenetre", a.window)
+	}
 }

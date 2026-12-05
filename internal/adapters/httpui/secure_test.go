@@ -129,6 +129,7 @@ func TestSecureSSEThroughAuth(t *testing.T) {
 // Un WebSocket passe par un Hijack en HTTP/1.1 : le journal et l'authentification ne doivent
 // ni le bloquer ni le laisser passer sans mot de passe.
 func TestSecureHijackThroughAuthAndLog(t *testing.T) {
+	logs := captureLogs(t)
 	upgrade := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		conn, rw, err := http.NewResponseController(w).Hijack()
 		if err != nil {
@@ -161,6 +162,10 @@ func TestSecureHijackThroughAuthAndLog(t *testing.T) {
 	// gabriel:bon-mot-de-passe
 	if got := dial("Authorization: Basic Z2FicmllbDpib24tbW90LWRlLXBhc3Nl\r\n"); !strings.Contains(got, "101") {
 		t.Fatalf("avec mot de passe : %q", got)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if out := logs.String(); !strings.Contains(out, `msg="flux ouvert" methode=GET chemin=/ws statut=101`) || !strings.Contains(out, "msg=requête methode=GET chemin=/ws statut=101") {
+		t.Fatalf("journal du détournement :\n%s", out)
 	}
 }
 
@@ -217,8 +222,9 @@ func TestAuthFailuresAreLogged(t *testing.T) {
 	f := newAuthFixture(t, 1)
 	f.do("gabriel", "mauvais")
 	f.do("gabriel", "mauvais")
+	f.do("gabriel", "mauvais")
 	out := logs.String()
-	if !strings.Contains(out, "authentification refusée") || !strings.Contains(out, "trop d'échecs") {
+	if !strings.Contains(out, "authentification refusée") || strings.Count(out, "trop d'échecs") != 1 {
 		t.Fatalf("journal :\n%s", out)
 	}
 	if strings.Contains(out, "mauvais") {

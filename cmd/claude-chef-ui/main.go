@@ -47,6 +47,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if *maxFailures < 1 {
+		return errors.New("-max-auth-failures doit valoir au moins 1")
+	}
 	claude, err := exec.LookPath("claude")
 	if err != nil {
 		return fmt.Errorf("claude introuvable dans PATH : %w", err)
