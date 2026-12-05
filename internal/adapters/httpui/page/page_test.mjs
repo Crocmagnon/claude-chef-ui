@@ -2602,6 +2602,33 @@ test("backlog : une carte passée dans une autre colonne pendant le glisser n'es
   assert.equal(grip(p, "r1"), undefined, "le tableau reçu est affiché");
 });
 
+test("backlog : une carte arrivée pendant le glisser ne décale pas le dépôt", async () => {
+  const boardWith = (items) => JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items });
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 })]);
+  layout(p, ["r1", "r2", "r3"]);
+  // r3 lâchée juste au-dessus de r2 (barre sur r2)…
+  const g = grip(p, "r3");
+  press(g);
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 - 110 });
+  assert.ok(cardOf(p, "r2").classes.has("drop-before"));
+  // … pendant qu'une carte arrive en tête de la colonne : r2 est maintenant 3e, r3 doit être 3e.
+  p.board.on.board({ data: boardWith([item("n", "ready", { rank: 1 }), item("r1", "ready", { rank: 2 }), item("r2", "ready", { rank: 3 }), item("r3", "ready", { rank: 4 })]) });
+  p.get("renderBoard")(NOW5);
+  g.listeners.pointerup({ pointerId: 1, clientY: 500 - 110 });
+  await p.tick(); await p.tick();
+  // Lâchée sous la dernière : après elle, dans le nouvel ordre aussi.
+  layout(p, ["n", "r1", "r2", "r3"]);
+  const g2 = grip(p, "n");
+  press(g2);
+  g2.listeners.pointermove({ pointerId: 1, clientY: 500 + 400 });
+  assert.ok(cardOf(p, "r3").classes.has("drop-after"));
+  p.board.on.board({ data: boardWith([item("n", "ready", { rank: 1 }), item("r1", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 }), item("r2", "ready", { rank: 4 })]) });
+  p.get("renderBoard")(NOW5);
+  g2.listeners.pointerup({ pointerId: 1, clientY: 500 + 400 });
+  await p.tick(); await p.tick();
+  assert.deepEqual(rankPosts(p), [["/api/board/items/r3/rank", { rank: 3 }], ["/api/board/items/n/rank", { rank: 3 }]]);
+});
+
 test("backlog : pas de glisser pendant un geste en attente sur la carte", async () => {
   const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 })]);
   button(cardOf(p, "r2"), "Reprendre").listeners.click();

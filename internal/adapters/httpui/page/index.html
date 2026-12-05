@@ -2097,6 +2097,23 @@ function autoScroll(d, y) {
   }
 }
 
+// dropPos rend le rang (de 1) de la carte lâchée à la place at parmi others, les cartes affichées
+// au début du glisser. Le tableau a pu changer depuis (une idée arrivée en tête) : la place se
+// relit à partir de la voisine, dans l'ordre que le serveur connaît maintenant.
+function dropPos(id, others, at) {
+  const r = columnRank.get(id);
+  const now = (board.items || []).filter((x) => r && x.id !== id && x.project === r.project && x.state === r.state).sort(byRank);
+  const ids = now.map((x) => x.id);
+  if (at < others.length) {
+    const i = ids.indexOf(others[at].dataset.id);
+    if (i >= 0) return i + 1;
+  } else {
+    const i = ids.indexOf(others[others.length - 1].dataset.id);
+    if (i >= 0) return i + 2;
+  }
+  return Math.min(at + 1, ids.length + 1);
+}
+
 function showDrop(d, y) {
   autoScroll(d, y);
   const shift = y - d.startY + scrolled(d) - d.startScroll;
@@ -2137,7 +2154,8 @@ function grip(it, li) {
   const g = el("span", "k-grip", "⠿");
   g.setAttribute("aria-hidden", "true");
   g.setAttribute("title", "Glisser pour ranger");
-  // Seul le pointeur qui a pris la carte la mène : un second doigt ne la lâche pas.
+  // Seul le pointeur qui a pris la carte la mène : le pointerup d'un autre pointeur est ignoré (un
+  // second doigt posé ailleurs, lui, fait envoyer pointercancel par le navigateur : glisser annulé).
   const mine = (e) => drag && drag.li === li && drag.pointerId === e.pointerId;
   g.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || drag || gestures.pending.has(it.id)) return;
@@ -2154,13 +2172,14 @@ function grip(it, li) {
   g.addEventListener("pointerup", (e) => {
     if (!mine(e)) return;
     const at = showDrop(drag, e.clientY);
+    const others = dragSiblings(drag);
     endDrag();
     // La carte a pu changer de colonne pendant le glisser (le tableau attendait) : son rang
     // d'avant ne vaut plus.
     const now = (board.items || []).find((x) => x.id === it.id);
-    const pos = at + 1;
+    renderBacklog();
+    const pos = dropPos(it.id, others, at);
     if (now && now.state === it.state && pos !== columnRank.get(it.id).pos) gesture(it.id, itemURL(it.id, "rank"), { rank: pos });
-    else renderBacklog();
   });
   const cancel = (e) => { if (mine(e)) cancelDrag(); };
   g.addEventListener("pointercancel", cancel);
@@ -2173,6 +2192,7 @@ function itemCard(it) {
   const r = columnRank.get(it.id);
   if (RANKED.has(it.state) && r && !(r.pos === 1 && r.last)) {
     li.dataset.drag = it.project + "\n" + it.state;
+    li.dataset.id = it.id;
     li.append(grip(it, li));
   }
   if (IN_PROGRESS.has(it.state)) li.append(stepsOf(it));
@@ -2289,7 +2309,7 @@ function renderBacklog() {
   for (const id of new Set(items.map((it) => it.project))) {
     for (const state of RANKED) {
       const col = items.filter((it) => it.project === id && it.state === state).sort(byRank);
-      col.forEach((it, i) => columnRank.set(it.id, { pos: i + 1, last: i === col.length - 1 }));
+      col.forEach((it, i) => columnRank.set(it.id, { project: id, state, pos: i + 1, last: i === col.length - 1 }));
     }
   }
   const key = JSON.stringify([
