@@ -119,10 +119,17 @@ func validPort(port string) bool {
 	return n <= 65535
 }
 
-// validHostPort : un hôte sans port convient, un hôte avec port exige un port valide.
+// validHostPort : un hôte avec port exige un port valide ; sans port, il ne doit ni porter de
+// deux-points hors crochets ni de crochet orphelin (« x:1:2 » n'aurait aucun port lisible).
 func validHostPort(host string) bool {
-	_, port, err := net.SplitHostPort(host)
-	return err != nil || validPort(port)
+	if _, port, err := net.SplitHostPort(host); err == nil {
+		return validPort(port)
+	}
+	if inner, ok := strings.CutPrefix(host, "["); ok {
+		inner, closed := strings.CutSuffix(inner, "]")
+		return closed && !strings.ContainsAny(inner, "[]")
+	}
+	return !strings.Contains(host, ":")
 }
 
 func isShell(r *http.Request) bool {
@@ -137,8 +144,10 @@ func isShell(r *http.Request) bool {
 }
 
 // isLocal dit si la requête vient d'un navigateur de la machine elle-même : bouclage, adressée à
-// localhost, sans trace de proxy. `tailscale serve` se connecte depuis 127.0.0.1 en posant des
-// en-têtes Tailscale-User-* et en gardant le nom ts.net comme hôte : l'adresse seule ne suffit pas.
+// localhost, sans trace de proxy. `tailscale serve` se connecte depuis 127.0.0.1 et garde le nom
+// ts.net comme hôte, mais il pose toujours X-Forwarded-For en remplaçant la valeur reçue : c'est la
+// présence de cet en-tête qui tient la condition. Tailscale-User-* n'est qu'un indice de plus,
+// absent pour un nœud étiqueté.
 func isLocal(r *http.Request) bool {
 	ap, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil || !ap.Addr().Unmap().IsLoopback() {

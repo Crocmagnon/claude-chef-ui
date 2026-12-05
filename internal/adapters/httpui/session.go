@@ -55,7 +55,9 @@ func derive(key []byte, purpose string) []byte {
 	return m.Sum(nil)
 }
 
-var b64 = base64.RawURLEncoding
+// Strict : les bits de bourrage du dernier caractère doivent être nuls, pour qu'une signature n'ait
+// qu'une écriture.
+var b64 = base64.RawURLEncoding.Strict()
 
 func (c *sessionCodec) sign(payload string) []byte {
 	m := hmac.New(sha256.New, c.key)

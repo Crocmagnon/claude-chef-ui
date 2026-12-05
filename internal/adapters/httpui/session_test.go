@@ -1,8 +1,12 @@
 package httpui
 
 import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -51,7 +55,28 @@ func TestLoadSigningKeyRefusesOpenOrWrongSizedFile(t *testing.T) {
 func TestSessionCodecKeysAreDerivedPerUse(t *testing.T) {
 	key := []byte("0123456789abcdef0123456789abcdef")
 	c := newSessionCodec(key)
-	if string(c.key) == string(key) {
-		t.Fatal("le cookie est signé par la clé brute")
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte("session"))
+	if !bytes.Equal(c.key, m.Sum(nil)) {
+		t.Fatal("la clé du cookie n'est pas HMAC(clé, \"session\")")
+	}
+	if bytes.Equal(c.key, derive(key, "basic-pw")) || bytes.Equal(c.key, key) {
+		t.Fatal("clé partagée avec un autre usage")
+	}
+}
+
+// Une signature n'a qu'une écriture : les bits de bourrage du dernier caractère ne la changent pas.
+func TestSessionCodecRejectsNonCanonicalSignature(t *testing.T) {
+	c := newSessionCodec([]byte("0123456789abcdef0123456789abcdef"))
+	value := c.seal(sessionClaims{V: sessionVersion, User: "gabriel"})
+	if _, reason := c.open(value); reason != "" {
+		t.Fatal(reason)
+	}
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	last := value[len(value)-1]
+	i := strings.IndexByte(alphabet, last)
+	altered := value[:len(value)-1] + string(alphabet[i^1]) // seul le dernier bit de bourrage change
+	if _, reason := c.open(altered); reason == "" {
+		t.Fatal("signature non canonique acceptée")
 	}
 }

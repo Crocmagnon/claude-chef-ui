@@ -382,7 +382,9 @@ func TestGatePublicShellAndProtectedAPI(t *testing.T) {
 
 func TestGateWrongBasicCountsOnceAndBlocksWith429(t *testing.T) {
 	f := newGateFixture(t, gateOpts{maxFailures: 3})
-	for range 10 {
+	sse := "/api/sessions/" + validID + "/transcript"
+	wantRefusedWithLogin(t, f.do(sse, withBasic("gabriel", "mauvais")), 401)
+	for range 9 {
 		wantRefusedWithLogin(t, f.do("/api/sessions", withBasic("gabriel", "mauvais")), 401)
 	}
 	if f.calls.Load() != 1 {
@@ -426,9 +428,9 @@ func TestGateForeignOriginRefusedBeforeAuthentication(t *testing.T) {
 	for name, noSession := range map[string]bool{"mode session": false, "sans mode session": true} {
 		t.Run(name, func(t *testing.T) {
 			f := newGateFixture(t, gateOpts{noSession: noSession})
-			w := f.do("/api/sessions", withHeader("Origin", "https://autre.example"))
+			w := f.do("/api/sessions", withHeader("Origin", "https://autre.example"), withBasic("gabriel", testPassword))
 			if w.Code != 403 || w.Header().Get("WWW-Authenticate") != "" {
-				t.Fatalf("Origin étrangère sans mot de passe : %d %v", w.Code, w.Header())
+				t.Fatalf("Origin étrangère : %d %v", w.Code, w.Header())
 			}
 			if f.calls.Load() != 0 {
 				t.Fatal("bcrypt calculé avant guard")
@@ -600,7 +602,6 @@ var notLocal = map[string][]func(*http.Request){
 	"adresse IPv6 non locale": {withAddr("[2001:db8::1]:4000")},
 	"X-Forwarded-For vide":    {withHeader("X-Forwarded-For", "")},
 	"localhost.":              {withHost("localhost.:8743")},
-	"hôte ::1 sans crochets":  {withHost("::1")},
 	"autre 127.x":             {withHost("127.0.0.2:8743")},
 }
 
@@ -610,6 +611,10 @@ var local = map[string][]func(*http.Request){
 	"localhost sans port": {withHost("localhost")},
 	"IPv6":                {withAddr("[::1]:50000"), withHost("[::1]:8743")},
 	"tunnel SSH":          {withAddr("127.0.0.1:41000"), withHost("localhost:8743")},
+	"127.0.0.1 sans port": {withHost("127.0.0.1")},
+	"IPv6 sans port":      {withAddr("[::1]:50000"), withHost("[::1]")},
+	"hôte en majuscules":  {withHost("LOCALHOST:8743")},
+	"IPv4 mappée en IPv6": {withAddr("[::ffff:127.0.0.1]:50000")},
 }
 
 func TestBasicAcceptedOnlyLocallyInSessionMode(t *testing.T) {
@@ -756,7 +761,7 @@ func TestSessionCookieNameFollowsPort(t *testing.T) {
 
 func TestInvalidHostPortIs400WithoutCookie(t *testing.T) {
 	f := newGateFixture(t, gateOpts{})
-	for _, host := range []string{"x:abc", "x:a;b=c", "x:0", "x:70000", "x:", "x:+80", "x:080", "x:00", "x:65536", "localhost:", "127.0.0.1:", "[::1]:", "localhost:abc", "localhost:-1", "localhost:0x50"} {
+	for _, host := range []string{"x:abc", "x:a;b=c", "x:0", "x:70000", "x:", "x:+80", "x:080", "x:00", "x:65536", "localhost:", "127.0.0.1:", "[::1]:", "localhost:abc", "localhost:-1", "localhost:0x50", "x:1:2", "sdev.g4b.ovh:21761:9", "::1", "[::1]:8743:1", "[::1"} {
 		for _, p := range []string{"/", "/api/sessions", "/auth/basic"} {
 			w := f.do(p, withHost(host), withBasic("gabriel", testPassword))
 			if w.Code != 400 || w.Header().Get("Set-Cookie") != "" {
@@ -776,7 +781,7 @@ func TestInvalidHostPortIs400WithoutCookie(t *testing.T) {
 
 // validHostPort refuse déjà ces hôtes en mode session ; isLocal les refuse aussi seule.
 func TestIsLocalRefusesInvalidPorts(t *testing.T) {
-	for _, host := range []string{"localhost:", "127.0.0.1:", "[::1]:", "localhost:abc", "localhost:+80", "localhost:080"} {
+	for _, host := range []string{"localhost:", "127.0.0.1:", "[::1]:", "localhost:abc", "localhost:+80", "localhost:080", "localhost:1:2", "::1"} {
 		r := httptest.NewRequest("GET", "/", nil)
 		r.RemoteAddr, r.Host = "127.0.0.1:50000", host
 		if isLocal(r) {
