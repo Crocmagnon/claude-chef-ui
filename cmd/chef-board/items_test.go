@@ -33,8 +33,11 @@ func TestItemLifecycle(t *testing.T) {
 	b.ok("item", "add", "p-b", "--project", "p", "--title", "Une autre", "--text", "-", "--as", "chef", "--state", "validate")
 	b.stdin = ""
 	a := b.get("items", "p-a")
-	if a["state"] != "validate" || a["project"] != "p" || a["rank"] != float64(1) || a["stateAt"] != "2026-12-04T09:00:00Z" {
+	if a["state"] != "validate" || a["project"] != "p" || a["rank"] != float64(2) || a["stateAt"] != "2026-12-04T09:00:00Z" {
 		t.Errorf("carte : %v", a)
+	}
+	if got := b.get("items", "p-b")["rank"]; got != float64(1) {
+		t.Errorf("la dernière créée en haut de la colonne : rang %v, want 1", got)
 	}
 	if got := b.get("items", "p-b")["text"]; got != "Plan : docs/plans/x.md\nsur deux lignes" {
 		t.Errorf("texte lu sur l'entrée standard : %q", got)
