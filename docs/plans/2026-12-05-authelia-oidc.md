@@ -17,6 +17,10 @@ relecture de cette PR) :
   configuré, la basic auth (`/auth/basic`, tout en-tête `Basic`, session `method=basic`) n'est
   acceptée qu'en local (§ « Le repli ») ; par le tailnet et au bureau, seule la voie Authelia est
   ouverte.
+- **Tunnel SSH vers le bureau** (Gabriel, 05/12, avec le chef) : `-listen` devient répétable,
+  le serveur du bureau écoute aussi sur `127.0.0.1:21761`, et le tunnel
+  `ssh -L 21761:127.0.0.1:21761` le vise (même port des deux côtés : 8743 est pris sur le poste
+  par sa propre vue web). Les trois conditions du local restent strictes.
 - **Deux facteurs** : la politique `admins_seulement` est en `two_factor` (Gabriel, 05/12, avec le
   chef). Une passkey seule ne compte que pour un facteur (doc webauthn d'Authelia) : Authelia
   demande aussi le mot de passe.
@@ -250,7 +254,7 @@ bureau ne touche pas la maison) :
 |---|---|
 | `claude-chef-ui-desktop-gab` | `https://localhost:8743/auth/callback`, `https://desktop-gab.taila7a600.ts.net/auth/callback` |
 | `claude-chef-ui-framework-gab` | `https://localhost:8743/auth/callback`, `https://framework-gab.taila7a600.ts.net/auth/callback` |
-| `claude-chef-ui-bureau` | `https://sdev.g4b.ovh:21761/auth/callback`, `https://localhost:8743/auth/callback` (tunnel SSH `ssh -L 8743:…` vers le serveur du bureau, Gabriel 05/12) |
+| `claude-chef-ui-bureau` | `https://sdev.g4b.ovh:21761/auth/callback`, `https://localhost:21761/auth/callback` (tunnel SSH `ssh -L 21761:127.0.0.1:21761` vers le serveur du bureau, Gabriel 05/12) |
 
 Authelia n'a pas besoin de joindre ces adresses : c'est le navigateur qui y revient. Le certificat
 autosigné ne le gêne donc pas. Grâce au nom `sdev.g4b.ovh`, aucun nom d'hôte du travail n'entre dans
@@ -326,11 +330,13 @@ inchangée : la redirection vers Authelia est une navigation, pas une requête d
   `method=basic` est refusé (`basic_not_local`).
 - Sans OIDC configuré, rien ne change : la basic auth de #86 est acceptée partout.
 - La limite globale d'essais et l'empreinte du couple accepté de #86 sont inchangées.
-- **Au bureau, à trancher** : la forme sans Caddy y écoute sur l'adresse NATée
-  (`-listen <adresse>:21761`), pas sur le bouclage. Un tunnel `ssh -L 8743:<adresse>:21761`
-  arrive alors depuis l'adresse du serveur lui-même, pas depuis 127.0.0.1 : le repli ne marche
-  pas par tunnel tant que le serveur n'écoute pas aussi sur `127.0.0.1` (la connexion Authelia par
-  tunnel, elle, marche : l'hôte est `localhost:8743`, déclaré pour le client du bureau).
+- **Au bureau** : la forme sans Caddy y écoute sur l'adresse NATée (`-listen <adresse>:21761`).
+  Un tunnel vers cette adresse arriverait depuis l'adresse du serveur lui-même, pas depuis
+  127.0.0.1. D'où (décision de Gabriel) : `-listen` répétable (phase B), un second
+  `-listen 127.0.0.1:21761`, et le tunnel `ssh -L 21761:127.0.0.1:21761`. Par ce tunnel, l'hôte
+  est `localhost:21761` : la connexion Authelia (URI déclarée pour le client du bureau) et le
+  repli par mot de passe y marchent tous deux. Tant que le second `-listen` n'est pas en place,
+  seule la connexion Authelia passe par un tunnel.
 - **`/auth/basic`** : demande la basic auth (401 + `WWW-Authenticate`, seule route qui l'envoie
   quand OIDC est configuré) ; une fois passée, rend la même page de retour que `/auth/callback`
   (cookie `method=basic` et clé), puis `next`.
@@ -427,7 +433,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
 4. **Code, phase B : OIDC** (branche `authelia-oidc-b`, une PR), après la phase A.
    - `internal/adapters/httpui/oidc.go` (découverte, `/auth/login`, `/auth/callback`, cookie de
      connexion) ; câblage dans `cmd/claude-chef-ui/main.go` (options `-oidc-*`, refus de
-     démarrer). `-tls-name` est déjà dans `main` (#89).
+     démarrer) ; `-listen` répétable (une écoute TLS par adresse, même certificat ; décision de
+     Gabriel pour le tunnel du bureau, § « Le repli »). `-tls-name` est déjà dans `main` (#89).
    - Laisse en attente : la déclaration des clients (nixos-config) et les options sur chaque
      machine (dotfiles).
    - Tests d'abord, avec un faux Authelia `httptest` :
@@ -449,11 +456,14 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        plus une fois par minute ;
      - refus de démarrer : issuer sans client, sans utilisateurs, ou avec `-socket` ; sans
        issuer, comportement de la phase A sans mode session ;
-     - aucun `code` ni jeton dans les journaux.
+     - aucun `code` ni jeton dans les journaux ;
+     - `-listen` répété : le serveur répond sur chaque adresse ; une adresse en double ou
+       invalide refuse le démarrage.
    - CHANGELOG, README (options, lien de secours `/auth/basic`), `CLAUDE.md` si besoin, et `docs/install.md`, sous-section
      « Forme sans Caddy » de « Serveur et accès » : options `-oidc-*`, basic auth de secours sur
      `/auth/basic`, `redirect_uri` à déclarer, clé de signature dans le dossier d'état, URL du
-     bureau et nom dans le certificat (la session `install-doc` ne le fait pas).
+     bureau et nom dans le certificat, second `-listen 127.0.0.1:21761` et tunnel
+     `ssh -L 21761:127.0.0.1:21761` au bureau (la session `install-doc` ne le fait pas).
    - Relecture indépendante, fusion par le chef, redéploiement local (`web-view-live-deploy`).
      Jusqu'à la PR dotfiles, le serveur local tourne sans `-oidc-issuer` : comportement inchangé.
 5. **nixos-config** (branche `claude-chef-ui-oidc`) : politique `admins_seulement` (`two_factor`) et les trois
