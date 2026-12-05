@@ -106,7 +106,7 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 			state = &st
 		}
 		return svc.SetSession(ctx, id, board.SessionPatch{SessionID: shortID, Repo: v("repo"),
-			Worktree: v("worktree"), PR: v("pr"), State: state, Label: v("label"), Now: v("now")})
+			Worktree: v("worktree"), PR: v("pr"), State: state, Role: v("role"), Label: v("label"), Now: v("now")})
 	case "session rm":
 		return svc.RemoveSession(ctx, id)
 	case "resource set":
@@ -247,7 +247,7 @@ func entries(snap board.Snapshot, coll string) []fields {
 		for _, s := range snap.Sessions {
 			out = append(out, fields{{"name", string(s.Name)}, {"sessionId", string(s.SessionID)},
 				{"repo", s.Repo}, {"worktree", s.Worktree}, {"pr", s.PR}, {"state", string(s.State)},
-				{"label", s.Label}, {"now", s.Now}, {"updatedAt", s.UpdatedAt}})
+				{"role", s.Role}, {"label", s.Label}, {"now", s.Now}, {"updatedAt", s.UpdatedAt}})
 		}
 	case "resources":
 		for _, r := range snap.Resources {
@@ -303,7 +303,7 @@ func chefFields(c board.ChefMeta) fields {
 // summary : les champs de la ligne de list en texte, par collection.
 var summary = map[string][]string{
 	"points":    {"id", "open", "kind", "priority", "title", "session", "createdAt"},
-	"sessions":  {"name", "state", "label", "now", "pr", "updatedAt"},
+	"sessions":  {"name", "state", "role", "label", "now", "pr", "updatedAt"},
 	"resources": {"id", "name", "holder", "queue", "note"},
 	"later":     {"id", "kind", "due", "title", "when", "project"},
 	"notes":     {"id", "title"},

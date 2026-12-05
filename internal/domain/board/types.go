@@ -151,7 +151,7 @@ type SessionLine struct {
 	SessionID          sessions.ShortID
 	Repo, Worktree, PR string
 	State              SessionState
-	Label, Now         string
+	Label, Now, Role   string
 	UpdatedAt          time.Time // depuis quand l'état tient
 }
 

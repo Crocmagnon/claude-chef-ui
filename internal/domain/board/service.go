@@ -31,7 +31,7 @@ type (
 		SessionID          *sessions.ShortID
 		Repo, Worktree, PR *string
 		State              *SessionState
-		Label, Now         *string
+		Label, Now, Role   *string
 	}
 	ResourcePatch struct {
 		Name, Holder *string
@@ -188,6 +188,7 @@ func (s *Service) SetSession(ctx context.Context, name ID, p SessionPatch) error
 		set(&l.State, p.State)
 		set(&l.Label, p.Label)
 		set(&l.Now, p.Now)
+		set(&l.Role, p.Role)
 		return tx.PutSession(l)
 	})
 }

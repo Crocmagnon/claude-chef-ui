@@ -43,6 +43,7 @@ type sessionLineJSON struct {
 	PR        string `json:"pr,omitempty"`
 	State     string `json:"state,omitempty"`
 	Label     string `json:"label,omitempty"`
+	Role      string `json:"role,omitempty"`
 	Now       string `json:"now,omitempty"`
 	UpdatedAt string `json:"updatedAt,omitempty"`
 }
@@ -182,7 +183,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 	for _, x := range s.Sessions {
 		out.Sessions = append(out.Sessions, sessionLineJSON{
 			Name: string(x.Name), SessionID: string(x.SessionID), Repo: x.Repo, Worktree: x.Worktree,
-			PR: x.PR, State: string(x.State), Label: x.Label, Now: x.Now, UpdatedAt: stamp(x.UpdatedAt),
+			PR: x.PR, State: string(x.State), Label: x.Label, Role: x.Role, Now: x.Now, UpdatedAt: stamp(x.UpdatedAt),
 		})
 	}
 	for _, r := range s.Resources {

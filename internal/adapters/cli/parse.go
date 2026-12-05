@@ -81,9 +81,9 @@ var specs = map[string]spec{
 		required: []string{"as"},
 	},
 	"session set": {
-		usage:  "session set <nom> [--state <run|you|hold|done>] [--label …] [--now …] [--pr …] [--repo …] [--worktree …] [--session-id …]",
+		usage:  "session set <nom> [--state <run|you|hold|done>] [--role …] [--label …] [--now …] [--pr …] [--repo …] [--worktree …] [--session-id …]",
 		args:   []string{"id"},
-		values: []string{"state", "label", "now", "pr", "repo", "worktree", "session-id"},
+		values: []string{"state", "role", "label", "now", "pr", "repo", "worktree", "session-id"},
 	},
 	"session rm": {usage: "session rm <nom>", args: []string{"id"}},
 	"resource set": {

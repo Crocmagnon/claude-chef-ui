@@ -145,11 +145,11 @@ func TestRejectsBadValues(t *testing.T) {
 
 func TestSessionSetMerges(t *testing.T) {
 	b := newBoard(t)
-	b.ok("session", "set", "w", "--state", "run")
+	b.ok("session", "set", "w", "--state", "run", "--role", "reviewer")
 	b.now = t0.Add(time.Minute)
 	b.ok("session", "set", "w", "--label", "travaille")
 	s := b.get("sessions", "w")
-	if s["state"] != "run" || s["label"] != "travaille" || s["updatedAt"] != "2026-12-04T09:00:00Z" {
+	if s["state"] != "run" || s["label"] != "travaille" || s["role"] != "reviewer" || s["updatedAt"] != "2026-12-04T09:00:00Z" {
 		t.Errorf("session : %v", s)
 	}
 }
@@ -433,13 +433,13 @@ func TestDbFlagAndEnv(t *testing.T) {
 	}
 }
 
-// fieldNames : ceux de chef.md, plus id, project, updatedAt et les champs des projets, ceux de
+// fieldNames : ceux de chef.md, plus role, id, project, updatedAt et les champs des projets, ceux de
 // /api/board.
 var fieldNames = []string{
 	"id", "author", "session", "sessionId", "kind", "title", "context", "where", "priority", "open",
 	"createdAt", "closedAt", "outcome", "name", "repo", "worktree", "pr", "state", "label", "now",
 	"updatedAt", "holder", "queue", "note", "text", "when", "due", "project", "at", "given", "word",
-	"wordAt", "checkedAt", "chefSessionId", "reminders", "phase", "steps", "next",
+	"wordAt", "checkedAt", "chefSessionId", "reminders", "phase", "steps", "next", "role",
 }
 
 func TestJSONFieldNames(t *testing.T) {
@@ -447,7 +447,7 @@ func TestJSONFieldNames(t *testing.T) {
 	b.ok(openPoint("p", "w", "--where", "ici", "--session-id", "0123abcd")...)
 	b.ok("point", "priority", "p", "1")
 	b.ok("point", "close", "p", "--as", "w", "--outcome", "fait")
-	b.ok("session", "set", "s", "--state", "you", "--label", "L", "--now", "N", "--pr", "https://example.org/pr/1",
+	b.ok("session", "set", "s", "--state", "you", "--role", "worker", "--label", "L", "--now", "N", "--pr", "https://example.org/pr/1",
 		"--repo", "r", "--worktree", "wt", "--session-id", "0123abcd")
 	b.ok("resource", "set", "res", "--name", "Port", "--holder", "s", "--queue", "a,b", "--note", "N")
 	b.ok("later", "add", "l", "--kind", "commitment", "--title", "T", "--text", "X", "--when", "W",
