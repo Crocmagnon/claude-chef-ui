@@ -1641,7 +1641,7 @@ test("quotas : la semaine est découpée en 7 jours, avec la part déjà écoul�
   const p = usageFns();
   const day = 24 * 60;
   // Remise à zéro dans 4 jours : 3 jours sur 7 sont écoulés, on est au 4e.
-  p.get("renderUsage")({ fiveHour: { usedPercent: 10, resetsAt: iso(60) }, sevenDay: { usedPercent: 50, resetsAt: iso(4 * day) }, writtenAt: iso(-1) }, NOW);
+  p.get("renderUsage")({ fiveHour: { usedPercent: 10, resetsAt: iso(60) }, sevenDay: { usedPercent: 60, resetsAt: iso(4 * day) }, writtenAt: iso(-1) }, NOW);
   const [five, week] = p.byId["usage-bars"].children;
   const marks = (q) => q.children[1].children.filter((c) => c.tagName === "i");
   assert.equal(marks(five).length, 0);
@@ -1650,10 +1650,13 @@ test("quotas : la semaine est découpée en 7 jours, avec la part déjà écoul�
   // La part écoulée est une zone claire derrière le remplissage, pas un trait.
   assert.equal(marks(week).filter((c) => c.className === "pace").length, 0);
   const [allowed] = marks(week).filter((c) => c.className === "allowed");
-  assert.equal(Number(allowed.dataset.part).toFixed(6), (3 / 7).toFixed(6));
-  assert.equal(parseFloat(allowed.style.width).toFixed(6), ((3 / 7) * 100).toFixed(6));
-  // 50 % consommés pour 43 % de semaine écoulée : en avance.
+  // Permis : jusqu'à la fin du 4e jour, 4/7.
+  assert.equal(Number(allowed.dataset.part).toFixed(6), (4 / 7).toFixed(6));
+  assert.equal(parseFloat(allowed.style.width).toFixed(6), ((4 / 7) * 100).toFixed(6));
+  // 60 % consommés pour 57 % permis : en avance, seul le dépassement est orange.
   assert.equal(week.children[1].className, "bar ahead");
+  const split = ((4 / 7) * 100 * 100) / 60;
+  assert.equal(week.children[1].children[0].style.background, `linear-gradient(to right, var(--run) ${split}%, var(--you) ${split}%)`);
   assert.match(week.children[2].textContent, /jour 4\/7$/);
   assert.doesNotMatch(five.children[2].textContent, /jour/);
 });
@@ -1666,8 +1669,8 @@ test("quotas : bornes de la semaine, jour 1/7 au-delà de 7 jours, jour 7/7 just
     const allowed = q.children[1].children.find((c) => c.className === "allowed");
     return [allowed.dataset.part, q.children[2].textContent.match(/jour \d\/7$/)[0]];
   };
-  assert.deepEqual(week(iso(8 * 24 * 60)), ["0", "jour 1/7"]);
-  assert.deepEqual(week(iso(1)), [String(1 - 1 / (7 * 24 * 60)), "jour 7/7"]);
+  assert.deepEqual(week(iso(8 * 24 * 60)), [String(1 / 7), "jour 1/7"]);
+  assert.deepEqual(week(iso(1)), ["1", "jour 7/7"]);
 });
 
 test("quotas : la semaine n'est pas « en avance » tant que la consommation reste dans la part écoulée", () => {
@@ -1677,9 +1680,13 @@ test("quotas : la semaine n'est pas « en avance » tant que la consommation res
     p.get("renderUsage")({ fiveHour: null, sevenDay: { usedPercent, resetsAt: iso(daysLeft * day) }, writtenAt: iso(-1) }, NOW);
     return p.byId["usage-bars"].children[0].children[1].className;
   };
-  // Le cas vu par Gabriel : 10 % au jour 1 (moins d'un jour écoulé, 14 % permis) n'est pas en avance.
+  // Le cas vu par Gabriel : 10 % au jour 1 (14 % permis) n'est pas en avance.
   assert.equal(barFor(10, 6.2), "bar");
-  assert.equal(barFor(43, 4), "bar");
-  assert.equal(barFor(44, 4), "bar ahead");
+  // Début de semaine : 3 % après 2 h restent dans le premier jour permis.
+  assert.equal(barFor(3, 7 - 2 / 24), "bar");
+  assert.equal(barFor(57, 4), "bar");
+  assert.equal(barFor(58, 4), "bar ahead");
+  // À 80 % et plus, le seuil existant l'emporte, en avance ou non.
   assert.equal(barFor(85, 1), "bar high");
+  assert.equal(barFor(85, 6), "bar high");
 });

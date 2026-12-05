@@ -266,13 +266,13 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
 .quota-head { display: flex; justify-content: space-between; gap: .5rem; font-size: 12.5px; color: var(--muted); }
 .quota-head .pct { font-weight: 600; font-variant-numeric: tabular-nums; }
 .bar { position: relative; height: 6px; margin: .25rem 0; border-radius: 3px; background: var(--line); overflow: hidden; }
-/* Semaine : la part déjà écoulée en zone claire derrière le remplissage, un repère par jour
-   par-dessus ; en avance sur cette part, le remplissage passe à l'orange. */
+/* Semaine : la part permise (jusqu'à la fin du jour en cours) en zone claire derrière le
+   remplissage, un repère par jour par-dessus ; en avance, le dépassement est orange (style posé
+   par quota). */
 .bar > i { position: absolute; top: 0; bottom: 0; left: 0; }
 .bar > .allowed { z-index: 0; background: color-mix(in srgb, var(--run) 28%, transparent); }
 .bar > .tick { z-index: 2; width: 1px; background: var(--glass-cover); }
 .bar > span { position: relative; z-index: 1; display: block; height: 100%; border-radius: 3px; background: var(--run); }
-.bar.ahead > span { background: var(--you); }
 .bar.high > span { background: var(--you); }
 .bar.full > span { background: var(--err); }
 .quota-reset, #usage-age { font-size: 12px; color: var(--faint); }
@@ -858,14 +858,21 @@ function quota(label, w, now, days = 0) {
     for (let d = 1; d < days; d++) bar.append(mark("tick", d / days));
     const left = (Date.parse(w.resetsAt) - now) / (days * DAY_MS);
     const elapsed = Math.min(1, Math.max(0, 1 - left));
-    // Part « permise » à ce jour : une zone claire derrière le remplissage. Un trait au bout se
-    // lisait comme une limite déjà franchie ; l'avance ne se signale que si elle est réelle.
+    const day = Math.min(days, Math.floor(elapsed * days) + 1);
+    // Part « permise » : jusqu'à la fin du jour en cours, en zone claire derrière le remplissage.
+    // Un trait au bout se lisait comme une limite déjà franchie ; l'avance ne se signale que si
+    // elle est réelle, et seul le dépassement passe à l'orange (pas tout, comme à 80 %).
+    const part = day / days;
     const allowed = el("i", "allowed");
-    allowed.dataset.part = String(elapsed);
-    allowed.style.width = elapsed * 100 + "%";
+    allowed.dataset.part = String(part);
+    allowed.style.width = part * 100 + "%";
     bar.append(allowed);
-    if (shown < 80 && shown > Math.round(elapsed * 100)) bar.className += " ahead";
-    reset += " · jour " + Math.min(days, Math.floor(elapsed * days) + 1) + "/" + days;
+    if (shown < 80 && shown > Math.round(part * 100)) {
+      bar.className += " ahead";
+      const split = (part * 100 * 100) / w.usedPercent + "%";
+      fill.style.background = "linear-gradient(to right, var(--run) " + split + ", var(--you) " + split + ")";
+    }
+    reset += " · jour " + day + "/" + days;
   }
   q.append(head, bar, el("div", "quota-reset", reset));
   return q;
