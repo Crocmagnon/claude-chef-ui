@@ -263,7 +263,30 @@ type Item struct {
 	Due     Due
 	// StateAt dit depuis quand l'état tient ; un changement de rang ou de texte ne le touche pas.
 	CreatedAt, StateAt, UpdatedAt time.Time
+	// Status est le dernier état de la carte, réécrit en entier par la session assignée (le chef
+	// sans session vivante) : tout ce que Gabriel doit savoir. StatusAt, à la seconde, et StatusBy
+	// disent quand et par qui ; tous trois sont vides quand l'état l'est.
+	Status   string
+	StatusAt time.Time
+	StatusBy string
+	// WaitingAt, à la seconde, date la dernière pose ou levée de l'attente : une carte qui part
+	// sous « En attente » (souvent par le chef) est nouvelle sans que la session écrive un état.
+	WaitingAt time.Time
+	// ReadAt est le NewAt que Gabriel a marqué lu : la carte est nouvelle tant qu'il le dépasse.
+	ReadAt time.Time
 }
+
+// NewAt dit depuis quand la carte a du nouveau pour Gabriel : le plus récent de l'état et de
+// l'attente ; zéro quand elle n'a ni l'un ni l'autre.
+func (it Item) NewAt() time.Time {
+	if it.WaitingAt.After(it.StatusAt) {
+		return it.WaitingAt
+	}
+	return it.StatusAt
+}
+
+// IsNew dit si la carte porte du nouveau que Gabriel n'a pas encore lu.
+func (it Item) IsNew() bool { return !it.NewAt().IsZero() && it.NewAt().After(it.ReadAt) }
 
 // Progress rend le nombre de cartes faites et le total des cartes du projet (écartées exclues).
 func (s Snapshot) Progress(p Project) (done, total int) {

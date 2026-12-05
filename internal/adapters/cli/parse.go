@@ -154,6 +154,12 @@ var specs = map[string]spec{
 		values:   []string{"title", "text", "waiting", "due", "assignee", "as"},
 		required: []string{"as"},
 	},
+	"item status": {
+		usage:    "item status <id> --text <texte|-> --as <session> (le dernier état, réécrit en entier ; \"\" l'efface)",
+		args:     []string{"id"},
+		values:   []string{"text", "as"},
+		required: []string{"text", "as"},
+	},
 	"item move": {
 		usage:    "item move <id> <validate|ready|design|build|review|trial|done|dropped> --as <session> [--assignee <session>] [--note …]",
 		args:     []string{"id", "state"},
