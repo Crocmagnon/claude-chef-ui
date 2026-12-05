@@ -50,8 +50,8 @@ reste en secours.
 ## Ce qu'OIDC apporte par rapport à la basic auth seule
 
 `/auth/basic` (§ « Le repli ») pose la même session longue après un mot de passe, mais en local
-seulement : il ne règle pas la redemande sur le téléphone. OIDC ajoute un second facteur (passkey en plus du mot de
-passe Authelia), une seule connexion Authelia pour toutes les machines,
+seulement : il ne règle pas la redemande sur le téléphone. OIDC ajoute un second facteur (passkey ou TOTP, en plus
+du mot de passe Authelia), une seule connexion Authelia pour toutes les machines,
 et une révocation centrale à la reconnexion suivante (au plus 90 jours). En échange : du code en
 plus, une dépendance à Authelia (d'où le repli), et, au bureau, quiconque visite le port voit une
 redirection vers son domaine perso (`auth.srv-1.augendre.info`).
@@ -162,7 +162,11 @@ session et de connexion, et les deux onglets se déconnecteraient en boucle. Cha
 le port de l'hôte de la requête (`r.Host`, 443 s'il n'en a pas) : `__Host-chef_session-8743`,
 `__Host-chef_login-21761`. C'est le port de l'origine, donc la même frontière que le
 `localStorage` qui garde la clé ; deux noms d'hôte différents ont déjà des cookies distincts
-(décision du chef : un nom propre à chaque instance).
+(décision du chef : un nom propre à chaque instance). Le suffixe vient de `r.Host`, donc du
+client, y compris pour les hôtes non locaux (`*.ts.net`, `sdev.g4b.ovh`) : en mode session, une
+requête dont l'hôte porte un port qui n'est pas un entier décimal de 1 à 65535 (`x:abc`,
+`x:a;b=c`, `x:0`, `x:70000`) reçoit 400 avant toute lecture ou pose de cookie ; pas de repli
+sur 443, qui mélangerait deux instances.
 
 ### Contenu, durée, renouvellement
 
@@ -186,7 +190,7 @@ le port de l'hôte de la requête (`r.Host`, 443 s'il n'en a pas) : `__Host-chef
   par mois, tous les 90 jours. Sur iPhone, Safari efface le stockage écrit par script d'un site non
   visité pendant 7 jours d'usage de Safari : la clé disparaît, la page repasse par Authelia.
   Authelia ne redemande rien tant que sa propre session est ouverte (`remember_me = 1M`, une durée
-  fixe et non glissante à ce qu'on en sait : à vérifier) ; sinon, mot de passe et passkey.
+  fixe et non glissante à ce qu'on en sait : à vérifier) ; sinon, mot de passe et second facteur (passkey ou TOTP).
 - **À chaque requête**, `user` est revérifié : contre `-oidc-users` pour `method=oidc`, contre
   l'utilisateur basic (`gabriel`) pour `method=basic`. Retirer quelqu'un de la configuration coupe
   ses sessions au redémarrage suivant.
@@ -433,7 +437,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
      les options `-oidc-*` et leurs refus de démarrer.
    - Tests d'abord :
      - attributs exacts du cookie de session (`__Host-`, `Secure`, `HttpOnly`, `SameSite=Lax`,
-       `Path=/`, sans `Domain`, `Max-Age`) ; nom suffixé du port de l'hôte (443 sans port) ; deux
+       `Path=/`, sans `Domain`, `Max-Age`) ; nom suffixé du port de l'hôte (443 sans port) ; hôtes `x:abc`, `x:a;b=c`, `x:0` et
+       `x:70000` en 400 sans cookie posé ; deux
        sessions sur `localhost:8743` et `localhost:21761` coexistent dans un même jar de
        cookies, chacune acceptée sur son port et ignorée sur l'autre ;
      - cookie sans clé, avec mauvaise clé, expiré, au-delà de 90 jours, mal signé refusés ; clé
@@ -467,8 +472,15 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
    - Pas de README ni de CHANGELOG pour `/auth/basic` : en production, rien n'y mène avant la
      phase B.
    - Critère de sortie, avant la fusion : mesurer sur le `tailscale serve` installé que
-     `X-Forwarded-For` est bien posé sur chaque requête relayée (version de `tailscale` notée
-     dans la PR). La condition 3 du local en dépend.
+     `X-Forwarded-For` est posé sur chaque requête relayée, qu'une valeur forgée par le client
+     est remplacée, et qu'une requête avec `Connection: X-Forwarded-For` (en HTTP/1.1) ne le fait
+     pas tomber ; version de `tailscale` notée. La condition 3 du local en dépend. Mesuré le
+     05/12 sur tailscale 1.104.7 (desktop-gab), par un écho temporaire derrière
+     `tailscale serve --https=10443 http://127.0.0.1:18999`, retiré ensuite, la configuration 443
+     inchangée : `X-Forwarded-For` toujours posé à l'adresse tailnet ; `X-Forwarded-For: 1.2.3.4`
+     et `Tailscale-User-Login` forgés remplacés ; `Connection: X-Forwarded-For` (et
+     `…, Tailscale-User-Login`) sans effet. Limite : l'écho était en `http://`, pas en
+     `https+insecure://`.
    - Relecture indépendante, fusion par le chef, redéploiement local (`web-view-live-deploy`) :
      sans mode session, rien ne change pour Gabriel.
 4. **Code, phase B : OIDC** (branche `authelia-oidc-b`, une PR), après la phase A.
@@ -522,8 +534,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
    `redirect_uri` de `auth login start` (le `Host` transmis par `tailscale serve`) ; le lendemain,
    l'absence de nouvelle demande ; que la session (cookie **et** `localStorage`) survit au
    redémarrage du navigateur sur un site en exception de certificat (`localhost`, bureau : à
-   vérifier, pas à supposer) ; la web app de l'iPhone si Gabriel l'utilise ; que la connexion par
-   passkey sur Authelia propose « se souvenir de moi » (la reconnexion sans saisie en dépend) ;
+   vérifier, pas à supposer) ; la web app de l'iPhone si Gabriel l'utilise ; que la connexion
+   Authelia (mot de passe et second facteur, passkey ou TOTP) propose « se souvenir de moi » (la reconnexion sans saisie en dépend) ;
    qu'Authelia demande bien les deux facteurs ; les en-têtes que pose le `tailscale serve`
    installé (`X-Forwarded-For` présent, `Tailscale-User-*`), mesurés, avec sa version notée.
 
@@ -546,12 +558,11 @@ décision de la vision) sont lancés depuis ce worktree.
   à proposer à la suppression une fois le plan lu).
 - DNS : terraform-ovh#12 fusionnée et appliquée ; `sdev.g4b.ovh` → `5.196.197.1` (adresse NAT
   confirmée par Gabriel).
-- nixos-config#90 (branche `claude-chef-ui-oidc`, worktree
-  `nixos-config/.claude/worktrees/claude-chef-ui-oidc`), prête sur `f06c5c9`, revérifiée
-  fusionnable : politique `admins_seulement` en `two_factor`, trois clients publics, dont le
-  bureau avec `https://localhost:21761/auth/callback`. **Gabriel fusionne** (point
-  `authelia-oidc-nixos90`), le chef déploie `main` sur srv-1. Ensuite, petite PR de suivi pour
-  le `CLAUDE.md` de nixos-config : avant la phase B, le tunnel du bureau vise `<adresse>:21761`.
+- nixos-config#90 fusionnée (05/12, 14 h 22) et déployée sur srv-1 (`4eb78c3`) : politique
+  `admins_seulement` en `two_factor`, trois clients publics, dont le bureau avec
+  `https://localhost:21761/auth/callback`. Authelia 4.39.20 redémarré sans erreur ; clients et
+  politique pas encore essayés par une vraie connexion (essai de la phase B). nixos-config#91
+  (`CLAUDE.md` : avant la phase B, le tunnel du bureau vise `<adresse>:21761`) fusionnée aussi.
 - `-tls-name` : fusionnée dans `main` (#89).
 - Session `install-doc` prévenue ; `docs/install.md` est mis à jour par la phase B.
 - Mot de passe seul au bureau : tranché par Gabriel (VM où il est seul, accepté en local comme
