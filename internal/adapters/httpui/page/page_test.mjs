@@ -2929,6 +2929,16 @@ test("backlog : « Tous les projets » met un seul « En attente » en bas de la
   assert.deepEqual(subsIn(columns(backlogPage([item("a", "ready")]))[1]), []);
 });
 
+test("backlog : le groupe du bas de « Tous les projets » range les datées d'abord par échéance, puis l'ordre des projets", () => {
+  const p = backlogPage([
+    item("aw", "ready", { waiting: "x" }), item("aw2", "ready", { rank: 2, waiting: "x" }),
+    item("kw", "ready", { project: "kobo", waiting: "y", due: "2099-01-02" }),
+    item("kw2", "ready", { project: "kobo", rank: 2, waiting: "y" }),
+    item("ad", "ready", { rank: 3, waiting: "x", due: "2099-01-03" }),
+  ], {}, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}' } });
+  assert.deepEqual(titlesIn(columns(p)[1]), ["Carte kw", "Carte ad", "Carte aw", "Carte aw2", "Carte kw2"]);
+});
+
 test("backlog : sous « Tous les projets », un projet replié ne compte pas ses cartes en attente dans le groupe du bas", () => {
   const items = [
     item("a", "ready"), item("aw", "ready", { rank: 2, waiting: "x" }),

@@ -2530,6 +2530,9 @@ function kanbanColumn(state, label, list, grouped) {
       ul.append(...shown.map((it) => itemCard(it)));
       waitingAll.push(...waiting);
     }
+    // Comme dans une colonne : les datées d'abord par échéance ; à égalité, le tri stable garde
+    // l'ordre des projets puis celui de chaque projet.
+    waitingAll.sort((a, b) => !a.due - !b.due || cmp(a.due || "", b.due || ""));
     ul.append(...waitingGroup(state, waitingAll, true));
   }
   col.append(ul);
