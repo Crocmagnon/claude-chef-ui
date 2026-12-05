@@ -267,8 +267,8 @@ L'authentification, quand OIDC est configuré :
   3. `Authorization` présent mais faux → refus de #86 (401, ou 429 pendant un blocage), mais
      **sans `WWW-Authenticate`** (qui ferait surgir la fenêtre de basic auth) et avec
      `X-Chef-Login: /auth/login`, pour que la page aille se connecter. Un même couple refusé ne
-     compte qu'une fois dans la limite globale (empreinte HMAC du dernier couple refusé, comme
-     celle du couple accepté) : sinon, après un changement de hash, les identifiants périmés que
+     compte qu'une fois dans la limite globale (empreintes HMAC des 8 derniers couples refusés,
+     comme celle du couple accepté ; deux clients périmés qui alternent ne recomptent pas) : sinon, après un changement de hash, les identifiants périmés que
      le navigateur renvoie à chaque interrogation de la page (toutes les 3 s) bloqueraient tout le
      monde en 429 en moins d'une minute ;
   4. sinon → 401 sans `WWW-Authenticate`, avec l'en-tête `X-Chef-Login: /auth/login`.
@@ -378,7 +378,7 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        et refusée après un changement de hash ;
      - coquille publique, API et SSE en 401 avec `X-Chef-Login` et sans `WWW-Authenticate`, y
        compris avec un `Basic` faux (compté une fois dans la limite globale, même renvoyé en
-       boucle ; 429 avec `X-Chef-Login` pendant un blocage) ; session valide prioritaire
+       boucle, y compris deux couples faux qui alternent ; 429 avec `X-Chef-Login` pendant un blocage) ; session valide prioritaire
        sur un `Basic` périmé ; `Origin` étrangère refusée avant l'authentification ; basic auth
        toujours acceptée ; `/auth/basic` pose la session ; `next` hostiles (`//x`, `/\x`,
        `/<TAB>/x`, `https://x`, octets de contrôle, plus de 1 Kio) ramenés à `/` ; `next` contenant `</script>`
@@ -488,7 +488,7 @@ chef, redéploiement local (`web-view-live-deploy`).
   `X-Chef-Login` seulement, marqueur anti-boucle) ; test node.
 - Phase A n'ajoute aucune option à `main.go` : le mode session n'est atteint que par les tests
   (la PR le dit) ; `LoginPath` vide en A, donc pas d'`X-Chef-Login` hors tests.
-- Le dédoublonnage du couple refusé vit dans `Auth`, pour les deux modes : trois tests de
+- Le dédoublonnage des couples refusés (8 derniers) vit dans `Auth`, pour les deux modes : trois tests de
   `auth_test.go` qui réutilisent un même mauvais mot de passe prennent des mots de passe
   distincts (écart à dire dans la PR, avec le 401 → 403 de l'`Origin`).
 - Session basic : champ `pw` (8 octets de HMAC du hash bcrypt, clé dérivée « basic-pw »).
