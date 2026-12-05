@@ -223,6 +223,8 @@ const cases = {
   "le langage d'un bloc de code est affiché": ["```go\nx\n```", '<pre data-lang="go">x</pre>'],
   "un texte collé après les ``` devient la première ligne du bloc": [
     "```echo salut le monde\nsuite\n```", "<pre>echo salut le monde\nsuite</pre>"],
+  "quatre accents graves d'ouverture : le langage est lu après tous": ["````md\nx\n```", '<pre data-lang="md">x</pre>'],
+  "quatre accents graves seuls n'ajoutent pas de ligne": ["````\nx\n```", "<pre>x</pre>"],
   "un bloc de code tient sur une ligne": ["```a b```\nfin", "<pre>a b</pre><p>fin</p>"],
   "un bloc d'une ligne ne cherche pas sa clôture plus bas": ["```x```\n- a\n```\ny", "<pre>x</pre><ul><li>a</li></ul><pre>y</pre>"],
   "a_http reste du texte, comme xhttp": ["a_https://x.org 1_http://b", "<p>a_https://x.org 1_http://b</p>"],

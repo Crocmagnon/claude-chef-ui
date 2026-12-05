@@ -3273,7 +3273,7 @@ function renderMarkdown(text) {
     } else if (FENCE.test(line)) {
       // Une clôture indentée (dans un élément de liste) retire son indentation à chaque ligne.
       const indent = new RegExp("^ {0," + line.indexOf("`") + "}");
-      const info = line.slice(line.indexOf("```") + 3).trim();
+      const info = line.replace(/^ *`+/, "").trim();
       const code = [];
       let lang = "";
       // Un bloc d'une ligne (```texte```) n'a pas de clôture plus bas.
