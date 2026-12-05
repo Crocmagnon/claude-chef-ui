@@ -10,7 +10,7 @@ import (
 )
 
 func TestSummarize(t *testing.T) {
-	long := strings.Repeat("a", 200)
+	long := strings.Repeat("z", 200)
 	tests := []struct {
 		name, input string
 		want        sessions.ToolCall
@@ -20,7 +20,7 @@ func TestSummarize(t *testing.T) {
 		{"Bash", `{"command":"  ls -la\nwc -l x"}`,
 			sessions.ToolCall{Name: "Bash", Summary: "ls -la", Detail: "  ls -la\nwc -l x"}},
 		{"Bash", `{"command":"echo ` + long + `"}`,
-			sessions.ToolCall{Name: "Bash", Summary: "echo " + strings.Repeat("a", 154) + "…", Detail: "echo " + long}},
+			sessions.ToolCall{Name: "Bash", Summary: "echo " + strings.Repeat("z", 154) + "…", Detail: "echo " + long}},
 		{"Read", `{"file_path":"/src/main.go","limit":10}`,
 			sessions.ToolCall{Name: "Read", Summary: "/src/main.go", Detail: "{\n  \"file_path\": \"/src/main.go\",\n  \"limit\": 10\n}"}},
 		{"Write", `{"file_path":"/src/a.go","content":"package a"}`,
@@ -49,7 +49,7 @@ func TestSummarize(t *testing.T) {
 			sessions.ToolCall{Name: "demo_srv · list_items", Summary: "owner=alice limit=5 draft=false",
 				Detail: "{\n  \"filter\": {\n    \"a\": 1\n  },\n  \"owner\": \"alice\",\n  \"limit\": 5,\n  \"draft\": false,\n  \"extra\": \"x\",\n  \"tail\": \"y\"\n}"}},
 		{"mcp__demo__get", `{"id":"` + long + `"}`,
-			sessions.ToolCall{Name: "demo · get", Summary: "id=" + strings.Repeat("a", 39) + "…", Detail: "{\n  \"id\": \"" + long + "\"\n}"}},
+			sessions.ToolCall{Name: "demo · get", Summary: "id=" + strings.Repeat("z", 39) + "…", Detail: "{\n  \"id\": \"" + long + "\"\n}"}},
 		{"Inconnu", `{"count":3,"label":"premier texte\nsuite","other":"second"}`,
 			sessions.ToolCall{Name: "Inconnu", Summary: "premier texte", Detail: "{\n  \"count\": 3,\n  \"label\": \"premier texte\\nsuite\",\n  \"other\": \"second\"\n}"}},
 		{"Inconnu", `{"count":3}`,
@@ -86,5 +86,118 @@ func TestSummarizeDetailTruncated(t *testing.T) {
 	got = summarize("Write", json.RawMessage(in))
 	if !strings.HasSuffix(got.Detail, "… (tronqué)") || len(got.Detail) > 4096+len("… (tronqué)") {
 		t.Fatalf("détail JSON de %d octets", len(got.Detail))
+	}
+}
+
+func TestSummarizeBashMasksCredentials(t *testing.T) {
+	tests := []struct{ command, want string }{
+		{`curl -H "Authorization: Bearer abc.def-123" https://x`, `curl -H "Authorization: [masqué]" https://x`},
+		{`curl -H 'authorization: Basic dXNlcjpwdw==' https://x`, `curl -H 'authorization: [masqué]' https://x`},
+		{`curl -H "Authorization: Token s3cr3t" https://x`, `curl -H "Authorization: [masqué]" https://x`},
+		{`curl -H "Authorization: Negotiate abc" https://x`, `curl -H "Authorization: [masqué]" https://x`},
+		{`curl -H "Authorization: AWS4-HMAC-SHA256 Credential=a, Signature=b" https://x`, `curl -H "Authorization: [masqué]" https://x`},
+		{`curl -H"Authorization:Bearer abc" https://x`, `curl -H"Authorization:[masqué]" https://x`},
+		{`curl -H "Proxy-Authorization: Basic S3cr3t" https://x`, `curl -H "Proxy-Authorization: [masqué]" https://x`},
+		{`curl -H "X-Authorization: Basic S3cr3t" https://x`, `curl -H "X-Authorization: [masqué]" https://x`},
+		{`printf 'a\r\nAuthorization: Basic S3cr3t\r\n'`, `printf 'a\r\nAuthorization: [masqué]'`},
+		{"cat <<EOF\nAuthorization: Basic S3cr3t\nEOF", "cat <<EOF\nAuthorization: [masqué]\nEOF"},
+		{`wget --header=Authorization:\ Bearer\ abc https://x`, `wget --header=Authorization:[masqué]`},
+		{`echo Bearer`, `echo Bearer`},
+		{`go test ./...`, `go test ./...`},
+	}
+	for _, tt := range tests {
+		in, _ := json.Marshal(map[string]string{"command": tt.command})
+		got := summarize("Bash", in)
+		if got.Detail != tt.want || got.Summary != firstLine(tt.want) {
+			t.Errorf("%q : détail %q, résumé %q ; attendu %q", tt.command, got.Detail, got.Summary, tt.want)
+		}
+	}
+
+	// Le secret est masqué avant la coupe : coupé d'abord, il ne lui resterait que « S3cr », trop
+	// court pour que le masquage le reconnaisse.
+	cmd := strings.Repeat("x ", (detailMax-12)/2) + " Bearer " + strings.Repeat("S3cr3t", 7) + strings.Repeat(" y", 100)
+	in, _ := json.Marshal(map[string]string{"command": cmd})
+	if got := summarize("Bash", in); strings.Contains(got.Detail, "S3cr") || !strings.HasSuffix(got.Detail, detailMark) {
+		t.Errorf("jeton visible ou détail non coupé : …%q", got.Detail[len(got.Detail)-30:])
+	}
+}
+
+func TestSummarizeMasksCredentialsInEveryTool(t *testing.T) {
+	tests := []struct{ name, input string }{
+		{"WebFetch", `{"url":"https://bob:S3cr3tPass@host/x","prompt":"envoie Authorization: Bearer S3cr3tS3cr3t"}`},
+		{"Write", `{"file_path":"/a.sh","content":"curl -H 'Authorization: Basic S3cr3tS3cr3t' x"}`},
+		{"Edit", `{"file_path":"/a.sh","old_string":"x","new_string":"export API_TOKEN=S3cr3tS3cr3t"}`},
+		{"mcp__demo__get", `{"headers":{"Authorization":"Bearer S3cr3tS3cr3t"}}`},
+		{"Agent", `{"description":"Authorization: Bearer S3cr3tS3cr3t","prompt":"x"}`},
+		{"Skill", `{"skill":"s","args":"password=S3cr3tS3cr3t"}`},
+	}
+	for _, tt := range tests {
+		got := summarize(tt.name, json.RawMessage(tt.input))
+		if strings.Contains(got.Detail+got.Summary, "S3cr3t") {
+			t.Errorf("%s : secret visible, détail %q, résumé %q", tt.name, got.Detail, got.Summary)
+		}
+	}
+
+	// Masqué avant la coupe, comme pour Bash.
+	in, _ := json.Marshal(map[string]string{"content": strings.Repeat("x ", 1000) + "Authorization: Bearer " + strings.Repeat("S3cr3t", 7)})
+	if got := summarize("Write", in); strings.Contains(got.Detail, "S3cr3t") {
+		t.Errorf("secret visible dans un détail Write")
+	}
+}
+
+// Les valeurs d'un JSON d'entrée sont masquées une fois décodées : un guillemet y est écrit \" et
+// une tabulation \t, ce que les expressions de redact ne lisent pas.
+func TestSummarizeMasksDecodedValues(t *testing.T) {
+	values := []string{
+		`PASSWORD="S3cr3t"`,
+		`export API_TOKEN="S3cr3t"`,
+		"password: \"S3cr3t\"\nname: x",
+		`var token = "S3cr3t"`,
+		`{"client_secret": "S3cr3t"}`,
+		`{"password": "S3cr3t"}`,
+		`Authorization: Bearer "S3cr3t"`,
+		"Bearer\tS3cr3tS3cr3t",
+		"x\nBearer S3cr3tS3cr3t",
+		"x\nKEY=S3cr3t",
+		"x\npwd=S3cr3t",
+		"x\npass=S3cr3t",
+		`curl -d "{\"password\": \"S3cr3t\"}" https://x`,
+		`curl -H "Authorization: Bearer \"S3cr3tS3cr3t\"" https://x`,
+		`echo Bearer \"S3cr3tS3cr3t\"`,
+	}
+	for _, v := range values {
+		for _, tool := range []string{"Write", "Edit", "WebFetch", "mcp__demo__post", "Bash", "Skill"} {
+			field := map[string]string{"Write": "content", "Edit": "new_string", "WebFetch": "prompt", "mcp__demo__post": "body", "Bash": "command", "Skill": "args"}[tool]
+			in, _ := json.Marshal(map[string]string{field: v})
+			got := summarize(tool, in)
+			if strings.Contains(got.Detail+got.Summary, "S3cr3t") {
+				t.Errorf("%s %q : secret visible, détail %q", tool, v, got.Detail)
+			}
+		}
+	}
+}
+
+// Le nom de la clé fait partie du contexte : le secret peut n'être que dans la valeur.
+func TestSummarizeMasksSecretCarriedByKey(t *testing.T) {
+	inputs := []string{
+		`{"password":"S3cr3t"}`,
+		`{"api_key":"S3cr3t"}`,
+		`{"token":"S3cr3t"}`,
+		`{"client_secret":"S3cr3t"}`,
+		`{"env":{"GITHUB_TOKEN":"S3cr3t"}}`,
+		`{"headers":{"Authorization":"Basic S3cr3t"}}`,
+		`{"headers":[{"Authorization":"Basic S3cr3t"}]}`,
+	}
+	for _, in := range inputs {
+		for _, tool := range []string{"Write", "WebFetch", "mcp__demo__post"} {
+			got := summarize(tool, json.RawMessage(in))
+			if strings.Contains(got.Detail+got.Summary, "S3cr3t") {
+				t.Errorf("%s %s : secret visible, détail %q", tool, in, got.Detail)
+			}
+		}
+	}
+	got := summarize("mcp__demo__post", json.RawMessage(`{"note":"ok","password":"S3cr3t","count":3}`))
+	if want := "{\n  \"note\": \"ok\",\n  \"password\": \"[masqué]\",\n  \"count\": 3\n}"; got.Detail != want {
+		t.Errorf("détail %q, attendu %q", got.Detail, want)
 	}
 }

@@ -1233,7 +1233,19 @@ migré ; ces points attendent jusque-là) :
 - ~~Tableaux Markdown : plafond, cellules en trop, nom de test trompeur~~ (relecture de #27) : #73
   (64 colonnes au plus, 5 000 cellules par message, budget sur tout `renderMarkdown` ; cellules en
   trop rendues une par une dans la dernière).
-- **Suivant** : `summarize` : masquer `Authorization` et `Bearer` dans le détail d'un appel Bash.
+- ~~`summarize` : masquer `Authorization` et `Bearer` dans le détail d'un appel Bash~~ : #79, étendu
+  par Gabriel à tous les outils, avec `redact.go` copié de `Crocmagnon/memo` (`redact`, avant la
+  coupe du détail ; seules les entrées d'outils sont affichées, pas leurs résultats). Corrigé ici,
+  à reporter dans memo : `Authorization` en JSON, entre guillemets ou en concaténation, jeton à la
+  ligne suivante, `Bearer` avec `=`, `:` ou espace insécable, `Bearer` avant `clé=valeur`.
+  Les textes d'entrée des outils sont masqués une fois décodés du JSON. Limites connues, best
+  effort voulu par Gabriel : la coupe à 64 Kio avant le masquage peut laisser un début de jeton ;
+  faux positifs (`token := os.Getenv(…)`, `jq '{key: .name}'`, `Bearer Authentication`, noms
+  `owner/repo/…` pris pour du base64) ; `Cookie`, `--user u:p`, `-uuser:p` et `Authorization "Basic x"`
+  à la manière de nginx non couverts ; clé nommant un secret dans un JSON d'entrée sans masquage
+  de sa valeur (`{"password": "x y"}` ne masque que le premier mot). Sur-masquage assumé : la fin de
+  ligne après un en-tête non guillemeté. Le décompte sur les vrais
+  transcripts n'a pas été fait (extraction refusée par le mode auto).
 - Bloc de code : le texte après les ``` d'une ligne d'ouverture (chaîne d'info, ou texte collé)
   n'est jamais affiché (fuzz du chef sur #73 : 26 messages ; antérieur à #73).
 - Résumés d'outils vides (154 constatés : outils MCP à tableaux, `AskUserQuestion`).

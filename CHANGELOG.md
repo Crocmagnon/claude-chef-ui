@@ -12,6 +12,11 @@
   (« opus-5-5 · xhigh »), lus sur la dernière réponse du transcript ; ils changent quand la session
   change de modèle. L'effort manque aux transcripts qui ne l'enregistrent pas : seul le modèle
   s'affiche alors.
+- Le détail et le résumé de tous les appels d'outils d'un transcript (Bash, WebFetch, Write, outils
+  MCP, etc.) masquent les identifiants : en-tête `Authorization`, jetons `Bearer`, `clé=valeur`
+  (password, secret, token, key), `-u user:pass`, identifiants dans une URL, `--password`, préfixes
+  connus (`ghp_`, `sk-`, AWS, Vault…) et longues suites hex ou base64 (`[masqué]`). Le masquage
+  vient de `Crocmagnon/memo` (`redact.go`).
 - Le backlog par projet, à la CLI (la page ne le montre pas encore) : `chef-board item add|set|move|pr
   add|rank|rm` tient une carte par fonctionnalité, d'« à valider » à « fait » (états `validate`,
   `ready`, `design`, `build`, `review`, `trial`, `done`, plus `dropped`, écartée et purgée après 30

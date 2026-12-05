@@ -3,6 +3,7 @@ package transcripts
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -16,6 +17,7 @@ const (
 	detailMax   = 4096 // octets
 	cutMark     = "…"
 	detailMark  = "… (tronqué)"
+	redactMax   = 16 * detailMax // octets masqués avant la coupe : une entrée géante ne coûte pas plus
 )
 
 // field est un argument d'outil ; l'ordre de l'entrée JSON est gardé.
@@ -45,15 +47,16 @@ func summarize(name string, input json.RawMessage) sessions.ToolCall {
 		return head + sep + v + end
 	}
 
-	call := sessions.ToolCall{Name: name, Detail: indented(input)}
+	call := sessions.ToolCall{Name: name, Detail: cutBytes(maskedInput(input), detailMax, detailMark)}
 	var summary string
 	switch name {
 	case "Bash":
+		command := str("command")
 		summary = firstLine(str("description"))
 		if summary == "" {
-			summary = str("command")
+			summary = command
 		}
-		call.Detail = cutBytes(str("command"), detailMax, detailMark)
+		call.Detail = maskedDetail(command)
 	case "Read", "Write", "Edit", "NotebookEdit":
 		summary = str("file_path")
 		if summary == "" {
@@ -82,7 +85,7 @@ func summarize(name string, input json.RawMessage) sessions.ToolCall {
 			}
 		}
 	}
-	call.Summary = cutRunes(firstLine(summary), summaryMax)
+	call.Summary = cutRunes(firstLine(redact(cutBytes(summary, redactMax, ""))), summaryMax)
 	return call
 }
 
@@ -133,12 +136,110 @@ func scalarArgs(fields []field) string {
 	return strings.Join(parts, " ")
 }
 
-func indented(input json.RawMessage) string {
-	var b bytes.Buffer
-	if len(input) == 0 || json.Indent(&b, input, "", "  ") != nil {
-		return cutBytes(string(input), detailMax, detailMark)
+// maskedDetail masque les identifiants avant de couper à detailMax : un jeton à cheval sur la
+// coupe ne reste pas à moitié visible.
+func maskedDetail(s string) string {
+	return cutBytes(redact(cutBytes(s, redactMax, "")), detailMax, detailMark)
+}
+
+// maskedInput rend l'entrée en JSON indenté, entière, dont chaque texte est masqué une fois
+// décodé (un guillemet y est écrit \" dans le JSON, ce que les expressions de redact ne lisent
+// pas) ; l'ordre des champs est gardé. La coupe vient après le masquage.
+func maskedInput(input json.RawMessage) string {
+	dec := json.NewDecoder(bytes.NewReader(input))
+	dec.UseNumber()
+	var compact bytes.Buffer
+	if len(input) == 0 || !maskValue(dec, &compact, "") || dec.More() {
+		return redact(cutBytes(string(input), redactMax, ""))
 	}
-	return cutBytes(b.String(), detailMax, detailMark)
+	var b bytes.Buffer
+	if json.Indent(&b, compact.Bytes(), "", "  ") != nil {
+		return redact(cutBytes(string(input), redactMax, ""))
+	}
+	return b.String()
+}
+
+// redactUnderKey masque un texte avec le nom de sa clé pour contexte : le secret peut n'être que
+// dans la valeur (`"password": "x"`). Sans clé, ou si le masquage touche à la clé, le texte seul.
+func redactUnderKey(key, value string) string {
+	if key == "" {
+		return redact(value)
+	}
+	prefix := key + ": "
+	if masked := redact(prefix + value); strings.HasPrefix(masked, prefix) {
+		return strings.TrimPrefix(masked, prefix)
+	}
+	return redact(value)
+}
+
+// maskValue recopie la prochaine valeur JSON de dec dans out, ses textes masqués ; faux si le JSON
+// est invalide.
+func maskValue(dec *json.Decoder, out *bytes.Buffer, key string) bool {
+	tok, err := dec.Token()
+	if err != nil {
+		return false
+	}
+	switch t := tok.(type) {
+	case json.Delim:
+		closing := byte('}')
+		if t == '[' {
+			closing = ']'
+		}
+		out.WriteByte(byte(t))
+		for first := true; dec.More(); first = false {
+			if !first {
+				out.WriteByte(',')
+			}
+			childKey := key
+			if t == '{' {
+				k, err := dec.Token()
+				if err != nil {
+					return false
+				}
+				childKey = k.(string)
+				writeJSONString(out, childKey)
+				out.WriteByte(':')
+			}
+			if !maskValue(dec, out, childKey) {
+				return false
+			}
+		}
+		if _, err := dec.Token(); err != nil {
+			return false
+		}
+		out.WriteByte(closing)
+	case string:
+		writeJSONString(out, redactUnderKey(key, cutBytes(t, redactMax, "")))
+	case json.Number:
+		out.WriteString(t.String())
+	case bool:
+		fmt.Fprint(out, t)
+	default:
+		out.WriteString("null")
+	}
+	return true
+}
+
+// writeJSONString écrit s en JSON sans échapper « < », « > », « & », U+2028 ni U+2029, comme
+// json.Indent le fait pour un texte qu'il recopie.
+func writeJSONString(out *bytes.Buffer, s string) {
+	out.WriteByte('"')
+	for _, part := range strings.SplitAfter(s, "\u2028") {
+		for i, sub := range strings.Split(part, "\u2029") {
+			if i > 0 {
+				out.WriteString("\u2029")
+			}
+			var b bytes.Buffer
+			enc := json.NewEncoder(&b)
+			enc.SetEscapeHTML(false)
+			enc.Encode(strings.TrimSuffix(sub, "\u2028")) //nolint:errcheck // un texte s'encode toujours
+			out.Write(b.Bytes()[1 : b.Len()-2])
+			if strings.HasSuffix(sub, "\u2028") {
+				out.WriteString("\u2028")
+			}
+		}
+	}
+	out.WriteByte('"')
 }
 
 // firstLine rend la première ligne non vide de s ; une fin de ligne est \r, \n, U+0085, U+2028
