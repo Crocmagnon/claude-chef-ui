@@ -534,6 +534,8 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .klist { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .kproj { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--faint); overflow-wrap: anywhere; }
 .ksub { margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: 12px; font-weight: 600; font-style: italic; color: var(--muted); }
+.k-fold { padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.k-fold:hover { color: var(--ink); }
 /* Une carte en attente ne se lance pas : elle s'efface un peu devant celles à lancer. */
 .kcard.waiting { opacity: 0.78; }
 .k-wait, .k-due { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
@@ -2321,12 +2323,54 @@ function itemCard(it) {
   return li;
 }
 
-// Les cartes d'un projet dans une colonne ; dans « Prêt », celles en attente, rangées après les
-// autres, sous l'intertitre « En attente ».
+// Le repli du sous-groupe « En attente », par colonne : replié par défaut. Tenu en mémoire, chargé
+// du navigateur et recopié dedans quand il l'accepte (navigation privée : pour cette page seulement).
+const WAITING_OPEN = "kanban_waiting_open";
+let waitingOpenState = null;
+function waitingOpen() {
+  if (waitingOpenState) return waitingOpenState;
+  let stored = {};
+  try {
+    stored = JSON.parse(localStorage.getItem(WAITING_OPEN) || "{}");
+  } catch {
+    // Valeur illisible ou stockage refusé : tout replié.
+  }
+  waitingOpenState = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+  return waitingOpenState;
+}
+function setWaitingOpen(state, open) {
+  waitingOpen()[state] = open;
+  try {
+    localStorage.setItem(WAITING_OPEN, JSON.stringify(waitingOpenState));
+  } catch {
+    // Stockage refusé : l'état en mémoire suffit à cette page.
+  }
+}
+
+// Les cartes d'un projet dans une colonne. Sauf dans « Fait », celles en attente forment en bas un
+// sous-groupe « En attente (N) » replié par défaut ; une carte en attente dont l'échéance est
+// atteinte n'y entre pas : elle passe en tête, avec son alerte.
 function cards(state, list) {
-  const out = list.map(itemCard);
-  const at = state === "ready" ? list.findIndex((it) => it.waiting) : -1;
-  if (at >= 0) out.splice(at, 0, el("li", "ksub", "En attente"));
+  if (state === "done") return list.map(itemCard);
+  const today = parisDay(new Date().toISOString());
+  const reached = (it) => it.waiting && it.due && it.due <= today;
+  const waiting = list.filter((it) => it.waiting && !reached(it));
+  const out = [...list.filter(reached), ...list.filter((it) => !it.waiting)].map(itemCard);
+  if (!waiting.length) return out;
+  const open = !!waitingOpen()[state];
+  const btn = el("button", "k-fold", "En attente (" + waiting.length + ") " + (open ? "▾" : "▸"));
+  btn.setAttribute("type", "button");
+  btn.setAttribute("aria-expanded", String(open));
+  // Le kanban reconstruit rend le focus au bouton (au clavier, il partirait sur la page).
+  btn.dataset.field = "fold:" + state + ":" + (list[0] ? list[0].project : "");
+  btn.addEventListener("click", () => {
+    setWaitingOpen(state, !open);
+    renderBacklog();
+  });
+  const sub = el("li", "ksub");
+  sub.append(btn);
+  out.push(sub);
+  if (open) out.push(...waiting.map(itemCard));
   return out;
 }
 
@@ -2414,7 +2458,7 @@ function renderBacklog() {
     items.map((it) => { const w = assigneeCard(it); return w && [w.role, w.state, w.now, w.nowAt]; }),
     items.map((it) => contradictions[it.id] || null),
     [...gestures.pending], [...gestures.errors], [...gestures.forms].map(([id, f]) => [id, f.kind]),
-    newProject.open,
+    newProject.open, waitingOpen(),
   ]);
   if (key === backlogKey) return;
   backlogKey = key;
@@ -2468,7 +2512,8 @@ function refocus(root, field, caret, view) {
   const target = find(root);
   if (!target) return;
   if (view && view.height) target.style.height = view.height;
-  target.focus();
+  // Sans défiler : un tableau reçu redessine pendant que Gabriel lit ailleurs dans la page.
+  target.focus({ preventScroll: true });
   if (caret && target.setSelectionRange) target.setSelectionRange(caret[0], caret[1]);
   if (view) target.scrollTop = view.scrollTop;
 }

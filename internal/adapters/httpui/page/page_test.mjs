@@ -44,7 +44,8 @@ class Node {
   get previousElementSibling() { const c = this.parentNode.children; return c[c.indexOf(this) - 1] ?? null; }
   remove() { for (const n of all) n.children = n.children.filter((c) => c !== this); }
   // Comme un navigateur, un élément désactivé ne prend pas le focus.
-  focus() { if (!this.disabled) doc.activeElement = this; }
+  // focusOptions : les options du dernier focus(), que le navigateur suivrait (preventScroll).
+  focus(o) { if (!this.disabled) { doc.activeElement = this; this.focusOptions = o; } }
   setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
   // Position à l'écran : rect, posé par le test (le faux DOM n'a pas de mise en page).
   getBoundingClientRect() { return this.rect ?? { top: 0, bottom: 0, height: 0 }; }
@@ -56,6 +57,7 @@ let doc;
 // page charge le script ; responses est la suite des réponses de /api/sessions (la dernière se répète),
 // usageResponse celle de /api/usage (204 par défaut).
 // narrow simule un écran étroit (matchMedia).
+// opts.refuseWrites : localStorage refuse d'écrire, comme en navigation privée sur Safari.
 // opts : storage et session sont le localStorage et le sessionStorage (objets simples, partageables
 // entre deux pages), pathname et search l'adresse de la page.
 function page(responses, hash = "", usageResponse = { status: 204, body: "" }, narrow = false, opts = {}) {
@@ -93,7 +95,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   const ctx = {
     document: doc,
     location: { hash, pathname: opts.pathname ?? "/", search: opts.search ?? "", assign: (u) => { assigned.push(u); } },
-    localStorage: store(storage),
+    localStorage: opts.refuseWrites ? { ...store(storage), setItem: () => { throw new Error("QuotaExceededError"); } } : store(storage),
     sessionStorage: store(session),
     navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
     window: { addEventListener() {}, matchMedia: () => ({ matches: narrow }) },
@@ -1998,8 +2000,8 @@ test("connexion : le marqueur anti-boucle expire au bout d'une minute", async ()
 const item = (id, state, extra = {}) => ({
   id, project: "web", title: "Carte " + id, state, rank: 1, prs: [], createdAt: "2026-12-05T08:00:00Z", stateAt: "2026-12-05T08:00:00Z", ...extra,
 });
-const backlogPage = (items, extra = {}, hash = "#backlog", narrow = false) => {
-  const p = page([ok("[]")], hash, undefined, narrow);
+const backlogPage = (items, extra = {}, hash = "#backlog", narrow = false, opts = {}) => {
+  const p = page([ok("[]")], hash, undefined, narrow, opts);
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "kobo", title: "Liseuse" }], items, ...extra }) });
   p.get("renderBoard")(NOW5);
   return p;
@@ -2687,7 +2689,8 @@ test("backlog : une carte datée entre deux cartes libres (À tester, par rang) 
 });
 
 test("backlog : l'intertitre « En attente » ne bouge pas ; la place sous la dernière carte libre", () => {
-  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("rw", "ready", { rank: 3, waiting: "x" })]);
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("rw", "ready", { rank: 3, waiting: "x" })],
+    {}, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}' } });
   cardOf(p, "r1").rect = { top: 0, bottom: 90, height: 90 };
   cardOf(p, "r2").rect = { top: 100, bottom: 190, height: 90 };
   const ul = cardOf(p, "r1").parentNode;
@@ -2804,7 +2807,9 @@ test("backlog : l'ordre d'une colonne est celui du Go (jeu d'essai commun avec c
   assert.deepEqual(full.sort(inColumn).map((it) => it.id), want);
 });
 
-test("backlog : dans À valider et Prêt, les datées d'abord par échéance, puis le rang ; dans Prêt, les cartes en attente sous « En attente »", () => {
+const fold = (col) => descendants(col, "k-fold")[0];
+
+test("backlog : dans À valider et Prêt, les datées d'abord par échéance, puis le rang ; les cartes en attente repliées en bas sous « En attente (N) »", () => {
   const p = backlogPage([
     item("w1", "ready", { rank: 1, waiting: "la X4 Pro" }), item("r1", "ready", { rank: 2 }),
     item("late", "ready", { rank: 3, due: "2099-12-10" }), item("soon", "ready", { rank: 4, due: "2099-12-07" }),
@@ -2813,16 +2818,81 @@ test("backlog : dans À valider et Prêt, les datées d'abord par échéance, pu
     item("b1", "build", { rank: 1 }), item("b2", "build", { rank: 2, due: "2099-12-01" }), item("rv", "review", { due: "2099-01-01" }),
   ]);
   const [validate, ready, doing] = columns(p);
-  assert.deepEqual(titlesIn(ready), ["Carte soon", "Carte late", "Carte r1", "Carte wd", "Carte w1"]);
-  assert.deepEqual(subsIn(ready), ["En attente"]);
-  // L'intertitre précède la première carte en attente.
-  const ul = descendants(ready, "klist")[0];
-  const at = ul.children.findIndex((c) => c.className === "ksub");
-  assert.equal(texts(descendants(ul.children[at + 1], "k-title"))[0], "Carte wd");
+  assert.deepEqual(titlesIn(ready), ["Carte soon", "Carte late", "Carte r1"]);
+  assert.deepEqual(subsIn(ready), ["En attente (2) ▸"]);
+  assert.equal(fold(ready).attrs["aria-expanded"], "false");
   assert.deepEqual(titlesIn(validate), ["Carte vd", "Carte v1"]);
   assert.deepEqual(subsIn(validate), []);
   // En cours : l'étape d'abord, puis l'ordre commun dans l'étape.
   assert.deepEqual(titlesIn(doing), ["Carte b2", "Carte b1", "Carte rv"]);
+});
+
+test("backlog : un clic déplie « En attente » ; le choix est gardé par colonne dans le navigateur", () => {
+  const items = [
+    item("r1", "ready", { rank: 1 }), item("w1", "ready", { rank: 2, waiting: "x" }), item("wd", "ready", { rank: 3, waiting: "y", due: "2099-12-01" }),
+    item("v1", "validate", { rank: 1 }), item("vw", "validate", { rank: 2, waiting: "z" }),
+  ];
+  const p = backlogPage(items);
+  fold(columns(p)[1]).listeners.click();
+  const ready = columns(p)[1];
+  assert.deepEqual(titlesIn(ready), ["Carte r1", "Carte wd", "Carte w1"]);
+  assert.deepEqual(subsIn(ready), ["En attente (2) ▾"]);
+  assert.equal(fold(ready).attrs["aria-expanded"], "true");
+  // L'intertitre précède les cartes en attente.
+  const ul = descendants(ready, "klist")[0];
+  const at = ul.children.findIndex((c) => c.className === "ksub");
+  assert.equal(texts(descendants(ul.children[at + 1], "k-title"))[0], "Carte wd");
+  // « À valider » reste repliée : le choix est par colonne.
+  assert.deepEqual(titlesIn(columns(p)[0]), ["Carte v1"]);
+  // Une autre page du même navigateur retrouve « Prêt » dépliée ; un second clic la replie.
+  const again = backlogPage(items, {}, "#backlog", false, { storage: p.storage });
+  assert.deepEqual(titlesIn(columns(again)[1]), ["Carte r1", "Carte wd", "Carte w1"]);
+  fold(columns(again)[1]).listeners.click();
+  assert.deepEqual(titlesIn(columns(again)[1]), ["Carte r1"]);
+  assert.deepEqual(subsIn(columns(again)[1]), ["En attente (2) ▸"]);
+});
+
+test("backlog : stockage refusé ou illisible, « En attente » se déplie quand même", () => {
+  const items = [item("r1", "ready", { rank: 1 }), item("w1", "ready", { rank: 2, waiting: "x" })];
+  for (const opts of [{ refuseWrites: true }, { storage: { kanban_waiting_open: '"x"' } }, { storage: { kanban_waiting_open: "5" } }, { storage: { kanban_waiting_open: "null" } }]) {
+    const p = backlogPage(items, {}, "#backlog", false, opts);
+    assert.deepEqual(titlesIn(columns(p)[1]), ["Carte r1"], JSON.stringify(opts));
+    fold(columns(p)[1]).listeners.click();
+    assert.deepEqual(titlesIn(columns(p)[1]), ["Carte r1", "Carte w1"], JSON.stringify(opts));
+    fold(columns(p)[1]).listeners.click();
+    assert.deepEqual(titlesIn(columns(p)[1]), ["Carte r1"], JSON.stringify(opts));
+  }
+});
+
+test("backlog : après un clic sur « En attente », le focus reste sur le bouton", () => {
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("w1", "ready", { rank: 2, waiting: "x" })]);
+  const b = fold(columns(p)[1]);
+  b.focus();
+  b.listeners.click();
+  const again = fold(columns(p)[1]);
+  assert.notEqual(again, b);
+  assert.equal(p.doc.activeElement, again);
+  // Rendu au bouton sans faire défiler la page vers lui : Gabriel a pu défiler ailleurs avant qu'un
+  // tableau reçu redessine le kanban.
+  assert.deepEqual(plain(again.focusOptions ?? null), { preventScroll: true });
+});
+
+test("backlog : une carte en attente à l'échéance atteinte n'est pas repliée, elle reste en tête avec son alerte", () => {
+  const p = backlogPage([
+    item("r1", "ready", { rank: 1 }), item("w1", "ready", { rank: 2, waiting: "x" }),
+    item("wr", "ready", { rank: 3, waiting: "NixOS 26.11", due: "2026-01-02" }),
+    item("t1", "trial", { rank: 1, assignee: "w" }), item("tw", "trial", { rank: 2, assignee: "w", waiting: "x" }),
+    item("f", "done", { waiting: "x" }),
+  ]);
+  const [, ready, , trial, done] = columns(p);
+  assert.deepEqual(titlesIn(ready), ["Carte wr", "Carte r1"]);
+  assert.deepEqual(subsIn(ready), ["En attente (1) ▸"]);
+  assert.deepEqual(texts(descendants(cardOf(p, "wr"), "k-due")), ["Échéance atteinte 02/01"]);
+  // « À tester » replie aussi ; « Fait » non.
+  assert.deepEqual(titlesIn(trial), ["Carte t1"]);
+  assert.deepEqual(subsIn(trial), ["En attente (1) ▸"]);
+  assert.deepEqual(titlesIn(done), ["Carte f"]);
+  assert.deepEqual(subsIn(done), []);
 });
 
 test("backlog : « Tous les projets » met « En attente » une fois par projet ; sans carte en attente, pas d'intertitre", () => {
@@ -2830,14 +2900,14 @@ test("backlog : « Tous les projets » met « En attente » une fois par projet 
     item("a", "ready"), item("aw", "ready", { rank: 2, waiting: "x" }),
     item("k", "ready", { project: "kobo" }), item("kw", "ready", { project: "kobo", rank: 2, waiting: "y" }),
   ]);
-  assert.deepEqual(subsIn(columns(p)[1]), ["En attente", "En attente"]);
+  assert.deepEqual(subsIn(columns(p)[1]), ["En attente (1) ▸", "En attente (1) ▸"]);
   assert.deepEqual(subsIn(columns(backlogPage([item("a", "ready")]))[1]), []);
 });
 
 test("backlog : la carte montre son attente et son échéance, en alerte une fois atteinte", () => {
   const p = backlogPage([
     item("w", "ready", { waiting: "réception de la X4 Pro", due: "2099-12-07" }), item("old", "ready", { due: "2026-01-02" }), item("n", "ready"),
-  ]);
+  ], {}, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}' } });
   assert.deepEqual(texts(descendants(cardOf(p, "w"), "k-wait")), ["En attente : réception de la X4 Pro"]);
   const due = (id) => descendants(cardOf(p, id), "due");
   assert.deepEqual(texts(due("w")), ["07/12"]);
@@ -2861,7 +2931,7 @@ test("backlog : la poignée seulement sur les cartes sans échéance ni attente,
     item("v2", "validate", { rank: 3 }), item("v3", "validate", { rank: 4 }),
     item("r1", "ready", { rank: 1 }), item("rw", "ready", { rank: 2, waiting: "x" }),
     item("t1", "trial", { rank: 1, assignee: "w" }), item("td", "trial", { rank: 2, assignee: "w", due: "2099-12-07" }),
-  ]);
+  ], {}, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}' } });
   for (const id of ["v1", "v2", "v3"]) assert.ok(grip(p, id), id);
   // Une datée ou en attente n'a pas de poignée ; une carte libre seule de sa colonne non plus.
   for (const id of ["vd", "r1", "rw", "t1", "td"]) assert.equal(grip(p, id), undefined, id);
@@ -2918,7 +2988,7 @@ test("backlog : ↑ et ↓ seulement sur une carte prête sans échéance ni att
   const p = backlogPage([
     item("r1", "ready", { rank: 1 }), item("d", "ready", { rank: 2, due: "2099-12-07" }), item("r2", "ready", { rank: 3 }),
     item("w", "ready", { rank: 4, waiting: "x" }), item("r3", "ready", { rank: 6 }),
-  ]);
+  ], {}, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}' } });
   assert.deepEqual(actsOf(cardOf(p, "d")), ["Reprendre"]);
   assert.deepEqual(actsOf(cardOf(p, "w")), ["Reprendre"]);
   assert.deepEqual(actsOf(cardOf(p, "r1")), ["↓", "Reprendre"]);
