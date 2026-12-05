@@ -1,7 +1,10 @@
 # Cartes en attente et échéances, fin de « Plus tard »
 
-État : plan du 05/12 (session `cartes-attente`, carte `chef-cartes-attente-echeance`). Part du
-backlog par projet (`docs/plans/2026-12-05-backlog.md` : modèle des cartes, migration précédente).
+État : plan du 05/12 (session `cartes-attente`, carte `chef-cartes-attente-echeance`), relu
+(relecture indépendante intégrée). Part du backlog par projet (`docs/plans/2026-12-05-backlog.md` :
+modèle des cartes, migration précédente).
+
+**Avancement** : tâche 1 en relecture, #113 (branche `cartes-attente-champs`).
 
 ## Décision de Gabriel (05/12, relayée par le chef comme décidée)
 
@@ -11,14 +14,20 @@ une carte en attente ne passe pas pour du travail à lancer, ni dans la page ni 
 démarre les cartes prêtes. Les entrées « Plus tard » restantes deviennent des cartes, puis la
 collection `later` disparaît : CLI, base, page.
 
+Cette décision remplace, pour « Plus tard », la décision 2 et le choix 6A du backlog : les
+engagements datés ou à déclencheur extérieur, le ménage et les tâches de poste maison, srv-1 et
+YNAB, qui y restaient, deviennent eux aussi des cartes. L'avancement des projets concernés compte
+ces cartes (liseuses 0/1 → 0/3, dotfiles 0/3 → 0/5, poste-maison 0/2 → 0/3, srv-1 0/1 → 0/2 au
+relevé du 05/12).
+
 ## Le modèle
 
 Deux champs de plus sur `Item`, sans changer les états ni les transitions :
 
 | Champ | Type | Règle |
 |---|---|---|
-| `Waiting` | texte d'une ligne, vide | la condition attendue, écrite pour suivre « en attente de » : « réception de la X4 Pro » |
-| `Due` | `Due` (`AAAA-MM-JJ`), vide | l'échéance, le type de `later` repris tel quel |
+| `Waiting` | texte d'une ligne, vide | la condition attendue, un groupe nominal que la page affiche après « En attente : » (« réception de la X4 Pro ») |
+| `Due` | `Due` (`AAAA-MM-JJ`), vide | l'échéance : une date limite, qui ne bloque rien ; le type de `later` repris tel quel |
 
 - Écrits par `item add` et `item set` (`--waiting …`, `--due AAAA-MM-JJ` ; une valeur vide les
   vide), par le chef ou une session, comme le titre et le texte ; ni l'un ni l'autre ne change
@@ -26,20 +35,33 @@ Deux champs de plus sur `Item`, sans changer les états ni les transitions :
 - **Garde** : le domaine refuse de sortir de `ready` vers `design` ou `build` une carte en attente,
   avec un message qui dit de lever l'attente d'abord (`item set <id> --waiting "" --as …`). Comme
   les autres règles des cartes, c'est une garde contre l'oubli.
-- L'échéance seule ne bloque rien : une carte datée sans attente se lance normalement.
-- `list items` : le texte montre `due` et `waiting` ; le JSON les porte. Le filtre `--today`
-  s'étend aux cartes : celles dont l'échéance est atteinte (`due` ≤ aujourd'hui), ni `done` ni
-  `dropped`. C'est ce que le chef relit pour ses rappels, à la place de `list later`.
-- `chef-board import` connaît les deux champs (chemin de la migration).
+- L'échéance seule ne bloque rien : une carte datée sans attente se lance normalement. Une carte
+  qui ne doit pas partir avant une date le dit par son attente (« lundi 7/12 »), en plus de son
+  échéance.
+- **Un seul ordre** dans une colonne, pour la page et pour le chef (`board.CompareItemsInColumn`) :
+  les cartes à lancer avant celles en attente ; dans chaque groupe, les datées d'abord, par
+  échéance, puis les autres par rang. `list items` (texte et JSON) suit cet ordre : la première
+  carte de `list items --state ready` est la première à lancer, comme sur la page.
+- `list items` : le texte montre `due` et `waiting` ; le JSON les porte. Nouveau filtre
+  **`--due`** (`list items` seulement) : les cartes dont l'échéance est atteinte (`due` ≤
+  aujourd'hui à Paris), ni `done` ni `dropped`. C'est ce que le chef relit pour ses rappels, à la
+  place de `list later`. `--today` garde son sens (`list done`).
+- `chef-board import` et `/api/board` portent les deux champs.
 
 ## La page
 
 - **Kanban** : sur la carte, une pastille d'échéance (comme celle de « Plus tard » aujourd'hui,
-  en alerte une fois atteinte) et la ligne « en attente de … ». Dans chaque colonne, les cartes
-  datées d'abord, par échéance, puis les autres dans l'ordre du rang. Dans « Prêt », les cartes en
-  attente passent sous un intertitre « En attente », après celles à lancer : la première carte de
-  « Prêt » (montrée par le bloc Projets) est la première à lancer. Les boutons ↑ et ↓ ne s'affichent
-  pas sur une carte datée (l'échéance fixe sa place) ni en attente.
+  en alerte une fois atteinte ; la clé de rendu du kanban inclut la date du jour, pour qu'une
+  échéance atteinte à minuit passe en alerte sans attendre un changement du tableau) et la ligne
+  « En attente : … ». « À valider » et « Prêt » suivent l'ordre commun ci-dessus ; « En cours »
+  garde son tri par étape, et cet ordre à l'intérieur de chaque étape ; « À tester » et « Fait »
+  ne changent pas. Dans « Prêt », les cartes en attente passent sous un intertitre « En attente »,
+  après celles à lancer, une fois par projet (vue « Tous les projets » comprise) : la première carte
+  de « Prêt », que le bloc Projets montre (« Ensuite : »), est la première à lancer.
+- **↑ et ↓** ne s'affichent que sur une carte prête sans échéance ni attente, et la déplacent
+  parmi ces seules cartes : le geste envoie le rang de la carte voisine visible (au-dessus ou
+  au-dessous), que `RankItem` prend comme position dans toute la colonne ; les cartes datées ou en
+  attente, placées par l'ordre commun, n'en changent pas de place.
 - **Tableau** : le bloc « Plus tard » disparaît avec la collection. Ce qui le remplace est la
   question ouverte ci-dessous.
 - La page n'écrit ni l'attente ni l'échéance (non-objectif) : Gabriel dit au chef qu'une attente
@@ -47,19 +69,20 @@ Deux champs de plus sur `Item`, sans changer les états ni les transitions :
 
 ## La migration
 
-Relevé du 05/12 à 19 h : 6 entrées « Plus tard », toutes des engagements, dont les projets
-existent tous. Règle de la migration précédente (choix 5A) : un engagement devient une carte
-`ready` ; son déclencheur passe dans `Waiting`, sa date dans `Due`, son texte et son `when`
-dans le texte de la carte.
+Relevé du 05/12 à 19 h : 6 entrées « Plus tard », toutes des engagements ; leurs projets existent
+tous, sous un autre libellé pour l'un (`powerdevil-684` dit « poste maison », le projet est
+`poste-maison` : le fichier d'import porte l'id). Règle de la migration précédente (choix 5A) :
+un engagement devient une carte `ready` ; son déclencheur passe dans `Waiting`, sa date dans
+`Due`, son texte et son `when` dans le texte de la carte.
 
 | Entrée | Carte | Attente | Échéance |
 |---|---|---|---|
-| `colour-crash` | `liseuses-colour-crash` Diagnostic du crash de la Colour | la prochaine occurrence du crash | — |
-| `x4pro-procedure` | `liseuses-x4pro-installation` Procédure d'installation X4 Pro | la réception de la X4 Pro | — |
-| `nixos-2611-upgrade` | `srv-1-nixos-2611` Monter srv-1 en NixOS 26.11 | — | 2026-12-07 (relance ; montée du 11 au 20/12, dans le texte) |
-| `powerdevil-684` | `poste-maison-powerdevil-684` PowerDevil 6.8.4 : vérifier le correctif et retirer le debug | l'arrivée de powerdevil 6.8.4 | — |
-| `rtk-autres-machines` | `dotfiles-rtk-autres-machines` Retirer rtk des trois autres machines | une session sur chacune des trois autres machines | — |
-| `dashboard-rm-autres-machines` | `dotfiles-dashboard-autres-machines` Retrait de dashboard.html sur les trois autres machines | un passage sur chacune des trois autres machines | — |
+| `colour-crash` | `liseuses-colour-crash` Diagnostic du crash de la Colour | prochaine occurrence du crash | — |
+| `x4pro-procedure` | `liseuses-x4pro-installation` Procédure d'installation X4 Pro | réception de la X4 Pro | — |
+| `nixos-2611-upgrade` | `srv-1-nixos-2611` Monter srv-1 en NixOS 26.11 | lundi 7/12 (relance de Gabriel) | 2026-12-07 (montée du 11 au 20/12, au plus tard le 31/12, dans le texte) |
+| `powerdevil-684` | `poste-maison-powerdevil-684` PowerDevil 6.8.4 : vérifier le correctif et retirer le debug | arrivée de powerdevil 6.8.4 | — |
+| `rtk-autres-machines` | `dotfiles-rtk-autres-machines` Retirer rtk des trois autres machines | prochaine session sur chacune des trois autres machines | — |
+| `dashboard-rm-autres-machines` | `dotfiles-dashboard-autres-machines` Retrait de dashboard.html sur les trois autres machines | prochain passage sur chacune des trois autres machines | — |
 
 La table est relevée à nouveau le jour de la bascule : une entrée ajoutée d'ici là y entre selon
 la même règle (une idée en `validate`).
@@ -68,18 +91,24 @@ la même règle (une idée en `validate`).
 `2026-12-05-backlog-migration.sh`), **sur l'accord de Gabriel dans cette session** : sauvegarde
 de la base à côté d'elle (`sqlite3 .backup`, en 600), import des cartes, contrôle du compte
 (cartes après = avant + importées, sinon arrêt avant tout retrait), puis retrait des entrées
-migrées. Rejouée d'abord sur une copie de la vraie base. Elle passe après le déploiement de la
-tâche 1 (l'import doit connaître les champs).
+migrées. Rejouée d'abord sur une copie de la vraie base. Elle passe après le déploiement des
+tâches 1 et 2 : l'import doit connaître les champs, et la page doit montrer l'attente, sans quoi
+cinq cartes prêtes en attente s'y afficheraient comme du travail à lancer.
 
 ## Retrait de « Plus tard »
 
 - CLI : `later add|edit|rm` répondent par un message qui renvoie à `item` ; `list later` et
   `get later` disparaissent ; l'import refuse une clé `later` non vide.
 - Base : une migration SQL supprime la table `later`, refusée tant qu'il reste une entrée (garde
-  comme celle de `project_steps`, pour ne rien perdre).
+  comme celle de `project_steps`, pour ne rien perdre), avec un message qui renvoie au script de
+  bascule et à la version de `chef-board` qui sait l'appliquer. La base du tableau vit sur cette
+  machine seule (les autres machines n'ont que la CLI, sans base remplie) : à vérifier avant la
+  tâche 4.
 - Domaine : `LaterItem`, `LaterKind` et le service correspondant retirés ; `/api/board` ne porte
   plus `later` ; la page retire le bloc et son code.
-- Se déploie après la bascule, comme #106 après la migration des étapes.
+- Se déploie après la bascule, comme #106 après la migration des étapes. Entre la bascule et ce
+  déploiement, le bloc « Plus tard » de la page dit « Rien de prévu » : les échéances ne se voient
+  que dans le backlog. Écart court accepté ; la tâche 4 suit la bascule de près.
 
 ## Chef et sessions (`chef.md`, dotfiles)
 
@@ -87,13 +116,17 @@ Après la PR de `role-worker`, qui réécrit `chef.md` en ce moment : soit décr
 chef, soit une PR dotfiles ouverte sur la sienne une fois fusionnée. Gabriel fusionne. Le
 changement :
 
-- Retirer la puce `later` et `later` des listes (`rm`, sauvegarde `BOARD.md`, import).
+- Retirer la puce `later` et `later` des listes (`rm`, sauvegarde `BOARD.md`).
+- Réécrire les étapes d'import de l'ancienne page (`## Page`), où Engagements et Idées vont dans
+  `later` : ils deviennent des cartes (`ready` avec `--waiting`/`--due` pour un engagement,
+  `validate` pour une idée).
 - Dans la puce `items` : un engagement à déclencheur extérieur ou daté est une carte avec
   `--waiting` et/ou `--due` ; le ménage et les tâches hors fonctionnalité aussi (projets
   `poste-maison`, `srv-1`, `ynab`, `memo`…).
-- Le chef ne lance pas une carte en attente ; quand Gabriel ou un fait lève l'attente,
-  `item set <id> --waiting "" --as chef`. À chaque passe, `list items --today --json` pour les
-  échéances atteintes, à la place de `list later`.
+- Le chef prend la première carte de `list items --state ready --json` sans `waiting` (l'ordre est
+  celui de la page) ; il ne lance pas une carte en attente (le domaine le refuse) ; quand Gabriel
+  ou un fait lève l'attente, `item set <id> --waiting "" --as chef`. À chaque passe,
+  `list items --due --json` pour les échéances atteintes, à la place de `list later`.
 
 ## Non-objectifs
 
@@ -106,14 +139,15 @@ changement :
 Chaque tâche : une branche, une PR en brouillon, tests d'abord, relecture indépendante, fusion par
 le chef, redéploiement local.
 
-1. **Domaine, base, CLI** : champs, migration SQL (colonnes), garde `ready` → lancement, `item
-   add|set --waiting|--due`, `list items --today`, import.
-2. **Page** : pastilles, tri, intertitre « En attente » dans « Prêt », ↑↓ masqués, bloc Projets ;
-   `page_test.mjs` et captures 390 et 1280 px, clair et sombre. Diff étroit (la session
-   `kanban-gestes` change la même vue en parallèle : rebase).
-3. **Bascule** des 6 entrées (script, accord de Gabriel). Après le déploiement de 1.
+1. **Domaine, base, CLI, API** : champs, migration SQL (colonnes), garde `ready` → lancement,
+   ordre commun, `item add|set --waiting|--due`, `list items --due`, import, `/api/board`,
+   CHANGELOG. **#113**.
+2. **Page** : pastilles, ordre commun, intertitre « En attente » dans « Prêt », ↑↓, bloc
+   Projets, clé de rendu datée ; `page_test.mjs` et captures 390 et 1280 px, clair et sombre ;
+   CHANGELOG. Diff étroit (la session `kanban-gestes` change la même vue en parallèle : rebase).
+3. **Bascule** des 6 entrées (script, accord de Gabriel). Après le déploiement de 1 et 2.
 4. **Retrait de `later`** : CLI, domaine, migration SQL, page, et le remplaçant du bloc du tableau
-   selon la réponse de Gabriel. Déployé après 3.
+   selon la réponse de Gabriel ; CHANGELOG. Déployé après 3.
 5. **`chef.md`** (dotfiles), après la PR de `role-worker`.
 
 ## Accords de Gabriel à donner dans cette session
