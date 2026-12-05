@@ -16,8 +16,10 @@ trap 'rm -rf "$work"' EXIT
 
 # Après la tâche 4a, later n'existe plus : rien à faire, et surtout pas de sauvegarde inutile.
 if ! cb list later --json >"$work/later.json"; then
-	echo "chef-board list later refusé (voir ci-dessus) ; si later est retiré (tâche 4a)," \
-		"la bascule est sans objet." >&2
+	echo "chef-board list later refusé (voir ci-dessus). Base déjà sans later (tâche 4a) :" \
+		"la bascule est sans objet. Base qui refuse sa migration ou « later est retiré » :" \
+		"ce chef-board est trop récent, installe celui d'avant le retrait" \
+		"(go install github.com/Crocmagnon/claude-chef-ui/cmd/chef-board@e1b03c7) et relance." >&2
 	exit 1
 fi
 

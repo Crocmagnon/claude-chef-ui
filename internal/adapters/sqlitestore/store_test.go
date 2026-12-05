@@ -963,8 +963,8 @@ func TestMigrateV8RefusesWhileLaterRemains(t *testing.T) {
 	if err == nil {
 		t.Fatal("base avec une entrée later migrée sans erreur")
 	}
-	for _, want := range []string{"version 9 refusée", "1 entrées « Plus tard » restent",
-		"docs/plans/2026-12-05-cartes-attente-migration.sh"} {
+	for _, want := range []string{"version 9 refusée", "entrées restantes dans « Plus tard » : 1",
+		"docs/plans/2026-12-05-cartes-attente-migration.sh", "cmd/chef-board@e1b03c7"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("erreur %q sans %q", err, want)
 		}
@@ -980,5 +980,31 @@ func TestMigrateV8RefusesWhileLaterRemains(t *testing.T) {
 	var n int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM later`).Scan(&n); err != nil || n != 1 {
 		t.Errorf("entrées restantes : %d, %v ; want 1", n, err)
+	}
+}
+
+// Une base plus ancienne passe la migration 8 puis bute sur la garde 9 : la transaction entière
+// est annulée, la base reste dans sa version.
+func TestMigrateV7RefusesWhileLaterRemains(t *testing.T) {
+	path := tempPath(t)
+	writeOldBase(t, path, 7, func(tx board.Tx) error {
+		_, err := tx.(txn).tx.Exec(`INSERT INTO later (id, kind, title, text, "when", due, project, created_at, updated_at)
+			VALUES ('l1', 'idea', 'Idée', '', '', '', '', '2026-12-05T10:00:00Z', '2026-12-05T10:00:00Z')`)
+		return err
+	})
+	if _, err := Open(path); err == nil || !strings.Contains(err.Error(), "version 9 refusée") {
+		t.Fatalf("erreur %v, want le refus de la version 9", err)
+	}
+	s, err := connect(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if v, err := readVersion(context.Background(), s.db); err != nil || v != 7 {
+		t.Errorf("version %d, %v ; want 7", v, err)
+	}
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('items') WHERE name = 'waiting'`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("colonne waiting : %d, %v ; want la migration 8 annulée", n, err)
 	}
 }

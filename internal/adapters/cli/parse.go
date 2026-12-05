@@ -15,7 +15,7 @@ import (
 // Command est une ligne de commande lue et vérifiée dans sa forme ; les valeurs, elles, sont
 // validées par le domaine.
 type Command struct {
-	// Object : point, session, resource, later, note, done, rule, project, friction, item, chef,
+	// Object : point, session, resource, note, done, rule, project, friction, item, chef,
 	// list, get ou import. Verb a deux mots pour les PR d'une carte : "pr add".
 	Object, Verb string
 	ID           string

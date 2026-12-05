@@ -288,13 +288,12 @@ implémentation), pas pour un blocage.
      de geler les écritures dans `later` pendant la minute du lancement (le contrôle
      `fromUpdatedAt` précède `later rm` de quelques secondes). Si le script s'arrête sur une entrée
      changée, mettre la table à jour (même règle) par une petite PR.
-  3. 4a (retrait de `later`) : worktree `~/.claude/jobs/0020f407/tmp/retrait`, branche
-     `cartes-attente-retrait` créée depuis main (`e1b03c7`), rien d'écrit encore à part cette
-     passation. `later` apparaît ~155 fois : `internal/adapters/cli/{import,parse,run}.go`,
-     `httpui/board.go`, `page/index.html` (bloc « Plus tard », `laterGroup`, `dueChip` à garder
-     pour les cartes), `sqlitestore/{schema,store}.go`, `domain/board/{ports,service,types}.go`.
-     Déploiement : accord de Gabriel dans la session, et `chef-board list later` vide avec
-     l'ancien binaire avant (section Déploiement).
+  3. 4a (retrait de `later`) : **écrite**, PR #118 (brouillon, relue), branche
+     `cartes-attente-retrait`, worktree `.claude/worktrees/cartes-attente-retrait` (session
+     `808be2f6`). À rebaser sur main après la fusion de #116 (conflits attendus : page, tests de
+     la page, CHANGELOG, ce plan). Ne pas fusionner avant la bascule. Déploiement : accord de
+     Gabriel dans la session, et `chef-board list later` vide avec l'ancien binaire avant (section
+     Déploiement).
   4. 4b selon la réponse au point tableau ; 5 (`chef.md`) après dotfiles #35 (`role-worker`).
 - **Captures** (recette qui marche) : `~/.claude/jobs/0020f407/tmp/cap.sh` construit les binaires
   de la branche et une copie de la base avec les cartes d'essai, puis serveur
