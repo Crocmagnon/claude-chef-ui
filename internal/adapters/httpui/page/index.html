@@ -870,11 +870,16 @@ function parisInstant(y, m, d, h) {
 // Le jour civil de Paris [année, mois, jour] qui contient le plus d'heures travaillées dans la
 // fenêtre [from, to[ ; à égalité, celui où elle finit.
 function workedDay(from, to) {
+  const first = parisParts(from);
+  const last = parisParts(to - 1);
+  const lastDay = Date.UTC(+last.year, +last.month - 1, +last.day);
   let best = null;
-  let bestMs = -1;
-  for (const t of [from, to - 1]) {
-    const p = parisParts(t);
-    const [y, m, d] = [+p.year, +p.month, +p.day];
+  let bestMs = -Infinity;
+  // Tous les jours civils touchés : un cran de 24 h en touche trois la nuit d'un changement d'heure.
+  for (let k = 0; ; k++) {
+    const day = new Date(Date.UTC(+first.year, +first.month - 1, +first.day + k));
+    if (day.getTime() > lastDay) break;
+    const [y, m, d] = [day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate()];
     const ms = Math.min(to, parisInstant(y, m, d, WORK_END)) - Math.max(from, parisInstant(y, m, d, WORK_START));
     if (ms >= bestMs) [best, bestMs] = [[y, m, d], ms];
   }

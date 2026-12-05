@@ -1934,6 +1934,17 @@ test("quotas : la légende suit le passage à l'heure d'été (dimanche 29 mars 
   assert.deepEqual(cells.map((c) => c.textContent), ["dim. 22", "lun. 23", "mar. 24", "mer. 25", "jeu. 26", "ven. 27", "sam. 28"]);
 });
 
+test("quotas : un cran qui enjambe trois jours civils (nuit du changement d'heure, remise à zéro à 0 h 30) reçoit un nom", () => {
+  const p = usageFns();
+  const now = Date.parse("2027-03-24T10:00:00Z");
+  // Remise à zéro le 1er avril à 0 h 30 (22:30Z la veille) : le cran de samedi 27 mars 23 h 30 à
+  // lundi 29 à 0 h 30 touche trois jours, et celui du milieu (dimanche 28) en est le nom.
+  p.get("renderUsage")({ fiveHour: null, sevenDay: { usedPercent: 5, resetsAt: "2027-03-31T22:30:00Z" }, writtenAt: "2027-03-24T09:59:00Z" }, now);
+  const week = p.byId["usage-bars"].children[0];
+  const cells = week.children.find((c) => c.className === "week-days").children;
+  assert.deepEqual(cells.map((c) => c.textContent), ["jeu. 25", "ven. 26", "sam. 27", "dim. 28", "lun. 29", "mar. 30", "mer. 31"]);
+});
+
 test("quotas : bornes de la semaine, jour 1/7 au-delà de 7 jours, jour 7/7 juste avant la remise à zéro", () => {
   const p = usageFns();
   const week = (resetsAt) => {
