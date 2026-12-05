@@ -2,15 +2,37 @@
 
 Petit serveur web local qui liste les sessions Claude Code (`claude agents --json --all`) et
 affiche leur transcript en direct, ainsi que le tableau de bord de la session chef (base SQLite
-locale écrite par `chef-board`). Il n'écoute que sur un socket Unix (mode `0600`) ; un reverse
-proxy (Caddy) porte TLS et authentification.
+locale écrite par `chef-board`). Un seul binaire : il écoute sur un port TCP, sert en HTTPS avec un
+certificat auto-signé et vérifie lui-même un mot de passe (basic auth).
 
 ## Construire et lancer
 
 ```sh
 go build -o claude-chef-ui ./cmd/claude-chef-ui
-./claude-chef-ui -socket "$XDG_RUNTIME_DIR/claude-chef-ui/ui.sock"
+CLAUDE_CHEF_UI_HASH='$2a$14$…' ./claude-chef-ui            # https://localhost:8743
+CLAUDE_CHEF_UI_HASH='$2a$14$…' ./claude-chef-ui -listen 192.168.1.5:8743
 ```
+
+- `-listen` : adresse TCP (défaut `127.0.0.1:8743` ; au bureau, l'adresse du port NATé).
+- `CLAUDE_CHEF_UI_HASH` : hash bcrypt du mot de passe, obligatoire (le serveur refuse de démarrer
+  sans). L'utilisateur est `gabriel`. Un hash : `caddy hash-password` ou `htpasswd -nbBC 14 x
+  <mot de passe>` (la partie après `x:`).
+- `-max-auth-failures` : mots de passe refusés par minute (global, défaut 10) avant de répondre
+  429 avec `Retry-After`. Une requête sans en-tête `Authorization` ne compte pas ; le couple déjà
+  accepté passe même pendant un blocage.
+- Certificat : créé au premier démarrage dans `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/tls/`
+  (`cert.pem`, `key.pem`, dossier `0700`), noms `localhost`, `127.0.0.1`, `::1`, le nom de la
+  machine et l'hôte de `-listen`. Réutilisé d'un démarrage à l'autre (l'exception acceptée dans le
+  navigateur tient), refait s'il manque, si les noms changent ou à 30 jours de l'expiration
+  (825 jours de validité) ; le navigateur demande alors une nouvelle exception.
+- Journal d'accès sur la sortie d'erreur : une ligne par requête (méthode, chemin, statut, durée,
+  adresse, hôte), une ligne « flux ouvert » à l'ouverture d'un flux SSE ou d'un WebSocket ; jamais
+  l'en-tête `Authorization` ni le mot de passe.
+- Depuis le tailnet : `tailscale serve --https=443 https+insecure://localhost:8743`. `serve`
+  garde l'hôte `<machine>.<tailnet>.ts.net` de la requête, que le serveur accepte (il refuse
+  seulement une `Origin` d'un autre hôte que `Host`).
+- `-socket <chemin>` (déprécié, retiré à la version suivante) : socket Unix sans TLS ni mot de
+  passe, derrière un proxy ; incompatible avec `-listen`.
 
 ## Tableau du chef
 

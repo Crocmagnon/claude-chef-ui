@@ -1,0 +1,116 @@
+package httpui
+
+import (
+	"crypto/tls"
+	"crypto/x509"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+)
+
+func TestCertCreatedReusedAndRenewed(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "tls")
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	names := CertNames("127.0.0.1:8743", "desktop-gab")
+
+	c, err := NewCertStore(dir, names, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _ := c.GetCertificate(nil)
+	leaf := first.Leaf
+	if leaf.IsCA || !slices.Contains(leaf.ExtKeyUsage, x509.ExtKeyUsageServerAuth) {
+		t.Fatalf("IsCA %v, usages %v", leaf.IsCA, leaf.ExtKeyUsage)
+	}
+	if got := leaf.NotAfter.Sub(now); got > 825*24*time.Hour {
+		t.Fatalf("validité %v au-delà de 825 jours", got)
+	}
+	if !slices.Contains(leaf.DNSNames, "localhost") || !slices.Contains(leaf.DNSNames, "desktop-gab") || len(leaf.IPAddresses) != 2 {
+		t.Fatalf("noms : %v %v", leaf.DNSNames, leaf.IPAddresses)
+	}
+	if err := leaf.VerifyHostname("localhost"); err != nil {
+		t.Fatal(err)
+	}
+	assertMode(t, dir, 0o700)
+	assertMode(t, filepath.Join(dir, "key.pem"), 0o600)
+
+	// Redémarrage : le même certificat, pour que l'exception du navigateur tienne.
+	c2, err := NewCertStore(dir, names, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := c2.GetCertificate(nil); again.Leaf.SerialNumber.Cmp(leaf.SerialNumber) != 0 {
+		t.Fatal("certificat régénéré sans raison")
+	}
+
+	// Noms changés (autre adresse d'écoute) : nouveau certificat.
+	c3, err := NewCertStore(dir, CertNames("192.168.1.5:8743", "desktop-gab"), clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed, _ := c3.GetCertificate(nil)
+	if renamed.Leaf.SerialNumber.Cmp(leaf.SerialNumber) == 0 || renamed.Leaf.VerifyHostname("192.168.1.5") != nil {
+		t.Fatal("certificat non régénéré pour un nouveau nom")
+	}
+
+	// Expiration dans moins de 30 jours : renouvelé par Refresh, sans redémarrage.
+	now = now.Add(800 * 24 * time.Hour)
+	if err := c3.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if renewed, _ := c3.GetCertificate(nil); renewed.Leaf.SerialNumber.Cmp(renamed.Leaf.SerialNumber) == 0 {
+		t.Fatal("certificat proche de l'expiration non renouvelé")
+	}
+}
+
+func TestCertRegeneratedWhenUnreadable(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "tls")
+	names := CertNames("127.0.0.1:8743", "")
+	if _, err := NewCertStore(dir, names, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "cert.pem"), []byte("pas du pem"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := NewCertStore(dir, names, nil)
+	if err != nil {
+		t.Fatalf("certificat illisible non remplacé : %v", err)
+	}
+	if _, err := tls.LoadX509KeyPair(filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := c.GetCertificate(nil); got == nil {
+		t.Fatal("pas de certificat")
+	}
+}
+
+func TestCertNames(t *testing.T) {
+	cases := []struct {
+		listen string
+		want   []string
+	}{
+		{"127.0.0.1:8743", []string{"localhost", "127.0.0.1", "::1", "h"}},
+		{"0.0.0.0:8743", []string{"localhost", "127.0.0.1", "::1", "h"}},
+		{":8743", []string{"localhost", "127.0.0.1", "::1", "h"}},
+		{"192.168.1.5:8743", []string{"localhost", "127.0.0.1", "::1", "h", "192.168.1.5"}},
+	}
+	for _, c := range cases {
+		if got := CertNames(c.listen, "h"); !slices.Equal(got, c.want) {
+			t.Errorf("%q : %v, attendu %v", c.listen, got, c.want)
+		}
+	}
+}
+
+func assertMode(t *testing.T, path string, want os.FileMode) {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != want {
+		t.Errorf("%s en %#o, %#o attendu", path, info.Mode().Perm(), want)
+	}
+}

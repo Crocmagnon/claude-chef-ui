@@ -1,0 +1,193 @@
+package httpui
+
+import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+// AuthConfig règle la basic auth. User et Hash (bcrypt) sont obligatoires.
+type AuthConfig struct {
+	User string
+	Hash []byte
+	// MaxFailures : au-delà d'autant de mots de passe refusés par fenêtre, les nouvelles
+	// tentatives reçoivent 429 sans calcul. Défaut 10.
+	MaxFailures int
+	// Window : durée de la fenêtre de comptage. Défaut une minute.
+	Window time.Duration
+	// Now : horloge de la fenêtre. Défaut time.Now.
+	Now func() time.Time
+}
+
+// Auth vérifie la basic auth. Le hash bcrypt est coûteux (coût 14 : environ une seconde) : le
+// dernier couple accepté est gardé en mémoire sous forme d'empreinte, et un seul bcrypt tourne à
+// la fois.
+type Auth struct {
+	user        []byte
+	hash        []byte
+	maxFailures int
+	window      time.Duration
+	now         func() time.Time
+	// compare vaut bcrypt.CompareHashAndPassword ; les tests le remplacent.
+	compare func(hash, password []byte) error
+	key     []byte // clé de l'empreinte, tirée au démarrage
+
+	verify sync.Mutex // un bcrypt à la fois
+
+	mu          sync.Mutex
+	accepted    []byte // empreinte du dernier couple accepté
+	windowStart time.Time
+	failures    int
+}
+
+// NewAuth refuse un hash qui n'est pas du bcrypt ou un utilisateur vide.
+func NewAuth(c AuthConfig) (*Auth, error) {
+	if c.User == "" {
+		return nil, errors.New("utilisateur vide")
+	}
+	if _, err := bcrypt.Cost(c.Hash); err != nil {
+		return nil, fmt.Errorf("hash bcrypt invalide : %w", err)
+	}
+	a := &Auth{
+		user:        []byte(c.User),
+		hash:        c.Hash,
+		maxFailures: c.MaxFailures,
+		window:      c.Window,
+		now:         c.Now,
+		compare:     bcrypt.CompareHashAndPassword,
+		key:         make([]byte, 32),
+	}
+	if a.maxFailures <= 0 {
+		a.maxFailures = 10
+	}
+	if a.window <= 0 {
+		a.window = time.Minute
+	}
+	if a.now == nil {
+		a.now = time.Now
+	}
+	if _, err := rand.Read(a.key); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// Wrap refuse toute requête sans le bon couple. Une requête sans en-tête Authorization (le
+// navigateur en envoie une à chaque nouvelle origine) reçoit 401 sans compter comme un échec.
+// La limite est globale : derrière tailscale serve, tout arrive de 127.0.0.1.
+func (a *Auth) Wrap(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := r.Header["Authorization"]; !ok {
+			a.challenge(w)
+			return
+		}
+		user, pass, ok := r.BasicAuth()
+		if !ok {
+			a.recordFailure()
+			a.reject(w, r, "en-tête Authorization illisible")
+			return
+		}
+		fp := a.fingerprint(user, pass)
+		if a.isAccepted(fp) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if wait, blocked := a.blocked(); blocked {
+			a.tooMany(w, r, wait)
+			return
+		}
+		a.verify.Lock()
+		// Les requêtes en file derrière le verrou revérifient : l'état a pu changer pendant
+		// l'attente (couple accepté entre-temps, seuil atteint).
+		switch {
+		case a.isAccepted(fp):
+			a.verify.Unlock()
+			next.ServeHTTP(w, r)
+			return
+		default:
+			if wait, blocked := a.blocked(); blocked {
+				a.verify.Unlock()
+				a.tooMany(w, r, wait)
+				return
+			}
+		}
+		userOK := subtle.ConstantTimeCompare([]byte(user), a.user) == 1
+		// Le bcrypt tourne même pour un mauvais utilisateur : même durée dans les deux cas.
+		passErr := a.compare(a.hash, []byte(pass))
+		if userOK && passErr == nil {
+			a.mu.Lock()
+			a.accepted = fp
+			a.mu.Unlock()
+			a.verify.Unlock()
+			next.ServeHTTP(w, r)
+			return
+		}
+		a.recordFailure()
+		a.verify.Unlock()
+		a.reject(w, r, "mot de passe refusé")
+	})
+}
+
+func (a *Auth) challenge(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", `Basic realm="claude-chef-ui", charset="UTF-8"`)
+	http.Error(w, "authentification requise", http.StatusUnauthorized)
+}
+
+// reject journalise le refus (jamais l'en-tête Authorization) et répond 401.
+func (a *Auth) reject(w http.ResponseWriter, r *http.Request, why string) {
+	slog.Warn("authentification refusée", "raison", why, "adresse", r.RemoteAddr, "hote", r.Host, "chemin", r.URL.Path)
+	a.challenge(w)
+}
+
+func (a *Auth) tooMany(w http.ResponseWriter, r *http.Request, wait time.Duration) {
+	slog.Warn("trop d'échecs d'authentification", "adresse", r.RemoteAddr, "hote", r.Host, "attente", wait)
+	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+	http.Error(w, "trop d'essais, réessaie plus tard", http.StatusTooManyRequests)
+}
+
+// fingerprint : HMAC du couple, avec la clé de ce processus ; rien de rejouable au-delà de lui.
+func (a *Auth) fingerprint(user, pass string) []byte {
+	m := hmac.New(sha256.New, a.key)
+	m.Write([]byte(user))
+	m.Write([]byte{0})
+	m.Write([]byte(pass))
+	return m.Sum(nil)
+}
+
+func (a *Auth) isAccepted(fp []byte) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.accepted != nil && subtle.ConstantTimeCompare(fp, a.accepted) == 1
+}
+
+// blocked dit si la fenêtre courante a atteint le seuil, et dans combien de temps elle finit.
+func (a *Auth) blocked() (time.Duration, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.now()
+	if a.failures == 0 || !now.Before(a.windowStart.Add(a.window)) {
+		return 0, false
+	}
+	return a.windowStart.Add(a.window).Sub(now), a.failures >= a.maxFailures
+}
+
+func (a *Auth) recordFailure() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.now()
+	if a.failures == 0 || !now.Before(a.windowStart.Add(a.window)) {
+		a.windowStart, a.failures = now, 0
+	}
+	a.failures++
+}

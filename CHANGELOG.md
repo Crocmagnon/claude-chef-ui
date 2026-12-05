@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- `claude-chef-ui` n'a plus besoin de Caddy : il écoute sur un port TCP (`-listen`, défaut
+  `127.0.0.1:8743`), sert en HTTPS avec un certificat auto-signé (créé dans
+  `~/.local/state/claude-chef-ui/tls/`, réutilisé d'un démarrage à l'autre ; une exception à accepter
+  une fois dans le navigateur) et vérifie lui-même la basic auth, utilisateur `gabriel`, hash bcrypt
+  de `CLAUDE_CHEF_UI_HASH` (obligatoire). Comparaison en temps constant, un seul bcrypt à la fois,
+  429 au-delà de 10 mots de passe refusés par minute (`-max-auth-failures`), journal d'accès (une
+  ligne par requête, une à l'ouverture d'un flux). `-socket` reste accepté une version de plus
+  (déprécié, sans TLS ni mot de passe) ; `-listen` et `-socket` ensemble sont refusés. Nouvelle
+  dépendance : `golang.org/x/crypto` (bcrypt).
+
 ## v0.5.2 - 2026-12-05
 
 - Tableaux Markdown des messages : un tableau de plus de 64 colonnes, ou les tableaux d'un message
