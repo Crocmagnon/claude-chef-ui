@@ -36,7 +36,8 @@ class Node {
   hasChildNodes() { return this.children.length > 0; }
   get lastChild() { return this.children.at(-1); }
   remove() { for (const n of all) n.children = n.children.filter((c) => c !== this); }
-  focus() { doc.activeElement = this; }
+  // Comme un navigateur, un élément désactivé ne prend pas le focus.
+  focus() { if (!this.disabled) doc.activeElement = this; }
   setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
 }
 let all;
@@ -2596,18 +2597,24 @@ test("backlog : Nouveau projet au clavier, pendant l'envoi et sans aucune carte"
   assert.equal(p.doc.activeElement, btn);
   await click(p, btn);
   assert.equal(field("k-np-title").value, "");
-  // Pendant l'envoi, le bouton ne referme pas le formulaire : le refus s'y affiche.
+  // Pendant l'envoi, ni le bouton ni Échap ne referment le formulaire : le refus s'y affiche.
   type("k-np-id", "web");
   type("k-np-title", "Encore");
   p.replies.push({ status: 409, body: JSON.stringify({ error: "projet web : existe déjà" }) });
   descendants(form(), "k-act")[0].listeners.click();
   assert.equal(btn.disabled, true);
+  field("k-np-title").listeners.keydown({ key: "Escape" });
+  assert.ok(form(), "Échap pendant l'envoi");
   await p.tick(); await p.tick();
   assert.equal(btn.disabled, false);
   assert.deepEqual(texts(descendants(form(), "k-error")), ["projet web : existe déjà"]);
-  // Créé, puis Gabriel choisit un autre projet avant que le tableau n'apporte le nouveau : son choix tient.
+  // Créé : le focus revient au bouton. Puis Gabriel choisit un autre projet avant que le tableau
+  // n'apporte le nouveau : son choix tient.
   type("k-np-id", "lis");
+  field("k-np-id").focus();
   await click(p, descendants(form(), "k-act")[0]);
+  assert.equal(form(), undefined);
+  assert.equal(p.doc.activeElement, btn);
   p.byId["backlog-project"].value = "web";
   p.byId["backlog-project"].listeners.change();
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "lis", title: "Lis" }], items: [] }) });

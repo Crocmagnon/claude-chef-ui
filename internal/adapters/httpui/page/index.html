@@ -1963,7 +1963,10 @@ function ideaForm() {
 function closeProjectForm() {
   Object.assign(newProject, { open: false, id: "", title: "", repo: "" });
   gestures.errors.delete(NEW_PROJECT);
-  $("backlog-new-project").focus();
+  // Après une création, le bouton porte encore disabled (posé pendant l'envoi) : il refuserait le focus.
+  const np = $("backlog-new-project");
+  np.disabled = gestures.pending.has(NEW_PROJECT);
+  np.focus();
 }
 
 function projectForm() {
@@ -1997,7 +2000,7 @@ function projectForm() {
     input.addEventListener("input", () => { newProject[key] = input.value; });
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") create();
-      else if (e.key === "Escape") { closeProjectForm(); renderBacklog(); }
+      else if (e.key === "Escape" && !gestures.pending.has(NEW_PROJECT)) { closeProjectForm(); renderBacklog(); }
     });
     box.append(input);
   }
