@@ -1695,7 +1695,10 @@ test("quotas : la semaine n'est pas « en avance » tant que la consommation res
   // Début de semaine : 3 % après 2 h restent dans le premier jour permis.
   assert.equal(barFor(3, 7 - 2 / 24), "bar");
   assert.equal(barFor(57, 4), "bar");
-  assert.equal(barFor(58, 4), "bar ahead");
+  // Un dépassement de moins d'un point ferait un orange de quelques pixels : pas d'avance.
+  assert.equal(barFor(14.5, 6.2), "bar");
+  assert.equal(barFor(58, 4), "bar");
+  assert.equal(barFor(59, 4), "bar ahead");
   // À 80 % et plus, le seuil existant l'emporte, en avance ou non.
   assert.equal(barFor(85, 1), "bar high");
   assert.equal(barFor(85, 6), "bar high");

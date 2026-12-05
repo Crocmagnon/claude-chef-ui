@@ -40,6 +40,8 @@
   --done: #237a4b;
   --idle: #6b6f76;
   --err: #b42318;
+  /* Part permise de la semaine : sur la piste grise du clair, 28 % se voyait mal. */
+  --allowed: color-mix(in srgb, var(--run) 38%, transparent);
   /* Codelia est une police sous licence installée localement : nommée seulement, jamais fournie. */
   --mono: "Codelia", monospace;
   --sans: "Inter", system-ui, sans-serif;
@@ -67,6 +69,7 @@
     --done: #6cc895;
     --idle: #9a9ea6;
     --err: #ff8a80;
+    --allowed: color-mix(in srgb, var(--run) 28%, transparent);
   }
 }
 
@@ -270,7 +273,7 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
    remplissage, un repère par jour par-dessus ; en avance, le dépassement est orange (style posé
    par quota). */
 .bar > i { position: absolute; top: 0; bottom: 0; left: 0; }
-.bar > .allowed { z-index: 0; background: color-mix(in srgb, var(--run) 28%, transparent); }
+.bar > .allowed { z-index: 0; background: var(--allowed); }
 .bar > .tick { z-index: 2; width: 1px; background: var(--glass-cover); }
 .bar > span { position: relative; z-index: 1; display: block; height: 100%; border-radius: 3px; background: var(--run); }
 .bar.high > span { background: var(--you); }
@@ -867,7 +870,8 @@ function quota(label, w, now, days = 0) {
     allowed.dataset.part = String(part);
     allowed.style.width = part * 100 + "%";
     bar.append(allowed);
-    if (shown < 80 && shown > Math.round(part * 100)) {
+    // Moins d'un point de dépassement ferait un orange de quelques pixels : pas d'avance.
+    if (shown < 80 && w.usedPercent - part * 100 >= 1) {
       bar.className += " ahead";
       const split = (part * 100 * 100) / w.usedPercent + "%";
       fill.style.background = "linear-gradient(to right, var(--run) " + split + ", var(--you) " + split + ")";
