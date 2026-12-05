@@ -112,7 +112,7 @@ func TestLazyRetriesOlderSchema(t *testing.T) {
 // journalise, sans paniquer.
 func TestLazyReportsBaseWithStepsPending(t *testing.T) {
 	path := tempPath(t)
-	writeV6Base(t, path, 1)
+	writeV6Base(t, path, 1, "Ensuite")
 	var logs bytes.Buffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))

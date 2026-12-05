@@ -6,8 +6,11 @@
   des cartes du backlog (`chef-board item …`) : l'avancement d'un projet, « Ensuite : » et « En
   cours : » de la page viennent de ses cartes, et `/api/board` n'envoie plus `steps` ni `next`. La
   migration de schéma qui supprime `project_steps` et la colonne `next` refuse de s'appliquer tant
-  qu'il reste une étape : migre-les d'abord vers les cartes
-  (`docs/plans/2026-12-05-backlog-migration.sh`), la base n'est alors pas modifiée.
+  qu'il reste une étape ou un `next` non vide, et la base n'est alors pas modifiée : migre-les
+  d'abord vers les cartes avec chef-board v0.6.0 (`docs/plans/2026-12-05-backlog-migration.sh`,
+  puis `project set <projet> --next ""`). Une base en version 3 ou moins dont un projet a un texte
+  « fait » ou « reste » ne migre plus directement : ces textes deviennent des étapes, que la
+  migration refuse ; passe-la d'abord par chef-board v0.6.0.
 
 ## v0.6.0 - 2026-12-05
 

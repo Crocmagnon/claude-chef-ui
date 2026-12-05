@@ -191,7 +191,7 @@ CREATE TABLE item_prs (
 ALTER TABLE sessions ADD COLUMN item TEXT NOT NULL DEFAULT '';
 `,
 	// Les cartes remplacent les étapes de projet et leur champ next ; guards[7] refuse tant qu'une
-	// étape reste.
+	// étape ou un next non vide reste.
 	`
 DROP TABLE project_steps;
 ALTER TABLE projects DROP COLUMN next;
@@ -204,13 +204,17 @@ var guards = map[int]func(ctx context.Context, tx *sql.Tx) error{
 }
 
 func refuseWhileStepsRemain(ctx context.Context, tx *sql.Tx) error {
-	var n int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM project_steps`).Scan(&n); err != nil {
+	var steps, nexts int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM project_steps`).Scan(&steps); err != nil {
 		return fmt.Errorf("lecture de project_steps : %w", err)
 	}
-	if n > 0 {
-		return fmt.Errorf("%d étapes de projet restent : migre-les vers les cartes d'abord "+
-			"(docs/plans/2026-12-05-backlog-migration.sh), la base n'est pas modifiée", n)
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM projects WHERE next <> ''`).Scan(&nexts); err != nil {
+		return fmt.Errorf("lecture de projects.next : %w", err)
+	}
+	if steps > 0 || nexts > 0 {
+		return fmt.Errorf("%d étapes de projet restent et %d projets ont encore un next : migre-les vers "+
+			"les cartes d'abord avec chef-board v0.6.0 (docs/plans/2026-12-05-backlog-migration.sh, "+
+			"puis project set <projet> --next \"\"), la base n'est pas modifiée", steps, nexts)
 	}
 	return nil
 }

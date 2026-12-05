@@ -462,8 +462,8 @@ func TestMigrateV3ToV4MakesSteps(t *testing.T) {
 		return errors.Join(err,
 			putV2Project(tx, "vide", "Sans texte", "", "", updated),
 			putV2Project(tx, "bords", "Fins de ligne",
-				" un\r\ndeux ;; ; trois. quatre\u0085cinq ; . ; six..",
-				"sept\nhuit\rneuf dix ;", updated))
+				" un\r\ndeux ;; ; trois.\u2028quatre\u0085cinq ; . ; six..",
+				"sept\nhuit\rneuf\u2029dix ;", updated))
 	})
 	s, err := connect(path, true)
 	if err != nil {
@@ -506,12 +506,12 @@ func TestMigrateV3ToV4MakesSteps(t *testing.T) {
 
 // writeV6Base écrit une base en version 6, la dernière avant le retrait des étapes : un projet
 // avec son champ next, et steps étapes.
-func writeV6Base(t *testing.T, path string, steps int) {
+func writeV6Base(t *testing.T, path string, steps int, next string) {
 	t.Helper()
 	writeOldBase(t, path, 6, func(tx board.Tx) error {
 		x := tx.(txn).tx
 		_, err := x.Exec(`INSERT INTO projects (id, title, repo, phase, next, updated_at)
-			VALUES ('p', 'Projet', 'repo', 'Phase', 'Ensuite', '2026-12-05T10:00:00Z')`)
+			VALUES ('p', 'Projet', 'repo', 'Phase', ?, '2026-12-05T10:00:00Z')`, next)
 		for i := range steps {
 			_, e := x.Exec(`INSERT INTO project_steps (project_id, id, title, done, rank) VALUES ('p', ?, 'Étape', 0, ?)`,
 				fmt.Sprintf("e%d", i+1), i+1)
@@ -542,7 +542,7 @@ func projectsHaveNext(t *testing.T, s *Store) bool {
 // Sans étape, la migration 7 supprime project_steps et la colonne next, et garde les projets.
 func TestMigrateV6DropsStepsAndNext(t *testing.T) {
 	path := tempPath(t)
-	writeV6Base(t, path, 0)
+	writeV6Base(t, path, 0, "")
 	want := board.Snapshot{Projects: []board.Project{{ID: "p", Title: "Projet", Repo: "repo", Phase: "Phase",
 		UpdatedAt: time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)}}}
 	s := openMigrated(t, path, want)
@@ -554,7 +554,7 @@ func TestMigrateV6DropsStepsAndNext(t *testing.T) {
 // Une seule étape suffit à refuser la migration 7 : la base reste telle quelle, en version 6.
 func TestMigrateV6RefusesWhileStepsRemain(t *testing.T) {
 	path := tempPath(t)
-	writeV6Base(t, path, 1)
+	writeV6Base(t, path, 1, "Ensuite")
 	_, err := Open(path)
 	if err == nil {
 		t.Fatal("base avec une étape migrée sans erreur")
@@ -578,6 +578,27 @@ func TestMigrateV6RefusesWhileStepsRemain(t *testing.T) {
 	}
 	if !projectsHaveNext(t, s) {
 		t.Error("la colonne next a été supprimée malgré le refus")
+	}
+}
+
+// Un next non vide, même sans étape, refuse aussi la migration 7 : il serait perdu.
+func TestMigrateV6RefusesWhileNextRemains(t *testing.T) {
+	path := tempPath(t)
+	writeV6Base(t, path, 0, "suite")
+	_, err := Open(path)
+	if err == nil {
+		t.Fatal("base avec un next migrée sans erreur")
+	}
+	if !strings.Contains(err.Error(), "1 projets ont encore un next") {
+		t.Errorf("erreur %q sans le compte des next", err)
+	}
+	s, err := connect(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if v, err := readVersion(context.Background(), s.db); err != nil || v != 6 {
+		t.Errorf("version %d, %v ; want 6", v, err)
 	}
 }
 
