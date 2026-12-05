@@ -8,7 +8,8 @@ modèle des cartes, migration précédente).
 (#116) et déployée à 20 h 47 ; tâche 3 (#117) : bascule de la vraie base faite à 20 h 55 sur
 l'accord de Gabriel (sauvegarde `board.db.avant-bascule-later-20261205-205505`) ; tâche 4a
 fusionnée (#118) et déployée à 21 h 07 (base en schéma 9, sauvegarde
-`board.db.avant-4a-20261205-2106`) ; tâche 4b abandonnée (choix C de Gabriel) ; tâche 5 fusionnée
+`board.db.avant-4a-20261205-2106`) ; tâche 4b (remplaçant du bloc « Plus tard ») abandonnée,
+choix C de Gabriel ; tâche 5 (`chef.md`, cartes en attente à la place de `later`) fusionnée
 (dotfiles #36). Plan terminé.
 
 ## Décision de Gabriel (05/12, relayée par le chef comme décidée)
@@ -279,8 +280,8 @@ Session `cartes-attente` (id court `808be2f6`, relève de `0020f407`), clôture 
 - **Sauvegardes** (`~/.local/state/claude-chef-ui/`) : `board.db.avant-1-20261205-2015`,
   `board.db.avant-116-20261205-2046`, `board.db.avant-bascule-later-20261205-205505`,
   `board.db.avant-4a-20261205-2106`. À supprimer quand Gabriel le juge bon.
-- **Reste au chef** : passer la carte `chef-cartes-attente-echeance` (encore en `build`) en
-  `trial`. À essayer : la page avec les cartes en attente et datées, sans bloc « Plus tard ».
+- **Carte** `chef-cartes-attente-echeance` passée en `trial` ; reste à Gabriel de l'essayer : la
+  page avec les cartes en attente et datées, sans bloc « Plus tard ».
 - **Ménage proposé** (avec l'accord de Gabriel) : les worktrees `.claude/worktrees/cartes-attente`
   et `.claude/worktrees/cartes-attente-retrait` de ce dépôt, celui des dotfiles
   (`~/.local/share/chezmoi/.claude/worktrees/cartes-attente`), et l'ancien worktree temporaire
