@@ -162,6 +162,8 @@ func TestSummarizeMasksDecodedValues(t *testing.T) {
 		"x\npwd=S3cr3t",
 		"x\npass=S3cr3t",
 		`curl -d "{\"password\": \"S3cr3t\"}" https://x`,
+		`curl -H "Authorization: Bearer \"S3cr3tS3cr3t\"" https://x`,
+		`echo Bearer \"S3cr3tS3cr3t\"`,
 	}
 	for _, v := range values {
 		for _, tool := range []string{"Write", "Edit", "WebFetch", "mcp__demo__post", "Bash", "Skill"} {
@@ -172,5 +174,30 @@ func TestSummarizeMasksDecodedValues(t *testing.T) {
 				t.Errorf("%s %q : secret visible, détail %q", tool, v, got.Detail)
 			}
 		}
+	}
+}
+
+// Le nom de la clé fait partie du contexte : le secret peut n'être que dans la valeur.
+func TestSummarizeMasksSecretCarriedByKey(t *testing.T) {
+	inputs := []string{
+		`{"password":"S3cr3t"}`,
+		`{"api_key":"S3cr3t"}`,
+		`{"token":"S3cr3t"}`,
+		`{"client_secret":"S3cr3t"}`,
+		`{"env":{"GITHUB_TOKEN":"S3cr3t"}}`,
+		`{"headers":{"Authorization":"Basic S3cr3t"}}`,
+		`{"headers":[{"Authorization":"Basic S3cr3t"}]}`,
+	}
+	for _, in := range inputs {
+		for _, tool := range []string{"Write", "WebFetch", "mcp__demo__post"} {
+			got := summarize(tool, json.RawMessage(in))
+			if strings.Contains(got.Detail+got.Summary, "S3cr3t") {
+				t.Errorf("%s %s : secret visible, détail %q", tool, in, got.Detail)
+			}
+		}
+	}
+	got := summarize("mcp__demo__post", json.RawMessage(`{"note":"ok","password":"S3cr3t","count":3}`))
+	if want := "{\n  \"note\": \"ok\",\n  \"password\": \"[masqué]\",\n  \"count\": 3\n}"; got.Detail != want {
+		t.Errorf("détail %q, attendu %q", got.Detail, want)
 	}
 }

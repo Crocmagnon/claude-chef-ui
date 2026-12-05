@@ -24,7 +24,7 @@ var (
 	passwordArg = regexp.MustCompile(`(\s--password[= ])([^\s]+)`)
 	userPass    = regexp.MustCompile(`(\s-u\s+[^\s:]+:)([^\s]+)`)
 	urlCreds    = regexp.MustCompile(`(://[^/\s:@]+:)[^/\s@]+@`)
-	bearer      = regexp.MustCompile(`(?i)(\bbearer(?:\s|\x{a0}|[:=])+["']?)([A-Za-z0-9._~+/-]{8,}=*)`)
+	bearer      = regexp.MustCompile(`(?i)(\bbearer(?:\s|\x{a0}|[:=])+(?:\\?["'])?)([A-Za-z0-9._~+/-]{8,}=*)`)
 	vaultToken  = regexp.MustCompile(`\b(?:s|hvs|hvb)\.[A-Za-z0-9]{20,}\b`)
 	awsKey      = regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`)
 	knownPrefix = regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[abp]-[A-Za-z0-9-]{10,})`)

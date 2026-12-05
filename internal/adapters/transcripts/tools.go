@@ -149,7 +149,7 @@ func maskedInput(input json.RawMessage) string {
 	dec := json.NewDecoder(bytes.NewReader(input))
 	dec.UseNumber()
 	var compact bytes.Buffer
-	if len(input) == 0 || !maskValue(dec, &compact) || dec.More() {
+	if len(input) == 0 || !maskValue(dec, &compact, "") || dec.More() {
 		return redact(cutBytes(string(input), redactMax, ""))
 	}
 	var b bytes.Buffer
@@ -159,9 +159,22 @@ func maskedInput(input json.RawMessage) string {
 	return b.String()
 }
 
+// redactUnderKey masque un texte avec le nom de sa clé pour contexte : le secret peut n'être que
+// dans la valeur (`"password": "x"`). Sans clé, ou si le masquage touche à la clé, le texte seul.
+func redactUnderKey(key, value string) string {
+	if key == "" {
+		return redact(value)
+	}
+	prefix := key + ": "
+	if masked := redact(prefix + value); strings.HasPrefix(masked, prefix) {
+		return strings.TrimPrefix(masked, prefix)
+	}
+	return redact(value)
+}
+
 // maskValue recopie la prochaine valeur JSON de dec dans out, ses textes masqués ; faux si le JSON
 // est invalide.
-func maskValue(dec *json.Decoder, out *bytes.Buffer) bool {
+func maskValue(dec *json.Decoder, out *bytes.Buffer, key string) bool {
 	tok, err := dec.Token()
 	if err != nil {
 		return false
@@ -177,15 +190,17 @@ func maskValue(dec *json.Decoder, out *bytes.Buffer) bool {
 			if !first {
 				out.WriteByte(',')
 			}
+			childKey := key
 			if t == '{' {
-				key, err := dec.Token()
+				k, err := dec.Token()
 				if err != nil {
 					return false
 				}
-				writeJSONString(out, key.(string))
+				childKey = k.(string)
+				writeJSONString(out, childKey)
 				out.WriteByte(':')
 			}
-			if !maskValue(dec, out) {
+			if !maskValue(dec, out, childKey) {
 				return false
 			}
 		}
@@ -194,7 +209,7 @@ func maskValue(dec *json.Decoder, out *bytes.Buffer) bool {
 		}
 		out.WriteByte(closing)
 	case string:
-		writeJSONString(out, redact(cutBytes(t, redactMax, "")))
+		writeJSONString(out, redactUnderKey(key, cutBytes(t, redactMax, "")))
 	case json.Number:
 		out.WriteString(t.String())
 	case bool:
