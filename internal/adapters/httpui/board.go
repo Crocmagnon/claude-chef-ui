@@ -269,6 +269,8 @@ func (s *server) boardStream(w http.ResponseWriter, r *http.Request) {
 	}
 	events, unsubscribe := s.boards.subscribe()
 	defer unsubscribe()
+	contradictions, unsubscribeContradictions := s.contradictions.subscribe()
+	defer unsubscribeContradictions()
 	pinger := st.pingEvery(ctx, cancel, pingInterval)
 	defer pinger.Wait()
 	for {
@@ -276,12 +278,21 @@ func (s *server) boardStream(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			return
 		case ev := <-events:
-			if err := st.write("event: " + ev.name + "\ndata: " + string(ev.data) + "\n\n"); err != nil {
+			if err := st.writeEvent(ev); err != nil {
+				cancel()
+				return
+			}
+		case ev := <-contradictions:
+			if err := st.writeEvent(ev); err != nil {
 				cancel()
 				return
 			}
 		}
 	}
+}
+
+func (s *stream) writeEvent(ev boardEvent) error {
+	return s.write("event: " + ev.name + "\ndata: " + string(ev.data) + "\n\n")
 }
 
 // boardEvent est un événement SSE déjà sérialisé, une fois pour tous les abonnés.
@@ -334,9 +345,12 @@ func (b *broadcaster) publish(ev boardEvent) {
 }
 
 // run relit le tableau à l'ouverture puis à chaque changement signalé par src, jusqu'à la fin
-// de ctx.
-func (b *broadcaster) run(ctx context.Context, src BoardSource) {
-	refresh := func() { b.publish(readBoardEvent(ctx, src)) }
+// de ctx. after est appelé après chaque publication.
+func (b *broadcaster) run(ctx context.Context, src BoardSource, after func()) {
+	refresh := func() {
+		b.publish(readBoardEvent(ctx, src))
+		after()
+	}
 	refresh()
 	if err := src.Watch(ctx, refresh); err != nil && ctx.Err() == nil {
 		slog.Error("suivi du tableau arrêté", "erreur", err)

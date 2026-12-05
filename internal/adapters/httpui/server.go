@@ -4,6 +4,7 @@ package httpui
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -55,6 +56,8 @@ type server struct {
 	items       ItemWriter
 	forge       board.Forge
 	boards      *broadcaster
+	// contradictions : le dernier calcul des contradictions, poussé sur le flux du tableau.
+	contradictions *broadcaster
 
 	mu              sync.Mutex
 	subagentsFailed map[sessions.SessionID]bool // sessions dont l'échec de Running est déjà journalisé
@@ -76,6 +79,8 @@ type Deps struct {
 	Items ItemWriter
 	// Forge nil : aucune contradiction tirée des PR.
 	Forge board.Forge
+	// ContradictionsEvery : rythme de relecture des contradictions ; zéro : 30 s.
+	ContradictionsEvery time.Duration
 	// Backlog : au plus autant d'événements déjà écrits envoyés à l'ouverture d'un transcript.
 	Backlog int
 }
@@ -94,10 +99,18 @@ func New(ctx context.Context, d Deps) http.Handler {
 	mux.HandleFunc("GET /fonts/LICENSE.txt", static("text/plain; charset=utf-8", interLicense))
 	if s.board != nil {
 		s.boards = newBroadcaster()
-		go s.boards.run(ctx, s.board)
+		s.contradictions = newBroadcaster()
+		every := cmp.Or(d.ContradictionsEvery, defaultContradictionsEvery)
+		recheck := make(chan struct{}, 1)
+		go s.boards.run(ctx, s.board, func() {
+			select {
+			case recheck <- struct{}{}:
+			default:
+			}
+		})
+		go s.watchContradictions(ctx, every, recheck)
 		mux.HandleFunc("GET /api/board", s.boardSnapshot)
 		mux.HandleFunc("GET /api/board/stream", s.boardStream)
-		mux.HandleFunc("GET /api/board/contradictions", s.contradictions)
 		if s.items != nil {
 			mux.HandleFunc("POST /api/board/items", s.itemAdd)
 			mux.HandleFunc("POST /api/board/items/{id}/move", s.itemMove)

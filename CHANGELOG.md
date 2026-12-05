@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Kanban : les contradictions des cartes (« fusionnée, à passer À tester », session arrêtée,
+  « travaillée par ») apparaissent et disparaissent sans recharger la page. Le serveur les relit
+  toutes les 30 s (la forge garde chaque PR 2 minutes, sans appel de plus quand aucune carte en
+  cours ne porte de PR) et dès que le tableau change, et ne pousse que ce qui change, sur le flux
+  du tableau (événement `contradictions`). La page ne les interroge plus ; la route
+  `GET /api/board/contradictions` disparaît. Un échec de lecture du tableau est journalisé.
+
 - Kanban : une PR fermée sans fusion est abandonnée, la contradiction « fusionnée, à passer À
   tester » l'ignore. Une carte en relecture dont les PR restantes sont toutes fusionnées est
   signalée même si une autre PR a été fermée ; sans PR fusionnée, rien n'est signalé.
