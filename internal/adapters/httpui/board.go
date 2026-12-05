@@ -120,6 +120,8 @@ type itemJSON struct {
 	AssigneeID string   `json:"assigneeId,omitempty"`
 	PRs        []string `json:"prs"`
 	Note       string   `json:"note,omitempty"`
+	Waiting    string   `json:"waiting,omitempty"`
+	Due        string   `json:"due,omitempty"`
 	CreatedAt  string   `json:"createdAt,omitempty"`
 	StateAt    string   `json:"stateAt,omitempty"`
 	UpdatedAt  string   `json:"updatedAt,omitempty"`
@@ -249,7 +251,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		out.Items = append(out.Items, itemJSON{
 			ID: string(it.ID), Project: string(it.Project), Title: string(it.Title), Text: it.Text,
 			State: string(it.State), Rank: it.Rank, Assignee: it.Assignee, AssigneeID: string(it.AssigneeID),
-			PRs: prs, Note: string(it.Note), CreatedAt: stamp(it.CreatedAt), StateAt: stamp(it.StateAt),
+			PRs: prs, Note: string(it.Note), Waiting: string(it.Waiting), Due: string(it.Due), CreatedAt: stamp(it.CreatedAt), StateAt: stamp(it.StateAt),
 			UpdatedAt: stamp(it.UpdatedAt),
 		})
 	}

@@ -185,3 +185,58 @@ func TestImportItemsIntoABaseWithProjects(t *testing.T) {
 	b.fails("pas vide", "import", writeExport(t, `{"notes": [{"id": "n", "data": {"title": "T"}}],
 		"items": [{"id": "x3", "data": {"project": "p", "title": "T", "state": "ready"}}]}`))
 }
+
+func TestItemWaitingAndDue(t *testing.T) {
+	b := itemBoard(t)
+	b.ok("item", "add", "p-a", "--project", "p", "--title", "A", "--as", "chef",
+		"--waiting", "la réception de la X4 Pro", "--due", "2026-12-07")
+	a := b.get("items", "p-a")
+	if a["waiting"] != "la réception de la X4 Pro" || a["due"] != "2026-12-07" {
+		t.Errorf("carte : %v", a)
+	}
+	b.fails("AAAA-MM-JJ", "item", "set", "p-a", "--due", "7/12", "--as", "chef")
+	b.ok("item", "set", "p-a", "--waiting", "", "--due", "", "--as", "chef")
+	if a := b.get("items", "p-a"); a["waiting"] != nil || a["due"] != nil {
+		t.Errorf("vidés : %v", a)
+	}
+
+	b.ok("import", writeExport(t, `{"items": [
+		{"id": "p-w", "data": {"project": "p", "title": "Attend", "state": "ready", "waiting": "la X4 Pro"}},
+		{"id": "p-d", "data": {"project": "p", "title": "Datée", "state": "ready", "due": "2026-12-04"}},
+		{"id": "p-later", "data": {"project": "p", "title": "Plus loin", "state": "ready", "due": "2026-12-05"}},
+		{"id": "p-done", "data": {"project": "p", "title": "Faite", "state": "done", "due": "2026-12-01"}},
+		{"id": "p-x", "data": {"project": "p", "title": "Attend aussi", "state": "ready", "waiting": "un retour"}},
+		{"id": "p-plain", "data": {"project": "p", "title": "Ordinaire", "state": "ready"}}
+	]}`))
+	// L'ordre de la page : à lancer avant en attente, datées d'abord, puis le rang.
+	want := []string{"p-d", "p-later", "p-plain", "p-w", "p-x"}
+	if got := ids(b.list("items", "--state", "ready")); !slices.Equal(got, want) {
+		t.Errorf("ordre de Prêt : %v, want %v", got, want)
+	}
+	if w := b.get("items", "p-w"); w["waiting"] != "la X4 Pro" {
+		t.Errorf("importée : %v", w)
+	}
+	b.fails("lève l'attente d'abord", "item", "move", "p-w", "build", "--as", "chef", "--assignee", "worker")
+	b.ok("item", "set", "p-w", "--waiting", "", "--as", "chef")
+	b.ok("item", "move", "p-w", "build", "--as", "chef", "--assignee", "worker")
+
+	// --due : les échéances atteintes à Paris, ni faites ni écartées.
+	if got := ids(b.list("items", "--due")); !slices.Equal(got, []string{"p-d"}) {
+		t.Errorf("--due : %v", got)
+	}
+	b.fails("--due ne vaut que pour list items", "list", "points", "--due")
+	if text := b.ok("list", "items", "--due"); !strings.Contains(text, "2026-12-04") {
+		t.Errorf("sortie texte sans l'échéance : %q", text)
+	}
+	if text := b.ok("list", "items", "--state", "ready"); !strings.Contains(text, "en attente : un retour") {
+		t.Errorf("sortie texte sans l'attente : %q", text)
+	}
+
+	// À 0 h 30 à Paris le 5/12 (23 h 30 UTC le 4), l'échéance du 5 est atteinte ; une carte écartée
+	// n'est jamais listée.
+	b.ok("item", "move", "p-d", "dropped", "--as", "chef")
+	b.now = time.Date(2026, 12, 4, 23, 30, 0, 0, time.UTC)
+	if got := ids(b.list("items", "--due")); !slices.Equal(got, []string{"p-later"}) {
+		t.Errorf("--due à minuit et demie à Paris : %v", got)
+	}
+}

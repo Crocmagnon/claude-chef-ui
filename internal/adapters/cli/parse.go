@@ -34,8 +34,9 @@ type Command struct {
 	Values map[string]string
 	Queue  *[]string
 	// Stdin nomme l'option dont la valeur ("-") se lit sur l'entrée standard.
-	Stdin                      string
-	JSON, Open, Today, Checked bool
+	Stdin string
+	// Due : list items --due, les cartes dont l'échéance est atteinte.
+	JSON, Open, Today, Checked, Due bool
 }
 
 type spec struct {
@@ -150,15 +151,15 @@ var specs = map[string]spec{
 		required: []string{"as"},
 	},
 	"item add": {
-		usage:    "item add <id> --project <projet> --title … [--text …] [--state validate] --as <session> (naît à valider, en haut de la colonne)",
+		usage:    "item add <id> --project <projet> --title … [--text …] [--waiting …] [--due AAAA-MM-JJ] [--state validate] --as <session> (naît à valider, en haut de la colonne)",
 		args:     []string{"id"},
-		values:   []string{"project", "title", "text", "state", "as"},
+		values:   []string{"project", "title", "text", "waiting", "due", "state", "as"},
 		required: []string{"project", "title", "as"},
 	},
 	"item set": {
-		usage:    "item set <id> [--title …] [--text …] [--assignee <session>] --as <session> (--assignee : le chef, en design, build ou review)",
+		usage:    "item set <id> [--title …] [--text …] [--waiting …] [--due AAAA-MM-JJ] [--assignee <session>] --as <session> (--waiting : ce qu'attend la carte, \"\" la lève ; --assignee : le chef, en design, build ou review)",
 		args:     []string{"id"},
-		values:   []string{"title", "text", "assignee", "as"},
+		values:   []string{"title", "text", "waiting", "due", "assignee", "as"},
 		required: []string{"as"},
 	},
 	"item move": {
@@ -191,10 +192,10 @@ var specs = map[string]spec{
 		bools:  []string{"checked"},
 	},
 	"list": {
-		usage:  "list <collection> [--open] [--today] [--project <projet>] [--state <état>] [--json] (--project et --state : list items)",
+		usage:  "list <collection> [--open] [--today] [--project <projet>] [--state <état>] [--due] [--json] (--project, --state et --due, échéance atteinte : list items)",
 		args:   []string{"collection"},
 		values: []string{"project", "state"},
-		bools:  []string{"open", "today", "json"},
+		bools:  []string{"open", "today", "due", "json"},
 	},
 	"get": {
 		usage: "get <collection> <id> [--json] (get chef, sans id)",
@@ -274,6 +275,8 @@ func Parse(args []string) (Command, error) {
 				c.Open = true
 			case "today":
 				c.Today = true
+			case "due":
+				c.Due = true
 			case "checked":
 				c.Checked = true
 			}
@@ -379,6 +382,9 @@ func Parse(args []string) (Command, error) {
 	}
 	if c.Today && c.Collection != "done" {
 		return fail("--today ne vaut que pour list done")
+	}
+	if c.Due && c.Collection != "items" {
+		return fail("--due ne vaut que pour list items")
 	}
 	if key == "list" {
 		for _, name := range []string{"project", "state"} {

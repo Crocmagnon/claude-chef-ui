@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -20,6 +21,9 @@ type ItemPatch struct {
 	// Assignee réassigne une carte en conception, implémentation ou relecture (après une passation) :
 	// réservé au chef, il ne change pas StateAt.
 	Assignee *string
+	// Waiting et Due : vides, ils lèvent l'attente et l'échéance.
+	Waiting *Line
+	Due     *Due
 }
 
 // MoveOpts : ce qu'un déplacement peut changer en plus de l'état.
@@ -135,7 +139,8 @@ func needsAssignee(s ItemState) bool {
 // checkItem vérifie ce qu'une carte doit à elle seule, avant tout accès à la base.
 func checkItem(it Item) error {
 	errs := []error{checkID(string(it.ID)), checkID(string(it.Project)), checkTitle(it.Title),
-		checkItemState(it.State), checkLine("note", it.Note), checkShortID(it.AssigneeID)}
+		checkItemState(it.State), checkLine("note", it.Note), checkShortID(it.AssigneeID),
+		checkLine("attente", it.Waiting), checkDue(it.Due)}
 	if it.Rank < 0 {
 		errs = append(errs, fmt.Errorf("rang négatif : %d", it.Rank))
 	}
@@ -164,6 +169,46 @@ func checkPRURL(s string) error {
 	return nil
 }
 
+// trimWaiting rogne l'attente : une attente blanche bloquerait la carte sans rien dire de ce
+// qu'elle attend, elle vaut une attente levée.
+func trimWaiting(w Line) Line { return Line(strings.TrimSpace(string(w))) }
+
+// CompareItemsInColumn ordonne les cartes d'une même colonne comme la page les montre : celles à
+// lancer avant celles en attente, et dans chaque groupe les datées d'abord, par échéance, puis
+// les autres par rang. La première carte prête est ainsi la même pour le chef et pour Gabriel.
+func CompareItemsInColumn(a, b Item) int {
+	waiting := func(it Item) int {
+		if it.Waiting != "" {
+			return 1
+		}
+		return 0
+	}
+	undated := func(it Item) int {
+		if it.Due == "" {
+			return 1
+		}
+		return 0
+	}
+	if c := waiting(a) - waiting(b); c != 0 {
+		return c
+	}
+	if c := undated(a) - undated(b); c != 0 {
+		return c
+	}
+	if c := strings.Compare(string(a.Due), string(b.Due)); c != 0 {
+		return c
+	}
+	return a.Rank - b.Rank
+}
+
+// CompareItems ordonne les cartes par projet, puis dans l'ordre des colonnes (de « À valider » à
+// « Écarté »), puis comme CompareItemsInColumn.
+func CompareItems(a, b Item) int {
+	return cmp.Or(strings.Compare(string(a.Project), string(b.Project)),
+		slices.Index(itemStates, string(a.State))-slices.Index(itemStates, string(b.State)),
+		CompareItemsInColumn(a, b))
+}
+
 // nextRank rend le rang qui met une carte en fin de la colonne state parmi items.
 func nextRank(items []Item, state ItemState) int {
 	r := 0
@@ -178,6 +223,7 @@ func nextRank(items []Item, state ItemState) int {
 // AddItem crée une carte « à valider », en haut de sa colonne, au nom de as : le chef, une session
 // ou Gabriel (depuis la page) proposent. Seul l'import crée une carte dans un autre état.
 func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
+	it.Waiting = trimWaiting(it.Waiting)
 	if it.State == "" {
 		it.State = ItemValidate
 	}
@@ -185,12 +231,13 @@ func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
 		return fmt.Errorf("carte %s : une carte naît à valider, pas en %s (seul l'import crée dans un autre état) : %w",
 			it.ID, it.State, ErrTransition)
 	}
-	if err := validate(checkID(as), checkItem(Item{ID: it.ID, Project: it.Project, Title: it.Title, State: it.State})); err != nil {
+	if err := validate(checkID(as), checkItem(Item{ID: it.ID, Project: it.Project, Title: it.Title, State: it.State,
+		Waiting: it.Waiting, Due: it.Due})); err != nil {
 		return err
 	}
 	now := s.nowUTC()
 	it = Item{ID: it.ID, Project: it.Project, Title: it.Title, Text: it.Text, State: ItemValidate,
-		CreatedAt: now, StateAt: now, UpdatedAt: now}
+		Waiting: it.Waiting, Due: it.Due, CreatedAt: now, StateAt: now, UpdatedAt: now}
 	return s.store.Update(ctx, func(tx Tx) error {
 		if _, err := mustGet(tx.Project, "projet", it.Project); err != nil {
 			return err
@@ -224,9 +271,18 @@ func assigneeLine(tx Tx, name string) (string, sessions.ShortID, error) {
 	return name, l.SessionID, nil
 }
 
-// SetItem change le titre, le texte ou l'assigné d'une carte qui n'est pas écartée.
+// SetItem change le titre, le texte, l'attente, l'échéance ou l'assigné d'une carte qui n'est pas
+// écartée.
 func (s *Service) SetItem(ctx context.Context, id ID, as string, p ItemPatch) error {
-	if err := validate(checkID(string(id)), checkID(as), checkOptionalTitle(p.Title)); err != nil {
+	errs := []error{checkID(string(id)), checkID(as), checkOptionalTitle(p.Title)}
+	if p.Waiting != nil {
+		p.Waiting = new(trimWaiting(*p.Waiting))
+		errs = append(errs, checkLine("attente", *p.Waiting))
+	}
+	if p.Due != nil {
+		errs = append(errs, checkDue(*p.Due))
+	}
+	if err := validate(errs...); err != nil {
 		return err
 	}
 	return s.editItem(ctx, id, func(tx Tx, it *Item) error {
@@ -245,6 +301,8 @@ func (s *Service) SetItem(ctx context.Context, id ID, as string, p ItemPatch) er
 		}
 		set(&it.Title, p.Title)
 		set(&it.Text, p.Text)
+		set(&it.Waiting, p.Waiting)
+		set(&it.Due, p.Due)
 		return nil
 	})
 }
@@ -284,6 +342,10 @@ func (s *Service) MoveItem(ctx context.Context, id ID, to ItemState, as string, 
 		}
 		if err := checkMove(it, to, as); err != nil {
 			return err
+		}
+		if it.State == ItemReady && it.Waiting != "" && (to == ItemDesign || to == ItemBuild) {
+			return fmt.Errorf("carte %s : en attente de %s, elle ne se lance pas ; lève l'attente d'abord : "+
+				"chef-board item set %s --waiting \"\" --as … : %w", id, it.Waiting, id, ErrTransition)
 		}
 		if o.Assignee != "" {
 			if to != ItemDesign && to != ItemBuild {
@@ -403,6 +465,7 @@ func (s *Service) importItems(tx Tx, items []Item) error {
 	now := s.nowUTC()
 	for _, it := range items {
 		it.PRs = slices.Clone(it.PRs)
+		it.Waiting = trimWaiting(it.Waiting)
 		if _, err := mustGet(tx.Project, "projet", it.Project); err != nil {
 			return fmt.Errorf("carte %s : %w", it.ID, err)
 		}
@@ -448,7 +511,7 @@ func (s *Service) importItems(tx Tx, items []Item) error {
 // checkImportedItem : checkItem, et ce que l'import ajoute (dates, assigné selon l'état).
 func (s *Service) checkImportedItem(it Item, now time.Time) error {
 	errs := []error{checkItem(Item{ID: it.ID, Project: it.Project, Title: it.Title, State: it.State,
-		Rank: it.Rank, Assignee: it.Assignee, PRs: it.PRs, Note: it.Note})}
+		Rank: it.Rank, Assignee: it.Assignee, PRs: it.PRs, Note: it.Note, Waiting: it.Waiting, Due: it.Due})}
 	switch {
 	case (needsAssignee(it.State) || it.State == ItemTrial) && it.Assignee == "":
 		// Un renvoi (trial → build) revient à l'assigné, et seul le chef peut en poser un.

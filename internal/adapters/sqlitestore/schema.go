@@ -196,6 +196,11 @@ ALTER TABLE sessions ADD COLUMN item TEXT NOT NULL DEFAULT '';
 DROP TABLE project_steps;
 ALTER TABLE projects DROP COLUMN next;
 `,
+	// L'attente (« en attente de … ») et l'échéance des cartes, vides par défaut.
+	`
+ALTER TABLE items ADD COLUMN waiting TEXT NOT NULL DEFAULT '';
+ALTER TABLE items ADD COLUMN due TEXT NOT NULL DEFAULT '';
+`,
 }
 
 // guards[v] vérifie, avant la migration qui mène à la version v, qu'elle ne perd rien.
@@ -443,15 +448,15 @@ var frictionsT = table[board.Friction]{
 var itemsT = table[board.Item]{
 	name: "items",
 	cols: []string{"id", "project", "title", "text", "state", "rank", "assignee", "assignee_id", "note",
-		"created_at", "state_at", "updated_at"},
+		"waiting", "due", "created_at", "state_at", "updated_at"},
 	order: "project, rank, created_at, id",
 	values: func(it board.Item) []any {
 		return []any{it.ID, it.Project, it.Title, it.Text, it.State, it.Rank, it.Assignee, it.AssigneeID,
-			it.Note, ts(it.CreatedAt), ts(it.StateAt), ts(it.UpdatedAt)}
+			it.Note, it.Waiting, it.Due, ts(it.CreatedAt), ts(it.StateAt), ts(it.UpdatedAt)}
 	},
 	scan: func(scan func(...any) error) (it board.Item, err error) {
 		err = scan(&it.ID, &it.Project, &it.Title, &it.Text, &it.State, &it.Rank, &it.Assignee, &it.AssigneeID,
-			&it.Note, textTime{&it.CreatedAt}, textTime{&it.StateAt}, textTime{&it.UpdatedAt})
+			&it.Note, &it.Waiting, &it.Due, textTime{&it.CreatedAt}, textTime{&it.StateAt}, textTime{&it.UpdatedAt})
 		return it, err
 	},
 }

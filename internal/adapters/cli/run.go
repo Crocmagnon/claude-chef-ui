@@ -177,13 +177,21 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 		return svc.RemoveFriction(ctx, id)
 	case "item add":
 		err := svc.AddItem(ctx, c.As, board.Item{ID: id, Project: board.ID(c.Values["project"]),
-			Title: board.Title(c.Values["title"]), Text: c.Values["text"], State: board.ItemState(c.Values["state"])})
+			Title: board.Title(c.Values["title"]), Text: c.Values["text"], State: board.ItemState(c.Values["state"]),
+			Waiting: board.Line(c.Values["waiting"]), Due: board.Due(c.Values["due"])})
 		if errors.Is(err, board.ErrExists) {
 			return fmt.Errorf("la carte %s existe déjà : choisis un autre sujet (<projet>-<sujet>)", id)
 		}
 		return err
 	case "item set":
-		return svc.SetItem(ctx, id, c.As, board.ItemPatch{Title: title(), Text: v("text"), Assignee: v("assignee")})
+		p := board.ItemPatch{Title: title(), Text: v("text"), Assignee: v("assignee")}
+		if w := v("waiting"); w != nil {
+			p.Waiting = new(board.Line(*w))
+		}
+		if d := v("due"); d != nil {
+			p.Due = new(board.Due(*d))
+		}
+		return svc.SetItem(ctx, id, c.As, p)
 	case "item move":
 		return svc.MoveItem(ctx, id, board.ItemState(c.State), c.As,
 			board.MoveOpts{Assignee: c.Values["assignee"], Note: v("note")})
@@ -293,11 +301,14 @@ func entries(snap board.Snapshot, coll string) []fields {
 				{"createdAt", f.CreatedAt}, {"updatedAt", f.UpdatedAt}})
 		}
 	case "items":
-		for _, it := range snap.Items {
+		items := slices.Clone(snap.Items)
+		slices.SortStableFunc(items, board.CompareItems)
+		for _, it := range items {
 			out = append(out, fields{{"id", string(it.ID)}, {"project", string(it.Project)},
 				{"title", string(it.Title)}, {"text", it.Text}, {"state", string(it.State)}, {"rank", it.Rank},
 				{"assignee", it.Assignee}, {"assigneeId", string(it.AssigneeID)}, {"prs", it.PRs},
-				{"note", string(it.Note)}, {"createdAt", it.CreatedAt}, {"stateAt", it.StateAt},
+				{"note", string(it.Note)}, {"waiting", string(it.Waiting)}, {"due", string(it.Due)},
+				{"createdAt", it.CreatedAt}, {"stateAt", it.StateAt},
 				{"updatedAt", it.UpdatedAt}})
 		}
 	case "chef":
@@ -314,6 +325,13 @@ func chefFields(c board.ChefMeta) fields {
 		{"chefSessionId", string(c.ChefSessionID)}, {"reminders", c.Reminders}, {"updatedAt", c.UpdatedAt}}
 }
 
+// dueReached : une carte ni faite ni écartée dont l'échéance est aujourd'hui ou passée.
+func dueReached(fs fields, today string) bool {
+	due, _ := fs.lookup("due").(string)
+	st := fs.lookup("state")
+	return due != "" && due <= today && st != string(board.ItemDone) && st != string(board.ItemDropped)
+}
+
 // summary : les champs de la ligne de list en texte, par collection.
 var summary = map[string][]string{
 	"points":    {"id", "open", "kind", "priority", "title", "session", "createdAt"},
@@ -325,7 +343,7 @@ var summary = map[string][]string{
 	"rules":     {"id", "title", "given"},
 	"projects":  {"id", "title", "phase", "progress"},
 	"frictions": {"id", "at", "author", "text"},
-	"items":     {"id", "project", "state", "assignee", "title", "note"},
+	"items":     {"id", "project", "state", "due", "assignee", "title", "waiting", "note"},
 	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId"},
 }
 
@@ -340,7 +358,8 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 		return (c.Open && fs.lookup("open") != true) ||
 			(c.Today && fs.lookup("at").(time.Time).In(paris()).Format(time.DateOnly) != today) ||
 			(c.Values["project"] != "" && fs.lookup("project") != c.Values["project"]) ||
-			(c.Values["state"] != "" && fs.lookup("state") != c.Values["state"])
+			(c.Values["state"] != "" && fs.lookup("state") != c.Values["state"]) ||
+			(c.Due && !dueReached(fs, today))
 	})
 	progressOf := map[string]string{}
 	for _, p := range snap.Projects {
@@ -363,7 +382,11 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 				v = progressOf[fs.lookup("id").(string)]
 			}
 			if !empty(name, v) {
-				parts = append(parts, strings.ReplaceAll(text(name, v), "\n", " / "))
+				t := text(name, v)
+				if name == "waiting" {
+					t = "en attente : " + t
+				}
+				parts = append(parts, strings.ReplaceAll(t, "\n", " / "))
 			}
 		}
 		if _, err := fmt.Fprintln(w, strings.Join(parts, " · ")); err != nil {

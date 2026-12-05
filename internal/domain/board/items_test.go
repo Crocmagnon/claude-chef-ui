@@ -748,6 +748,8 @@ func TestImportItemsValidation(t *testing.T) {
 		"updatedAt dans le futur":    {ID: "o", Project: "p", Title: "T", State: ready, UpdatedAt: future},
 		"identifiant avec une barre": {ID: "a/b", Project: "p", Title: "T", State: ready},
 		"projet avec une barre":      {ID: "n", Project: "a/b", Title: "T", State: ready},
+		"attente sur deux lignes":    {ID: "q", Project: "p", Title: "T", State: ready, Waiting: "a\nb"},
+		"échéance invalide":          {ID: "r", Project: "p", Title: "T", State: ready, Due: "7/12"},
 	}
 	for name, it := range cases {
 		if err := f.s.Import(ctx, importSnap(it)); err == nil {
@@ -790,5 +792,150 @@ func TestImportWithOtherCollectionsStillNeedsEmptyBase(t *testing.T) {
 	// Un export sans carte ne gagne pas la dérogation des cartes seules.
 	if err := f.s.Import(ctx, board.Snapshot{}); !errors.Is(err, board.ErrNotEmpty) {
 		t.Errorf("export vide dans une base remplie : %v, want ErrNotEmpty", err)
+	}
+}
+
+func TestItemWaitingAndDue(t *testing.T) {
+	ctx := context.Background()
+	f := newItems(t)
+	if err := f.s.AddItem(ctx, chef, board.Item{ID: "p-a", Project: "p", Title: "T",
+		Waiting: "la réception de la X4 Pro", Due: "2026-12-07"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.item("p-a"); got.Waiting != "la réception de la X4 Pro" || got.Due != "2026-12-07" {
+		t.Errorf("à la création : %+v", got)
+	}
+	for name, it := range map[string]board.Item{
+		"attente sur deux lignes": {ID: "p-b", Project: "p", Title: "T", Waiting: "a\nb"},
+		"échéance invalide":       {ID: "p-c", Project: "p", Title: "T", Due: "7/12"},
+	} {
+		if err := f.s.AddItem(ctx, chef, it); err == nil {
+			t.Errorf("%s : accepté", name)
+		}
+	}
+
+	f.put("c", build)
+	f.c.tick()
+	if err := f.s.SetItem(ctx, "c", assignee, board.ItemPatch{Waiting: new(board.Line("un retour de Gabriel")),
+		Due: new(board.Due("2026-12-10"))}); err != nil {
+		t.Fatal(err)
+	}
+	got := f.item("c")
+	if got.Waiting != "un retour de Gabriel" || got.Due != "2026-12-10" || !got.StateAt.Equal(t0) ||
+		!got.UpdatedAt.Equal(f.c.now) {
+		t.Errorf("après set : %+v", got)
+	}
+	if err := f.s.SetItem(ctx, "c", chef, board.ItemPatch{Waiting: new(board.Line("")), Due: new(board.Due(""))}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.item("c"); got.Waiting != "" || got.Due != "" {
+		t.Errorf("vidés : %+v", got)
+	}
+	// Une attente blanche est une attente levée : la carte ne resterait pas bloquée par un texte vide.
+	if err := f.s.SetItem(ctx, "c", chef, board.ItemPatch{Waiting: new(board.Line("  "))}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.item("c"); got.Waiting != "" {
+		t.Errorf("attente blanche gardée : %q", got.Waiting)
+	}
+	if err := f.s.SetItem(ctx, "c", chef, board.ItemPatch{Waiting: new(board.Line("  la X4 Pro "))}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.item("c"); got.Waiting != "la X4 Pro" {
+		t.Errorf("attente non rognée : %q", got.Waiting)
+	}
+	if err := f.s.AddItem(ctx, chef, board.Item{ID: "p-blanc", Project: "p", Title: "T", Waiting: " \t"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.item("p-blanc"); got.Waiting != "" {
+		t.Errorf("attente blanche à la création : %q", got.Waiting)
+	}
+	if err := f.s.SetItem(ctx, "c", chef, board.ItemPatch{Due: new(board.Due("demain"))}); err == nil {
+		t.Error("échéance invalide acceptée")
+	}
+	if err := f.s.SetItem(ctx, "c", chef, board.ItemPatch{Waiting: new(board.Line("a\nb"))}); err == nil {
+		t.Error("attente sur deux lignes acceptée")
+	}
+}
+
+// Dans une colonne : les cartes à lancer avant celles en attente, et dans chaque groupe les datées
+// d'abord, par échéance, puis les autres par rang.
+func TestCompareItemsInColumn(t *testing.T) {
+	items := []board.Item{
+		{ID: "w-rank1", Rank: 1, Waiting: "x"},
+		{ID: "w-due", Rank: 5, Waiting: "x", Due: "2026-12-20"},
+		{ID: "rank2", Rank: 2},
+		{ID: "due-late", Rank: 3, Due: "2026-12-10"},
+		{ID: "rank1", Rank: 1},
+		{ID: "due-soon", Rank: 4, Due: "2026-12-07"},
+	}
+	slices.SortStableFunc(items, board.CompareItemsInColumn)
+	var got []string
+	for _, it := range items {
+		got = append(got, string(it.ID))
+	}
+	want := []string{"due-soon", "due-late", "rank1", "rank2", "w-due", "w-rank1"}
+	if !slices.Equal(got, want) {
+		t.Errorf("ordre : %v, want %v", got, want)
+	}
+}
+
+// Une carte en attente ne se lance pas : le chef lève l'attente d'abord.
+func TestMoveItemRefusesLaunchingWaitingCard(t *testing.T) {
+	ctx := context.Background()
+	for _, to := range []board.ItemState{design, build} {
+		f := newItems(t)
+		f.put("w", ready, func(i *board.Item) { i.Waiting = "la X4 Pro" })
+		err := f.s.MoveItem(ctx, "w", to, chef, board.MoveOpts{Assignee: other})
+		if !errors.Is(err, board.ErrTransition) || !strings.Contains(err.Error(), "--waiting") {
+			t.Errorf("vers %s : %v", to, err)
+		}
+		if got := f.item("w"); got.State != ready {
+			t.Errorf("vers %s : carte déplacée : %+v", to, got)
+		}
+	}
+	f := newItems(t)
+	f.put("w", ready, func(i *board.Item) { i.Waiting = "la X4 Pro" })
+	if err := f.s.MoveItem(ctx, "w", validate, gabriel, board.MoveOpts{}); err != nil {
+		t.Errorf("reprise d'une carte en attente : %v", err)
+	}
+	f.put("d", ready, func(i *board.Item) { i.Due = "2026-12-07" })
+	if err := f.s.MoveItem(ctx, "d", build, chef, board.MoveOpts{Assignee: other}); err != nil {
+		t.Errorf("une échéance seule ne bloque pas : %v", err)
+	}
+	// Une carte déjà lancée garde ses allers-retours malgré une attente posée en route.
+	waits := func(i *board.Item) { i.Waiting = "la PR amont" }
+	f.put("r", review, waits)
+	if err := f.s.MoveItem(ctx, "r", build, assignee, board.MoveOpts{}); err != nil {
+		t.Errorf("review → build en attente : %v", err)
+	}
+	f.put("g", design, waits)
+	if err := f.s.MoveItem(ctx, "g", build, assignee, board.MoveOpts{}); err != nil {
+		t.Errorf("design → build en attente : %v", err)
+	}
+	f.put("t", trial, waits)
+	if err := f.s.MoveItem(ctx, "t", build, gabriel, board.MoveOpts{Note: new("ne marche pas")}); err != nil {
+		t.Errorf("renvoi trial → build en attente : %v", err)
+	}
+}
+
+// CompareItems : par projet, puis dans l'ordre des colonnes, puis comme dans une colonne.
+func TestCompareItems(t *testing.T) {
+	items := []board.Item{
+		{ID: "q-ready", Project: "q", State: ready},
+		{ID: "p-done-due", Project: "p", State: done, Due: "2026-12-01"},
+		{ID: "p-build-wait", Project: "p", State: build, Waiting: "x"},
+		{ID: "p-ready-2", Project: "p", State: ready, Rank: 2},
+		{ID: "p-validate", Project: "p", State: validate},
+		{ID: "p-ready-1", Project: "p", State: ready, Rank: 1},
+	}
+	slices.SortStableFunc(items, board.CompareItems)
+	var got []string
+	for _, it := range items {
+		got = append(got, string(it.ID))
+	}
+	want := []string{"p-validate", "p-ready-1", "p-ready-2", "p-build-wait", "p-done-due", "q-ready"}
+	if !slices.Equal(got, want) {
+		t.Errorf("ordre : %v, want %v", got, want)
 	}
 }

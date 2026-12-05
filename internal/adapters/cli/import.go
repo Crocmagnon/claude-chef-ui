@@ -471,6 +471,7 @@ func (e *entry) item() board.Item {
 	it := board.Item{
 		ID: e.id(), Project: board.ID(e.str("project")), Text: e.str("text"), Rank: e.integer("rank"),
 		Assignee: e.str("assignee"), PRs: e.list("prs"), Note: board.Line(e.str("note")),
+		Waiting: board.Line(e.str("waiting")), Due: board.Due(e.str("due")),
 		CreatedAt: e.date("createdAt"), StateAt: e.date("stateAt"), UpdatedAt: e.date("updatedAt"),
 	}
 	it.Title = e.title(it.Text)
