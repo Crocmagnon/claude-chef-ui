@@ -152,7 +152,7 @@ D'où :
   sortes de cookies, avec une clé dérivée par usage (`HMAC(clé, "session")` pour signer le
   cookie de session en HMAC-SHA-256, `HMAC(clé, "login")` pour chiffrer le cookie de connexion
   en AES-256-GCM), pour qu'un cookie de connexion ne puisse jamais passer pour un cookie de
-  session, ni l'inverse.
+  session, ni l'inverse ; `HMAC(clé, "basic-pw")` calcule le champ `pw` d'une session basic.
 - **Durée** : 30 jours glissants, plafond de 90 jours depuis `login_at`, vérifié à chaque requête
   (refus si `maintenant > login_at + 90 j`). Une requête authentifiée dont le cookie a été émis il
   y a plus de 24 h (`maintenant − iat`) le réémet, avec `exp = min(maintenant + 30 j, login_at +
