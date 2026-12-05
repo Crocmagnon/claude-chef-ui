@@ -148,7 +148,7 @@ D'où :
   secret.
 - **Clé de signature** : 32 octets dans `$XDG_STATE_HOME/claude-chef-ui/session-signing.key`
   (créée en 0600 au premier démarrage puis réutilisée ; le serveur refuse de démarrer si elle est
-  lisible par le groupe ou les autres) : la session survit aux redéploiements. Elle signe deux
+  lisible par le groupe ou les autres) : la session survit aux redéploiements. Elle protège deux
   sortes de cookies, avec une clé dérivée par usage (`HMAC(clé, "session")` pour signer le
   cookie de session en HMAC-SHA-256, `HMAC(clé, "login")` pour chiffrer le cookie de connexion
   en AES-256-GCM), pour qu'un cookie de connexion ne puisse jamais passer pour un cookie de
