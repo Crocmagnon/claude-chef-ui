@@ -2024,6 +2024,11 @@ test("backlog : cinq colonnes, Conception, Implémentation et Relecture réunies
   assert.deepEqual(titlesIn(cols[1]), ["Carte a1", "Carte a2"]);
   // En cours : par étape, de la conception à la relecture, puis par rang.
   assert.deepEqual(titlesIn(cols[2]), ["Carte c2", "Carte c", "Carte c3"]);
+  // « Fait » hors de la grille des quatre autres : elle prend toute la largeur, et la grille replie
+  // ses pistes vides.
+  const kanban = descendants(p.byId["backlog-body"], "kanban")[0];
+  assert.deepEqual(kanban.children.map((c) => c.className), ["kcols", "kcol done"]);
+  assert.equal(kanban.children[0].children.length, 4);
   // Le choix d'ouvrir « Fait » est gardé d'un tableau au suivant.
   cols[4].open = true;
   cols[4].listeners.toggle();
@@ -2039,15 +2044,17 @@ test("backlog : une carte en cours montre son étape dans une frise ; les autres
     const steps = descendants(card, "k-steps")[0];
     if (!steps) return null;
     return {
-      pips: descendants(steps, "k-step").map((s) => [s.className, s.attrs.title]),
+      pips: descendants(steps, "k-step").map((s) => s.className),
       label: texts(descendants(steps, "k-step-label"))[0],
+      aria: [steps.attrs.role, steps.attrs["aria-label"]],
     };
   };
   assert.deepEqual(plain(frise("c")), {
-    pips: [["k-step past", "Conception"], ["k-step on", "Implémentation"], ["k-step", "Relecture"]],
+    pips: ["k-step past", "k-step on", "k-step"],
     label: "Implémentation",
+    aria: ["img", "Étape 2 sur 3 : Implémentation"],
   });
-  assert.deepEqual(plain(frise("r").pips.map((s) => s[0])), ["k-step past", "k-step past", "k-step on"]);
+  assert.deepEqual(plain(frise("r").pips), ["k-step past", "k-step past", "k-step on"]);
   assert.equal(frise("r").label, "Relecture");
   assert.equal(frise("a"), null);
 });

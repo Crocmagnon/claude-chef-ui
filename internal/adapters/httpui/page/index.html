@@ -546,8 +546,8 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
    ligne ; « Fait », hors de la grille pour qu'auto-fit replie les pistes vides, prend toute la
    largeur, en bas. */
 .kanban { display: grid; gap: 12px; padding: 1rem 1.6rem; }
-.kcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 12px; align-items: start; }
-.kcol.done .klist { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.kcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 12px; align-items: start; }
+.kcol.done .klist { grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }
 .kcol.done .kproj, .kcol.done .empty-note { grid-column: 1 / -1; }
 .kcol { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass-card); }
 .kcol > summary { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; }
@@ -569,7 +569,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .k-title { font-weight: 600; overflow-wrap: anywhere; }
 .k-steps { display: flex; gap: 3px; align-items: center; }
 .k-step { width: 18px; height: 5px; border-radius: 3px; background: var(--track); }
-.k-step.past { background: color-mix(in srgb, var(--run) 45%, transparent); }
+.k-step.past { background: color-mix(in srgb, var(--run) 60%, transparent); }
 .k-step.on { background: var(--run); }
 .k-step-label { margin-left: 5px; color: var(--run); font-size: 12px; font-weight: 600; }
 .k-who { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
@@ -1717,13 +1717,12 @@ function assigneeCard(it) {
 function stepsOf(it) {
   const at = stepIndex(it.state);
   const box = el("div", "k-steps");
-  STEPS.forEach(([, label], i) => {
-    const pip = el("span", i < at ? "k-step past" : i === at ? "k-step on" : "k-step");
-    pip.setAttribute("title", label);
-    pip.setAttribute("aria-hidden", "true");
-    box.append(pip);
+  STEPS.forEach((_, i) => {
+    box.append(el("span", i < at ? "k-step past" : i === at ? "k-step on" : "k-step"));
   });
   box.append(el("span", "k-step-label", STEPS[at][1]));
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", "Étape " + (at + 1) + " sur " + STEPS.length + " : " + STEPS[at][1]);
   return box;
 }
 
