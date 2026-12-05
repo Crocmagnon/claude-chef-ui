@@ -1,0 +1,507 @@
+# Connexion par Authelia (OpenID Connect)
+
+Décisions de Gabriel (05/12 ; les quatre premières relayées par le chef, à confirmer par lui à la
+relecture de cette PR) :
+
+- La vue web s'authentifie auprès de son Authelia (`https://auth.srv-1.augendre.info`) comme client
+  OpenID Connect, directement dans le binaire. Pourquoi : sur son téléphone, la basic auth lui est
+  redemandée après chaque période d'inactivité ; une session longue règle ce problème, et le même
+  binaire fonctionne sur toute machine qui joint Authelia. Authelia est public, donc joignable hors
+  du tailnet.
+- La vue web du bureau se branche elle aussi sur son Authelia perso.
+- Un client Authelia **public** (sans secret, PKCE obligatoire), un par machine.
+- Au bureau, la vue web a son propre nom : `https://sdev.g4b.ovh:21761`.
+- **Session en deux moitiés** (cookie + clé de page), et le nom `sdev.g4b.ovh` est gardé (décidé
+  par Gabriel dans la session `authelia-oidc`).
+
+Ce travail arrive **par-dessus le serveur sans Caddy** (PR #86, tâche 2.12 du plan de la phase 2) :
+TLS autosigné, basic auth (`CLAUDE_CHEF_UI_HASH`), journal d'accès et `guard` restent. La basic auth
+reste en secours.
+
+## Résumé
+
+- Flux *authorization code* + PKCE (S256) + `state` + `nonce`, client public, écrit avec la
+  bibliothèque standard seule.
+- **Session en deux moitiés**, exigées ensemble : un cookie `HttpOnly` signé, et une clé aléatoire
+  gardée dans le `localStorage` de l'origine, que la page envoie à chaque requête. Les cookies
+  partent vers tous les ports d'un même nom d'hôte ; le `localStorage` est isolé par port.
+- 30 jours glissants, plafonnés à 90 jours depuis la connexion ; la session survit aux
+  redémarrages du serveur et du navigateur.
+- Entrée : politique Authelia `group:admins`, puis liste d'utilisateurs côté serveur (`gaugendre`).
+- La coquille de la page (HTML, polices, icône) devient publique quand OIDC est configuré ; les
+  données restent derrière la session ou la basic auth.
+- Sans configuration OIDC, le serveur se comporte comme dans #86 (basic auth seule), à un écart
+  près : la chaîne réordonnée refuse une `Origin` étrangère non authentifiée en 403 au lieu de 401
+  (§ « Requêtes »).
+
+## Ce qu'OIDC apporte par rapport à la basic auth seule
+
+`/auth/basic` (§ « Le repli ») pose la même session longue après un mot de passe : à lui seul, il
+réglerait déjà la redemande sur le téléphone. OIDC ajoute la connexion par passkey (plus de mot de
+passe à taper sur le téléphone ni au bureau), une seule connexion Authelia pour toutes les machines,
+et une révocation centrale à la reconnexion suivante (au plus 90 jours). En échange : du code en
+plus, une dépendance à Authelia (d'où le repli), et, au bureau, quiconque visite le port voit une
+redirection vers son domaine perso (`auth.srv-1.augendre.info`).
+
+## Flux
+
+Schéma illustratif : les adresses d'Authelia viennent de la découverte, pas de chemins écrits en dur.
+
+```
+page (sans clé, ou 401) ── location = /auth/login?next=<chemin + fragment> ──► claude-chef-ui
+           ◄── 302 Authelia /authorize + cookie __Host-chef_login (10 min)
+           ── passkey sur Authelia (ou rien : session Authelia déjà ouverte) ──►
+           ◄── 302 https://<Host>/auth/callback?code=…&state=…&iss=… ──
+           ── GET /auth/callback ────────────────►  vérifie cookie de connexion, state, iss ;
+                                                    POST point de jeton (grant_type, code,
+                                                      code_verifier, redirect_uri gardée dans le
+                                                      cookie, client_id)
+                                                    contrôle id_token (iss, aud, azp, exp, nonce)
+                                                    GET userinfo (preferred_username)
+                                                    contrôle sub et utilisateur autorisé
+           ◄── 200 page de retour : cookie __Host-chef_session posé, cookie de connexion effacé ;
+               la page range la clé dans localStorage puis location.replace(next)
+```
+
+- **Découverte** : `/.well-known/openid-configuration` de l'issuer, lue au premier besoin puis
+  gardée en mémoire ; son `issuer` doit égaler `-oidc-issuer` (OIDC Discovery § 4.3). Un échec
+  n'empêche pas le serveur de démarrer (la basic auth doit marcher quand Authelia est
+  injoignable) ; il est journalisé, et retenté au plus une fois par minute (sinon chaque visite
+  attendrait les 10 s du délai).
+- **`redirect_uri`** : `https://<Host de la requête>/auth/callback`, calculée à `/auth/login` et
+  gardée dans le cookie de connexion pour l'échange de jeton (elle doit y être identique). Pas de
+  liste côté serveur : Authelia compare à l'identique avec les URI déclarées pour le client, c'est
+  lui le contrôle. Derrière `tailscale serve`, le `Host` d'origine est transmis (mesuré pour #86) ;
+  l'essai le revérifie dans `auth login start`.
+- **`response_mode=query`** : `form_post` serait un POST intersite, qui ne porte pas le cookie de
+  connexion (`SameSite=Lax`) et dont l'`Origin` étrangère serait refusée par `guard`.
+- **`iss` du retour** (RFC 9207) : obligatoire et comparé à l'issuer quand la découverte annonce
+  `authorization_response_iss_parameter_supported` (c'est le cas d'Authelia).
+- **Échange de jeton** : client public, donc `client_id` dans le corps de la requête (RFC 6749
+  § 4.1.3), sans authentification. Le `code_verifier` : 32 octets aléatoires en base64url, soit
+  43 caractères (le minimum de RFC 7636) ; `state` et `nonce` : 32 octets aléatoires chacun.
+- **Scopes** : `openid profile` (comme reader-hub). Le serveur ne lit pas les groupes : le filtre
+  par groupe est la politique Authelia.
+- **Contrôle du jeton** : l'`id_token` est reçu directement du point de jeton, en TLS vérifié
+  (certificats système) ; OpenID Connect Core § 3.1.3.7, point 6, autorise alors à se fier à TLS au
+  lieu de la signature. On vérifie `iss`, `aud` (chaîne ou tableau, qui contient le `client_id`),
+  `azp` (égal au `client_id` si `aud` a plusieurs valeurs), `exp` (tolérance d'horloge d'une
+  minute), `nonce` ; un `id_token` où `iss`, `aud`, `exp` ou `nonce` manque est refusé. Pas de
+  JWKS ni de bibliothèque JOSE. Les claims d'identité viennent de
+  `userinfo` (Authelia 4.39 ne les met plus dans l'`id_token` par défaut), dont le `sub` doit égaler
+  celui de l'`id_token`.
+- **Pas de jeton de rafraîchissement** : le serveur ne garde ni `access_token` ni `refresh_token`
+  après la connexion ; la durée de la session est la sienne (ci-dessous).
+- **Client HTTP** vers Authelia : transport par défaut (il suit `HTTPS_PROXY` s'il est défini ; au
+  bureau, la sortie est directe), délai de 10 s.
+- **Dépendances** : aucune nouvelle. La décision durable du 04/12 (bibliothèque standard, plus
+  sqlite) a reçu `golang.org/x/crypto` avec #86 ; `go-oidc` + `x/oauth2` (ce qu'utilise
+  reader-hub) ne sont pas nécessaires pour ce flux.
+
+## La session
+
+### Pourquoi deux moitiés
+
+Les cookies ne sont pas isolés par port, et `SameSite` ne regarde pas le port non plus : un cookie
+part vers **tous les ports du même nom d'hôte**. Le `localStorage` et l'`Origin`, eux, tiennent
+compte du port.
+
+Au bureau, le serveur de dev est partagé : chaque collègue y a sa plage de ports, celle de Gabriel
+lui est exclusive (personne ne peut se faire passer pour la vue web sur son port). Le nom
+`sdev.g4b.ovh` n'est utilisé que par Gabriel, mais il pointe vers la même adresse, où les ports des
+collègues répondent aussi : si le navigateur de Gabriel va sur `https://sdev.g4b.ovh:<port d'un
+collègue>` (un lien, une redirection depuis une page que ce collègue contrôle), il lui envoie le
+cookie. À la maison, `localhost` a le même défaut avec tout serveur de développement local.
+
+D'où :
+
+- **Le cookie** `__Host-chef_session` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, sans
+  `Domain`, `Max-Age` égal à `exp − maintenant` à chaque émission : sans lui, le cookie
+  disparaîtrait à la fermeture du navigateur) porte la session signée par le serveur.
+- **La clé de page** : 32 octets aléatoires tirés par le serveur à la connexion, rendus une seule
+  fois à la page de retour, qui la range dans `localStorage`. Le cookie n'en contient que
+  l'empreinte (SHA-256). La page relit la clé dans `localStorage` à chaque requête (un autre onglet
+  a pu se reconnecter) et l'envoie dans l'en-tête `X-Chef-Key` de chaque `fetch`, et en paramètre
+  `k` des URL `EventSource` (un `EventSource` ne peut pas poser d'en-tête). Le futur terminal
+  (WebSocket) suivra la même règle.
+- Le serveur exige **les deux** : cookie valide et clé dont l'empreinte correspond (comparaison en
+  temps constant).
+- **La page de retour** pose la clé et `next` dans un `<script type="application/json">` lu par
+  `JSON.parse` (rendu par `html/template`), jamais par concaténation dans un script : un `next`
+  comme `/</script><script>…` y deviendrait sinon un XSS sur une route publique.
+
+### Ce que chacun peut en faire
+
+| Qui | Obtient | Peut |
+|---|---|---|
+| Un collègue dont le service répond sur `sdev.g4b.ovh:<son port>`, si Gabriel y navigue | le cookie (et le cookie de connexion) | rien avec : sans la clé, le cookie est refusé ; le cookie de connexion est chiffré (il ne lit ni `state`, ni `nonce`, ni `code_verifier`, de toute façon inutiles sans le `code`, qui ne revient qu'au port de Gabriel). Il peut **écraser ou effacer** le cookie : Gabriel est déconnecté, et se reconnecte. Il ne peut pas en fabriquer un (HMAC). Il lui faut de toute façon du HTTPS pour `sdev.g4b.ovh` : la CAA de `g4b.ovh` l'empêche d'obtenir un certificat public pour ce nom, et un certificat autosigné fait apparaître un avertissement que Gabriel devrait accepter ; en HTTP, un `Set-Cookie` `Secure` est refusé. |
+| Un service local de la machine perso (`localhost`, autre port) | le cookie | rien, comme le collègue. |
+| Un script injecté dans la page (par exemple par un transcript mal échappé ; la CSP autorise les scripts en ligne) | la clé, pas le cookie (`HttpOnly`) | agir comme Gabriel tant que la page est ouverte (avec le futur terminal, c'est un shell). Il peut aussi emporter la clé (une navigation `location = "https://…?k="` n'est pas bloquée par la CSP) : seule, elle ne sert à rien, mais combinée à un cookie capté sur un autre port, elle donne la session jusqu'à son terme. |
+| **Un collègue avec docker ou root sur l'hôte du bureau** | tout : clé de signature, mémoire du processus, transcripts sur le disque, hash bcrypt | tout. Aucune mesure web n'y peut rien ; c'est la limite acceptée de faire tourner la vue web sur un hôte partagé (les transcripts y sont déjà lisibles). |
+
+### Contenu, durée, renouvellement
+
+- **Cookie** : `base64url(JSON).base64url(HMAC-SHA-256)` avec `{v, user, sub, method, login_at,
+  iat, exp, key_hash}` (`method` : `oidc` ou `basic`), plus `pw` pour `method=basic` : 8 octets
+  de `HMAC(HMAC(clé, "basic-pw"), hash bcrypt courant)`, revérifiés à chaque requête, pour qu'un changement de
+  `CLAUDE_CHEF_UI_HASH` coupe les sessions ouvertes par l'ancien mot de passe ; ni jeton ni
+  secret.
+- **Clé de signature** : 32 octets dans `$XDG_STATE_HOME/claude-chef-ui/session-signing.key`
+  (créée en 0600 au premier démarrage puis réutilisée ; le serveur refuse de démarrer si elle est
+  lisible par le groupe ou les autres) : la session survit aux redéploiements. Elle protège deux
+  sortes de cookies, avec une clé dérivée par usage (`HMAC(clé, "session")` pour signer le
+  cookie de session en HMAC-SHA-256, `HMAC(clé, "login")` pour chiffrer le cookie de connexion
+  en AES-256-GCM), pour qu'un cookie de connexion ne puisse jamais passer pour un cookie de
+  session, ni l'inverse.
+- **Durée** : 30 jours glissants, plafond de 90 jours depuis `login_at`, vérifié à chaque requête
+  (refus si `maintenant > login_at + 90 j`). Une requête authentifiée dont le cookie a été émis il
+  y a plus de 24 h (`maintenant − iat`) le réémet, avec `exp = min(maintenant + 30 j, login_at +
+  90 j)` et la même empreinte de clé (la page n'a rien à faire).
+- **Quand repasser par Authelia** : sur un navigateur de bureau qui ouvre la page au moins une fois
+  par mois, tous les 90 jours. Sur iPhone, Safari efface le stockage écrit par script d'un site non
+  visité pendant 7 jours d'usage de Safari : la clé disparaît, la page repasse par Authelia.
+  Authelia ne redemande rien tant que sa propre session est ouverte (`remember_me = 1M`, une durée
+  fixe et non glissante à ce qu'on en sait : à vérifier) ; sinon, un geste de passkey.
+- **À chaque requête**, `user` est revérifié : contre `-oidc-users` pour `method=oidc`, contre
+  l'utilisateur basic (`gabriel`) pour `method=basic`. Retirer quelqu'un de la configuration coupe
+  ses sessions au redémarrage suivant.
+- **Révocation** : un retrait côté Authelia (groupe, utilisateur, client) ne coupe pas une session
+  ouverte avant son terme (90 jours au plus). Le levier immédiat (téléphone perdu, par exemple) :
+  supprimer `session-signing.key` et redémarrer, ce qui coupe toutes les sessions.
+- **Pas de déconnexion** : avec le consentement implicite et la session Authelia d'un mois, la
+  navigation suivante reconnecterait sans rien demander. Effacer la clé de `localStorage` suffit à
+  un essai.
+- **Une page installée en web app** sur l'écran d'accueil de l'iPhone a son propre stockage ; la
+  navigation vers Authelia en sort vers une vue Safari au stockage distinct : à vérifier à
+  l'essai, avec `/auth/basic` comme voie normale si le retour ne revient pas dans l'app.
+
+### Cookie de connexion
+
+`__Host-chef_login` (`Max-Age` 10 min, mêmes attributs) : `state`, `nonce`, `code_verifier`,
+`redirect_uri`, `next` et `exp` (émission + 10 min, vérifié par `/auth/callback` : `Max-Age`
+n'est appliqué que par le navigateur), **chiffrés** en AES-256-GCM (décision de Gabriel, 05/12, relayée par le
+chef ; nonce GCM aléatoire de 12 octets, clé dérivée « login », bibliothèque standard) : le cookie
+part aussi vers les autres ports de l'hôte, et le `code_verifier` n'a pas à y être lisible. Il lie le retour d'Authelia au navigateur qui a commencé
+la connexion (pas de *login CSRF*), et il est effacé (`Max-Age=0`) à la fin de `/auth/callback`,
+réussi ou non. Deux onglets qui se connectent en même temps : le second écrase le premier, dont le
+retour échoue sur `state` ; la page d'erreur propose « se reconnecter », sans relance automatique
+(deux relances croisées s'écraseraient sans fin).
+
+### `next`
+
+Refusé (remplacé par `/`) s'il dépasse 1 Kio (le cookie de connexion qui le porte dépasserait
+sinon les 4 Kio qu'un navigateur garde), s'il contient un octet < 0x20, 0x7F ou `\`, si `url.Parse` y trouve un
+schéma ou un hôte, ou s'il ne commence pas par `/` ou commence par `//`. Les navigateurs retirent
+tabulations et sauts de ligne d'une URL : `/<TAB>/evil.com` deviendrait `//evil.com`. Règle
+appliquée à `/auth/login` et `/auth/basic`, revérifiée au retour. Le fragment y est gardé (la vue
+choisie vit dans `location.hash`).
+
+## Qui a le droit d'entrer
+
+1. **Authelia** : nouvelle politique `admins_seulement` (`one_factor`, `group:admins`) sur les
+   clients `claude-chef-ui-*`. Le groupe `famille` (Claire) n'y a pas accès, contrairement aux
+   clients Readeck/Miniflux. `one_factor` comme les autres clients : Gabriel se connecte par
+   passkey.
+2. **Le serveur** : `preferred_username` doit être dans `-oidc-users`. Valeur : `gaugendre` (son
+   nom Authelia, comme `login` dans reader-hub). Seconde barrière si une politique Authelia est un
+   jour élargie.
+
+## Configuration
+
+| Réglage | Où | Valeur |
+|---|---|---|
+| `-oidc-issuer` | option | `https://auth.srv-1.augendre.info` ; vide = OIDC désactivé |
+| `-oidc-client-id` | option | `claude-chef-ui-<machine>` |
+| `-oidc-users` | option | `gaugendre` (liste séparée par des virgules) |
+
+Le serveur refuse de démarrer, avec un message clair (comme sans hash bcrypt), si l'issuer est
+configuré sans client ou sans utilisateurs, ou avec `-socket` (déprécié, sans TLS : les cookies
+`Secure` n'y marcheraient pas). Au bureau, le certificat autosigné doit porter `sdev.g4b.ovh` :
+l'hôte de `-listen` ne le donne pas avec `0.0.0.0:21761`. L'option répétable `-tls-name` (noms DNS ou
+IP ajoutés aux noms du certificat, refait quand la liste change) est dans `main` (#89) ; le
+bureau passera `-tls-name sdev.g4b.ovh`.
+
+## Le client Authelia
+
+Client **public** (décision de Gabriel) : `public = true`, `token_endpoint_auth_method = "none"`,
+`require_pkce = true` (Authelia l'impose déjà aux clients publics ; écrit pour être explicite),
+`pkce_challenge_method = "S256"`, `consent_mode = "implicit"`, `authorization_policy =
+"admins_seulement"`, scopes `openid profile`.
+
+Pourquoi pas de secret : il ne protégerait que l'échange d'un `code` volé, ce que PKCE fait déjà (le
+`code_verifier` ne quitte pas le serveur, et le cookie de connexion lie le `code` au navigateur) ;
+le serveur n'accepte aucun jeton venu de l'extérieur. Un secret aurait coûté un gabarit de service,
+un fichier d'environnement, une copie Bitwarden et une rotation, alors que les dotfiles mettent les
+secrets perso et pro dans le même git-crypt, que l'hôte du bureau déchiffre aussi. Pire cas sans
+secret : un `code` intercepté par un processus local sur `localhost:8743` pendant que le serveur est
+arrêté, qui ne rapporte qu'un jeton pour `userinfo`, que le serveur n'accepte pas.
+
+Un client par machine, pour révoquer les `redirect_uri` d'une machine seule (retirer le client du
+bureau ne touche pas la maison) :
+
+| Client | `redirect_uris` |
+|---|---|
+| `claude-chef-ui-desktop-gab` | `https://localhost:8743/auth/callback`, `https://desktop-gab.taila7a600.ts.net/auth/callback` |
+| `claude-chef-ui-framework-gab` | `https://localhost:8743/auth/callback`, `https://framework-gab.taila7a600.ts.net/auth/callback` |
+| `claude-chef-ui-bureau` | `https://sdev.g4b.ovh:21761/auth/callback` |
+
+Authelia n'a pas besoin de joindre ces adresses : c'est le navigateur qui y revient. Le certificat
+autosigné ne le gêne donc pas. Grâce au nom `sdev.g4b.ovh`, aucun nom d'hôte du travail n'entre dans
+nixos-config ni dans les dotfiles (dépôts publics), et rien n'est à chiffrer.
+
+## Requêtes, SSE et refus d'une autre origine
+
+La chaîne, de l'extérieur vers l'intérieur : `AccessLog` → `guard` (en-têtes de sécurité, refus
+d'une `Origin` étrangère, **avant** toute authentification) → authentification → routes. Dans #86,
+`auth.Wrap` est avant `guard` et pose lui-même les en-têtes : la tâche de code réordonne.
+
+L'authentification, quand OIDC est configuré :
+
+- **Publics** : la coquille de la page (`GET /`, polices, icône : du code public, qui n'embarque
+  jamais de donnée, sans rendu côté serveur), `/auth/login`, `/auth/callback`.
+- **`/auth/basic`** : basic auth (§ « Le repli »).
+- **Le reste** (`/api/*`, les flux SSE), dans cet ordre :
+  1. cookie de session valide **et** clé correcte → passe (l'emporte sur des identifiants basic
+     périmés que le navigateur garderait en cache) ;
+  2. `Authorization: Basic` valide → passe (`curl -u`, scripts) ;
+  3. `Authorization` présent mais faux → refus de #86 (401, ou 429 pendant un blocage), mais
+     **sans `WWW-Authenticate`** (qui ferait surgir la fenêtre de basic auth) et avec
+     `X-Chef-Login: /auth/login`, pour que la page aille se connecter. Un même couple refusé ne
+     compte qu'une fois dans la limite globale (empreintes HMAC des 8 derniers couples refusés,
+     comme celle du couple accepté ; deux clients périmés qui alternent ne recomptent pas) : sinon, après un changement de hash, les identifiants périmés que
+     le navigateur renvoie à chaque interrogation de la page (toutes les 3 s) bloqueraient tout le
+     monde en 429 en moins d'une minute ;
+  4. sinon → 401 sans `WWW-Authenticate`, avec l'en-tête `X-Chef-Login: /auth/login`.
+
+Côté page :
+
+- Un `fetch` d'API qui reçoit 401 **avec** `X-Chef-Login` : si la clé de `localStorage` est encore
+  celle envoyée, elle est effacée (sinon un autre onglet vient de se reconnecter : on réessaie avec
+  la nouvelle) ; puis `location = /auth/login?next=<pathname + search + hash, encodé>`. Sans clé,
+  la page fait de même au premier 401. Sans cet en-tête (OIDC non configuré, comportement de #86),
+  rien ne change : la page ne redirige jamais vers un `/auth/login` qui n'existe pas.
+- Une erreur `EventSource` ne montre pas le statut, mais `refreshList` interroge déjà
+  `/api/sessions` toutes les 3 s : son 401 déclenche la redirection. Pas de sonde de plus.
+- **Une seule fois** : un marqueur dans `sessionStorage` (qui survit au rechargement) empêche une
+  seconde redirection en moins d'une minute ; la page affiche alors une erreur avec le lien
+  `/auth/basic`. Sans lui, un cookie que le navigateur refuse de garder (cookie `Secure` d'un site
+  en exception de certificat, par exemple) ferait boucler Authelia. La coquille étant publique, la
+  page se charge à chaque tour et le marqueur s'applique.
+
+Sans OIDC configuré, tout reste derrière la basic auth comme dans #86, coquille comprise, à un
+écart près : `guard` passant avant l'authentification, une requête d'une `Origin` étrangère sans
+mot de passe reçoit 403 au lieu de 401. Aucun test de #86 ne couvre ce cas
+(`TestSecureTailscaleHostAndOrigin` envoie le mot de passe et attend déjà 403) : la phase A
+l'écrit.
+
+Le cookie part avec `fetch` et `EventSource` de même origine. Il est vérifié, avec la clé, à
+l'ouverture d'un flux ; un flux ouvert ne se coupe pas quand la session expire. Le retour d'Authelia
+est une navigation GET sans `Origin` (mode `query`) : `guard` le laisse passer. Une requête d'une
+autre origine n'a pas la clé (autre `localStorage`) ; `guard` la refuse de toute façon. CSP
+inchangée : la redirection vers Authelia est une navigation, pas une requête de la page
+(`connect-src 'self'`).
+
+## Le repli sur la basic auth
+
+- Toujours actif (le hash `CLAUDE_CHEF_UI_HASH` reste obligatoire), y compris au bureau : sans
+  lui, Authelia en panne ou injoignable fermerait la porte. La limite globale d'essais et
+  l'empreinte du couple accepté de #86 sont inchangées.
+- **`/auth/basic`** : demande la basic auth (401 + `WWW-Authenticate`, seule route qui l'envoie
+  quand OIDC est configuré) ; une fois passée, rend la même page de retour que `/auth/callback`
+  (cookie `method=basic` et clé), puis `next`.
+- La page d'erreur de connexion du serveur (Authelia injoignable depuis le serveur, refus, `state`
+  périmé) propose ce lien. Quand c'est **le navigateur** qui ne joint pas Authelia (Authelia en
+  panne alors que la découverte est en cache, réseau du bureau), il reste sur sa propre page
+  d'erreur, sans lien : `/auth/basic` est donc une URL à connaître (README, marque-page sur le
+  téléphone).
+- Le risque noté pour le port du bureau (tâche 2.9) change : un tiers qui épuise la limite globale
+  ne bloque plus que le repli, pas une session déjà ouverte.
+
+## Observabilité
+
+Des lignes `slog`, sans jamais le `code`, un jeton, le `code_verifier`, la clé de page, le cookie
+ni un secret ; aucun journal n'utilise `r.RequestURI` ni `r.URL.RawQuery` (le `code` et la clé `k`
+sont dans des requêtes d'URL) :
+
+- `oidc discovery` (issuer, durée) au premier succès ; `oidc discovery failed` (erreur) à chaque
+  essai raté (au plus un par minute).
+- `auth login start` (hôte, `redirect_uri`, `next`).
+- `auth login ok` (`user`, `sub`, `method=oidc|basic`, fin de session).
+- `auth login refused` (`reason` : `authelia_error` avec le code d'erreur renvoyé,
+  `state_mismatch`, `iss_mismatch`, `login_cookie_missing`, `token_exchange` avec le statut HTTP,
+  `id_token` (champ en cause), `userinfo`, `sub_mismatch`, `user_not_allowed` avec le nom refusé).
+- `auth session renewed` (`user`, âge depuis `login_at`, nouvelle fin).
+- `auth session invalid` (`reason` : `expired`, `max_age`, `bad_signature`, `malformed`,
+  `key_missing`, `key_mismatch`, `user_not_allowed`), avec l'adresse et l'âge de la session quand
+  il est lisible : une ligne quand la raison change pour une même adresse, les répétitions en
+  Debug (les relances de la page et les cookies bidon sur le port du bureau noieraient le journal).
+- Le journal d'accès de #86 gagne `user` et `auth` (`session`, `basic` ou vide) : `AccessLog`,
+  en tête de chaîne, pose dans le contexte de la requête un pointeur vers une petite structure
+  que l'authentification remplit, et l'écrit à la fin de la requête.
+
+Ces lignes répondent à « pourquoi me redemande-t-il de me connecter ? » sans relancer en debug :
+la dernière réémission donne l'âge de la session, le refus donne la raison.
+
+## Le bureau
+
+- **Joignabilité** (Gabriel, 05/12, relayé par le chef) : depuis le serveur du bureau, la
+  découverte répond 200 en 0,06 s ; aucune variable de proxy, la sortie est directe.
+- **Adresse** : `https://sdev.g4b.ovh:21761`. `sdev.g4b.ovh` est un enregistrement A vers l'adresse
+  publique du serveur de dev partagé (PR terraform-ovh #12, fusionnée et appliquée le 05/12). Le port est dans la plage de Gabriel. Le nom interne du serveur partagé
+  n'apparaît dans aucun dépôt.
+- Le navigateur du bureau doit aussi joindre `auth.srv-1.augendre.info` (public, en HTTPS).
+- La configuration de l'hôte du bureau (service, options) n'existe pas encore dans les dotfiles :
+  `claude-chef-ui*.service` et `.config/claude-chef-ui` y sont réservés aux desktops perso Arch.
+  Elle relève de la tâche du bureau (2.9) ; ce plan n'y ajoute que les options `-oidc-*`.
+
+## Tâches
+
+1. **Ce plan** (PR de plan, relecture indépendante, fusion par le chef).
+2. **DNS** (terraform-ovh #12) : `sdev.g4b.ovh` A ; fusionnée et appliquée le 05/12, le nom résout en `5.196.197.1`, l'adresse NAT du port 21761
+   (confirmé par Gabriel, relayé par le chef).
+3. **Code, phase A : la session** (`claude-chef-ui`, branche `authelia-oidc`, une PR), après la
+   fusion de #86. Pas d'OIDC.
+   - `internal/adapters/httpui/session.go` (cookie signé, clé de page, clé de signature,
+     réémission) ; chaîne réordonnée (`AccessLog` → `guard` → authentification → routes) ;
+     `/auth/basic` (qui pose la session et rend la page de retour) ; la page envoie la clé et gère
+     le 401 comme décrit ; les journaux de session. Le mode session est activé par une option
+     interne de `httpui`, que la phase B branche sur `-oidc-issuer` : sans elle, comportement de
+     #86 (hors l'ordre de la chaîne, § « Requêtes »).
+   - Laisse en attente : la découverte, `/auth/login`, `/auth/callback`, le cookie de connexion,
+     les options `-oidc-*` et leurs refus de démarrer.
+   - Tests d'abord :
+     - attributs exacts du cookie de session (`__Host-`, `Secure`, `HttpOnly`, `SameSite=Lax`,
+       `Path=/`, sans `Domain`, `Max-Age`) ;
+     - cookie sans clé, avec mauvaise clé, expiré, au-delà de 90 jours, mal signé refusés ; clé
+       acceptée en en-tête et en paramètre `k` du SSE ; réémission après 24 h (`iat`) bornée à
+       `login_at + 90 j`, et pas avant ; session `basic` revérifiée contre l'utilisateur basic,
+       et refusée après un changement de hash ;
+     - coquille publique, API et SSE en 401 avec `X-Chef-Login` et sans `WWW-Authenticate`, y
+       compris avec un `Basic` faux (compté une fois dans la limite globale, même renvoyé en
+       boucle, y compris deux couples faux qui alternent ; 429 avec `X-Chef-Login` pendant un blocage) ; session valide prioritaire
+       sur un `Basic` périmé ; `Origin` étrangère refusée avant l'authentification ; basic auth
+       toujours acceptée ; `/auth/basic` pose la session ; `next` hostiles (`//x`, `/\x`,
+       `/<TAB>/x`, `https://x`, octets de contrôle, plus de 1 Kio) ramenés à `/` ; `next` contenant `</script>`
+       et des guillemets sans effet dans la page de retour ;
+     - clé de signature créée en 0600, réutilisée, refusée si trop ouverte ; mode session inactif :
+       comportement de #86 ;
+     - aucune clé ni secret dans les journaux ; `user` et `auth` présents dans la ligne d'accès ;
+       `Origin` étrangère sans mot de passe en 403 (et non plus 401) hors mode session (test
+       nouveau) ;
+     - test node de la page : sans `X-Chef-Login`, aucune redirection ; redirection sur 401 avec
+       `X-Chef-Login`, `next` avec fragment ; clé relue à chaque requête et effacée seulement si
+       c'est celle envoyée ; marqueur anti-boucle (une seule boucle, puis l'erreur).
+   - Pas de README ni de CHANGELOG pour `/auth/basic` : en production, rien n'y mène avant la
+     phase B.
+   - Relecture indépendante, fusion par le chef, redéploiement local (`web-view-live-deploy`) :
+     sans mode session, rien ne change pour Gabriel.
+4. **Code, phase B : OIDC** (branche `authelia-oidc-b`, une PR), après la phase A.
+   - `internal/adapters/httpui/oidc.go` (découverte, `/auth/login`, `/auth/callback`, cookie de
+     connexion) ; câblage dans `cmd/claude-chef-ui/main.go` (options `-oidc-*`, refus de
+     démarrer). `-tls-name` est déjà dans `main` (#89).
+   - Laisse en attente : la déclaration des clients (nixos-config) et les options sur chaque
+     machine (dotfiles).
+   - Tests d'abord, avec un faux Authelia `httptest` :
+     - flux complet ; le faux Authelia exige `client_id`, un `code_verifier` d'au moins
+       43 caractères et la même
+       `redirect_uri` qu'à l'autorisation ; réponse non 200 du point de jeton, échec de
+       `userinfo` ;
+     - `state`, `nonce`, `aud` (chaîne et tableau), `azp`, `iss` (jeton, retour, retour absent
+       quand annoncé), `exp`, `sub` faux refusés ; `id_token` sans `iss`, `aud`, `exp` ou
+       `nonce` refusé ; `issuer` de découverte différent refusé ;
+       utilisateur non autorisé refusé, et retiré de `-oidc-users` après la connexion ;
+     - cookie de connexion absent, expiré (son `exp` chiffré dépassé), et effacé après le
+       retour ; attributs exacts ;
+       cookie de connexion présenté comme cookie de session refusé, et l'inverse ; contenu du
+       cookie de connexion illisible en clair (ni `state` ni `code_verifier` dans sa valeur),
+       cookie de connexion altéré d'un octet refusé ; deux cookies de connexion de même
+       contenu différents (nonce GCM aléatoire) ;
+     - Authelia injoignable → serveur démarré, page d'erreur avec repli, découverte retentée au
+       plus une fois par minute ;
+     - refus de démarrer : issuer sans client, sans utilisateurs, ou avec `-socket` ; sans
+       issuer, comportement de la phase A sans mode session ;
+     - aucun `code` ni jeton dans les journaux.
+   - CHANGELOG, README (options, lien de secours `/auth/basic`), `CLAUDE.md` si besoin, et `docs/install.md`, sous-section
+     « Forme sans Caddy » de « Serveur et accès » : options `-oidc-*`, basic auth de secours sur
+     `/auth/basic`, `redirect_uri` à déclarer, clé de signature dans le dossier d'état, URL du
+     bureau et nom dans le certificat (la session `install-doc` ne le fait pas).
+   - Relecture indépendante, fusion par le chef, redéploiement local (`web-view-live-deploy`).
+     Jusqu'à la PR dotfiles, le serveur local tourne sans `-oidc-issuer` : comportement inchangé.
+5. **nixos-config** (branche `claude-chef-ui-oidc`) : politique `admins_seulement` et les trois
+   clients publics (§ « Le client Authelia ») ; commentaire d'en-tête et section SSO du
+   `CLAUDE.md` mis à jour. Build à blanc de srv-1, relecture indépendante ; **Gabriel fusionne**
+   (consigne de cette tâche : un écart voulu au `CLAUDE.md` de nixos-config, qui prévoit une
+   fusion immédiate, parce que la PR touche son IdP), le chef déploie `main` sur srv-1
+   (`nixos-deploy-main`).
+6. **dotfiles** (branche `claude-chef-ui-oidc`) : options `-oidc-*` dans `claude-chef-ui.service`
+   des desktops ; **Gabriel fusionne**, puis `chezmoi apply` et redémarrage (accord permanent du
+   04/12). Le bureau suit avec la tâche 2.9.
+7. **Essai** avec Gabriel : son téléphone par `tailscale serve`, le desktop en local, puis le
+   bureau une fois son service en place. Vérifier : `auth login ok` dans le journal, et le
+   `redirect_uri` de `auth login start` (le `Host` transmis par `tailscale serve`) ; le lendemain,
+   l'absence de nouvelle demande ; que la session (cookie **et** `localStorage`) survit au
+   redémarrage du navigateur sur un site en exception de certificat (`localhost`, bureau : à
+   vérifier, pas à supposer) ; la web app de l'iPhone si Gabriel l'utilise ; que la connexion par
+   passkey sur Authelia propose « se souvenir de moi » (la reconnexion sans saisie en dépend).
+
+L'installation change ainsi : un client Authelia public par machine, trois options de plus, le nom
+du bureau dans le certificat, l'URL de secours `/auth/basic` ; la basic auth reste obligatoire.
+
+## Handoff
+
+Passation de la session `authelia-oidc` (05/12, id `f99b9bf9`) vers une session neuve, lancée par
+le chef **dans le worktree `.claude/worktrees/authelia-oidc`** (branche `authelia-oidc`, partie de
+`origin/main` à `f6ac557`, propre, rien d'écrit). Elle garde le nom `authelia-oidc` et pose son
+nouvel id sur sa ligne du board.
+
+**Pourquoi une session neuve** : contexte plein, et l'ancienne session a dû passer dans le worktree
+`authelia-oidc-plan` pour committer les retouches du plan ; depuis, ses sous-agents ne peuvent plus
+écrire dans `authelia-oidc`. Lancer les implémenteurs (Sonnet, décision de la vision) depuis une
+session dont le worktree est `authelia-oidc`.
+
+**État au départ** :
+
+- Plan : PR #87 (branche `authelia-oidc-plan`, worktree `.claude/worktrees/authelia-oidc-plan`),
+  en brouillon ; retouches de la relecture du chef faites (une par commit), tête envoyée au chef,
+  qui la fait revérifier puis fusionne. Page : https://claude.ai/artifact/VAD5SFx6Qc36NoRWqZMqRx
+  (à republier avec md2page si le plan change ; à proposer à la suppression une fois le plan lu).
+- DNS : terraform-ovh#12 fusionnée et appliquée ; `sdev.g4b.ovh` → `5.196.197.1` (adresse NAT
+  confirmée par Gabriel).
+- nixos-config#90 (branche `claude-chef-ui-oidc`, worktree
+  `nixos-config/.claude/worktrees/claude-chef-ui-oidc`), en brouillon : politique
+  `admins_seulement` et les trois clients publics ; build à blanc et `authelia validate-config`
+  (4.39.28, secrets factices) passent. **Reste** : relecture indépendante, puis prête ; Gabriel
+  fusionne, le chef déploie `main` sur srv-1.
+- `-tls-name` : fusionnée dans `main` (#89) ; la branche `authelia-oidc` est partie de là.
+- Session `install-doc` prévenue ; `docs/install.md` est mis à jour par la phase B.
+- Points du board : tous fermés (`authelia-oidc-bureau`, `-secret`, `-cookie`, `-dns`).
+
+**À faire** : phase A (tâche 3), puis phase B (tâche 4), puis dotfiles (tâche 6), puis l'essai.
+Une PR en brouillon par phase, relecture indépendante, retouches en commits séparés, fusion par le
+chef, redéploiement local (`web-view-live-deploy`).
+
+**Choix de lecture de l'implémenteur (non écrits ; à reprendre tels quels sauf raison)** :
+
+- Phase A : `session.go` (cookie signé, clé dérivée « session », clé de page, fichier de clé 0600,
+  réémission 24 h, plafond 90 j, journaux dédoublonnés par adresse) ; `gate.go`, un type `Gate`
+  réglé par une `GateConfig` interne (`Basic`, `SigningKey`, `OIDCUsers`, `LoginPath`, `Now`) ;
+  chaîne `AccessLog` → `guard` → `Protect` → routes via `Deps.Protect` ; page de retour en
+  `html/template` ; `index.html` (clé en `X-Chef-Key` / `k`, redirection sur 401 avec
+  `X-Chef-Login` seulement, marqueur anti-boucle) ; test node.
+- Phase A n'ajoute aucune option à `main.go` : le mode session n'est atteint que par les tests
+  (la PR le dit) ; `LoginPath` vide en A, donc pas d'`X-Chef-Login` hors tests.
+- Le dédoublonnage des couples refusés (8 derniers) vit dans `Auth`, pour les deux modes : trois tests de
+  `auth_test.go` qui réutilisent un même mauvais mot de passe prennent des mots de passe
+  distincts (écart à dire dans la PR, avec le 401 → 403 de l'`Origin`).
+- Session basic : champ `pw` (8 octets de HMAC du hash bcrypt, clé dérivée « basic-pw »).
+- Phase B : `-oidc-client-id` ou `-oidc-users` sans `-oidc-issuer` → refus de démarrer
+  (réponse de la session `authelia-oidc` à la question de l'implémenteur).
+
+**À ne pas refaire** : les trois relectures du plan, la validation Authelia de #90, les questions
+à Gabriel (toutes tranchées, voir l'en-tête du plan).
+
+Lancement (fish), si le chef le demande :
+
+```fish
+cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/authelia-oidc; and claude -n authelia-oidc "Reprends la connexion OIDC de claude-chef-ui : lis le § Handoff de docs/plans/2026-12-05-authelia-oidc.md (git show origin/authelia-oidc-plan:docs/plans/2026-12-05-authelia-oidc.md) et commence la phase A."
+```
