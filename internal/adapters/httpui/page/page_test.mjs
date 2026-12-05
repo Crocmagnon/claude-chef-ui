@@ -1615,8 +1615,14 @@ test("tableau : les rappels du chef s'affichent sous son mot, liens cliquables",
     return descendants(p.byId["board-word"], "reminders");
   };
   const [r] = shown({ word: "Mot", reminders: "Lundi 7/12 à 9 h 07 : relancer https://x.example/a" });
-  assert.equal(r.textContent, "Rappels du chefLundi 7/12 à 9 h 07 : relancer https://x.example/a");
-  assert.deepEqual(r.children.filter((c) => c.tagName === "a").map((a) => a.attrs.href), ["https://x.example/a"]);
+  // Un vrai titre, que les lecteurs d'écran listent et sautent, puis le texte dans son paragraphe.
+  assert.equal(r.tagName, "section");
+  const [h, text] = r.children;
+  assert.equal(h.tagName, "h2");
+  assert.equal(h.textContent, "Rappels du chef");
+  assert.equal(text.tagName, "p");
+  assert.equal(text.textContent, "Lundi 7/12 à 9 h 07 : relancer https://x.example/a");
+  assert.deepEqual(text.children.filter((c) => c.tagName === "a").map((a) => a.attrs.href), ["https://x.example/a"]);
   assert.equal(shown({ reminders: "Seul" }).length, 1);
   assert.equal(shown({ word: "Mot" }).length, 0);
   assert.equal(shown({ word: "Mot", reminders: " \n " }).length, 0);
