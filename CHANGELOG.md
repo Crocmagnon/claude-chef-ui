@@ -11,6 +11,8 @@
   « En attente (N) », replié par défaut ; un clic le déplie, et ce choix est gardé par colonne dans
   le navigateur. Une carte en attente dont l'échéance est atteinte n'est pas repliée : elle reste en
   tête avec son alerte.
+- Kanban, « Tous les projets » : un clic sur le nom d'un projet replie ses cartes dans toutes les
+  colonnes (les autres projets restent visibles) ; le choix est gardé dans le navigateur.
 
 ## v0.7.0 - 2026-12-05
 

@@ -2100,7 +2100,7 @@ test("backlog : le sélecteur filtre par projet, « Tous les projets » groupe p
   assert.deepEqual(texts(sel.children), ["Tous les projets", "Vue web", "Liseuse"]);
   assert.deepEqual(plain(sel.children.map((o) => o.attrs.value)), ["", "web", "kobo"]);
   const ready = () => columns(p)[1];
-  assert.deepEqual(texts(descendants(ready(), "kproj")), ["Vue web", "Liseuse"]);
+  assert.deepEqual(texts(descendants(ready(), "kproj")), ["Vue web (2) ▾", "Liseuse (1) ▾"]);
   assert.deepEqual(titlesIn(ready()), ["Carte a", "Carte c", "Carte b"]);
   sel.value = "kobo";
   sel.listeners.change();
@@ -2113,7 +2113,7 @@ test("backlog : le projet d'une carte inconnu du tableau entre dans le sélecteu
   const p = backlogPage([item("a", "ready", { project: "orphelin" }), item("b", "ready", { project: "kobo", rank: 2 })]);
   const sel = p.byId["backlog-project"];
   assert.deepEqual(texts(sel.children), ["Tous les projets", "Vue web", "Liseuse", "orphelin"]);
-  assert.deepEqual(texts(descendants(columns(p)[1], "kproj")), ["Liseuse", "orphelin"]);
+  assert.deepEqual(texts(descendants(columns(p)[1], "kproj")), ["Liseuse (1) ▾", "orphelin (1) ▾"]);
   sel.value = "orphelin";
   sel.listeners.change();
   assert.deepEqual(titlesIn(columns(p)[1]), ["Carte a"]);
@@ -2902,6 +2902,45 @@ test("backlog : « Tous les projets » met « En attente » une fois par projet 
   ]);
   assert.deepEqual(subsIn(columns(p)[1]), ["En attente (1) ▸", "En attente (1) ▸"]);
   assert.deepEqual(subsIn(columns(backlogPage([item("a", "ready")]))[1]), []);
+});
+
+const pfold = (col, i = 0) => descendants(col, "k-pfold")[i];
+
+test("backlog : replier un projet masque ses cartes dans toutes les colonnes, les autres restent, et le choix est gardé", () => {
+  const items = [
+    item("a", "ready", { project: "web" }), item("b", "ready", { project: "kobo", rank: 2 }),
+    item("c", "validate", { project: "web" }), item("d", "validate", { project: "kobo", rank: 2 }),
+    item("aw", "ready", { project: "web", rank: 3, waiting: "x" }),
+  ];
+  const p = backlogPage(items);
+  assert.equal(pfold(columns(p)[1]).attrs["aria-expanded"], "true");
+  pfold(columns(p)[1]).listeners.click();
+  const [v2, r2] = columns(p);
+  assert.deepEqual(texts(descendants(r2, "kproj")), ["Vue web (2) ▸", "Liseuse (1) ▾"]);
+  assert.deepEqual(titlesIn(r2), ["Carte b"]);
+  assert.deepEqual(titlesIn(v2), ["Carte d"]);
+  assert.deepEqual(subsIn(r2), []);
+  assert.equal(pfold(r2).attrs["aria-expanded"], "false");
+  assert.equal(p.storage.kanban_projects_closed, '{"web":true}');
+  // Une autre page du même navigateur retrouve le projet replié ; un second clic le rouvre.
+  const again = backlogPage(items, {}, "#backlog", false, { storage: p.storage });
+  assert.deepEqual(titlesIn(columns(again)[1]), ["Carte b"]);
+  pfold(columns(again)[1]).listeners.click();
+  assert.deepEqual(titlesIn(columns(again)[1]), ["Carte a", "Carte b"]);
+});
+
+test("backlog : un projet replié ne l'est plus quand on filtre dessus ; stockage refusé, le repli vaut pour la page", () => {
+  const items = [item("a", "ready", { project: "web" }), item("b", "ready", { project: "kobo", rank: 2 })];
+  for (const opts of [{ refuseWrites: true }, { storage: { kanban_projects_closed: "5" } }]) {
+    const p = backlogPage(items, {}, "#backlog", false, opts);
+    pfold(columns(p)[1]).listeners.click();
+    assert.deepEqual(titlesIn(columns(p)[1]), ["Carte b"], JSON.stringify(opts));
+    const sel = p.byId["backlog-project"];
+    sel.value = "web";
+    sel.listeners.change();
+    assert.deepEqual(titlesIn(columns(p)[1]), ["Carte a"], JSON.stringify(opts));
+    assert.equal(descendants(columns(p)[1], "k-pfold").length, 0);
+  }
 });
 
 test("backlog : la carte montre son attente et son échéance, en alerte une fois atteinte", () => {
