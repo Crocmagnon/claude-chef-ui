@@ -16,7 +16,8 @@ trap 'rm -rf "$work"' EXIT
 
 # Après la tâche 4a, later n'existe plus : rien à faire, et surtout pas de sauvegarde inutile.
 if ! cb list later --json >"$work/later.json"; then
-	echo "chef-board list later refusé : later est retiré (tâche 4a), bascule sans objet." >&2
+	echo "chef-board list later refusé (voir ci-dessus) ; si later est retiré (tâche 4a)," \
+		"la bascule est sans objet." >&2
 	exit 1
 fi
 
@@ -30,18 +31,38 @@ if [[ -n $extra ]]; then
 	exit 1
 fi
 
-backup="$db.avant-bascule-later-$(date +%Y%m%d-%H%M%S)"
-(umask 077 && sqlite3 "$db" ".backup '$backup'")
-echo "Copie de sauvegarde : $backup"
-
 jq -r '.items[].id' "$table" | sort >"$work/want"
 cb list items --json | jq -r '.[].id' | sort >"$work/have"
 present=$(comm -12 "$work/want" "$work/have" | wc -l)
 total=$(wc -l <"$work/want")
+
+# La table fige le contenu des entrées au relevé : une entrée changée depuis, ou déjà retirée
+# avant le premier import, n'en sortirait pas telle qu'elle est. Rien n'est touché.
+changed=$(jq -r --slurpfile t "$table" '
+	($t[0].items | map({key: .from, value: .fromUpdatedAt}) | from_entries) as $at
+	| .[] | select($at[.id] != null and $at[.id] != .updatedAt) | .id' "$work/later.json")
+if [[ -n $changed ]]; then
+	echo "Entrées modifiées depuis le relevé, table à mettre à jour d'abord :" "${changed//$'\n'/ }" >&2
+	exit 1
+fi
+gone=$(comm -13 "$work/later" "$work/from")
+if ((present == 0)) && [[ -n $gone ]]; then
+	echo "Entrées de la table déjà retirées de « Plus tard », à en ôter :" "${gone//$'\n'/ }" >&2
+	exit 1
+fi
+
+backup="$db.avant-bascule-later-$(date +%Y%m%d-%H%M%S)"
+if [[ -e $backup ]]; then
+	echo "La sauvegarde $backup existe déjà : relancer dans une seconde." >&2
+	exit 1
+fi
+(umask 077 && sqlite3 "$db" ".backup '$backup'")
+echo "Copie de sauvegarde : $backup"
+
 if ((present == total)); then
 	echo "Import déjà fait, sauté."
 elif ((present == 0)); then
-	jq '{items: [.items[] | del(.from)]}' "$table" >"$work/import.json"
+	jq '{items: [.items[] | del(.from, .fromUpdatedAt)]}' "$table" >"$work/import.json"
 	cb import "$work/import.json"
 else
 	echo "Seules $present cartes sur $total existent : état imprévu, rien n'est retiré." >&2
@@ -58,7 +79,7 @@ fi
 echo "Cartes : les $total de la table sont dans la base."
 
 while read -r id; do
-	if grep -qx "$id" "$work/later"; then cb later rm "$id"; fi
+	if grep -qxF "$id" "$work/later"; then cb later rm "$id"; fi
 done <"$work/from"
 
 echo "Fait. Plus tard : $(cb list later --json | jq length) entrées."

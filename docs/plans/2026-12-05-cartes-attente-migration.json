@@ -3,6 +3,7 @@
     {
       "id": "liseuses-colour-crash",
       "from": "colour-crash",
+      "fromUpdatedAt": "2026-12-04T17:51:41Z",
       "data": {
         "project": "liseuses",
         "title": "Diagnostic du crash de la Colour",
@@ -16,6 +17,7 @@
     {
       "id": "liseuses-x4pro-installation",
       "from": "x4pro-procedure",
+      "fromUpdatedAt": "2026-12-04T17:51:41Z",
       "data": {
         "project": "liseuses",
         "title": "Procédure d'installation X4 Pro",
@@ -29,6 +31,7 @@
     {
       "id": "srv-1-nixos-2611",
       "from": "nixos-2611-upgrade",
+      "fromUpdatedAt": "2026-12-04T17:51:41Z",
       "data": {
         "project": "srv-1",
         "title": "Monter srv-1 en NixOS 26.11",
@@ -43,6 +46,7 @@
     {
       "id": "poste-maison-powerdevil-684",
       "from": "powerdevil-684",
+      "fromUpdatedAt": "2026-12-04T17:51:41Z",
       "data": {
         "project": "poste-maison",
         "title": "PowerDevil 6.8.4 : vérifier le correctif et retirer le debug",
@@ -56,6 +60,7 @@
     {
       "id": "dotfiles-rtk-autres-machines",
       "from": "rtk-autres-machines",
+      "fromUpdatedAt": "2026-12-04T18:16:17Z",
       "data": {
         "project": "dotfiles",
         "title": "Retirer rtk des autres machines",
@@ -69,6 +74,7 @@
     {
       "id": "dotfiles-dashboard-autres-machines",
       "from": "dashboard-rm-autres-machines",
+      "fromUpdatedAt": "2026-12-04T21:13:24Z",
       "data": {
         "project": "dotfiles",
         "title": "Appliquer le retrait de dashboard.html sur les autres machines",
