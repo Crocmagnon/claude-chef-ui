@@ -24,7 +24,7 @@ class Text {
 class Node {
   constructor(tagName = "") {
     this.tagName = tagName; this.children = []; this.dataset = {}; this.attrs = {}; this.hidden = false;
-    this.style = {}; this.classes = new Set(); this.listeners = {}; this.open = false;
+    this.style = { setProperty(k, v) { this[k] = v; } }; this.classes = new Set(); this.listeners = {}; this.open = false;
     this.classList = { toggle: (c, on) => (on ? this.classes.add(c) : this.classes.delete(c)) };
   }
   get textContent() { return this.children.map((c) => c.textContent).join(""); }
@@ -2450,6 +2450,35 @@ test("backlog : sous « Tous les projets », la carte se range parmi celles de s
   g.listeners.pointerup({ pointerId: 1, clientY: 500 - 350 });
   await p.tick(); await p.tick();
   assert.deepEqual(rankPosts(p), [["/api/board/items/r1/rank", { rank: 2 }], ["/api/board/items/k2/rank", { rank: 1 }]]);
+});
+
+test("backlog : pendant le glisser, les voisines s'écartent pour ouvrir la place d'arrivée", () => {
+  const p = backlogPage([
+    item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 }), item("r4", "ready", { rank: 4 }),
+  ]);
+  // Cartes de 90 px, 10 px d'écart : chaque voisine se décale de la hauteur de la carte et d'un écart.
+  ["r1", "r2", "r3", "r4"].forEach((id, i) => { cardOf(p, id).rect = { top: i * 100, bottom: i * 100 + 90, height: 90 }; });
+  const shifts = () => ["r1", "r2", "r3", "r4"].map((id) => cardOf(p, id).style.transform || "");
+  const g = grip(p, "r1");
+  press(g);
+  assert.equal(cardOf(p, "r1").parentNode.style["--slot"], "90px");
+  // r1 (milieu à 45) descendue de 160 : entre r2 et r3. r2 remonte prendre sa place.
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 + 160 });
+  assert.deepEqual(shifts(), ["translateY(160px)", "translateY(-100px)", "", ""]);
+  assert.ok(cardOf(p, "r3").classes.has("drop-before"));
+  // Le navigateur a déplacé r2 : sa place se lit toujours à sa position de départ.
+  cardOf(p, "r2").rect = { top: 0, bottom: 90, height: 90 };
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 + 160 });
+  assert.deepEqual(shifts(), ["translateY(160px)", "translateY(-100px)", "", ""]);
+  g.listeners.pointercancel({ pointerId: 1 });
+  assert.deepEqual(shifts(), ["", "", "", ""]);
+  // r4 (milieu à 345) montée de 250 : entre r1 et r2. r2 et r3 descendent.
+  ["r1", "r2", "r3", "r4"].forEach((id, i) => { cardOf(p, id).rect = { top: i * 100, bottom: i * 100 + 90, height: 90 }; });
+  const g4 = grip(p, "r4");
+  press(g4);
+  g4.listeners.pointermove({ pointerId: 1, clientY: 500 - 250 });
+  assert.deepEqual(shifts(), ["", "translateY(100px)", "translateY(100px)", "translateY(-250px)"]);
+  assert.ok(cardOf(p, "r2").classes.has("drop-before"));
 });
 
 test("backlog : la barre de dépôt passe sous la dernière carte", () => {
