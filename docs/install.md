@@ -121,6 +121,7 @@ for f in .claude/roles/reviewer.md .config/fish/functions/chef.fish .claude/hook
 done
 
 if has systemctl; then
+  # claude-chef-ui-caddy : seulement pour reconnaître une machine encore en forme Caddy (v0.5.2 et avant).
   for u in claude-chef-ui claude-chef-ui-caddy claude-chef-ui-tailscale; do
     say "unité $u" "$(systemctl --user is-enabled "$u" 2>&1 | head -1) / $(systemctl --user is-active "$u" 2>&1 | head -1)"
   done
@@ -155,17 +156,18 @@ chezmoi installe tout.
    Ce script clone dotfiles, le déverrouille avec la clé git-crypt (Bitwarden, entrée
    « git-crypt dotfiles chezmoi base64 »), répond « travail non », lance `chezmoi apply`,
    `mise install` puis un second `chezmoi apply` pour les scripts qui attendaient un outil mise.
-   Caddy, Tailscale, chezmoi, git-crypt et mise viennent de decman (arch-config) : ils doivent
-   être là avant, sans quoi le script du chef sort sans rien faire.
+   Caddy, Tailscale, chezmoi, git-crypt et mise viennent de decman (arch-config) ; le script du
+   chef ne teste que mise, et sort sans rien faire s'il manque. Caddy ne sert plus qu'à
+   `claude-proxy` (étape 3).
 2. **Ce que cet `apply` a posé pour le chef** (rien à faire, à vérifier plus bas) :
    `~/.claude/agents/chef.md`, `~/.claude/roles/reviewer.md`,
    `~/.claude/rules/personal/gabriel-workflow.md`, `~/.config/fish/functions/chef.fish`,
    `~/.claude/settings.json` (réglages et règles du mode auto), Herdr et son hook, `claude`
    (`~/.local/bin/claude`), les deux binaires dans `~/.local/bin`, la base (migrée par
-   `chef-board list chef`), et les unités utilisateur `claude-chef-ui`, `claude-chef-ui-caddy`
-   et `claude-chef-ui-tailscale`, activées et démarrées.
+   `chef-board list chef`), et les unités utilisateur `claude-chef-ui` et
+   `claude-chef-ui-tailscale`, activées et démarrées.
    Le mot de passe de la vue : seul son hash bcrypt est dans le dépôt (secret git-crypt
-   `.secrets/encrypted_claude_chef_ui_hash`, rendu dans `~/.config/claude-chef-ui/caddy.env`) ;
+   `.secrets/encrypted_claude_chef_ui_hash`, rendu dans `~/.config/claude-chef-ui/hash.env`) ;
    le mot de passe en clair n'y est pas, retrouve-le là où tu l'as rangé. Pour en changer :
    [Changer le mot de passe](#changer-le-mot-de-passe).
 3. **Se connecter à Claude Code** : `claude`, puis `/login`. Sur ce profil, `settings.json` pointe
@@ -423,8 +425,9 @@ besoin : installe `v0.5.4` ou plus récent. `v0.5.3` migre la base au schéma 6,
 arrière. Les dotfiles des desktops perso sont sur cette forme (dotfiles#31).
 
 - Un seul binaire : `claude-chef-ui -listen <adresse>` (défaut `127.0.0.1:8743`). `-socket` (sans
-  TLS, sans mot de passe ni journal d'accès, derrière un proxy) reste accepté une version de plus,
-  déprécié, et ne se combine pas avec `-listen`.
+  TLS, sans mot de passe ni journal d'accès, derrière un proxy) est encore accepté en `v0.5.4`,
+  déprécié (avertissement au démarrage), sans date de retrait, et ne se combine pas avec
+  `-listen`.
 - TLS auto-signé, créé au premier démarrage dans
   `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/tls/` (`cert.pem`, `key.pem`, dossier `0700`).
   Noms du certificat : `localhost`, `127.0.0.1`, `::1`, le nom de la machine, l'hôte de
