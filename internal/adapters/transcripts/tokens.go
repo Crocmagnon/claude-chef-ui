@@ -24,9 +24,10 @@ func NewTokenSource(projectsDir string) TokenSource { return TokenSource{project
 
 var _ tokens.Source = TokenSource{}
 
-// Sessions rend les sessions dont un fichier a été modifié depuis since ; le tri des requêtes par
-// date est laissé à tokens.Build.
+// Sessions rend les sessions dont un fichier a été modifié depuis since, avec toutes les requêtes
+// de ces fichiers : tokens.Build garde celles d'après since.
 func (s TokenSource) Sessions(ctx context.Context, since time.Time) ([]tokens.Session, error) {
+	seen := map[string]bool{}
 	projects, err := os.ReadDir(s.projectsDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -49,7 +50,7 @@ func (s TokenSource) Sessions(ctx context.Context, since time.Time) ([]tokens.Se
 				continue
 			}
 			dir := filepath.Join(s.projectsDir, p.Name())
-			sess, ok, err := readSession(filepath.Join(dir, f.Name()), filepath.Join(dir, id, "subagents"), id, since)
+			sess, ok, err := readSession(filepath.Join(dir, f.Name()), filepath.Join(dir, id, "subagents"), id, since, seen)
 			if err != nil {
 				return nil, err
 			}
@@ -61,10 +62,10 @@ func (s TokenSource) Sessions(ctx context.Context, since time.Time) ([]tokens.Se
 	return out, nil
 }
 
-func readSession(path, subDir, id string, since time.Time) (tokens.Session, bool, error) {
+func readSession(path, subDir, id string, since time.Time, seen map[string]bool) (tokens.Session, bool, error) {
 	sess := tokens.Session{ID: id}
 	var active bool
-	name, reqs, err := readUsage(path, since)
+	name, reqs, err := readUsage(path, since, seen)
 	if err != nil {
 		return sess, false, err
 	}
@@ -75,7 +76,7 @@ func readSession(path, subDir, id string, since time.Time) (tokens.Session, bool
 		if !strings.HasPrefix(e.Name(), "agent-") || !strings.HasSuffix(e.Name(), ".jsonl") {
 			continue
 		}
-		_, reqs, err := readUsage(filepath.Join(subDir, e.Name()), since)
+		_, reqs, err := readUsage(filepath.Join(subDir, e.Name()), since, seen)
 		if err != nil {
 			return sess, false, err
 		}
@@ -84,7 +85,7 @@ func readSession(path, subDir, id string, since time.Time) (tokens.Session, bool
 		}
 		active = true
 		sess.Subagents = append(sess.Subagents, tokens.Transcript{
-			Description: subagentDescription(filepath.Join(subDir, strings.TrimSuffix(e.Name(), ".jsonl")+".meta.json")),
+			Description: subagentDescription(filepath.Join(subDir, strings.TrimSuffix(e.Name(), ".jsonl")+metaSuffix)),
 			Requests:    reqs,
 		})
 	}
@@ -96,9 +97,7 @@ func subagentDescription(metaPath string) string {
 	if err != nil {
 		return ""
 	}
-	var m struct {
-		Description string `json:"description"`
-	}
+	var m subagentMeta
 	if json.Unmarshal(raw, &m) != nil {
 		return ""
 	}
@@ -126,11 +125,13 @@ type usageLine struct {
 }
 
 // readUsage rend le nom de la session (dernier « agent-name ») et ses requêtes, toutes dates ; un
-// fichier non modifié depuis since est sauté (nom compris : le relevé ne l'utilise pas).
+// fichier non modifié depuis since est sauté.
 // Une réponse écrite en plusieurs lignes (un bloc par ligne) partage son message.id : on garde
 // une requête par id, avec le plus grand de chaque compteur, car les premières lignes portent
-// parfois un compte de sortie partiel.
-func readUsage(path string, since time.Time) (string, []tokens.Request, error) {
+// parfois un compte de sortie partiel. Une session reprise recopie l'historique de l'autre dans
+// son fichier : les id déjà dans seen (lus dans un fichier précédent) sont ignorés, et ceux de ce
+// fichier y sont ajoutés. La copie va donc au premier fichier lu, dans l'ordre des noms.
+func readUsage(path string, since time.Time, seen map[string]bool) (string, []tokens.Request, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", nil, err
@@ -170,6 +171,9 @@ func readUsage(path string, since time.Time) (string, []tokens.Request, error) {
 		r := tokens.Request{Model: l.Message.Model, At: l.Timestamp, Usage: usage}
 		i, dup := index[l.Message.ID]
 		if l.Message.ID == "" || !dup {
+			if seen[l.Message.ID] {
+				continue
+			}
 			if l.Message.ID != "" {
 				index[l.Message.ID] = len(reqs)
 			}
@@ -177,6 +181,9 @@ func readUsage(path string, since time.Time) (string, []tokens.Request, error) {
 			continue
 		}
 		reqs[i].Usage = maxUsage(reqs[i].Usage, usage)
+	}
+	for id := range index {
+		seen[id] = true
 	}
 	return name, reqs, sc.Err()
 }

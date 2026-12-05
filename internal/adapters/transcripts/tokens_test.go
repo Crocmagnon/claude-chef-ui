@@ -26,12 +26,17 @@ func TestTokenSource(t *testing.T) {
 `)
 	writeFile(t, filepath.Join(proj, "sess-1", "subagents", "agent-a1.meta.json"), `{"description":"Relecture PR #4"}`)
 
+	// sess-2 est une reprise qui recopie msg_1 : elle ne doit pas la compter une seconde fois.
+	writeFile(t, filepath.Join(proj, "sess-2.jsonl"),
+		`{"type":"assistant","timestamp":"2026-12-05T10:00:01Z","message":{"id":"msg_1","model":"claude-opus-5-5","usage":{"input_tokens":3,"output_tokens":200}}}
+`)
+
 	got, err := NewTokenSource(dir).Sessions(context.Background(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 1 {
-		t.Fatalf("%d sessions, attendu 1", len(got))
+		t.Fatalf("%d sessions, attendu 1 (sess-2 n'a que la copie de msg_1)", len(got))
 	}
 	s := got[0]
 	if s.ID != "sess-1" || s.Name != "chef" {

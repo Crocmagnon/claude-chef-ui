@@ -16,6 +16,8 @@ func TestSessionRole(t *testing.T) {
 		{"chef-ui", RoleWorker, 0},
 		{"review-57", RoleReviewer, 57},
 		{"review-batch", RoleReviewer, 0},
+		{"review-44b", RoleReviewer, 44},
+		{"chef (2)", RoleChef, 0},
 		{"sf-tokens", RoleWorker, 0},
 	} {
 		if role, pr := SessionRole(tc.name); role != tc.role || pr != tc.pr {
@@ -35,7 +37,7 @@ func TestSubagentRole(t *testing.T) {
 		{"Re-relecture PR #9", RoleReviewer, 9},
 		{"Review Task 2 (spec + quality)", RoleReviewer, 0},
 		{"Implement task 3", RoleSubagent, 0},
-		{"Fix Task 4 review findings", RoleReviewer, 0},
+		{"Fix Task 4 review findings", RoleSubagent, 0},
 	} {
 		if role, pr := SubagentRole(tc.desc); role != tc.role || pr != tc.pr {
 			t.Errorf("SubagentRole(%q) = %s, %d ; attendu %s, %d", tc.desc, role, pr, tc.role, tc.pr)
@@ -78,7 +80,9 @@ func TestBuild(t *testing.T) {
 				{Description: "Relecture PR #7 tour 2", Requests: []Request{req("claude-sonnet-5-5", in, 1000)}},
 				{Description: "Review PR #8", Requests: []Request{req("claude-sonnet-5-5", old, 1000)}},
 			}},
-		{ID: "bbbbbbbb", Name: "review-7", Main: Transcript{Requests: []Request{req("claude-mystere", in, 10)}}},
+		{ID: "bbbbbbbb", Name: "review-7", Main: Transcript{Requests: []Request{req("claude-mystere", in, 10)}},
+			// Dans une session « review-7 », le sous-agent travaille pour son tour : ni tour de plus, ni PR 8.
+			Subagents: []Transcript{{Description: "Relecture PR #8", Requests: []Request{req("claude-sonnet-5-5", in, 1000)}}}},
 	}
 	rep := Build(sessions, since)
 
@@ -88,10 +92,10 @@ func TestBuild(t *testing.T) {
 	if len(rep.Reviews) != 1 || rep.Reviews[0].PR != 7 || rep.Reviews[0].Rounds != 3 {
 		t.Errorf("relectures : %+v (PR 7 : 2 sous-agents + la session review-7 ; la PR 8 est hors période)", rep.Reviews)
 	}
-	if rep.Total.Requests != 5 {
+	if rep.Total.Requests != 6 {
 		t.Errorf("total : %d requêtes", rep.Total.Requests)
 	}
-	wantCost := 2000*20.0/1e6 + 2000*10.0/1e6
+	wantCost := 2000*20.0/1e6 + 3000*10.0/1e6
 	if math.Abs(rep.Total.Weighted-wantCost) > 1e-12 {
 		t.Errorf("pondéré : %v, attendu %v", rep.Total.Weighted, wantCost)
 	}

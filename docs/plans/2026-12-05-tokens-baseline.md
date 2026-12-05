@@ -1,6 +1,6 @@
 # Base de tokens (phase 0 de la software factory)
 
-Relevé du 5/12/2026 à 12:10 (Europe/Paris), sur les 3 derniers jours, par
+Relevé du 5/12/2026 à 12:15 (Europe/Paris), sur les 3 derniers jours, par
 `chef-board tokens --top 15` (`--json` pour tout, toutes sessions comprises). Chaque phase de
 `2026-12-05-software-factory-design.md` se compare à ce relevé : refaire la commande, comparer le
 total par rôle et par modèle, et les tours de relecture par PR.
@@ -8,13 +8,13 @@ total par rôle et par modèle, et les tours de relecture par PR.
 ## Comment lire
 
 - Source : les transcripts `~/.claude/projects/*/*.jsonl` et leurs sous-agents. Une réponse écrite
-  sur plusieurs lignes n'est comptée qu'une fois (par `message.id`, plus grand compteur gardé).
+  sur plusieurs lignes, ou recopiée dans le fichier d'une session reprise, n'est comptée qu'une fois (par `message.id`, plus grand compteur gardé ; la copie reste au premier fichier lu, dans l'ordre des noms).
 - « $ » : tokens pondérés par les prix publics par modèle et par type de token (entrée, sortie,
   écriture de cache 5 min et 1 h, lecture de cache), page de prix d'Anthropic lue le 5/12/2026.
   Coefficients dans `internal/domain/tokens/price.go`. C'est une mesure relative, pas la facture
   ni le quota de l'abonnement.
-- Rôle : `chef` (session nommée « chef »), `relecteur` (session `review-<n>` ou sous-agent dont la
-  description parle de relecture), `worker` (autre session nommée), `sous-agent` (les autres
+- Rôle : `chef` (session nommée « chef » ou « chef (n) »), `relecteur` (session `review-<n>` ou sous-agent dont la
+  description parle de relecture sans commencer par « fix » ou « corrige »), `worker` (autre session nommée), `sous-agent` (les autres
   sous-agents), `sans-nom` (session sans nom).
 - Tours de relecture par PR : une session `review-<n>` ou un sous-agent de relecture citant
   « PR #<n> » compte un tour. Les numéros de PR de dépôts différents se confondent, et un
@@ -24,25 +24,26 @@ total par rôle et par modèle, et les tours de relecture par PR.
 
 ## Relevé
 
+
 ```
-Tokens depuis le 02/12/2026 12:10 (Europe/Paris). « $ » : tokens pondérés par les prix publics, pas une facture.
-Total : 17040 requêtes, entrée 36k, sortie 11.30M, cache écrit 52.78M, cache lu 2333.50M, $985.91
+Tokens depuis le 02/12/2026 12:15 (Europe/Paris). « $ » : tokens pondérés par les prix publics, pas une facture.
+Total : 16916 requêtes, entrée 36k, sortie 11.28M, cache écrit 52.30M, cache lu 2321.49M, $976.22
 
 Par rôle
         rôle|  req.|  entrée|  sortie|  cache écrit|  cache lu|$
-        chef|  1051|    2585|    490k|        2.55M|   155.42M|$61.28
-   relecteur|  3967|    8048|   2.94M|       17.78M|   289.55M|$193.45
-    sans-nom|  1768|    4273|    869k|        3.86M|   291.51M|$106.60
-  sous-agent|  3108|    6410|   2.45M|       12.77M|   376.47M|$168.70
-      worker|  7146|     15k|   4.55M|       15.81M|  1220.55M|$455.88
+        chef|   989|    2433|    461k|        2.27M|   151.05M|$57.59
+   relecteur|  4003|    8126|   2.97M|       17.94M|   292.19M|$195.31
+    sans-nom|  1710|    4129|    840k|        3.50M|   287.34M|$102.29
+  sous-agent|  3121|    6438|   2.47M|       12.80M|   377.28M|$169.01
+      worker|  7093|     15k|   4.54M|       15.80M|  1213.63M|$452.03
 
 Par modèle
              modèle|   req.|  entrée|  sortie|  cache écrit|  cache lu|$
    claude-haiku-5-5|     60|     122|    101k|         898k|     3.05M|$0.46
-    claude-opus-5-5|  15535|     33k|  10.24M|       45.13M|  2248.45M|$949.99
-  claude-sonnet-5-5|   1445|    2974|    957k|        6.76M|    82.00M|$35.47
+    claude-opus-5-5|  15314|     33k|  10.16M|       44.50M|  2222.90M|$937.70
+  claude-sonnet-5-5|   1542|    3168|   1.03M|        6.90M|    95.54M|$38.06
 
-Par session, rôle et modèle (les 15 plus chères sur 266 ; --top 0 pour toutes)
+Par session, rôle et modèle (les 15 plus chères sur 263 ; --top 0 pour toutes)
           session|        rôle|           modèle|  req.|  entrée|  sortie|  cache écrit|  cache lu|$
      phase2-build|  sous-agent|  claude-opus-5-5|   799|    1650|    706k|        3.63M|   128.17M|$57.91
      phase2-build|      worker|  claude-opus-5-5|   428|     975|    228k|         776k|    93.02M|$29.38
@@ -98,11 +99,11 @@ Tours de relecture par PR (numéro seul : le dépôt n'est pas distingué)
    #41|      2|$0.87
    #42|      1|$0.14
    #43|      2|$2.66
-   #44|      2|$1.04
+   #44|      3|$1.81
    #46|      2|$0.65
    #47|      4|$5.58
    #48|      4|$2.71
-   #49|      4|$2.74
+   #49|      5|$4.34
    #51|      2|$4.30
    #52|      1|$0.16
    #53|      2|$1.32
@@ -122,7 +123,8 @@ Tours de relecture par PR (numéro seul : le dépôt n'est pas distingué)
    #69|      3|$0.84
    #71|      1|$0.54
    #72|      1|$0.63
-   #73|      1|$0.64
+   #73|      1|$1.24
+   #76|      1|$1.18
    #86|      1|$0.26
    #99|      2|$1.03
   #100|      1|$0.51

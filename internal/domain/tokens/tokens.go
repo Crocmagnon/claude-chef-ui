@@ -47,10 +47,9 @@ type Transcript struct {
 type Session struct {
 	ID string
 	// Name : nom donné à la session (« chef », « review-12 ») ; vide si elle n'en a pas.
-	Name       string
-	Main       Transcript
-	Subagents  []Transcript
-	LastActive time.Time
+	Name      string
+	Main      Transcript
+	Subagents []Transcript
 }
 
 // Source lit les sessions dont une requête date d'après since.
@@ -71,7 +70,9 @@ const (
 var (
 	reviewWords = regexp.MustCompile(`(?i)\b(review|re-review|relecture|re-relecture|relire)\b`)
 	prNumber    = regexp.MustCompile(`(?i)\bPR\s*#?(\d+)|#(\d+)`)
-	sessionPR   = regexp.MustCompile(`^review-(\d+)\b`)
+	// fixWords : un sous-agent qui corrige des retours de relecture n'est pas un relecteur.
+	fixWords  = regexp.MustCompile(`(?i)^(fix|corrige|correct)`)
+	sessionPR = regexp.MustCompile(`^review-(\d+)`)
 )
 
 // SessionRole donne le rôle d'une session d'après son nom et, pour une relecture « review-<n> », la
@@ -80,7 +81,7 @@ func SessionRole(name string) (role string, pr int) {
 	switch {
 	case name == "":
 		return RoleUnnamed, 0
-	case name == "chef":
+	case name == "chef" || strings.HasPrefix(name, "chef ("): // « chef (2) » : le chef relancé
 		return RoleChef, 0
 	case strings.HasPrefix(name, reviewSession):
 		if m := sessionPR.FindStringSubmatch(name); m != nil {
@@ -94,7 +95,7 @@ func SessionRole(name string) (role string, pr int) {
 // SubagentRole donne le rôle d'un sous-agent d'après sa description : « relecteur » si elle parle
 // de relecture, avec la PR citée (0 si aucune).
 func SubagentRole(description string) (role string, pr int) {
-	if !reviewWords.MatchString(description) {
+	if !reviewWords.MatchString(description) || fixWords.MatchString(description) {
 		return RoleSubagent, 0
 	}
 	if m := prNumber.FindStringSubmatch(description); m != nil {
@@ -126,7 +127,9 @@ type Review struct {
 
 // Total est une somme de lignes.
 type Total struct {
-	Requests int     `json:"requests"`
+	Requests int `json:"requests"`
+	// Unpriced : une des lignes sommées n'a pas de prix, Weighted est alors incomplet.
+	Unpriced bool    `json:"unpriced,omitempty"`
 	Usage    Usage   `json:"usage"`
 	Weighted float64 `json:"weighted_usd"`
 }
@@ -151,7 +154,7 @@ func Build(sessions []Session, since time.Time) Report {
 	reviews := map[int]*Review{}
 	unpriced := map[string]bool{}
 
-	addTranscript := func(s Session, t Transcript, role string, pr int) {
+	addTranscript := func(s Session, t Transcript, role string, pr int, countRound bool) {
 		var cost float64
 		var seen bool
 		for _, r := range t.Requests {
@@ -181,17 +184,24 @@ func Build(sessions []Session, since time.Time) Report {
 				rv = &Review{PR: pr}
 				reviews[pr] = rv
 			}
-			rv.Rounds++
+			if countRound {
+				rv.Rounds++
+			}
 			rv.Weighted += cost
 		}
 	}
 
 	for _, s := range sessions {
 		role, pr := SessionRole(s.Name)
-		addTranscript(s, s.Main, role, pr)
+		addTranscript(s, s.Main, role, pr, true)
 		for _, sub := range s.Subagents {
 			subRole, subPR := SubagentRole(sub.Description)
-			addTranscript(s, sub, subRole, subPR)
+			if role == RoleReviewer && pr > 0 && subRole == RoleReviewer {
+				// Le sous-agent d'une session « review-<n> » travaille pour le tour de la session.
+				addTranscript(s, sub, subRole, pr, false)
+				continue
+			}
+			addTranscript(s, sub, subRole, subPR, true)
 		}
 	}
 
@@ -220,5 +230,5 @@ func Build(sessions []Session, since time.Time) Report {
 }
 
 func addRow(t Total, r Row) Total {
-	return Total{t.Requests + r.Requests, t.Usage.Add(r.Usage), t.Weighted + r.Weighted}
+	return Total{t.Requests + r.Requests, t.Unpriced || !r.Priced, t.Usage.Add(r.Usage), t.Weighted + r.Weighted}
 }

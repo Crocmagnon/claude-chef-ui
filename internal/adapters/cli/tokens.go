@@ -109,13 +109,13 @@ func header(t *tabwriter.Writer, first string) {
 
 func totalLine(t *tabwriter.Writer, name string, tot tokens.Total) {
 	_, _ = fmt.Fprintf(t, "%s\t%d\t%s\t%s\t%s\t%s\t%s\n", name, tot.Requests, num(tot.Usage.Input), num(tot.Usage.Output),
-		num(tot.Usage.CacheWrite5m+tot.Usage.CacheWrite1h), num(tot.Usage.CacheRead), dollars(tot.Weighted, true))
+		num(tot.Usage.CacheWrite5m+tot.Usage.CacheWrite1h), num(tot.Usage.CacheRead), dollars(tot.Weighted, !tot.Unpriced))
 }
 
 func totalText(t tokens.Total) string {
 	return fmt.Sprintf("%d requêtes, entrée %s, sortie %s, cache écrit %s, cache lu %s, %s",
 		t.Requests, num(t.Usage.Input), num(t.Usage.Output), num(t.Usage.CacheWrite5m+t.Usage.CacheWrite1h),
-		num(t.Usage.CacheRead), dollars(t.Weighted, true))
+		num(t.Usage.CacheRead), dollars(t.Weighted, !t.Unpriced))
 }
 
 // num écrit un nombre de tokens en k ou M pour rester lisible.
