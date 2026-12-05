@@ -56,6 +56,7 @@ let doc;
 // page charge le script ; responses est la suite des réponses de /api/sessions (la dernière se répète),
 // usageResponse celle de /api/usage (204 par défaut).
 // narrow simule un écran étroit (matchMedia).
+// opts.refuseWrites : localStorage refuse d'écrire, comme en navigation privée sur Safari.
 // opts : storage et session sont le localStorage et le sessionStorage (objets simples, partageables
 // entre deux pages), pathname et search l'adresse de la page.
 function page(responses, hash = "", usageResponse = { status: 204, body: "" }, narrow = false, opts = {}) {
@@ -93,7 +94,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   const ctx = {
     document: doc,
     location: { hash, pathname: opts.pathname ?? "/", search: opts.search ?? "", assign: (u) => { assigned.push(u); } },
-    localStorage: store(storage),
+    localStorage: opts.refuseWrites ? { ...store(storage), setItem: () => { throw new Error("QuotaExceededError"); } } : store(storage),
     sessionStorage: store(session),
     navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
     window: { addEventListener() {}, matchMedia: () => ({ matches: narrow }) },
@@ -2848,6 +2849,28 @@ test("backlog : un clic déplie « En attente » ; le choix est gardé par colon
   fold(columns(again)[1]).listeners.click();
   assert.deepEqual(titlesIn(columns(again)[1]), ["Carte r1"]);
   assert.deepEqual(subsIn(columns(again)[1]), ["En attente (2) ▸"]);
+});
+
+test("backlog : stockage refusé ou illisible, « En attente » se déplie quand même", () => {
+  const items = [item("r1", "ready", { rank: 1 }), item("w1", "ready", { rank: 2, waiting: "x" })];
+  for (const opts of [{ refuseWrites: true }, { storage: { kanban_waiting_open: '"x"' } }, { storage: { kanban_waiting_open: "5" } }, { storage: { kanban_waiting_open: "null" } }]) {
+    const p = backlogPage(items, {}, "#backlog", false, opts);
+    assert.deepEqual(titlesIn(columns(p)[1]), ["Carte r1"], JSON.stringify(opts));
+    fold(columns(p)[1]).listeners.click();
+    assert.deepEqual(titlesIn(columns(p)[1]), ["Carte r1", "Carte w1"], JSON.stringify(opts));
+    fold(columns(p)[1]).listeners.click();
+    assert.deepEqual(titlesIn(columns(p)[1]), ["Carte r1"], JSON.stringify(opts));
+  }
+});
+
+test("backlog : après un clic sur « En attente », le focus reste sur le bouton", () => {
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("w1", "ready", { rank: 2, waiting: "x" })]);
+  const b = fold(columns(p)[1]);
+  b.focus();
+  b.listeners.click();
+  const again = fold(columns(p)[1]);
+  assert.notEqual(again, b);
+  assert.equal(p.doc.activeElement, again);
 });
 
 test("backlog : une carte en attente à l'échéance atteinte n'est pas repliée, elle reste en tête avec son alerte", () => {

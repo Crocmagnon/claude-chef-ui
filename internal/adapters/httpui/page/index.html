@@ -2323,22 +2323,27 @@ function itemCard(it) {
   return li;
 }
 
-// Le repli du sous-groupe « En attente », par colonne, gardé dans le navigateur : replié par défaut.
+// Le repli du sous-groupe « En attente », par colonne : replié par défaut. Tenu en mémoire, chargé
+// du navigateur et recopié dedans quand il l'accepte (navigation privée : pour cette page seulement).
 const WAITING_OPEN = "kanban_waiting_open";
+let waitingOpenState = null;
 function waitingOpen() {
+  if (waitingOpenState) return waitingOpenState;
+  let stored = {};
   try {
-    return JSON.parse(localStorage.getItem(WAITING_OPEN) || "{}") || {};
+    stored = JSON.parse(localStorage.getItem(WAITING_OPEN) || "{}");
   } catch {
-    return {};
+    // Valeur illisible ou stockage refusé : tout replié.
   }
+  waitingOpenState = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+  return waitingOpenState;
 }
 function setWaitingOpen(state, open) {
-  const all = waitingOpen();
-  all[state] = open;
+  waitingOpen()[state] = open;
   try {
-    localStorage.setItem(WAITING_OPEN, JSON.stringify(all));
+    localStorage.setItem(WAITING_OPEN, JSON.stringify(waitingOpenState));
   } catch {
-    // Stockage refusé (navigation privée) : le repli vaut pour cet affichage seulement.
+    // Stockage refusé : l'état en mémoire suffit à cette page.
   }
 }
 
@@ -2356,6 +2361,8 @@ function cards(state, list) {
   const btn = el("button", "k-fold", "En attente (" + waiting.length + ") " + (open ? "▾" : "▸"));
   btn.setAttribute("type", "button");
   btn.setAttribute("aria-expanded", String(open));
+  // Le kanban reconstruit rend le focus au bouton (au clavier, il partirait sur la page).
+  btn.dataset.field = "fold:" + state + ":" + (list[0] ? list[0].project : "");
   btn.addEventListener("click", () => {
     setWaitingOpen(state, !open);
     renderBacklog();
