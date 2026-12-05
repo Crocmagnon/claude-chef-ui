@@ -141,7 +141,10 @@ D'où :
   iat, exp, key_hash}` (`method` : `oidc` ou `basic`) ; ni jeton ni secret.
 - **Clé de signature** : 32 octets dans `$XDG_STATE_HOME/claude-chef-ui/session-signing.key`
   (créée en 0600 au premier démarrage puis réutilisée ; le serveur refuse de démarrer si elle est
-  lisible par le groupe ou les autres) : la session survit aux redéploiements.
+  lisible par le groupe ou les autres) : la session survit aux redéploiements. Elle signe deux
+  sortes de cookies (session, connexion) : chaque signature porte son usage
+  (`HMAC(clé, "session\x00" + contenu)`, `"login\x00"` pour l'autre), pour qu'un cookie de
+  connexion ne puisse jamais passer pour un cookie de session, ni l'inverse.
 - **Durée** : 30 jours glissants, plafond de 90 jours depuis `login_at`, vérifié à chaque requête
   (refus si `maintenant > login_at + 90 j`). Une requête authentifiée dont le cookie a été émis il
   y a plus de 24 h (`maintenant − iat`) le réémet, avec `exp = min(maintenant + 30 j, login_at +
@@ -385,6 +388,7 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        quand annoncé), `exp`, `sub` faux refusés ; `issuer` de découverte différent refusé ;
        utilisateur non autorisé refusé, et retiré de `-oidc-users` après la connexion ;
      - cookie de connexion absent, expiré, et effacé après le retour ; attributs exacts ;
+       cookie de connexion présenté comme cookie de session refusé, et l'inverse ;
      - Authelia injoignable → serveur démarré, page d'erreur avec repli, découverte retentée au
        plus une fois par minute ;
      - refus de démarrer : issuer sans client, sans utilisateurs, ou avec `-socket` ; sans
