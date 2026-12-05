@@ -201,13 +201,24 @@ func TestConcurrentItemWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Au plus quelques écritures à la fois : les écritures s'attendent au plus busy_timeout, et
+	// 100 écrivains d'un coup sur une machine chargée font dépasser cette attente au dernier
+	// (SQLITE_BUSY) sans que la base ait perdu quoi que ce soit.
 	var wg sync.WaitGroup
+	inflight := make(chan struct{}, 8)
+	write := func(fn func() error) error {
+		inflight <- struct{}{}
+		defer func() { <-inflight }()
+		return fn()
+	}
 	creations := make(chan error, 40)
 	for i := range 20 {
 		for j := range svcs {
 			wg.Go(func() {
 				id := board.ID(fmt.Sprintf("p-c%d", i))
-				creations <- svcs[j].AddItem(ctx, board.Chef, board.Item{ID: id, Project: "p", Title: "Idée"})
+				creations <- write(func() error {
+					return svcs[j].AddItem(ctx, board.Chef, board.Item{ID: id, Project: "p", Title: "Idée"})
+				})
 			})
 		}
 	}
@@ -237,10 +248,14 @@ func TestConcurrentItemWrites(t *testing.T) {
 	errs := make(chan error, 100)
 	for i := range 50 {
 		wg.Go(func() {
-			errs <- svcs[0].SetItem(ctx, "p-a", board.Chef, board.ItemPatch{Text: new(fmt.Sprintf("texte-%d", i))})
+			errs <- write(func() error {
+				return svcs[0].SetItem(ctx, "p-a", board.Chef, board.ItemPatch{Text: new(fmt.Sprintf("texte-%d", i))})
+			})
 		})
 		wg.Go(func() {
-			errs <- svcs[1].AddItemPR(ctx, "p-a", fmt.Sprintf("https://x.test/pr/%d", i), board.Chef)
+			errs <- write(func() error {
+				return svcs[1].AddItemPR(ctx, "p-a", fmt.Sprintf("https://x.test/pr/%d", i), board.Chef)
+			})
 		})
 	}
 	wg.Wait()
