@@ -128,6 +128,43 @@ changement :
   ou un fait lève l'attente, `item set <id> --waiting "" --as chef`. À chaque passe,
   `list items --due --json` pour les échéances atteintes, à la place de `list later`.
 
+## Déploiement
+
+Le serveur et `chef-board` refusent une base d'une autre version que la leur (`OpenExisting`,
+`sqlitestore/lazy.go`) ; le premier appel d'un `chef-board` neuf migre la base, et un ancien
+binaire ne rouvre plus une base plus récente. D'où, pour chaque tâche qui migre le schéma
+(1 : version 8, colonnes ; 4a : suppression de `later`) :
+
+1. **Sauvegarde d'abord** : `sqlite3 ~/.local/state/claude-chef-ui/board.db ".backup
+   ~/.local/state/claude-chef-ui/board.db.avant-<tâche>-<AAAAMMJJ-HHMM>"`, puis `chmod 600`.
+   C'est le seul retour arrière.
+2. **Les deux binaires ensemble**, depuis `main` au commit de la fusion :
+   `GOBIN="$HOME/.local/bin" go install ./cmd/claude-chef-ui ./cmd/chef-board`.
+3. **Serveur aussitôt** : `systemctl --user restart claude-chef-ui`. Le nouveau serveur trouve une
+   base v7 et attend sa migration (`lazy.go` : « elle migre au prochain appel de chef-board »),
+   sans tomber.
+4. **Migration** : `chef-board list chef` ; le serveur rouvre la base au sondage suivant.
+5. Vérifier : `journalctl --user -u claude-chef-ui` (« base ouverte »), la page, `chef-board list
+   items --due`.
+
+Fenêtre de panne acceptée : entre l'étape 2 et l'étape 4, quelques secondes où l'ancien serveur
+(si un `chef-board` d'une autre session migre avant le redémarrage) ou le nouveau (avant la
+migration) dit la base indisponible ; la page le montre et se rétablit seule. Les écritures des
+autres sessions par `chef-board` ne se perdent pas : elles migrent ou attendent.
+
+**Retour arrière** : arrêter le serveur, remettre la sauvegarde à la place de la base,
+`go install` des deux binaires à la version d'avant (`@<sha>`), redémarrer. Les écritures faites
+entre-temps sont perdues : à relever avant (`chef-board list … --json`).
+
+**Les autres sessions** : un binaire construit d'une branche sans la migration (une session qui
+déploie sa branche en local, comme `kanban-gestes`) est refusé par la base migrée. Avant de
+déployer, elles rebasent sur `main`. La session qui déploie le leur dit au chef.
+
+**#113 à la fusion** (cette session, accord permanent `web-view-live-deploy`) : `git fetch`, les
+étapes 1 à 5 au commit de la fusion, puis un message à `kanban-gestes` (rebaser avant son
+prochain déploiement) et au chef (SHA déployé, sauvegarde). Pas de déploiement avant la fusion :
+la base passerait en v8 sous les binaires des autres branches.
+
 ## Non-objectifs
 
 - Écrire l'attente ou l'échéance depuis la page.
