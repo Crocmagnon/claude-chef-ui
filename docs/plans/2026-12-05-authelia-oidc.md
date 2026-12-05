@@ -22,6 +22,12 @@ n'est à confirmer :
   le serveur du bureau écoute aussi sur `127.0.0.1:21761`, et le tunnel
   `ssh -L 21761:127.0.0.1:21761` le vise (même port des deux côtés : 8743 est pris sur le poste
   par sa propre vue web). Les trois conditions du local restent strictes.
+- **OIDC par une bibliothèque éprouvée** (Gabriel, 05/12, avec le chef, en voyant la taille de
+  #94) : on n'écrit pas l'OIDC soi-même. La phase B reprend `github.com/coreos/go-oidc/v3` et
+  `golang.org/x/oauth2`, comme reader-hub. go-oidc vérifie la signature de l'`id_token` par le
+  JWKS d'Authelia : cela remplace « pas de JWKS », la confiance dans TLS au lieu de la signature
+  et « aucune dépendance nouvelle ». Préférer la bibliothèque standard est une recommandation,
+  pas une règle (`docs/vision.md`).
 - **Deux facteurs** : la politique `admins_seulement` est en `two_factor` (Gabriel, 05/12, avec le
   chef). Une passkey seule ne compte que pour un facteur (doc webauthn d'Authelia) : Authelia
   demande aussi le mot de passe. `experimental_enable_passkey_uv_two_factors` reste désactivé
@@ -33,8 +39,8 @@ reste en secours.
 
 ## Résumé
 
-- Flux *authorization code* + PKCE (S256) + `state` + `nonce`, client public, écrit avec la
-  bibliothèque standard seule.
+- Flux *authorization code* + PKCE (S256) + `state` + `nonce`, client public, avec go-oidc et
+  `x/oauth2` (comme reader-hub) ; signature de l'`id_token` vérifiée par JWKS.
 - **Session en deux moitiés**, exigées ensemble : un cookie `HttpOnly` signé, et une clé aléatoire
   gardée dans le `localStorage` de l'origine, que la page envoie à chaque requête. Les cookies
   partent vers tous les ports d'un même nom d'hôte ; le `localStorage` est isolé par port.
@@ -43,9 +49,9 @@ reste en secours.
 - Entrée : politique Authelia `group:admins` en `two_factor`, puis liste d'utilisateurs côté serveur (`gaugendre`).
 - La coquille de la page (HTML, polices, icône) devient publique quand OIDC est configuré ; les
   données restent derrière la session, ou la basic auth en local seulement.
-- Sans configuration OIDC, le serveur se comporte comme dans #86 (basic auth seule), à un écart
-  près : la chaîne réordonnée refuse une `Origin` étrangère non authentifiée en 403 au lieu de 401
-  (§ « Requêtes »).
+- Sans configuration OIDC, le serveur se comporte comme dans #86 (basic auth seule), à deux écarts
+  près : la chaîne réordonnée refuse une `Origin` étrangère non authentifiée en 403 au lieu de 401,
+  et un même couple refusé ne compte qu'une fois dans la limite globale (§ « Requêtes »).
 
 ## Ce qu'OIDC apporte par rapport à la basic auth seule
 
@@ -66,51 +72,70 @@ page (sans clé, ou 401) ── location = /auth/login?next=<chemin + fragment> 
            ── deux facteurs sur Authelia (ou rien : session Authelia déjà ouverte) ──►
            ◄── 302 https://<Host>/auth/callback?code=…&state=…&iss=… ──
            ── GET /auth/callback ────────────────►  vérifie cookie de connexion, state, iss ;
-                                                    POST point de jeton (grant_type, code,
+                                                    POST point de jeton (oauth2.Exchange : code,
                                                       code_verifier, redirect_uri gardée dans le
                                                       cookie, client_id)
-                                                    contrôle id_token (iss, aud, azp, exp, nonce)
+                                                    go-oidc vérifie l'id_token (signature par
+                                                      JWKS, iss, aud, exp), puis nonce
                                                     GET userinfo (preferred_username)
                                                     contrôle sub et utilisateur autorisé
            ◄── 200 page de retour : cookie __Host-chef_session-<port> posé, cookie de connexion effacé ;
                la page range la clé dans localStorage puis location.replace(next)
 ```
 
-- **Découverte** : `/.well-known/openid-configuration` de l'issuer, lue au premier besoin puis
-  gardée en mémoire ; son `issuer` doit égaler `-oidc-issuer` (OIDC Discovery § 4.3). Un échec
-  n'empêche pas le serveur de démarrer (la basic auth doit marcher quand Authelia est
-  injoignable, en local seulement : par le téléphone, le tailnet ou le bureau, il n'y a alors
-  plus d'accès, sauf par un tunnel SSH) ; il est journalisé, et retenté au plus une fois par minute (sinon chaque visite
-  attendrait les 10 s du délai).
+Le flux suit `internal/adapters/web/oidc.go` de reader-hub, adapté au client public, à la
+`redirect_uri` calculée par requête et au cookie de connexion chiffré.
+
+- **Découverte** : `oidc.NewProvider` lit `/.well-known/openid-configuration` de l'issuer au
+  premier besoin ; le `*oidc.Provider` est gardé en mémoire. go-oidc refuse un `issuer` de
+  découverte différent de `-oidc-issuer` (OIDC Discovery § 4.3). Un échec n'empêche pas le
+  serveur de démarrer (la basic auth doit marcher quand Authelia est injoignable, en local
+  seulement : par le téléphone, le tailnet ou le bureau, il n'y a alors plus d'accès, sauf par un
+  tunnel SSH) ; il est journalisé, et retenté au plus une fois par minute (sinon chaque visite
+  attendrait les 10 s du délai) : ce garde-fou est à nous, reader-hub retente à chaque appel. Le
+  contexte passé à `NewProvider` est `oidc.ClientContext(context.Background(), client)`, pas
+  celui de la requête : go-oidc le garde pour ses lectures du JWKS.
 - **`redirect_uri`** : `https://<Host de la requête>/auth/callback`, calculée à `/auth/login` et
-  gardée dans le cookie de connexion pour l'échange de jeton (elle doit y être identique). Pas de
-  liste côté serveur : Authelia compare à l'identique avec les URI déclarées pour le client, c'est
-  lui le contrôle. Derrière `tailscale serve`, le `Host` d'origine est transmis (mesuré pour #86) ;
+  gardée dans le cookie de connexion pour l'échange de jeton (elle doit y être identique) ; un
+  `oauth2.Config` est donc construit par requête, avec cette `RedirectURL`. Pas de liste côté
+  serveur : Authelia compare à l'identique avec les URI déclarées pour le client, c'est lui le
+  contrôle. Derrière `tailscale serve`, le `Host` d'origine est transmis (mesuré pour #86) ;
   l'essai le revérifie dans `auth login start`.
-- **`response_mode=query`** : `form_post` serait un POST intersite, qui ne porte pas le cookie de
-  connexion (`SameSite=Lax`) et dont l'`Origin` étrangère serait refusée par `guard`.
-- **`iss` du retour** (RFC 9207) : obligatoire et comparé à l'issuer quand la découverte annonce
-  `authorization_response_iss_parameter_supported` (c'est le cas d'Authelia).
-- **Échange de jeton** : client public, donc `client_id` dans le corps de la requête (RFC 6749
-  § 4.1.3), sans authentification. Le `code_verifier` : 32 octets aléatoires en base64url, soit
-  43 caractères (le minimum de RFC 7636) ; `state` et `nonce` : 32 octets aléatoires chacun.
+- **`response_mode=query`** (le défaut du flux *code*, qu'`AuthCodeURL` ne change pas) :
+  `form_post` serait un POST intersite, qui ne porte pas le cookie de connexion (`SameSite=Lax`)
+  et dont l'`Origin` étrangère serait refusée par `guard`.
+- **`iss` du retour** (RFC 9207) : ni go-oidc ni `x/oauth2` ne le traitent ; à nous. Obligatoire
+  et comparé à l'issuer quand la découverte annonce `authorization_response_iss_parameter_supported`
+  (c'est le cas d'Authelia), lu par `Provider.Claims`.
+- **Autorisation et échange de jeton** : `state`, `nonce` et `code_verifier` tirés par
+  `oauth2.GenerateVerifier` (32 octets aléatoires en base64url, soit 43 caractères, le minimum de
+  RFC 7636) ; `AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier))`, puis
+  `Exchange(ctx, code, oauth2.VerifierOption(verifier))`. Client public : `ClientSecret` vide et
+  `Endpoint.AuthStyle = oauth2.AuthStyleInParams`, donc `client_id` dans le corps de la requête
+  (RFC 6749 § 4.1.3), sans authentification. `state` comparé en temps constant au cookie de
+  connexion.
 - **Scopes** : `openid profile` (comme reader-hub). Le serveur ne lit pas les groupes : le filtre
   par groupe est la politique Authelia.
-- **Contrôle du jeton** : l'`id_token` est reçu directement du point de jeton, en TLS vérifié
-  (certificats système) ; OpenID Connect Core § 3.1.3.7, point 6, autorise alors à se fier à TLS au
-  lieu de la signature. On vérifie `iss`, `aud` (chaîne ou tableau, qui contient le `client_id`),
-  `azp` (égal au `client_id` si `aud` a plusieurs valeurs), `exp` (tolérance d'horloge d'une
-  minute), `nonce` ; un `id_token` où `iss`, `aud`, `exp` ou `nonce` manque est refusé. Pas de
-  JWKS ni de bibliothèque JOSE. Les claims d'identité viennent de
-  `userinfo` (Authelia 4.39 ne les met plus dans l'`id_token` par défaut), dont le `sub` doit égaler
-  celui de l'`id_token`.
+- **Contrôle du jeton** : `Provider.Verifier(&oidc.Config{ClientID, SupportedSigningAlgs: RS256,
+  ES256})` (comme reader-hub) vérifie la signature, `iss`, `aud` (chaîne ou tableau, qui contient
+  le `client_id`) et `exp` (sans tolérance d'horloge : l'`id_token` est vérifié dès sa
+  réception). Le `nonce` est comparé par nous, en temps constant : go-oidc ne le vérifie pas.
+  Un `id_token` où `iss`, `aud`, `exp` ou `nonce` manque est donc refusé. `azp` n'est pas
+  vérifié (go-oidc ne le fait pas, reader-hub non plus) : Authelia émet un seul `aud`, le
+  `client_id`. Les claims d'identité viennent de `userinfo` (`Provider.UserInfo` ; Authelia 4.39
+  ne les met plus dans l'`id_token` par défaut), dont le `sub` doit égaler celui de l'`id_token`.
+- **JWKS** : go-oidc lit le `jwks_uri` de la découverte au premier `Verify`, garde les clés en
+  mémoire et ne les relit que devant un `kid` inconnu (rotation de clé chez Authelia). Un JWKS
+  injoignable fait échouer la connexion (`id_token`), pas le serveur.
 - **Pas de jeton de rafraîchissement** : le serveur ne garde ni `access_token` ni `refresh_token`
   après la connexion ; la durée de la session est la sienne (ci-dessous).
-- **Client HTTP** vers Authelia : transport par défaut (il suit `HTTPS_PROXY` s'il est défini ; au
-  bureau, la sortie est directe), délai de 10 s.
-- **Dépendances** : aucune nouvelle. La décision durable du 04/12 (bibliothèque standard, plus
-  sqlite) a reçu `golang.org/x/crypto` avec #86 ; `go-oidc` + `x/oauth2` (ce qu'utilise
-  reader-hub) ne sont pas nécessaires pour ce flux.
+- **Client HTTP** vers Authelia (découverte, JWKS, jeton, `userinfo`) : un `http.Client` au
+  transport par défaut (il suit `HTTPS_PROXY` s'il est défini ; au bureau, la sortie est
+  directe), délai de 10 s, passé à go-oidc par `oidc.ClientContext` et à `x/oauth2` par la clé
+  de contexte `oauth2.HTTPClient`.
+- **Dépendances** : `github.com/coreos/go-oidc/v3` et `golang.org/x/oauth2` (versions de
+  reader-hub ou plus récentes), qui amènent `github.com/go-jose/go-jose/v4`. `CLAUDE.md` les
+  ajoute à sa liste avec la phase B.
 
 ## La session
 
@@ -182,6 +207,9 @@ sur 443, qui mélangerait deux instances.
   cookie de session en HMAC-SHA-256, `HMAC(clé, "login")` pour chiffrer le cookie de connexion
   en AES-256-GCM), pour qu'un cookie de connexion ne puisse jamais passer pour un cookie de
   session, ni l'inverse ; `HMAC(clé, "basic-pw")` calcule le champ `pw` d'une session basic.
+  Phase B : la clé est écrite dans un fichier temporaire du même dossier puis renommée, pour
+  qu'un crash entre la création et l'écriture ne laisse pas un fichier vide qui bloque le
+  démarrage (le cas de #94).
 - **Durée** : 30 jours glissants, plafond de 90 jours depuis `login_at`, vérifié à chaque requête
   (refus si `maintenant > login_at + 90 j`). Une requête authentifiée dont le cookie a été émis il
   y a plus de 24 h (`maintenant − iat`) le réémet, avec `exp = min(maintenant + 30 j, login_at +
@@ -219,8 +247,8 @@ retour échoue sur `state` ; la page d'erreur propose « se reconnecter », sans
 ### `next`
 
 Refusé (remplacé par `/`) s'il dépasse 1 Kio (le cookie de connexion qui le porte dépasserait
-sinon les 4 Kio qu'un navigateur garde), s'il contient un octet < 0x20, 0x7F ou `\`, si `url.Parse` y trouve un
-schéma ou un hôte, ou s'il ne commence pas par `/` ou commence par `//`. Les navigateurs retirent
+sinon les 4 Kio qu'un navigateur garde), s'il contient `\`, si `url.Parse` échoue (il refuse
+déjà les octets < 0x20 et 0x7F) ou y trouve un schéma ou un hôte, ou s'il ne commence pas par `/` ou commence par `//`. Les navigateurs retirent
 tabulations et sauts de ligne d'une URL : `/<TAB>/evil.com` deviendrait `//evil.com`. Règle
 appliquée à `/auth/login` et `/auth/basic`, revérifiée au retour. Le fragment y est gardé (la vue
 choisie vit dans `location.hash`).
@@ -320,11 +348,16 @@ Côté page :
   en exception de certificat, par exemple) ferait boucler Authelia. La coquille étant publique, la
   page se charge à chaque tour et le marqueur s'applique.
 
-Sans OIDC configuré, tout reste derrière la basic auth comme dans #86, coquille comprise, à un
-écart près : `guard` passant avant l'authentification, une requête d'une `Origin` étrangère sans
-mot de passe reçoit 403 au lieu de 401. Aucun test de #86 ne couvre ce cas
-(`TestSecureTailscaleHostAndOrigin` envoie le mot de passe et attend déjà 403) : la phase A
-l'écrit.
+Sans OIDC configuré, tout reste derrière la basic auth comme dans #86, coquille comprise, à deux
+écarts près :
+
+- `guard` passant avant l'authentification, une requête d'une `Origin` étrangère sans mot de
+  passe reçoit 403 au lieu de 401. Aucun test de #86 ne couvre ce cas
+  (`TestSecureTailscaleHostAndOrigin` envoie le mot de passe et attend déjà 403) : la phase A
+  l'écrit (avec mot de passe ; la phase B le refait sans, § Tâches).
+- La déduplication des 8 derniers couples refusés (point 3) s'applique aussi sans mode session :
+  le même mauvais couple ne compte qu'une fois dans la limite globale. Écart accepté à la
+  relecture de #94.
 
 Le cookie part avec `fetch` et `EventSource` de même origine. Il est vérifié, avec la clé, à
 l'ouverture d'un flux ; un flux ouvert ne se coupe pas quand la session expire. Le retour d'Authelia
@@ -361,7 +394,8 @@ inchangée : la redirection vers Authelia est une navigation, pas une requête d
   seul ; seule la passerelle vers le NAT est partagée. Les collègues arrivent par elle sur
   l'adresse NATée, jamais en bouclage : seul Gabriel, par son tunnel vers `127.0.0.1:21761`, est
   « local ». Le mot de passe seul y reste donc accepté en local, comme partout.
-- Sans OIDC configuré, rien ne change : la basic auth de #86 est acceptée partout.
+- Sans OIDC configuré, la basic auth de #86 est acceptée partout (avec les deux écarts de
+  § « Requêtes »).
 - La limite globale d'essais et l'empreinte du couple accepté de #86 sont inchangées.
 - **Au bureau** : la forme sans Caddy y écoute sur l'adresse NATée (`-listen <adresse>:21761`).
   Un tunnel vers cette adresse arriverait depuis l'adresse du serveur lui-même, pas depuis
@@ -394,8 +428,11 @@ sont dans des requêtes d'URL) :
 - `auth login start` (hôte, `redirect_uri`, `next`).
 - `auth login ok` (`user`, `sub`, `method=oidc|basic`, fin de session).
 - `auth login refused` (`reason` : `authelia_error` avec le code d'erreur renvoyé,
-  `state_mismatch`, `iss_mismatch`, `login_cookie_missing`, `token_exchange` avec le statut HTTP,
-  `id_token` (champ en cause), `userinfo`, `sub_mismatch`, `user_not_allowed` avec le nom refusé).
+  `state_mismatch`, `iss_mismatch`, `login_cookie_missing`, `token_exchange` avec le statut HTTP
+  et le code d'erreur OAuth, `id_token` (message de go-oidc, qui ne cite pas le jeton),
+  `nonce_mismatch`, `userinfo` avec le statut, `sub_mismatch`, `user_not_allowed` avec le nom
+  refusé). Comme reader-hub : jamais `RetrieveError.Error()` ni le message brut d'un refus de
+  `userinfo`, qui citent le corps de la réponse.
 - `auth session renewed` (`user`, âge depuis `login_at`, nouvelle fin).
 - `auth session invalid` (`reason` : `expired`, `max_age`, `bad_signature`, `malformed`,
   `key_missing`, `key_mismatch`, `user_not_allowed`, `basic_not_local`), avec l'adresse et l'âge de la session quand
@@ -492,14 +529,17 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
      Gabriel pour le tunnel du bureau, § « Le repli »). `-tls-name` est déjà dans `main` (#89).
    - Laisse en attente : la déclaration des clients (nixos-config) et les options sur chaque
      machine (dotfiles).
-   - Tests d'abord, avec un faux Authelia `httptest` :
-     - flux complet ; le faux Authelia exige `client_id`, un `code_verifier` d'au moins
-       43 caractères et la même
+   - Dépendances `github.com/coreos/go-oidc/v3` et `golang.org/x/oauth2` (§ « Flux »).
+   - Tests d'abord, avec un faux Authelia `httptest` (TLS, client HTTP du test) qui signe ses
+     `id_token` (RS256, clé générée par le test) et sert son JWKS :
+     - flux complet ; le faux Authelia exige `client_id` dans le corps, un `code_verifier` d'au
+       moins 43 caractères dont le S256 égale le `code_challenge` reçu, et la même
        `redirect_uri` qu'à l'autorisation ; réponse non 200 du point de jeton, échec de
        `userinfo` ;
-     - `state`, `nonce`, `aud` (chaîne et tableau), `azp`, `iss` (jeton, retour, retour absent
-       quand annoncé), `exp`, `sub` faux refusés ; `id_token` sans `iss`, `aud`, `exp` ou
-       `nonce` refusé ; `issuer` de découverte différent refusé ;
+     - `id_token` signé par une autre clé, ou d'un `kid` inconnu, refusé ; `state`, `nonce`,
+       `aud` (chaîne et tableau), `iss` (jeton, retour, retour absent quand annoncé), `exp`,
+       `sub` faux refusés ; `id_token` sans `iss`, `aud`, `exp` ou `nonce` refusé ; `issuer` de
+       découverte différent refusé ;
        utilisateur non autorisé refusé, et retiré de `-oidc-users` après la connexion ;
      - cookie de connexion absent, expiré (son `exp` chiffré dépassé), et effacé après le
        retour ; attributs exacts ;
@@ -515,7 +555,21 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
      - `-listen` répété : le serveur répond sur chaque adresse ; une adresse en double ou
        invalide refuse le démarrage ; les noms du certificat viennent de **toutes** les adresses
        `-listen` (aujourd'hui `CertNames` et `main.go` n'en prennent qu'une).
-   - CHANGELOG, README (options, lien de secours `/auth/basic`), `CLAUDE.md` si besoin, et `docs/install.md`, sous-section
+   - Retouches de la relecture de #94 (mineures, acceptées par le chef) :
+     - `/auth/basic` en GET seulement : un HEAD ouvre aujourd'hui une session orpheline (cookie
+       posé, clé jamais lue par une page).
+     - Le test d'une `Origin` étrangère hors mode session se fait sans mot de passe (il en
+       envoie un aujourd'hui), pour couvrir le 403 au lieu de 401.
+     - `cleanNext` : retirer le refus explicite des octets de contrôle, code mort (`url.Parse`
+       les refuse déjà) ; le test des octets de contrôle reste.
+     - Code inatteignable après le 400 sur port invalide : `validPort` dans `isLocal`, et le
+       repli sur 443 de `sessionCookieName` pour un port invalide (le 443 d'un hôte sans port
+       reste).
+     - Fusionner `outcome` et `verdict`, qui disent la même chose.
+     - `refused` : un ensemble borné à 8 empreintes suffit, au lieu de la LRU actuelle.
+     - `LoadSigningKey` : fichier temporaire puis renommage (§ « Contenu, durée,
+       renouvellement »), avec un test (un fichier de clé vide n'est jamais laissé).
+   - CHANGELOG, README (options, lien de secours `/auth/basic`), `CLAUDE.md` (dépendances), et `docs/install.md`, sous-section
      « Forme sans Caddy » de « Serveur et accès » : options `-oidc-*`, basic auth de secours sur
      `/auth/basic`, `redirect_uri` à déclarer, clé de signature dans le dossier d'état, URL du
      bureau et nom dans le certificat, second `-listen 127.0.0.1:21761` et tunnel
@@ -550,20 +604,19 @@ obligatoire.
 Passation de la session `authelia-oidc` (05/12, id `e9411337`, contexte plein) vers une session
 neuve, lancée par le chef dans le worktree `.claude/worktrees/authelia-oidc` (branche
 `authelia-oidc`). Elle garde le nom `authelia-oidc` et pose son nouvel id sur sa ligne du board.
-Les implémenteurs (Sonnet, décision de la vision) sont lancés depuis ce worktree.
+Les implémenteurs (Sonnet, décision de la vision) sont lancés depuis ce worktree. Reprise par la
+session `be7b7c9b` le 05/12.
 
 **État (05/12)** :
 
-- **Phase A : PR #94** (branche `authelia-oidc`), prête, à fusionner par le chef. Relecture
-  indépendante : fusionnable après dix retouches, faites en commits séparés (`c3d296d`,
-  `78d3e58`, `30c592c`), puis contre-relecture : fusionnable, aucun défaut restant. Lint et
-  tests verts (node 248/248, `go test -race`). Mesure de `X-Forwarded-For` (critère de sortie)
-  faite et notée dans la tâche 3. Après la fusion : redéploiement local par le chef
-  (`web-view-live-deploy`), sans changement visible (pas de mode session sans `-oidc-issuer`).
+- **Phase A : #94 fusionnée** dans `main` le 05/12 à 14 h 49 (heure de Paris). Sans
+  `-oidc-issuer`, pas de mode session : rien de visible pour Gabriel.
+- **Plan remanié pour go-oidc + `x/oauth2`** (décision de Gabriel, en-tête) et suites de la
+  relecture de #94 reportées dans la tâche 4 : PR de doc `authelia-oidc-plan-lib`.
 - Plan : #87 et #93 fusionnées ; la passkey comme second facteur est écrite dans #94. Page :
   https://claude.ai/artifact/VAD5SFx6Qc36NoRWqZMqRx, à republier avec md2page quand le plan
-  change, et à proposer à la suppression une fois le plan lu (la lecture de #87 et #93 est
-  finie : la proposer à Gabriel).
+  change, et à proposer à la suppression : à proposer à Gabriel une fois la PR de doc
+  `authelia-oidc-plan-lib` fusionnée, suppression sur son seul oui.
 - nixos-config#90 (politique `admins_seulement` en `two_factor`, trois clients publics, dont le
   bureau avec `https://localhost:21761/auth/callback`) fusionnée et déployée sur srv-1
   (`4eb78c3`) ; nixos-config#91 (`CLAUDE.md`, tunnel du bureau avant la phase B) fusionnée.
@@ -572,7 +625,7 @@ Les implémenteurs (Sonnet, décision de la vision) sont lancés depuis ce workt
 - Worktrees à nettoyer : `.claude/worktrees/authelia-oidc-plan` (branche
   `authelia-oidc-plan-2fa`, fusionnée) et, dans nixos-config,
   `.claude/worktrees/claude-chef-ui-oidc` (branche `claude-chef-ui-oidc-tunnel`, fusionnée) :
-  `git worktree remove` une fois la session finie.
+  `git worktree remove` une fois la session finie ; signalés au chef, qui s'en charge.
 - Points du board de cette session : tous fermés.
 
 **À faire** : phase B (tâche 4, branche `authelia-oidc-b` partie de `origin/main` après la fusion
@@ -590,6 +643,7 @@ relecture indépendante, retouches en commits séparés, fusion par le chef.
   automatique (signalé par l'implémenteur de la phase A ; la relecture dit la clé relue à chaque
   réouverture par la page : à vérifier à l'essai).
 - Le mode session est branché sur `-oidc-issuer` ; `LoginPath` devient `/auth/login`.
+- Les retouches de la relecture de #94 (tâche 4).
 
 **Choix de la phase A (dans le code de #94)** : `session.go` (codec signé, clés dérivées
 « session » et « basic-pw », fichier de clé 0600, `LoadSigningKey(dir)` exportée mais pas encore
@@ -599,7 +653,7 @@ appelée), `gate.go` (`Gate`, `GateConfig`, `isLocal`, `validHostPort`, cookie
 `sessionStorage["chef_login_at"]`, `#login-error`. Phase B : `-oidc-client-id` ou `-oidc-users`
 sans `-oidc-issuer` → refus de démarrer.
 
-**À ne pas refaire** : les relectures du plan et de #94, la validation Authelia de #90, la
+**À ne pas refaire** : le choix de go-oidc + `x/oauth2` (Gabriel), les relectures du plan et de #94, la validation Authelia de #90, la
 mesure de `X-Forwarded-For`, les questions à Gabriel tranchées (en-tête du plan : deux facteurs
 avec passkey, mot de passe seul en local seulement, VM du bureau où il est seul, tunnel du bureau
 sur `127.0.0.1:21761`).

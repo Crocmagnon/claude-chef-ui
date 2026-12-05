@@ -60,7 +60,6 @@ Les plus récentes en dernier. Une décision change seulement sur la parole de G
 | Date | Décision |
 |---|---|
 | 04/12 | Dépôt `Crocmagnon/claude-chef-ui`, public, branche par défaut `main`. Gabarit Go de Gabriel : `cmd/`, `internal/domain/` (types et ports), `internal/adapters/` (qui ne s'importent pas entre eux). |
-| 04/12 | Bibliothèque standard seulement, sauf `modernc.org/sqlite` (pilote pur Go, sans CGO) pour la base du tableau. |
 | 04/12 | La page lit le tableau, elle n'y écrit pas : l'écriture depuis la page est une étape à part, après quelques jours d'usage. |
 | 04/12 | Le tableau vit dans un fichier SQLite en mode WAL, écrit directement par une CLI `chef-board` aux commandes par objet (`point open`, `session set`, `later add`…). Le serveur voit les changements et les pousse à la page. |
 | 04/12 | Bascule de l'artifact vers la page d'un coup, à un moment calme ; l'artifact reste figé une semaine, puis suppression sur le oui de Gabriel. |
@@ -74,6 +73,7 @@ Les plus récentes en dernier. Une décision change seulement sur la parole de G
 | 05/12 | Le backlog par projet remplace les étapes de projet et les idées de « Plus tard » : « à valider » est un état, pas un point ; une carte par fonctionnalité ; pas de limite d'en-cours pour l'instant. |
 | 05/12 | Sonnet pour l'implémentation, les petites tâches et les relectures de doc ; Opus pour la conception. |
 | 05/12 | Pas de chef de projet ni de PO pour l'instant ; pas de rôle de concepteur à part (un worker sur Opus avec la skill de brainstorming). |
+| 05/12 | Dépendances : préférer la bibliothèque standard est une recommandation, pas une règle ; on ajoute une dépendance quand elle est vraiment pertinente (`modernc.org/sqlite`, `golang.org/x/crypto`). On n'écrit pas l'OIDC soi-même : go-oidc + `golang.org/x/oauth2`, comme reader-hub. Remplace la ligne du 04/12 « Bibliothèque standard seulement », qui venait d'une session, pas de Gabriel. |
 
 ## Contraintes du travail
 
