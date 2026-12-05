@@ -55,7 +55,7 @@ var done = map[string]string{
 	"note rm":  "supprimée", "done add": "ajouté", "rule set": "à jour", "rule rm": "supprimée",
 	"project set": "à jour", "project rm": "supprimé", "friction add": "ajoutée", "friction rm": "supprimée",
 	"item add": "ajoutée à valider", "item set": "à jour", "item move": "déplacée", "item pr add": "PR ajoutée",
-	"item rank": "rangée", "item rm": "retirée", "chef set": "à jour",
+	"item status": "état écrit", "item rank": "rangée", "item rm": "retirée", "chef set": "à jour",
 }
 
 func write(ctx context.Context, c Command, svc *board.Service) error {
@@ -175,6 +175,8 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 			p.Due = new(board.Due(*d))
 		}
 		return svc.SetItem(ctx, id, c.As, p)
+	case "item status":
+		return svc.SetItemStatus(ctx, id, c.As, c.Values["text"])
 	case "item move":
 		return svc.MoveItem(ctx, id, board.ItemState(c.State), c.As,
 			board.MoveOpts{Assignee: c.Values["assignee"], Note: v("note")})
@@ -291,7 +293,8 @@ func entries(snap board.Snapshot, coll string) []fields {
 				{"assignee", it.Assignee}, {"assigneeId", string(it.AssigneeID)}, {"prs", it.PRs},
 				{"note", string(it.Note)}, {"waiting", string(it.Waiting)}, {"due", string(it.Due)},
 				{"createdAt", it.CreatedAt}, {"stateAt", it.StateAt},
-				{"updatedAt", it.UpdatedAt}})
+				{"updatedAt", it.UpdatedAt}, {"status", it.Status}, {"statusAt", it.StatusAt},
+				{"statusBy", it.StatusBy}, {"readAt", it.ReadAt}})
 		}
 	case "chef":
 		c := snap.Chef
@@ -325,7 +328,7 @@ var summary = map[string][]string{
 	"rules":     {"id", "title", "given"},
 	"projects":  {"id", "title", "phase", "progress"},
 	"frictions": {"id", "at", "author", "text"},
-	"items":     {"id", "project", "state", "due", "assignee", "title", "waiting", "note"},
+	"items":     {"id", "project", "state", "due", "assignee", "title", "waiting", "note", "status"},
 	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId", "pause"},
 }
 
@@ -367,6 +370,10 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 				t := text(name, v)
 				if name == "waiting" {
 					t = "en attente : " + t
+				}
+				if name == "status" { // la liste montre l'essentiel ; get items rend tout l'état
+					first, _, _ := strings.Cut(t, "\n")
+					t = "état : " + first
 				}
 				parts = append(parts, strings.ReplaceAll(t, "\n", " / "))
 			}

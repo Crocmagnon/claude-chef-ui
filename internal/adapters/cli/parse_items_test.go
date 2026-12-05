@@ -32,6 +32,27 @@ func TestParseItemCommands(t *testing.T) {
 	}
 }
 
+func TestParseItemStatus(t *testing.T) {
+	c, err := cli.Parse([]string{"item", "status", "p-a", "--text", "Ligne 1", "--as", "w"})
+	if err != nil || c.Object != "item" || c.Verb != "status" || c.ID != "p-a" || c.Values["text"] != "Ligne 1" || c.As != "w" {
+		t.Errorf("item status : %+v, %v", c, err)
+	}
+	if c, err = cli.Parse([]string{"item", "status", "p-a", "--text", "-", "--as", "w"}); err != nil || c.Stdin != "text" {
+		t.Errorf("item status --text - : %+v, %v", c, err)
+	}
+	if c, err = cli.Parse([]string{"item", "status", "p-a", "--text", "", "--as", "w"}); err != nil {
+		t.Errorf("item status --text \"\" (efface) : %v", err)
+	}
+	for want, args := range map[string][]string{
+		"--text manquante": {"item", "status", "p-a", "--as", "w"},
+		"--as manquante":   {"item", "status", "p-a", "--text", "x"},
+	} {
+		if _, err := cli.Parse(args); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v : %v, want %q", args, err, want)
+		}
+	}
+}
+
 func TestParseItemCommandsRefuse(t *testing.T) {
 	for want, args := range map[string][]string{
 		"--as manquante":                  {"item", "add", "p-a", "--project", "p", "--title", "T"},

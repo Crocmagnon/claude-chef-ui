@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
 )
@@ -309,6 +310,73 @@ func (s *Service) SetItem(ctx context.Context, id ID, as string, p ItemPatch) er
 	})
 }
 
+// Les plafonds du dernier état : au-delà, c'est un compte rendu, pas une nouvelle.
+const (
+	maxStatusRunes     = 1200
+	maxStatusFirstLine = 120
+)
+
+func checkStatus(text string) error {
+	var errs []error
+	if n := utf8.RuneCountInString(text); n > maxStatusRunes {
+		errs = append(errs, fmt.Errorf("état de %d caractères, au plus %d : garde ce que Gabriel doit savoir", n, maxStatusRunes))
+	}
+	first, _, _ := strings.Cut(text, "\n")
+	if n := utf8.RuneCountInString(first); n > maxStatusFirstLine {
+		errs = append(errs, fmt.Errorf("première ligne de l'état de %d caractères, au plus %d : "+
+			"elle dit l'essentiel, la suite détaille", n, maxStatusFirstLine))
+	}
+	return validate(errs...)
+}
+
+// SetItemStatus réécrit en entier le dernier état de la carte au nom de as (la session assignée, ou
+// le chef) ; un texte vide l'efface. Gabriel ne l'écrit pas : il le lit.
+func (s *Service) SetItemStatus(ctx context.Context, id ID, as string, text string) error {
+	text = strings.TrimRight(text, " \t\r\n")
+	if err := validate(checkID(string(id)), checkID(as), checkStatus(text)); err != nil {
+		return err
+	}
+	if as == Gabriel {
+		return fmt.Errorf("carte %s : l'état s'écrit par une session ou le chef, Gabriel le lit : %w", id, ErrForbidden)
+	}
+	return s.editItem(ctx, id, func(_ Tx, it *Item) error {
+		if text == "" {
+			it.Status, it.StatusAt, it.StatusBy = "", time.Time{}, ""
+			return nil
+		}
+		it.Status, it.StatusAt, it.StatusBy = text, s.nowUTC().Truncate(time.Second), as
+		return nil
+	})
+}
+
+// MarkItemRead marque lu l'état de la carte daté de statusAt. Un état écrit depuis reste nouveau :
+// ReadAt ne dépasse jamais statusAt, et ne recule pas. Ce n'est pas une modification de la carte :
+// UpdatedAt ne bouge pas.
+func (s *Service) MarkItemRead(ctx context.Context, id ID, statusAt time.Time) error {
+	if err := validate(checkID(string(id))); err != nil {
+		return err
+	}
+	statusAt = statusAt.UTC()
+	return s.store.Update(ctx, func(tx Tx) error {
+		it, err := mustGet(tx.Item, "carte", id)
+		if err != nil {
+			return err
+		}
+		if it.State == ItemDropped {
+			return fmt.Errorf("carte %s : écartée, plus rien ne la change (recrée-la) : %w", id, ErrTransition)
+		}
+		if statusAt.After(it.StatusAt) {
+			return validate(fmt.Errorf("carte %s : état du %s inconnu, le dernier date du %s",
+				id, statusAt.Format(time.RFC3339), it.StatusAt.Format(time.RFC3339)))
+		}
+		if !statusAt.After(it.ReadAt) {
+			return nil
+		}
+		it.ReadAt = statusAt
+		return tx.PutItem(it)
+	})
+}
+
 // editItem applique fn à la carte id, qui n'est pas écartée, et pose sa date de mise à jour.
 func (s *Service) editItem(ctx context.Context, id ID, fn func(Tx, *Item) error) error {
 	return s.store.Update(ctx, func(tx Tx) error {
@@ -523,7 +591,11 @@ func (s *Service) importItems(tx Tx, items []Item) error {
 // checkImportedItem : checkItem, et ce que l'import ajoute (dates, assigné selon l'état).
 func (s *Service) checkImportedItem(it Item, now time.Time) error {
 	errs := []error{checkItem(Item{ID: it.ID, Project: it.Project, Title: it.Title, State: it.State,
-		Rank: it.Rank, Assignee: it.Assignee, PRs: it.PRs, Note: it.Note, Waiting: it.Waiting, Due: it.Due})}
+		Rank: it.Rank, Assignee: it.Assignee, PRs: it.PRs, Note: it.Note, Waiting: it.Waiting, Due: it.Due}),
+		checkStatus(it.Status)}
+	if it.Status != "" && (it.StatusAt.IsZero() || it.StatusBy == "") {
+		errs = append(errs, fmt.Errorf("carte %s : un état demande statusAt et statusBy", it.ID))
+	}
 	switch {
 	case (needsAssignee(it.State) || it.State == ItemTrial) && it.Assignee == "":
 		// Un renvoi (trial → build) revient à l'assigné, et seul le chef peut en poser un.

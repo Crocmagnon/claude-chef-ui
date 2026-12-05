@@ -21,7 +21,9 @@ func someItems() []board.Item {
 			State: board.ItemBuild, Rank: 2, Assignee: "backlog-build", AssigneeID: "603deeb1",
 			PRs:  []string{"https://github.com/o/r/pull/9", "https://github.com/o/r/pull/2"},
 			Note: "essaie sur la page Backlog", Waiting: "un retour de Gabriel", Due: "2026-12-07",
-			CreatedAt: itemAt, StateAt: itemAt.Add(time.Minute), UpdatedAt: itemAt.Add(2 * time.Minute)},
+			CreatedAt: itemAt, StateAt: itemAt.Add(time.Minute), UpdatedAt: itemAt.Add(2 * time.Minute),
+			Status: "Relecture en cours\nIl reste le test de migration", StatusAt: itemAt.Add(3 * time.Minute),
+			StatusBy: "backlog-build", ReadAt: itemAt.Add(time.Minute)},
 		{ID: "vue-web-a", Project: "vue-web", Title: "Première", State: board.ItemReady, Rank: 1,
 			CreatedAt: itemAt, StateAt: itemAt, UpdatedAt: itemAt},
 		{ID: "aaa", Project: "autre", Title: "D'un autre projet", State: board.ItemValidate, Rank: 1,
@@ -201,6 +203,36 @@ func TestMigrateV7KeepsItemsWithoutWaitingOrDue(t *testing.T) {
 		CreatedAt: itemAt, StateAt: itemAt, UpdatedAt: itemAt}}
 	if !reflect.DeepEqual(snap.Items, want) {
 		t.Errorf("relu : %+v", snap.Items)
+	}
+}
+
+// Une carte d'une base v10 passe la migration sans dernier état ni « lu », et l'état s'écrit ensuite.
+func TestMigrateKeepsItemsWithoutStatus(t *testing.T) {
+	path := tempPath(t)
+	writeOldBase(t, path, 10, func(tx board.Tx) error {
+		_, err := tx.(txn).tx.Exec(`INSERT INTO items (id, project, title, text, state, rank, assignee, assignee_id,
+			note, waiting, due, created_at, state_at, updated_at) VALUES ('p-a', 'p', 'T', '', 'ready', 1, '', '', '', '', '', ?, ?, ?)`,
+			ts(itemAt), ts(itemAt), ts(itemAt))
+		return err
+	})
+	s := open(t, path)
+	ctx := context.Background()
+	snap, err := s.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []board.Item{{ID: "p-a", Project: "p", Title: "T", State: board.ItemReady, Rank: 1,
+		CreatedAt: itemAt, StateAt: itemAt, UpdatedAt: itemAt}}
+	if !reflect.DeepEqual(snap.Items, want) {
+		t.Fatalf("relu : %+v", snap.Items)
+	}
+	it := want[0]
+	it.Status, it.StatusAt, it.StatusBy, it.ReadAt = "état", itemAt, "w", itemAt
+	if err := s.Update(ctx, func(tx board.Tx) error { return tx.PutItem(it) }); err != nil {
+		t.Fatal(err)
+	}
+	if snap, err = s.Read(ctx); err != nil || !reflect.DeepEqual(snap.Items, []board.Item{it}) {
+		t.Errorf("après écriture : %+v, %v", snap.Items, err)
 	}
 }
 
