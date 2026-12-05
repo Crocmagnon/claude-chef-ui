@@ -25,6 +25,7 @@ case "$3" in
   */pull/2) echo '{"state":"MERGED","mergedAt":"2026-12-05T16:40:33Z"}' ;;
   */pull/3) echo '{"state":"CLOSED","mergedAt":null}' ;;
   */pull/4) echo 'pas du JSON' ;;
+  */pull/6) echo '{"state":""}' ;;
   */pull/5) sleep 5 ;;
   *) echo "GraphQL: Could not resolve to a PullRequest" >&2; exit 1 ;;
 esac
@@ -54,17 +55,18 @@ func TestPRStates(t *testing.T) {
 	bin, calls := fakeGh(t)
 	g := NewGitHub(bin, 2*time.Minute, time.Second)
 	got := g.PRStates(context.Background(), []string{
-		gh + "1", gh + "2", gh + "3", gh + "4", gh + "9",
+		gh + "1", gh + "2", gh + "3", gh + "4", gh + "6", gh + "9",
 		"https://stash.example.com/projects/P/repos/r/pull-requests/1",
 		"https://github.com/o/r/issues/1",
+		"https://forge.example/o/r/pull/1",
 		"pas une URL",
 	})
 	want := map[string]board.PRState{gh + "1": board.PROpen, gh + "2": board.PRMerged, gh + "3": board.PRClosed}
 	if !maps.Equal(got, want) {
 		t.Errorf("états = %v, want %v", got, want)
 	}
-	if n := callCount(t, calls); n != 5 {
-		t.Errorf("gh appelé %d fois, want 5 (les URL qui ne sont pas des PR GitHub ne l'appellent pas)", n)
+	if n := callCount(t, calls); n != 6 {
+		t.Errorf("gh appelé %d fois, want 6 (les URL qui ne sont pas des PR GitHub ne l'appellent pas)", n)
 	}
 }
 
