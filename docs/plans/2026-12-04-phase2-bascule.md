@@ -1220,7 +1220,8 @@ migré ; ces points attendent jusque-là) :
 - ~~**Demande de Gabriel du 05/12**~~ (décidée) : pastille du nombre de points ouverts sur le
   favicon (#67, `/favicon.svg?n=<N>`, 9+ au-delà de 9). Mineur laissé : à 16 px réels (écran 1x),
   « 9+ » est illisible et 1 à 9 se devinent ; un point rouge sans chiffre au-delà de 9 si Gabriel
-  le veut. Publiées en `v0.5.1` (#68, tag sur `7193787`, dotfiles#25, `chezmoi apply` fait).
+  le veut (laissé, à rouvrir sur sa demande). #66 et #67 sont publiées en `v0.5.1` (#68, tag sur
+  `7193787`, dotfiles#25, `chezmoi apply` fait).
 - ~~Erreur de liste cachée quand les sessions sont repliées sur mobile~~ (relecture de #57) : #60.
 - ~~Avant la première liste, l'en-tête compte les lignes du tableau comme orphelines~~ (relecture
   de #62) : #69, les compteurs de sessions n'apparaissent qu'après la première liste.
@@ -1349,16 +1350,20 @@ http://x/` et `/api/board` ; note de la ressource (`déployé : <sha> (…)`), l
 ""`), ligne pour Gabriel au chef. D'autres sessions déploient aussi (`sf-state` pour la base v5) :
 toujours prendre la ressource, et regarder qui la tient avant.
 
-En service à la passation : `9a5d003` (#73, avec #76 `chef-board tokens` ;
+En service à la passation : `9a5d003` (#73 ; contient aussi #76, `chef-board tokens` ;
 `version=v0.5.2-0.20261205113404-9a5d00374ab7`), base v4. **Version épinglée dans dotfiles :
 `v0.5.1`** (#68, tag sur `7193787`, dotfiles#25, `chezmoi apply` fait le 05/12 : binaires v0.5.1,
 `chezmoi status` vide), qui lit la base v4. **Piège à venir** : #77 (`sf-state`, base v5) attendait
-ce redéploiement. Une fois la base en v5, la `v0.5.1` épinglée la refuse (`tooNew`) : un `chezmoi
-apply` complet qui relancerait le script casserait `chef-board` pour toutes les sessions (voir
-`notes/chezmoi-apply-piege`). Il faut donc, après #77 : PR de version `v0.5.2` (CHANGELOG), tag
+ce redéploiement ; à la passation, il est ouvert et en conflit avec `main` (à `sf-state` de le
+rebaser). Une fois la base en v5, la `v0.5.1` épinglée la refuse (`tooNew`, `schema.go`). Le script
+`run_onchange_after_claude-chef-ui.sh.tmpl` repart dès que son hash change (tout changement de
+dotfiles qui le touche) : il réinstallerait la `v0.5.1`, `chef-board list chef` refuserait la
+base, `set -eu` arrêterait le script avant le redémarrage, et l'ancien `chef-board` casserait
+aussitôt pour toutes les sessions, chef compris ; le serveur tomberait à son prochain redémarrage
+(voir `notes/chezmoi-apply-piege` et `later/vue-web-version-dotfiles`). Il faut donc, après #77 : PR de version `v0.5.2` (CHANGELOG), tag
 annoté sur le commit de fusion (vérifier `proxy.golang.org`), PR dotfiles qui monte
-`claudeChefUi.version` (point `pr` pour Gabriel, qui fusionne), puis `chezmoi apply`. Demander au
-chef qui s'en charge (`sf-state` ou `phase2-build`). Réparation si le piège tombe : `go install`
+`claudeChefUi.version` (point `pr` pour Gabriel, qui fusionne), puis `chezmoi apply`. Qui s'en
+charge (`sf-state` ou `phase2-build`) : à proposer au chef. Réparation si le piège tombe : `go install`
 des deux binaires depuis `main` (procédure ci-dessus), puis redémarrage. Entrées sous `## Unreleased`
 à la passation : #69, #71, #72, #73, #76 (et #77 quand il sera fusionné).
 
@@ -1369,7 +1374,7 @@ des deux binaires depuis `main` (procédure ci-dessus), puis redémarrage. Entr�
    commence, pas cette session). Puis, au choix d'après la vision : description d'un sous-agent
    comme résumé de son rapport (`<session>/subagents/agent-<id>.meta.json`, champ `description`,
    proposée au chef), texte après les ``` d'ouverture, résumés d'outils vides, etc.
-2. **`v0.5.2`** après #77 (voir Redéploiement), si le chef la confie à `phase2-build`.
+2. **`v0.5.2`** après #77 (voir Redéploiement) : à proposer au chef, qui décide qui s'en charge.
 3. **Écrire depuis la page** (`later/vue-web-ecrire-depuis-page` ; première utilisation : le backlog
    par projet, `docs/plans/2026-12-05-backlog.md`).
 4. **Terminal des sessions dans la page** (phase 3).
@@ -1386,7 +1391,7 @@ Fait pendant la session `819b7868` (05/12, matin) : accord de déploiement redon
 (`v0.5.1`, tag, `chezmoi apply`) ; #69 (en-tête sans compte avant la liste) ; #71 (repères de jour
 en sombre) ; #72 (rappels du chef alignés, `<h2>`) ; #73 (plafond des tableaux Markdown,
 reproducteur OOM, budget par message après relecture) ; tous fusionnés et déployés.
-Sessions précédentes : voir le journal SDD.
+#74, #75, #76 et #77 sont d'autres sessions. Sessions précédentes : voir le journal SDD.
 
 **Pinailles laissées de côté** (relectures du 04/12, à ne pas rouvrir sans raison) : nom d'un
 message entre sessions coupé à 45 % même avec de la place (#38) ; espace insécable dans une URL du
