@@ -239,16 +239,19 @@ le chef, redéploiement local.
 - **3. Bascule** des 6 entrées (script, accord de Gabriel). Après le déploiement de 1 et 2.
 - **4a. Retrait de `later`** : CLI, domaine, migration SQL, `/api/board`, bloc « Plus tard » de
   la page ; CHANGELOG. N'attend pas la réponse de Gabriel. Déployé après 3.
-- **4b. Remplaçant du bloc « Plus tard »** sur le tableau, selon la réponse de Gabriel au point
-  `cartes-attente-tableau` ; CHANGELOG. Après 4a, ou avec elle si la réponse arrive avant.
+- ~~**4b. Remplaçant du bloc « Plus tard »**~~ : abandonnée, Gabriel a choisi C (ci-dessous).
 - **5. `chef.md`** (dotfiles), après la PR de `role-worker`.
 
 ## Accords de Gabriel à donner dans cette session
 
 - La bascule de la vraie base (tâche 3) : import, puis suppression des 6 entrées « Plus tard ».
-- Le déploiement de la tâche 4a, qui supprime la table `later` (vide à ce moment).
+- Le déploiement de la tâche 4a, qui supprime la table `later` (vide à ce moment) : donné le 05/12.
 
-## Question ouverte (point `cartes-attente-tableau`)
+## Question tranchée (point `cartes-attente-tableau`) : C
+
+Gabriel, le 05/12 : « pour les échéances rien pour l'instant, on verra si besoin de quelque
+chose ». Le tableau ne remplace pas le bloc « Plus tard » ; les échéances se voient sur les cartes
+du backlog, et le chef les relit par `chef-board list items --due`.
 
 Que montre le tableau à la place du bloc « Plus tard » ?
 
@@ -279,9 +282,8 @@ implémentation), pas pour un blocage.
   revue chez le chef. Elle porte aussi les mineurs du plan demandés par le chef (retour arrière dans
   l'ordre, reprise, ligne d'Avancement) : ne pas les refaire ici.
 - **Points ouverts à Gabriel** (à fermer soi-même une fois répondus) :
-  - `cartes-attente-bascule` (approval) : la bascule de la vraie base. Gabriel répond dans la
-    session ; un accord relayé par le chef ne compte pas.
-  - `cartes-attente-tableau` (question A/B/C, reco A) : décide 4b.
+  - `cartes-attente-bascule` : accord donné, bascule faite, point fermé.
+  - `cartes-attente-tableau` : tranché, C (rien), point fermé ; 4b abandonnée.
 - **Suite, dans l'ordre** :
   1. À la fusion de #116 : demander `chef-ui-local` au chef (kanban-gestes y a sa branche),
      redéployer depuis main (`go install …@<sha>` des deux binaires, redémarrage), vérifier la page.
@@ -295,7 +297,7 @@ implémentation), pas pour un blocage.
      `.claude/worktrees/cartes-attente-retrait` (session `808be2f6`). Déploiement : accord de
      Gabriel dans la session, et `chef-board list later` vide avec l'ancien binaire avant (section
      Déploiement).
-  4. 4b selon la réponse au point tableau ; 5 (`chef.md`) après dotfiles #35 (`role-worker`).
+  4. 4b abandonnée (C) ; 5 (`chef.md`) après dotfiles #35 (`role-worker`).
 - **Captures** (recette qui marche) : `~/.claude/jobs/0020f407/tmp/cap.sh` construit les binaires
   de la branche et une copie de la base avec les cartes d'essai, puis serveur
   `XDG_STATE_HOME=<dossier> <srv> -db <copie> -socket <dossier>/s` en arrière-plan, `socat
