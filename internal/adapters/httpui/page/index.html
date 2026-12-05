@@ -269,7 +269,8 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
 /* Semaine : un repère par jour, et la part de la semaine déjà écoulée (trait foncé). */
 .bar > i { position: absolute; top: 0; bottom: 0; width: 1px; }
 .bar > .tick { background: var(--glass-cover); }
-.bar > .pace { width: 2px; margin-left: -1px; background: var(--ink); }
+/* Cerné de la couleur du bloc pour se détacher du remplissage, clair ou sombre. */
+.bar > .pace { width: 3px; background: var(--ink); box-shadow: 0 0 0 1px var(--glass-cover); }
 .bar > span { display: block; height: 100%; border-radius: 3px; background: var(--run); }
 .bar.high > span { background: var(--you); }
 .bar.full > span { background: var(--err); }
@@ -856,7 +857,11 @@ function quota(label, w, now, days = 0) {
     for (let d = 1; d < days; d++) bar.append(mark("tick", d / days));
     const left = (Date.parse(w.resetsAt) - now) / (days * DAY_MS);
     const elapsed = Math.min(1, Math.max(0, 1 - left));
-    bar.append(mark("pace", elapsed));
+    // Le trait reste entier dans la jauge, même à 0 % ou à 100 % (overflow: hidden le couperait).
+    const pace = el("i", "pace");
+    pace.dataset.part = String(elapsed);
+    pace.style.left = "clamp(0px, calc(" + elapsed * 100 + "% - 1.5px), calc(100% - 3px))";
+    bar.append(pace);
     reset += " · jour " + Math.min(days, Math.floor(elapsed * days) + 1) + "/" + days;
   }
   q.append(head, bar, el("div", "quota-reset", reset));
