@@ -38,9 +38,9 @@ var (
 // Chef est le nom de session du chef : il peut traiter les points des autres sessions.
 const Chef = "chef"
 
-// Gabriel est l'acteur des gestes faits depuis la page : valider, marquer vu, renvoyer, écarter. La
-// CLI ne le connaît pas ; c'est une garde contre l'oubli, pas contre un agent qui écrirait dans la
-// base.
+// Gabriel est l'acteur des gestes faits depuis la page : valider, reprendre, marquer vu, renvoyer,
+// écarter. La CLI ne le connaît pas ; c'est une garde contre l'oubli, pas contre un agent qui
+// écrirait dans la base.
 const Gabriel = "gabriel"
 
 const maxIDBytes = 128
