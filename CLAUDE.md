@@ -7,8 +7,10 @@ tableau du chef. Plans : `docs/plans/2026-12-04-web-view-phase1.md` (fait), phas
 Vision du projet (pour qui, ce que Gabriel veut et ne veut pas, décisions durables, ordre des
 prochains chantiers) : `docs/vision.md`. À lire avant un choix de conception ou d'ordre.
 
-Dépendances hors bibliothèque standard : `modernc.org/sqlite` (pilote SQLite pur Go, sans CGO),
-pour la base du tableau ; `golang.org/x/crypto` (bcrypt), pour le mot de passe de la page.
+Préférer la bibliothèque standard est une recommandation, pas une règle : une dépendance entre
+quand elle est vraiment pertinente (`docs/vision.md`). Dépendances hors bibliothèque standard :
+`modernc.org/sqlite` (pilote SQLite pur Go, sans CGO), pour la base du tableau ;
+`golang.org/x/crypto` (bcrypt), pour le mot de passe de la page.
 
 ## Organisation Go
 
