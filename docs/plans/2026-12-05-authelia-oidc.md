@@ -249,8 +249,13 @@ L'authentification, quand OIDC est configuré :
   1. cookie de session valide **et** clé correcte → passe (l'emporte sur des identifiants basic
      périmés que le navigateur garderait en cache) ;
   2. `Authorization: Basic` valide → passe (`curl -u`, scripts) ;
-  3. `Authorization` présent mais faux → refus de #86, compté dans la limite globale, mais **sans
-     `WWW-Authenticate`** (qui ferait surgir la fenêtre de basic auth) ;
+  3. `Authorization` présent mais faux → refus de #86 (401, ou 429 pendant un blocage), mais
+     **sans `WWW-Authenticate`** (qui ferait surgir la fenêtre de basic auth) et avec
+     `X-Chef-Login: /auth/login`, pour que la page aille se connecter. Un même couple refusé ne
+     compte qu'une fois dans la limite globale (empreinte HMAC du dernier couple refusé, comme
+     celle du couple accepté) : sinon, après un changement de hash, les identifiants périmés que
+     le navigateur renvoie à chaque interrogation de la page (toutes les 3 s) bloqueraient tout le
+     monde en 429 en moins d'une minute ;
   4. sinon → 401 sans `WWW-Authenticate`, avec l'en-tête `X-Chef-Login: /auth/login`.
 
 Côté page :
@@ -350,7 +355,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        acceptée en en-tête et en paramètre `k` du SSE ; réémission après 24 h (`iat`) bornée à
        `login_at + 90 j`, et pas avant ; session `basic` revérifiée contre l'utilisateur basic ;
      - coquille publique, API et SSE en 401 avec `X-Chef-Login` et sans `WWW-Authenticate`, y
-       compris avec un `Basic` faux (compté dans la limite globale) ; session valide prioritaire
+       compris avec un `Basic` faux (compté une fois dans la limite globale, même renvoyé en
+       boucle ; 429 avec `X-Chef-Login` pendant un blocage) ; session valide prioritaire
        sur un `Basic` périmé ; `Origin` étrangère refusée avant l'authentification ; basic auth
        toujours acceptée ; `/auth/basic` pose la session ; `next` hostiles (`//x`, `/\x`,
        `/<TAB>/x`, `https://x`, octets de contrôle) ramenés à `/` ; `next` contenant `</script>`
