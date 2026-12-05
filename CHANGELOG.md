@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- La jauge de la semaine porte une légende : chaque cran est nommé par le jour qui contient le plus
+  de ses heures travaillées (8 h à 18 h, heure de Paris ; à égalité, le jour où il finit), le cran
+  courant en gras, et l'infobulle donne ses bornes (« ven. 4 21:00 → sam. 5 21:00 »). Les crans
+  vont de l'heure de remise à zéro à la même heure, pas de minuit à minuit : avec une remise à zéro
+  à 21 h, le cran du vendredi 21 h au samedi 21 h s'appelle « sam. 5 ». Cette heure est lue dans
+  les données, pas fixée dans la page, et le calcul suit le changement d'heure.
 - La vue d'une session affiche son modèle actuel et son effort de raisonnement dans l'en-tête
   (« opus-5-5 · xhigh »), lus sur la dernière réponse du transcript ; ils changent quand la session
   change de modèle. L'effort manque aux transcripts qui ne l'enregistrent pas : seul le modèle
@@ -11,6 +17,15 @@
   (password, secret, token, key), `-u user:pass`, identifiants dans une URL, `--password`, préfixes
   connus (`ghp_`, `sk-`, AWS, Vault…) et longues suites hex ou base64 (`[masqué]`). Le masquage
   vient de `Crocmagnon/memo` (`redact.go`).
+- Le backlog par projet, à la CLI (la page ne le montre pas encore) : `chef-board item add|set|move|pr
+  add|rank|rm` tient une carte par fonctionnalité, d'« à valider » à « fait » (états `validate`,
+  `ready`, `design`, `build`, `review`, `trial`, `done`, plus `dropped`, écartée et purgée après 30
+  jours). Une carte naît à valider ; valider, marquer vu et renvoyer sont réservés à Gabriel, qui n'agit que
+  depuis la page, et la CLI refuse `--as gabriel`. `list items [--project …] [--state …]` les lit,
+  `session set --item <carte>` dit la carte qu'une session travaille, et `import` verse des cartes
+  (`items`) dans tous les états, même dans une base déjà remplie. Une base existante migre à la
+  première ouverture par ce binaire (version 6). L'avancement d'un projet sans étape se calcule sur
+  ses cartes ; `project rm` refuse un projet qui a des cartes.
 
 ## v0.5.2 - 2026-12-05
 

@@ -1903,8 +1903,67 @@ test("quotas : la semaine est découpée en 7 jours, avec la part déjà écoul�
   assert.equal(week.children[1].className, "bar ahead");
   const split = ((4 / 7) * 100 * 100) / 60;
   assert.equal(week.children[1].children[0].style.background, `linear-gradient(to right, var(--run) ${split}%, var(--you) ${split}%)`);
-  assert.match(week.children[2].textContent, /jour 4\/7$/);
+  assert.match(week.children.at(-1).textContent, /jour 4\/7$/);
   assert.doesNotMatch(five.children[2].textContent, /jour/);
+});
+
+test("quotas : la légende nomme le jour qui contient le plus d'heures travaillées (8 h à 18 h) de chaque cran", () => {
+  const p = usageFns();
+  const legend = (resetsAt, now = NOW) => {
+    p.get("renderUsage")({ fiveHour: { usedPercent: 10, resetsAt: new Date(now + 3600000).toISOString() }, sevenDay: { usedPercent: 5, resetsAt }, writtenAt: new Date(now - 60000).toISOString() }, now);
+    const [five, week] = p.byId["usage-bars"].children;
+    assert.equal(five.children.some((c) => c.className === "week-days"), false);
+    return week.children.find((c) => c.className === "week-days").children;
+  };
+  const names = (cells) => cells.map((c) => c.textContent);
+  // Remise à zéro le vendredi 11 décembre à 21 h de Paris : le cran ven. 21 h → sam. 21 h contient
+  // samedi de 8 h à 18 h en entier, il s'appelle « sam. 5 ».
+  let cells = legend("2026-12-11T20:00:00Z");
+  assert.deepEqual(names(cells), ["sam. 5", "dim. 6", "lun. 7", "mar. 8", "mer. 9", "jeu. 10", "ven. 11"]);
+  assert.equal(cells[0].attrs.title, "ven. 4 21:00 → sam. 5 21:00");
+  assert.equal(cells[6].attrs.title, "jeu. 10 21:00 → ven. 11 21:00");
+  // La remise à zéro est à plus de 7 jours de NOW : le jour est borné à 1, le premier cran est le courant.
+  assert.deepEqual(cells.map((c) => c.className ?? ""), ["cur", "", "", "", "", "", ""]);
+  // En milieu de semaine (remise à zéro mardi 8 à 11 h, jour 4/7) : le 4e cran est le courant.
+  cells = legend(iso(4 * 24 * 60));
+  assert.deepEqual(names(cells), ["mar. 1", "mer. 2", "jeu. 3", "ven. 4", "sam. 5", "dim. 6", "lun. 7"]);
+  assert.deepEqual(cells.map((c) => c.className ?? ""), ["", "", "", "cur", "", "", ""]);
+  // Une autre heure de remise à zéro : l'heure des bornes et le nom du cran suivent resetsAt.
+  cells = legend("2026-12-11T18:30:00Z"); // 19 h 30 : samedi y est en entier
+  assert.equal(cells[0].attrs.title, "ven. 4 19:30 → sam. 5 19:30");
+  assert.equal(names(cells)[0], "sam. 5");
+  assert.equal(names(legend("2026-12-11T07:00:00Z"))[0], "ven. 4"); // 8 h : vendredi y est en entier
+  // 13 h : 5 h travaillées vendredi, 5 h samedi, égalité : le jour où le cran finit.
+  assert.equal(names(legend("2026-12-11T12:00:00Z"))[0], "sam. 5");
+});
+
+test("quotas : la légende suit le passage à l'heure d'été (dimanche 29 mars 2026, 2 h → 3 h)", () => {
+  const p = usageFns();
+  const now = Date.parse("2026-03-27T10:00:00Z");
+  const names = (resetsAt, at) => {
+    p.get("renderUsage")({ fiveHour: null, sevenDay: { usedPercent: 5, resetsAt }, writtenAt: new Date(at - 60000).toISOString() }, at);
+    const week = p.byId["usage-bars"].children[0];
+    return week.children.find((c) => c.className === "week-days").children.map((c) => c.textContent);
+  };
+  // Remise à zéro dimanche à 13 h (heure d'été, 11:00Z) : le cran qui contient le passage va de
+  // samedi 12 h (heure d'hiver) à dimanche 13 h. Ce cas vérifie que la légende traverse le
+  // changement d'heure sans décalage ; il ne distingue pas l'heure d'été de l'heure d'hiver.
+  assert.deepEqual(names("2026-03-29T11:00:00Z", now), ["dim. 22", "lun. 23", "mar. 24", "mer. 25", "jeu. 26", "ven. 27", "sam. 28"]);
+  // En été, 13 h est 11:00Z : le dernier cran (vendredi 13 h → samedi 13 h) compte 5 h travaillées
+  // chaque jour, égalité, donc samedi. Avec Paris figé en UTC+1 ce serait 12 h : 6 h contre 4 h, vendredi.
+  const summer = names("2027-07-10T11:00:00Z", Date.parse("2027-07-08T10:00:00Z"));
+  assert.equal(summer[6], "sam. 10");
+});
+
+test("quotas : un cran qui enjambe trois jours civils (nuit du changement d'heure, remise à zéro à 0 h 30) reçoit un nom", () => {
+  const p = usageFns();
+  const now = Date.parse("2027-03-24T10:00:00Z");
+  // Remise à zéro le 1er avril à 0 h 30 (22:30Z la veille) : le cran de samedi 27 mars 23 h 30 à
+  // lundi 29 à 0 h 30 touche trois jours, et celui du milieu (dimanche 28) en est le nom.
+  p.get("renderUsage")({ fiveHour: null, sevenDay: { usedPercent: 5, resetsAt: "2027-03-31T22:30:00Z" }, writtenAt: "2027-03-24T09:59:00Z" }, now);
+  const week = p.byId["usage-bars"].children[0];
+  const cells = week.children.find((c) => c.className === "week-days").children;
+  assert.deepEqual(cells.map((c) => c.textContent), ["jeu. 25", "ven. 26", "sam. 27", "dim. 28", "lun. 29", "mar. 30", "mer. 31"]);
 });
 
 test("quotas : bornes de la semaine, jour 1/7 au-delà de 7 jours, jour 7/7 juste avant la remise à zéro", () => {
@@ -1913,7 +1972,7 @@ test("quotas : bornes de la semaine, jour 1/7 au-delà de 7 jours, jour 7/7 just
     p.get("renderUsage")({ fiveHour: null, sevenDay: { usedPercent: 5, resetsAt }, writtenAt: iso(-1) }, NOW);
     const q = p.byId["usage-bars"].children[0];
     const allowed = q.children[1].children.find((c) => c.className === "allowed");
-    return [allowed.dataset.part, q.children[2].textContent.match(/jour \d\/7$/)[0]];
+    return [allowed.dataset.part, q.children.at(-1).textContent.match(/jour \d\/7$/)[0]];
   };
   assert.deepEqual(week(iso(8 * 24 * 60)), [String(1 / 7), "jour 1/7"]);
   assert.deepEqual(week(iso(1)), ["1", "jour 7/7"]);

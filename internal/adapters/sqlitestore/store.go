@@ -166,7 +166,7 @@ func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// Read lit les onze tables dans une seule transaction. Avec _txlock=immediate, elle prend aussi
+// Read lit les treize tables dans une seule transaction. Avec _txlock=immediate, elle prend aussi
 // le verrou d'écriture : elle est courte, et busy_timeout absorbe l'attente des autres.
 func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
 	var snap board.Snapshot
@@ -204,6 +204,14 @@ func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
 		if snap.Frictions, err = all(ctx, tx, frictionsT); err != nil {
 			return err
 		}
+		if snap.Items, err = all(ctx, tx, itemsT); err != nil {
+			return err
+		}
+		prs, err := all(ctx, tx, prsT)
+		if err != nil {
+			return err
+		}
+		attachPRs(snap.Items, prs)
 		snap.Chef, _, err = get(ctx, tx, chefT, chefKey)
 		return err
 	})
@@ -214,30 +222,37 @@ func (s *Store) Update(ctx context.Context, fn func(board.Tx) error) error {
 	return s.inTx(ctx, func(t *sql.Tx) error { return fn(txn{ctx, t}) })
 }
 
-// Purge supprime les points fermés avant before et les lignes faites avant before.
-func (s *Store) Purge(ctx context.Context, before time.Time) (points, done int, err error) {
+// Purge supprime les points fermés avant before, les lignes faites avant before et les cartes
+// écartées (avec leurs PR) dont l'état tient depuis avant before.
+func (s *Store) Purge(ctx context.Context, before time.Time) (points, done, items int, err error) {
 	b := ts(before)
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
-		r, err := tx.ExecContext(ctx, `DELETE FROM points WHERE open = 0 AND closed_at <> '' AND closed_at < ?`, b)
-		if err != nil {
+		exec := func(query string) (int, error) {
+			r, err := tx.ExecContext(ctx, query, b)
+			if err != nil {
+				return 0, err
+			}
+			n, err := r.RowsAffected()
+			return int(n), err
+		}
+		var err error
+		if points, err = exec(`DELETE FROM points WHERE open = 0 AND closed_at <> '' AND closed_at < ?`); err != nil {
 			return err
 		}
-		n, err := r.RowsAffected()
-		if err != nil {
+		if done, err = exec(`DELETE FROM done WHERE at <> '' AND at < ?`); err != nil {
 			return err
 		}
-		points = int(n)
-		if r, err = tx.ExecContext(ctx, `DELETE FROM done WHERE at <> '' AND at < ?`, b); err != nil {
+		const dropped = `state = 'dropped' AND state_at <> '' AND state_at < ?`
+		if _, err = exec(`DELETE FROM item_prs WHERE item_id IN (SELECT id FROM items WHERE ` + dropped + `)`); err != nil {
 			return err
 		}
-		n, err = r.RowsAffected()
-		done = int(n)
+		items, err = exec(`DELETE FROM items WHERE ` + dropped)
 		return err
 	})
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
-	return points, done, nil
+	return points, done, items, nil
 }
 
 // txn implémente board.Tx sur une transaction SQL.
@@ -340,6 +355,84 @@ func stepsOf(rows []stepRow) []board.ProjectStep {
 	var out []board.ProjectStep
 	for _, r := range rows {
 		out = append(out, r.ProjectStep)
+	}
+	return out
+}
+
+func (x txn) Item(id board.ID) (board.Item, bool, error) {
+	it, found, err := get(x.ctx, x.tx, itemsT, id)
+	if err != nil || !found {
+		return it, found, err
+	}
+	prs, err := where(x.ctx, x.tx, prsT, "item_id = ?", id)
+	if err != nil {
+		return it, false, err
+	}
+	it.PRs = prsOf(prs)
+	return it, true, nil
+}
+
+func (x txn) ItemsOf(project board.ID) ([]board.Item, error) {
+	items, err := where(x.ctx, x.tx, itemsT, "project = ?", project)
+	if err != nil {
+		return nil, err
+	}
+	prs, err := where(x.ctx, x.tx, prsT, "item_id IN (SELECT id FROM items WHERE project = ?)", project)
+	if err != nil {
+		return nil, err
+	}
+	attachPRs(items, prs)
+	return items, nil
+}
+
+// PutItem écrit la carte et remplace ses PR.
+func (x txn) PutItem(v board.Item) error {
+	if err := put(x.ctx, x.tx, itemsT, v); err != nil {
+		return err
+	}
+	if err := x.deletePRs(v.ID); err != nil {
+		return err
+	}
+	for i, u := range v.PRs {
+		if err := put(x.ctx, x.tx, prsT, prRow{v.ID, u, i}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// DeleteItem retire aussi les PR, pour la même raison que DeleteProject retire les étapes.
+func (x txn) DeleteItem(id board.ID) (bool, error) {
+	if err := x.deletePRs(id); err != nil {
+		return false, err
+	}
+	return del(x.ctx, x.tx, itemsT, id)
+}
+
+func (x txn) deletePRs(item board.ID) error {
+	if _, err := x.tx.ExecContext(x.ctx, `DELETE FROM item_prs WHERE item_id = ?`, item); err != nil {
+		return fmt.Errorf("item_prs : %w", err)
+	}
+	return nil
+}
+
+// attachPRs range chaque PR, lue par carte puis par position, dans sa carte ; une PR sans carte
+// est ignorée.
+func attachPRs(items []board.Item, prs []prRow) {
+	byItem := map[board.ID][]prRow{}
+	for _, p := range prs {
+		byItem[p.item] = append(byItem[p.item], p)
+	}
+	for i := range items {
+		items[i].PRs = prsOf(byItem[items[i].ID])
+	}
+}
+
+// prsOf rend nil sans PR, comme une carte qui n'en a jamais eu.
+func prsOf(rows []prRow) []string {
+	var out []string
+	for _, r := range rows {
+		out = append(out, r.url)
 	}
 	return out
 }

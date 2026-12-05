@@ -1,11 +1,13 @@
 package board_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +32,7 @@ type memData struct {
 	rules     map[board.ID]board.Rule
 	projects  map[board.ID]board.Project
 	frictions map[board.ID]board.Friction
+	items     map[board.ID]board.Item
 	chef      *board.ChefMeta
 }
 
@@ -39,7 +42,7 @@ func newMem() *memStore {
 		resources: map[board.ID]board.Resource{}, later: map[board.ID]board.LaterItem{},
 		notes: map[board.ID]board.Note{}, done: map[board.ID]board.DoneItem{},
 		rules: map[board.ID]board.Rule{}, projects: map[board.ID]board.Project{},
-		frictions: map[board.ID]board.Friction{},
+		frictions: map[board.ID]board.Friction{}, items: map[board.ID]board.Item{},
 	}}
 }
 
@@ -48,7 +51,7 @@ func (m *memStore) Read(context.Context) (board.Snapshot, error) {
 		Points: values(m.d.points), Sessions: values(m.d.sessions),
 		Resources: values(m.d.resources), Later: values(m.d.later), Notes: values(m.d.notes),
 		Done: values(m.d.done), Rules: values(m.d.rules), Projects: values(m.d.projects),
-		Frictions: values(m.d.frictions),
+		Frictions: values(m.d.frictions), Items: sortedItems(m.d.items, ""),
 	}
 	if m.d.chef != nil {
 		s.Chef = *m.d.chef
@@ -64,12 +67,28 @@ func values[V any](m map[board.ID]V) []V {
 	return out
 }
 
+// sortedItems rend les cartes du projet (tous, si project est vide) dans l'ordre de la base :
+// projet, rang, création, identifiant.
+func sortedItems(m map[board.ID]board.Item, project board.ID) []board.Item {
+	var out []board.Item
+	for _, it := range m {
+		if project == "" || it.Project == project {
+			out = append(out, it)
+		}
+	}
+	slices.SortFunc(out, func(a, b board.Item) int {
+		return cmp.Or(strings.Compare(string(a.Project), string(b.Project)), a.Rank-b.Rank,
+			a.CreatedAt.Compare(b.CreatedAt), strings.Compare(string(a.ID), string(b.ID)))
+	})
+	return out
+}
+
 func (m *memStore) Update(_ context.Context, fn func(board.Tx) error) error {
 	c := memData{
 		points: maps.Clone(m.d.points), sessions: maps.Clone(m.d.sessions),
 		resources: maps.Clone(m.d.resources), later: maps.Clone(m.d.later),
 		notes: maps.Clone(m.d.notes), done: maps.Clone(m.d.done), rules: maps.Clone(m.d.rules),
-		projects: maps.Clone(m.d.projects), frictions: maps.Clone(m.d.frictions), chef: m.d.chef,
+		projects: maps.Clone(m.d.projects), frictions: maps.Clone(m.d.frictions), items: maps.Clone(m.d.items), chef: m.d.chef,
 	}
 	if err := fn(&memTx{&c}); err != nil {
 		return err
@@ -124,10 +143,16 @@ func (x *memTx) DeleteProject(id board.ID) (bool, error) { return del(x.d.projec
 func (x *memTx) Friction(id board.ID) (board.Friction, bool, error) {
 	return get(x.d.frictions, id)
 }
-func (x *memTx) PutFriction(v board.Friction) error       { x.d.frictions[v.ID] = v; return nil }
-func (x *memTx) DeleteFriction(id board.ID) (bool, error) { return del(x.d.frictions, id) }
-func (x *memTx) AnyFriction() (bool, error)               { return len(x.d.frictions) > 0, nil }
-func (x *memTx) PutChef(v board.ChefMeta) error           { x.d.chef = &v; return nil }
+func (x *memTx) PutFriction(v board.Friction) error         { x.d.frictions[v.ID] = v; return nil }
+func (x *memTx) DeleteFriction(id board.ID) (bool, error)   { return del(x.d.frictions, id) }
+func (x *memTx) AnyFriction() (bool, error)                 { return len(x.d.frictions) > 0, nil }
+func (x *memTx) Item(id board.ID) (board.Item, bool, error) { return get(x.d.items, id) }
+func (x *memTx) PutItem(v board.Item) error                 { x.d.items[v.ID] = v; return nil }
+func (x *memTx) DeleteItem(id board.ID) (bool, error)       { return del(x.d.items, id) }
+func (x *memTx) ItemsOf(project board.ID) ([]board.Item, error) {
+	return sortedItems(x.d.items, project), nil
+}
+func (x *memTx) PutChef(v board.ChefMeta) error { x.d.chef = &v; return nil }
 func (x *memTx) Chef() (board.ChefMeta, error) {
 	if x.d.chef == nil {
 		return board.ChefMeta{}, nil
@@ -136,7 +161,7 @@ func (x *memTx) Chef() (board.ChefMeta, error) {
 }
 func (x *memTx) Empty() (bool, error) {
 	return len(x.d.points)+len(x.d.sessions)+len(x.d.resources)+len(x.d.later)+
-		len(x.d.notes)+len(x.d.done)+len(x.d.rules)+len(x.d.projects)+len(x.d.frictions) == 0 && x.d.chef == nil, nil
+		len(x.d.notes)+len(x.d.done)+len(x.d.rules)+len(x.d.projects)+len(x.d.frictions)+len(x.d.items) == 0 && x.d.chef == nil, nil
 }
 
 // clock est l'horloge du service : elle n'avance que par tick.
@@ -403,7 +428,7 @@ func TestImportValidatesEntries(t *testing.T) {
 		"étape sans titre":  {Projects: []board.Project{{ID: "pr", Title: "T", Steps: []board.ProjectStep{{ID: "e1"}}}}},
 		"étape en double": {Projects: []board.Project{{ID: "pr", Title: "T", Steps: []board.ProjectStep{
 			{ID: "e1", Title: "A", Rank: 1}, {ID: "e1", Title: "B", Rank: 2}}}}},
-		"id d'étape":        {Projects: []board.Project{{ID: "pr", Title: "T", Steps: []board.ProjectStep{{ID: "a/b", Title: "A"}}}}},
+		"id d'étape": {Projects: []board.Project{{ID: "pr", Title: "T", Steps: []board.ProjectStep{{ID: "a/b", Title: "A"}}}}},
 	} {
 		snap.Notes = append(snap.Notes, board.Note{ID: "valide", Title: "Valide"})
 		if err := s.Import(ctx, snap); err == nil {
@@ -518,7 +543,7 @@ func TestProjectStepsLifecycle(t *testing.T) {
 	if !got.UpdatedAt.Equal(c.now) {
 		t.Errorf("updatedAt : %v, want %v", got.UpdatedAt, c.now)
 	}
-	if done, total := got.Progress(); done != 1 || total != 3 {
+	if done, total := (board.Snapshot{}).Progress(got); done != 1 || total != 3 {
 		t.Errorf("avancement : %d/%d, want 1/3", done, total)
 	}
 }
