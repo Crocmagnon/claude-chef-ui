@@ -194,8 +194,9 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
 .card > span { display: block; }
 .card > .l1 { display: flex; align-items: center; gap: 8px; }
 .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.l1 .chip { margin-left: auto; }
-.role { flex: none; font-size: 12px; color: var(--faint); }
+.l1 .chip { margin-left: auto; flex: none; }
+/* Le nom et la puce d'état passent avant le rôle : lui seul se raccourcit. */
+.role { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--faint); }
 .line-says { font-size: 12px; font-style: italic; color: var(--faint); }
 .where {
   margin-top: 1px;

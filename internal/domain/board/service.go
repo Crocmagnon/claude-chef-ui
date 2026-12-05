@@ -31,7 +31,8 @@ type (
 		SessionID          *sessions.ShortID
 		Repo, Worktree, PR *string
 		State              *SessionState
-		Label, Now, Role   *string
+		Label, Now         *string
+		Role               *Role
 	}
 	ResourcePatch struct {
 		Name, Holder *string
@@ -166,6 +167,11 @@ func (s *Service) SetPriority(ctx context.Context, id ID, prio Priority) error {
 func (s *Service) SetSession(ctx context.Context, name ID, p SessionPatch) error {
 	if err := validate(checkID(string(name)), checkOptionalShortID(p.SessionID)); err != nil {
 		return err
+	}
+	if p.Role != nil {
+		if _, err := ParseRole(string(*p.Role)); err != nil {
+			return err
+		}
 	}
 	if p.State != nil {
 		if _, err := ParseSessionState(string(*p.State)); err != nil {
@@ -592,7 +598,8 @@ func validateSnapshot(snap Snapshot) error {
 		if l.State != "" {
 			_, state = ParseSessionState(string(l.State))
 		}
-		entry("session", l.Name, validate(checkID(string(l.Name)), state, checkShortID(l.SessionID)))
+		_, role := ParseRole(string(l.Role))
+		entry("session", l.Name, validate(checkID(string(l.Name)), state, checkShortID(l.SessionID), role))
 	}
 	for _, r := range snap.Resources {
 		entry("ressource", r.ID, checkID(string(r.ID)))

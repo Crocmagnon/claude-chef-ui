@@ -882,6 +882,14 @@ test("carte : le rôle de la ligne et ce qu'elle dit quand elle est contredite",
   assert.deepEqual([none.role, none.lineSays], ["", ""]);
 });
 
+test("carte : un long rôle se raccourcit seul, le nom et la puce d'état restent", () => {
+  const role = html.match(/\n\.role \{([^}]*)\}/)[1];
+  assert.match(role, /min-width:\s*0/);
+  assert.match(role, /text-overflow:\s*ellipsis/);
+  assert.match(role, /flex:\s*0 \d+ auto/);
+  assert.match(html.match(/\n\.l1 \.chip \{([^}]*)\}/)[1], /flex:\s*none/);
+});
+
 test("carte : le rôle et « sa ligne dit » sont affichés", () => {
   const p = fns();
   const c = p.get("joinSessions")([agent({ ...READINGS.busy, name: "w", shortId: "abcd1234" })],

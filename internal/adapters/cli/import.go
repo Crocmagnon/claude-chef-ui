@@ -331,6 +331,14 @@ func (e *entry) shortID(name string) sessions.ShortID {
 	return id
 }
 
+func (e *entry) role() board.Role {
+	r, err := board.ParseRole(e.str("role"))
+	if err != nil {
+		e.fail("role : %v", err)
+	}
+	return r
+}
+
 // title lit le titre, ou le tire de la première ligne non vide du champ text.
 func (e *entry) title(text string) board.Title {
 	s := e.str("title")
@@ -378,7 +386,7 @@ func (e *entry) point() board.Point {
 func (e *entry) session() board.SessionLine {
 	l := board.SessionLine{
 		Name: e.id(), SessionID: e.shortID("sessionId"), Repo: e.str("repo"), Worktree: e.str("worktree"),
-		PR: e.str("pr"), Role: e.str("role"), Label: e.str("label"), Now: e.str("now"), UpdatedAt: e.date("updatedAt"),
+		PR: e.str("pr"), Role: e.role(), Label: e.str("label"), Now: e.str("now"), UpdatedAt: e.date("updatedAt"),
 	}
 	if name := e.str("name"); name != "" && name != string(l.Name) {
 		e.fail("name %q différent de l'identifiant", name)

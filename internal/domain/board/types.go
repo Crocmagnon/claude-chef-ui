@@ -5,6 +5,7 @@ package board
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -55,6 +56,19 @@ var pointKinds = []string{"question", "decision", "approval", "pr", "trial"}
 func ParsePointKind(s string) (PointKind, error) {
 	v, err := parseClosed("kind", s, pointKinds)
 	return PointKind(v), err
+}
+
+// Role est la recette de lancement d'une session (worker, reviewer…) : 1 à 32 caractères parmi
+// a-z, 0-9 et '-', ou vide quand la session n'en a pas.
+type Role string
+
+var roleRe = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+
+func ParseRole(s string) (Role, error) {
+	if s != "" && (!roleRe.MatchString(s) || s == "-") {
+		return "", fmt.Errorf("rôle invalide : %q (1 à 32 caractères parmi a-z, 0-9 et '-')", s)
+	}
+	return Role(s), nil
 }
 
 type SessionState string
@@ -151,7 +165,8 @@ type SessionLine struct {
 	SessionID          sessions.ShortID
 	Repo, Worktree, PR string
 	State              SessionState
-	Label, Now, Role   string
+	Label, Now         string
+	Role               Role
 	UpdatedAt          time.Time // depuis quand l'état tient
 }
 
