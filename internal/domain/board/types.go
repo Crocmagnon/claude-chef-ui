@@ -78,6 +78,9 @@ type Role string
 
 var roleRe = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 
+// RoleReviewer : le rôle que le chef pose sur la ligne d'une session de revue.
+const RoleReviewer Role = "reviewer"
+
 func ParseRole(s string) (Role, error) {
 	if s != "" && (!roleRe.MatchString(s) || s == "-") {
 		return "", fmt.Errorf("rôle invalide : %q (1 à 32 caractères parmi a-z, 0-9 et '-')", s)
