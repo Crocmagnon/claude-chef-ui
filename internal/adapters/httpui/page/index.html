@@ -2173,6 +2173,9 @@ function grip(it, li) {
     const r = li.getBoundingClientRect();
     drag = { li, ul: li.parentNode, pointerId: e.pointerId, startY: e.clientY, startMid: r.top + r.height / 2, startScroll: 0 };
     drag.startScroll = scrolled(drag);
+    // Sa place de départ parmi les voisines : lâchée là, elle n'a pas bougé. dropPos ne peut pas le
+    // dire, une carte datée ou en attente pouvant la séparer par rang de sa voisine libre.
+    drag.startAt = [...drag.ul.children].filter((n) => n === li || dragSiblings(drag).includes(n)).indexOf(li);
     li.classList.toggle("dragging", true);
   });
   g.addEventListener("pointermove", (e) => {
@@ -2182,13 +2185,14 @@ function grip(it, li) {
     if (!mine(e)) return;
     const at = showDrop(drag, e.clientY);
     const others = dragSiblings(drag);
+    const moved = at !== drag.startAt;
     endDrag();
     // La carte a pu changer de colonne pendant le glisser (le tableau attendait) : son rang
     // d'avant ne vaut plus.
     const now = (board.items || []).find((x) => x.id === it.id);
     renderBacklog();
     const pos = dropPos(it.id, others, at);
-    if (now && now.state === it.state && pos && pos !== columnRank.get(it.id).pos) gesture(it.id, itemURL(it.id, "rank"), { rank: pos });
+    if (moved && now && now.state === it.state && pos && pos !== columnRank.get(it.id).pos) gesture(it.id, itemURL(it.id, "rank"), { rank: pos });
   });
   const cancel = (e) => { if (mine(e)) cancelDrag(); };
   g.addEventListener("pointercancel", cancel);

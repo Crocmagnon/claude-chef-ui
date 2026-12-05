@@ -2726,6 +2726,16 @@ test("backlog : la poignée seulement sur les cartes sans échéance ni attente,
   assert.deepEqual(rankPosts(p), [["/api/board/items/v1/rank", { rank: 3 }], ["/api/board/items/v3/rank", { rank: 1 }]]);
 });
 
+test("backlog : un clic sans mouvement sur la poignée d'une carte qui suit une datée par rang n'envoie rien", async () => {
+  const p = backlogPage([
+    item("v1", "validate", { rank: 1 }), item("vd", "validate", { rank: 2, due: "2099-12-07" }), item("v2", "validate", { rank: 3 }),
+  ]);
+  layout(p, ["v1", "v2"]);
+  await drag(p, "v2", 0);
+  await drag(p, "v1", 0);
+  assert.equal(p.posts.length, 0);
+});
+
 test("backlog : une voisine datée ou mise en attente pendant le glisser n'est pas visée", async () => {
   const boardWith = (items) => JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items });
   const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 })]);
