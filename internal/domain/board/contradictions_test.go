@@ -35,6 +35,7 @@ func agent(short string, state, status string) sessions.Session {
 
 func TestContradictions(t *testing.T) {
 	working := agent("aaaaaaa1", "working", "busy")
+	reviewer := agent("ccccccc3", "working", "busy")
 	card := func(st ItemState, prs ...string) Item {
 		return Item{ID: "c", Project: "p", State: st, Assignee: "w", AssigneeID: "aaaaaaa1", PRs: prs}
 	}
@@ -84,11 +85,40 @@ func TestContradictions(t *testing.T) {
 		{name: "état inconnu en relecture", item: card(ItemReview, pr1, pr2), agents: []sessions.Session{working},
 			prs: map[string]PRState{pr1: PRMerged}},
 		{name: "relecture sans PR", item: card(ItemReview), agents: []sessions.Session{working}},
-		{name: "travaillée par une autre session", item: card(ItemBuild), agents: []sessions.Session{working},
+		{name: "travaillée par une autre session", item: card(ItemBuild), agents: []sessions.Session{working, reviewer},
 			lines: []SessionLine{line("w", "aaaaaaa1", "run", "c"), line("relecteur", "ccccccc3", "run", "c")},
 			want:  []ContradictionKind{WorkedBy}, wantText: "travaillée par relecteur"},
+		{name: "carte à tester travaillée par une autre session", item: card(ItemTrial), agents: []sessions.Session{reviewer},
+			lines: []SessionLine{line("relecteur", "ccccccc3", "run", "c")}, want: []ContradictionKind{WorkedBy}},
+		{name: "travaillée par une session arrêtée", item: card(ItemBuild), agents: []sessions.Session{working},
+			lines: []SessionLine{line("relecteur", "ccccccc3", "run", "c")}},
+		{name: "travaillée par une session, vue illisible", item: card(ItemTrial), unknown: true,
+			lines: []SessionLine{line("relecteur", "ccccccc3", "run", "c")}, want: []ContradictionKind{WorkedBy}},
 		{name: "travaillée par l'assignée", item: card(ItemBuild), agents: []sessions.Session{working},
 			lines: []SessionLine{line("w", "aaaaaaa1", "run", "c")}},
+		{name: "travaillée par l'assignée, ligne renommée", item: card(ItemBuild), agents: []sessions.Session{working},
+			lines: []SessionLine{line("w-2", "aaaaaaa1", "run", "c")}},
+		{name: "carte écartée", item: Item{ID: "c", State: ItemDropped, AssigneeID: "aaaaaaa1", PRs: []string{pr1}},
+			lines: []SessionLine{line("relecteur", "ccccccc3", "run", "c")}, agents: []sessions.Session{reviewer},
+			prs: map[string]PRState{pr1: PRMerged}},
+		{name: "session finie mais vivante, ligne run", item: card(ItemBuild),
+			agents: []sessions.Session{agent("aaaaaaa1", "done", "idle")},
+			lines:  []SessionLine{line("w", "aaaaaaa1", "run", "")}, want: []ContradictionKind{SessionEnded}},
+		{name: "session finie mais vivante, ligne hold", item: card(ItemBuild),
+			agents: []sessions.Session{agent("aaaaaaa1", "done", "idle")},
+			lines:  []SessionLine{line("w", "aaaaaaa1", "hold", "")}},
+		{name: "autre id court dont l'UUID commence par l'id", item: card(ItemBuild),
+			agents: []sessions.Session{{ID: "aaaaaaa1-1111-4111-8111-111111111111", ShortID: "ddddddd4", Status: "busy", State: "working"}},
+			want:   []ContradictionKind{SessionEnded}},
+		{name: "relancée en interactif sous le même nom, comme la page", item: card(ItemBuild),
+			agents: []sessions.Session{
+				{ID: "eeeeeeee-1111-4111-8111-111111111111", Name: "w", State: "stopped"},
+				{ID: "ffffffff-1111-4111-8111-111111111111", Name: "w", Status: "busy", State: "working"},
+			},
+			lines: []SessionLine{line("w", "aaaaaaa1", "run", "")}},
+		{name: "même nom mais avec un id court : pas de repli", item: card(ItemBuild),
+			agents: []sessions.Session{{ID: "ffffffff-1111-4111-8111-111111111111", ShortID: "ddddddd4", Name: "w", Status: "busy", State: "working"}},
+			lines:  []SessionLine{line("w", "aaaaaaa1", "run", "")}, want: []ContradictionKind{SessionEnded}},
 		{name: "ligne finie qui cite la carte", item: card(ItemBuild), agents: []sessions.Session{working},
 			lines: []SessionLine{line("ancienne", "ccccccc3", "done", "c")}},
 		{name: "ligne qui cite une autre carte", item: card(ItemBuild), agents: []sessions.Session{working},

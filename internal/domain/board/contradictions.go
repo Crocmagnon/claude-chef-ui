@@ -67,14 +67,20 @@ func Contradictions(ctx context.Context, s Snapshot, view SessionView, forge For
 			continue
 		}
 		var cs []Contradiction
-		if needsAssignee(it.State) && view.Known && it.AssigneeID != "" && assigneeEnded(it, s.Sessions, view.Sessions) {
+		if needsAssignee(it.State) && view.Known && it.AssigneeID != "" &&
+			sessionEnded(it.AssigneeID, lineOf(it.AssigneeID, s.Sessions), view.Sessions) {
 			cs = append(cs, Contradiction{SessionEnded, "session arrêtée"})
 		}
 		cs = append(cs, prContradictions(it, prs)...)
 		for _, l := range s.Sessions {
-			if l.Item == it.ID && string(l.Name) != it.Assignee && l.State != "done" {
-				cs = append(cs, Contradiction{WorkedBy, "travaillée par " + string(l.Name)})
+			if l.Item != it.ID || l.State == "done" || string(l.Name) == it.Assignee ||
+				(it.AssigneeID != "" && l.SessionID == it.AssigneeID) {
+				continue
 			}
+			if view.Known && l.SessionID != "" && sessionEnded(l.SessionID, l, view.Sessions) {
+				continue
+			}
+			cs = append(cs, Contradiction{WorkedBy, "travaillée par " + string(l.Name)})
 		}
 		if len(cs) > 0 {
 			out[it.ID] = cs
@@ -99,31 +105,53 @@ func prContradictions(it Item, prs map[string]PRState) []Contradiction {
 	return nil
 }
 
-// assigneeEnded : la session assignée est arrêtée, finie ou absente de la vue, comme l'état déduit
-// de la page (stateOf, docs/plans/2026-12-05-software-factory-design.md, § 3). Une session finie
-// mais vivante dont la ligne dit you ou hold attend Gabriel : elle n'est pas finie.
-func assigneeEnded(it Item, lines []SessionLine, view []sessions.Session) bool {
-	id := it.AssigneeID
-	for _, a := range view {
-		if a.ShortID != id && (a.ShortID != "" || !strings.HasPrefix(string(a.ID), string(id))) {
-			continue
-		}
-		switch {
-		case a.State == "stopped" || a.State == "failed" || !a.Live():
-			return true
-		case a.State == "done":
-			return !waitsForGabriel(id, lines)
-		}
-		return false
-	}
-	return true
-}
-
-func waitsForGabriel(id sessions.ShortID, lines []SessionLine) bool {
-	for _, l := range lines {
-		if l.SessionID == id {
-			return l.State == "you" || l.State == "hold"
-		}
+// sessionEnded : la session d'id court id, de ligne l (zéro sans ligne), est arrêtée, finie ou
+// absente de la vue, comme l'état déduit de la page (stateOf,
+// docs/plans/2026-12-05-software-factory-design.md, § 3). Une session finie mais vivante dont la
+// ligne dit you ou hold attend Gabriel : elle n'est pas finie.
+func sessionEnded(id sessions.ShortID, l SessionLine, view []sessions.Session) bool {
+	a, ok := findSession(id, l.Name, view)
+	switch {
+	case !ok, a.State == "stopped", a.State == "failed", !a.Live():
+		return true
+	case a.State == "done":
+		return l.State != "you" && l.State != "hold"
 	}
 	return false
+}
+
+// findSession retrouve une session comme joinSessions de la page : par id court, par début d'UUID
+// pour une session sans id court (interactive), puis par le nom de la ligne parmi les sessions sans
+// id court, la vivante d'abord.
+func findSession(id sessions.ShortID, name ID, view []sessions.Session) (sessions.Session, bool) {
+	for _, a := range view {
+		if a.ShortID == id || (a.ShortID == "" && strings.HasPrefix(string(a.ID), string(id))) {
+			return a, true
+		}
+	}
+	var found *sessions.Session
+	for i, a := range view {
+		if name == "" || a.ShortID != "" || a.Name != string(name) {
+			continue
+		}
+		if a.Live() {
+			return a, true
+		}
+		if found == nil {
+			found = &view[i]
+		}
+	}
+	if found == nil {
+		return sessions.Session{}, false
+	}
+	return *found, true
+}
+
+func lineOf(id sessions.ShortID, lines []SessionLine) SessionLine {
+	for _, l := range lines {
+		if l.SessionID == id {
+			return l
+		}
+	}
+	return SessionLine{}
 }

@@ -90,6 +90,27 @@ func TestPRStatesCachesForTTL(t *testing.T) {
 	}
 }
 
+// Un appelant parti (page rechargée) ne doit pas laisser un état inconnu en cache pour 2 minutes.
+func TestPRStatesCallerCancelled(t *testing.T) {
+	bin, _ := fakeGh(t)
+	g := NewGitHub(bin, 2*time.Minute, time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	g.PRStates(ctx, []string{gh + "2"})
+	if got := g.PRStates(context.Background(), []string{gh + "2"}); got[gh+"2"] != board.PRMerged {
+		t.Errorf("état après un appelant parti = %q, want merged", got[gh+"2"])
+	}
+}
+
+func TestPRStatesReadsDuplicatesOnce(t *testing.T) {
+	bin, calls := fakeGh(t)
+	g := NewGitHub(bin, 2*time.Minute, time.Second)
+	g.PRStates(context.Background(), []string{gh + "1", gh + "1"})
+	if n := callCount(t, calls); n != 1 {
+		t.Errorf("gh appelé %d fois pour une même PR, want 1", n)
+	}
+}
+
 func TestPRStatesTimeout(t *testing.T) {
 	bin, _ := fakeGh(t)
 	g := NewGitHub(bin, 2*time.Minute, 100*time.Millisecond)

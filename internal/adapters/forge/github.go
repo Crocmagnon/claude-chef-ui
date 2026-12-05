@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -51,7 +52,7 @@ func (g *GitHub) PRStates(ctx context.Context, urls []string) map[string]board.P
 	now := g.now()
 	var stale []string
 	for _, u := range urls {
-		if !isGitHubPR(u) {
+		if !isGitHubPR(u) || slices.Contains(stale, u) {
 			continue
 		}
 		if c, ok := g.cache[u]; !ok || now.Sub(c.at) >= g.ttl {
@@ -59,6 +60,8 @@ func (g *GitHub) PRStates(ctx context.Context, urls []string) map[string]board.P
 		}
 	}
 	read := make([]board.PRState, len(stale))
+	// Un appelant parti n'interrompt pas la lecture : son échec resterait en cache pour ttl.
+	ctx = context.WithoutCancel(ctx)
 	var wg sync.WaitGroup
 	for i, u := range stale {
 		wg.Go(func() { read[i] = g.view(ctx, u) })
