@@ -95,6 +95,7 @@ func run() error {
 	defer purging.Wait()
 	defer stopBoard()
 	purging.Go(func() { purgeEvery(boardCtx, boardDB, time.Hour) })
+	boardSvc := board.New(boardDB, time.Now)
 	files := transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond, 15*time.Minute)
 	deps := httpui.Deps{
 		Lister:      claudecli.New(claude, 2*time.Second, 10*time.Second),
@@ -102,7 +103,8 @@ func run() error {
 		Subagents:   files,
 		Usage:       usagefile.New(usagePath(home)),
 		Board:       boardDB,
-		Items:       board.New(boardDB, time.Now),
+		Items:       boardSvc,
+		Points:      boardSvc,
 		Backlog:     300,
 	}
 	if gh, err := exec.LookPath("gh"); err == nil {
