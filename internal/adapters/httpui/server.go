@@ -51,6 +51,7 @@ type server struct {
 	subagents   sessions.Subagents
 	backlog     int
 	board       BoardSource
+	items       ItemWriter
 	boards      *broadcaster
 
 	mu              sync.Mutex
@@ -69,6 +70,8 @@ type Deps struct {
 	// Protect authentifie les requêtes, après le refus d'une origine étrangère et avant les routes.
 	// Nil : pas d'authentification (le serveur sur socket Unix, les tests).
 	Protect func(http.Handler) http.Handler
+	// Items nil, ou Board nil : pas de routes d'écriture des cartes (404).
+	Items ItemWriter
 	// Backlog : au plus autant d'événements déjà écrits envoyés à l'ouverture d'un transcript.
 	Backlog int
 }
@@ -76,7 +79,7 @@ type Deps struct {
 // New rend le gestionnaire HTTP, origine vérifiée puis authentifié par Deps.Protect : la page, la police, la liste des sessions, les quotas d'usage,
 // le flux d'un transcript et le tableau du chef, suivi jusqu'à la fin de ctx.
 func New(ctx context.Context, d Deps) http.Handler {
-	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board}
+	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board, items: d.Items}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.page)
 	mux.HandleFunc("GET /api/sessions", s.sessions)
@@ -90,6 +93,11 @@ func New(ctx context.Context, d Deps) http.Handler {
 		go s.boards.run(ctx, s.board)
 		mux.HandleFunc("GET /api/board", s.boardSnapshot)
 		mux.HandleFunc("GET /api/board/stream", s.boardStream)
+		if s.items != nil {
+			mux.HandleFunc("POST /api/board/items", s.itemAdd)
+			mux.HandleFunc("POST /api/board/items/{id}/move", s.itemMove)
+			mux.HandleFunc("POST /api/board/items/{id}/rank", s.itemRank)
+		}
 	}
 	if d.Protect == nil {
 		return guard(mux)

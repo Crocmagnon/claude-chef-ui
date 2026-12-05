@@ -30,6 +30,7 @@ import (
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/sqlitestore"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/transcripts"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/usagefile"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
 
 func main() {
@@ -100,6 +101,7 @@ func run() error {
 		Subagents:   files,
 		Usage:       usagefile.New(usagePath(home)),
 		Board:       boardDB,
+		Items:       board.New(boardDB, time.Now),
 		Backlog:     300,
 	}
 	srv := &http.Server{
@@ -115,6 +117,8 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		// Sans mot de passe, la page n'écrit pas : l'acteur gabriel serait à quiconque atteint le socket.
+		deps.Items = nil
 		srv.Handler = httpui.New(boardCtx, deps)
 		slog.Warn("-socket est déprécié : ni TLS ni mot de passe, un proxy doit les porter ; passer à -listen", "socket", *socket)
 		slog.Info("démarrage", "version", version(), "socket", *socket, "claude", claude, "base", dbPath)

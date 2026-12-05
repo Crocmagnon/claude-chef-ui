@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -139,5 +141,109 @@ func TestLazyTickDoesNotReopenAfterCancel(t *testing.T) {
 	}
 	if logs.Len() != 0 {
 		t.Errorf("journal après l'annulation : %s", logs.String())
+	}
+}
+
+func lazyPutNote(l *Lazy, id string) error {
+	return l.Update(context.Background(), func(tx board.Tx) error {
+		return tx.PutNote(board.Note{ID: board.ID(id), Title: "Note", UpdatedAt: time.Now()})
+	})
+}
+
+func TestLazyUpdateWithoutBase(t *testing.T) {
+	l := NewLazy(tempPath(t), testInterval)
+	t.Cleanup(func() { _ = l.Close() })
+	err := lazyPutNote(l, "n1")
+	if !errors.Is(err, board.ErrUnavailable) || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("got %v, want ErrUnavailable et ErrNotExist", err)
+	}
+}
+
+// Une écriture de la page qui suit le remplacement de la base, avant que la sonde l'ait vu, va
+// dans la nouvelle base, pas dans le fichier supprimé.
+func TestLazyUpdateAfterReplacement(t *testing.T) {
+	path := tempPath(t)
+	cli := open(t, path)
+	putNote(t, cli, "avant")
+	if err := cli.Close(); err != nil {
+		t.Fatal(err)
+	}
+	l := NewLazy(path, testInterval)
+	t.Cleanup(func() { _ = l.Close() })
+	if _, err := l.Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+	}
+	cli = open(t, path)
+	if err := lazyPutNote(l, "page"); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := cli.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Notes) != 1 || snap.Notes[0].ID != "page" {
+		t.Fatalf("notes de la nouvelle base : %+v, want la seule note page", snap.Notes)
+	}
+}
+
+// La page et la CLI écrivent en même temps : aucune écriture ne se perd.
+func TestLazyUpdateDuringCLIWrites(t *testing.T) {
+	path := tempPath(t)
+	cli := open(t, path)
+	l := NewLazy(path, testInterval)
+	t.Cleanup(func() { _ = l.Close() })
+	var wg sync.WaitGroup
+	errs := make(chan error, 20)
+	for i := range 10 {
+		wg.Go(func() { errs <- lazyPutNote(l, fmt.Sprintf("page%d", i)) })
+		wg.Go(func() {
+			errs <- cli.Update(context.Background(), func(tx board.Tx) error {
+				return tx.PutNote(board.Note{ID: board.ID(fmt.Sprintf("cli%d", i)), Title: "Note", UpdatedAt: time.Now()})
+			})
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap, err := l.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Notes) != 20 {
+		t.Fatalf("%d notes, want 20", len(snap.Notes))
+	}
+}
+
+// Une CLI plus récente migre en place (même inode) : une écriture de la page qui précède la sonde
+// est refusée, au lieu d'effacer les colonnes qu'elle ne connaît pas.
+func TestLazyUpdateAfterMigrationInPlace(t *testing.T) {
+	path := tempPath(t)
+	putNote(t, open(t, path), "n1")
+	l := NewLazy(path, time.Hour)
+	t.Cleanup(func() { _ = l.Close() })
+	if _, err := l.Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	setVersion(t, path, 99)
+	err := lazyPutNote(l, "page")
+	if !errors.Is(err, board.ErrUnavailable) || !errors.Is(err, board.ErrSchemaTooNew) {
+		t.Fatalf("got %v, want ErrUnavailable et ErrSchemaTooNew", err)
+	}
+	setVersion(t, path, schemaVersion)
+	snap, err := open(t, path).Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Notes) != 1 {
+		t.Fatalf("notes : %+v, want la seule n1", snap.Notes)
 	}
 }

@@ -242,10 +242,21 @@ func TestMoveItemAssignee(t *testing.T) {
 		f := newItems(t)
 		f.put("c", ready)
 		err := f.s.MoveItem(ctx, "c", design, chef, board.MoveOpts{})
-		if err == nil || !strings.Contains(err.Error(), "--assignee") {
+		if !errors.Is(err, board.ErrTransition) || !strings.Contains(err.Error(), "--assignee") {
 			t.Errorf("err = %v", err)
 		}
 		if f.item("c").State != ready {
+			t.Error("carte déplacée malgré le refus")
+		}
+	})
+	t.Run("renvoi d'une carte à tester sans assigné", func(t *testing.T) {
+		f := newItems(t)
+		f.put("c", trial, func(it *board.Item) { it.Assignee, it.AssigneeID = "", "" })
+		err := f.s.MoveItem(ctx, "c", build, gabriel, board.MoveOpts{Note: new("à reprendre")})
+		if !errors.Is(err, board.ErrTransition) {
+			t.Errorf("err = %v, want ErrTransition", err)
+		}
+		if f.item("c").State != trial {
 			t.Error("carte déplacée malgré le refus")
 		}
 	})
@@ -341,11 +352,21 @@ func TestMoveItemUnknownOrInvalid(t *testing.T) {
 		t.Errorf("carte inconnue : %v", err)
 	}
 	f.put("c", validate)
-	if err := f.s.MoveItem(ctx, "c", "fini", gabriel, board.MoveOpts{}); err == nil || !strings.Contains(err.Error(), "valeurs") {
+	// ErrInvalid sépare une donnée refusée d'une erreur de la base : la page en fait un 400.
+	if err := f.s.MoveItem(ctx, "c", "fini", gabriel, board.MoveOpts{}); !errors.Is(err, board.ErrInvalid) || !strings.Contains(err.Error(), "valeurs") {
 		t.Errorf("état inconnu : %v", err)
 	}
-	if err := f.s.MoveItem(ctx, "c", ready, "", board.MoveOpts{}); err == nil {
-		t.Error("acteur vide accepté")
+	if err := f.s.MoveItem(ctx, "c", ready, "", board.MoveOpts{}); !errors.Is(err, board.ErrInvalid) {
+		t.Errorf("acteur vide : %v", err)
+	}
+	if err := f.s.MoveItem(ctx, "c", "dropped", gabriel, board.MoveOpts{Note: new("a\nb")}); !errors.Is(err, board.ErrInvalid) {
+		t.Errorf("note sur deux lignes : %v", err)
+	}
+	if err := f.s.RankItem(ctx, "c", gabriel, 0); !errors.Is(err, board.ErrInvalid) {
+		t.Errorf("rang 0 : %v", err)
+	}
+	if err := f.s.AddItem(ctx, gabriel, board.Item{ID: "d", Project: "p"}); !errors.Is(err, board.ErrInvalid) {
+		t.Errorf("idée sans titre : %v", err)
 	}
 }
 
