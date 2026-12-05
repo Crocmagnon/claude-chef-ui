@@ -14,7 +14,9 @@
   sauf qu'une `Origin` étrangère sans mot de passe reçoit 403 au lieu de 401. Nouvelles
   dépendances : `github.com/coreos/go-oidc/v3` et `golang.org/x/oauth2`.
 - `-listen` est répétable (une écoute TLS par adresse, même certificat) ; le certificat porte les
-  hôtes de toutes les adresses. Une adresse en double ou sans port valide refuse le démarrage.
+  hôtes de toutes les adresses. Une adresse en double ou sans port valide refuse le démarrage ;
+  cela vaut aussi sans OIDC : le port 0 et les noms de service (`:https`) sont désormais refusés,
+  seul un port numérique de 1 à 65535 est accepté.
 - Le journal gagne `auth login start|ok|refused`, `auth session renewed|invalid` (avec
   `X-Forwarded-For` derrière `tailscale serve`) et `oidc discovery`, et la ligne d'accès `user` et
   `auth`.

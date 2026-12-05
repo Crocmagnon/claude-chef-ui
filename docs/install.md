@@ -531,8 +531,8 @@ Optionnelle ; sans `-oidc-issuer`, la forme ci-dessus ne change pas (plan
   `-listen <adresse NATée>:21761` ne le donne pas). Ajoute un second `-listen 127.0.0.1:21761` et
   ouvre, depuis le poste, `ssh -L 21761:127.0.0.1:21761 <serveur>` : par ce tunnel l'hôte est
   `localhost:21761`, la connexion Authelia et le repli par mot de passe y marchent, ce que l'adresse
-  NATée n'offre pas (mot de passe seul refusé hors de la machine). Un second `-listen` change les
-  noms du certificat : une nouvelle exception à accepter.
+  NATée n'offre pas (mot de passe seul refusé hors de la machine). Le certificat couvre déjà
+  `127.0.0.1` : le second `-listen` n'en change pas les noms.
 - Repli : `https://localhost:8743/auth/basic` (ou le port du tunnel) ouvre une session par mot de
   passe, depuis la machine du serveur seulement. Pas depuis le téléphone ni par `ts.net`.
 - Journal : `auth login start` (hôte, `redirect_uri`), `auth login ok`, `auth login refused` avec
