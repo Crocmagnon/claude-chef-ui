@@ -391,7 +391,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
      - test node de la page : sans `X-Chef-Login`, aucune redirection ; redirection sur 401 avec
        `X-Chef-Login`, `next` avec fragment ; clé relue à chaque requête et effacée seulement si
        c'est celle envoyée ; marqueur anti-boucle (une seule boucle, puis l'erreur).
-   - CHANGELOG, README (lien de secours `/auth/basic`).
+   - Pas de README ni de CHANGELOG pour `/auth/basic` : en production, rien n'y mène avant la
+     phase B.
    - Relecture indépendante, fusion par le chef, redéploiement local (`web-view-live-deploy`) :
      sans mode session, rien ne change pour Gabriel.
 4. **Code, phase B : OIDC** (branche `authelia-oidc-b`, une PR), après la phase A.
@@ -419,7 +420,7 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
      - refus de démarrer : issuer sans client, sans utilisateurs, ou avec `-socket` ; sans
        issuer, comportement de la phase A sans mode session ;
      - aucun `code` ni jeton dans les journaux.
-   - CHANGELOG, README (options), `CLAUDE.md` si besoin, et `docs/install.md`, sous-section
+   - CHANGELOG, README (options, lien de secours `/auth/basic`), `CLAUDE.md` si besoin, et `docs/install.md`, sous-section
      « Forme sans Caddy » de « Serveur et accès » : options `-oidc-*`, basic auth de secours sur
      `/auth/basic`, `redirect_uri` à déclarer, clé de signature dans le dossier d'état, URL du
      bureau et nom dans le certificat (la session `install-doc` ne le fait pas).
