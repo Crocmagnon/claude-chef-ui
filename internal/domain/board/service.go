@@ -301,6 +301,21 @@ func (s *Service) RemoveNote(ctx context.Context, id ID) error {
 	return s.remove(ctx, "note", id, Tx.DeleteNote)
 }
 
+// futureTolerance : une heure arrondie à la minute suivante n'est pas une erreur.
+const futureTolerance = 2 * time.Minute
+
+// checkNotFuture refuse une date après now + futureTolerance et ramène à now une date dans la
+// tolérance.
+func checkNotFuture(what string, at *time.Time, now time.Time) error {
+	if at.After(now.Add(futureTolerance)) {
+		return fmt.Errorf("%s à %s, après maintenant (%s) : %w", what, at.UTC().Format(time.RFC3339), now.Format(time.RFC3339), ErrFuture)
+	}
+	if at.After(now) {
+		*at = now
+	}
+	return nil
+}
+
 // AddDone ajoute une ligne faite ; At vaut maintenant s'il est zéro.
 func (s *Service) AddDone(ctx context.Context, d DoneItem) error {
 	if err := validate(checkID(string(d.ID)), checkTitle(d.Title)); err != nil {
@@ -310,8 +325,8 @@ func (s *Service) AddDone(ctx context.Context, d DoneItem) error {
 	if d.At.IsZero() {
 		d.At = now
 	}
-	if d.At.After(now) {
-		return fmt.Errorf("fait %s à %s, après maintenant (%s) : %w", d.ID, d.At.UTC().Format(time.RFC3339), now.Format(time.RFC3339), ErrFuture)
+	if err := checkNotFuture("fait "+string(d.ID), &d.At, now); err != nil {
+		return err
 	}
 	d.At, d.UpdatedAt = d.At.UTC(), now
 	return s.store.Update(ctx, func(tx Tx) error {
@@ -469,8 +484,8 @@ func (s *Service) AddFriction(ctx context.Context, f Friction) error {
 	if f.At.IsZero() {
 		f.At = now
 	}
-	if f.At.After(now) {
-		return fmt.Errorf("friction %s à %s, après maintenant (%s) : %w", f.ID, f.At.UTC().Format(time.RFC3339), now.Format(time.RFC3339), ErrFuture)
+	if err := checkNotFuture("friction "+string(f.ID), &f.At, now); err != nil {
+		return err
 	}
 	f.At, f.CreatedAt, f.UpdatedAt = f.At.UTC(), now, now
 	if err := checkFriction(f); err != nil {

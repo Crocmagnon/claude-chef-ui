@@ -21,15 +21,16 @@ func TestAddRefusesFutureDate(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _, _ := newService(t)
-			if err := add(s, t0.Add(time.Second)); !errors.Is(err, board.ErrFuture) {
-				t.Errorf("une seconde dans le futur : got %v, want ErrFuture", err)
+			if err := add(s, t0.Add(3*time.Minute)); !errors.Is(err, board.ErrFuture) {
+				t.Errorf("trois minutes dans le futur : got %v, want ErrFuture", err)
 			}
 			// Heure de Paris (UTC+1) écrite avec un Z : une heure dans le futur.
 			if err := add(s, t0.Add(time.Hour)); !errors.Is(err, board.ErrFuture) {
 				t.Errorf("une heure dans le futur : got %v, want ErrFuture", err)
 			}
-			if err := add(s, t0); err != nil {
-				t.Errorf("maintenant : %v", err)
+			// Une heure arrondie à la minute suivante passe, ramenée à maintenant.
+			if err := add(s, t0.Add(time.Minute)); err != nil {
+				t.Errorf("une minute dans le futur : %v", err)
 			}
 		})
 	}
