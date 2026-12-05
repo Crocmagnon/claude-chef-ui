@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Kanban : une PR fermée sans fusion est abandonnée, la contradiction « fusionnée, à passer À
+  tester » l'ignore. Une carte en relecture dont les PR restantes sont toutes fusionnées est
+  signalée même si une autre PR a été fermée ; sans PR fusionnée, rien n'est signalé.
+
 - Kanban : une carte en relecture montre sa session de revue (rôle `reviewer`) par « relue par
   review-<n> », sans alerte, au lieu de « travaillée par » en orange. Une autre session qui travaille
   la carte sans en être l'assignée reste une alerte.

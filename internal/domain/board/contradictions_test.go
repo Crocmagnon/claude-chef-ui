@@ -27,6 +27,7 @@ func (f *fakeForge) PRStates(_ context.Context, urls []string) map[string]PRStat
 const (
 	pr1 = "https://github.com/o/r/pull/1"
 	pr2 = "https://github.com/o/r/pull/2"
+	pr3 = "https://github.com/o/r/pull/3"
 )
 
 func agent(short string, state, status string) sessions.Session {
@@ -83,6 +84,13 @@ func TestContradictions(t *testing.T) {
 		{name: "toutes fusionnées en relecture", item: card(ItemReview, pr1, pr2), agents: []sessions.Session{working},
 			prs: map[string]PRState{pr1: PRMerged, pr2: PRMerged}, want: []ContradictionKind{AllMerged},
 			wantText: "fusionnée, à passer À tester"},
+		{name: "fusionnée et fermée sans fusion en relecture", item: card(ItemReview, pr1, pr2), agents: []sessions.Session{working},
+			prs: map[string]PRState{pr1: PRMerged, pr2: PRClosed}, want: []ContradictionKind{AllMerged},
+			wantText: "fusionnée, à passer À tester"},
+		{name: "fusionnée, fermée et ouverte en relecture", item: card(ItemReview, pr1, pr2, pr3), agents: []sessions.Session{working},
+			prs: map[string]PRState{pr1: PRMerged, pr2: PRClosed, pr3: PROpen}},
+		{name: "toutes fermées sans fusion en relecture", item: card(ItemReview, pr1, pr2), agents: []sessions.Session{working},
+			prs: map[string]PRState{pr1: PRClosed, pr2: PRClosed}},
 		{name: "une seule fusionnée en relecture", item: card(ItemReview, pr1, pr2), agents: []sessions.Session{working},
 			prs: map[string]PRState{pr1: PRMerged, pr2: PROpen}},
 		{name: "état inconnu en relecture", item: card(ItemReview, pr1, pr2), agents: []sessions.Session{working},
