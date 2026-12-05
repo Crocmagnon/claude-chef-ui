@@ -831,6 +831,25 @@ func TestItemWaitingAndDue(t *testing.T) {
 	if got := f.item("c"); got.Waiting != "" || got.Due != "" {
 		t.Errorf("vidés : %+v", got)
 	}
+	// Une attente blanche est une attente levée : la carte ne resterait pas bloquée par un texte vide.
+	if err := f.s.SetItem(ctx, "c", chef, board.ItemPatch{Waiting: new(board.Line("  "))}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.item("c"); got.Waiting != "" {
+		t.Errorf("attente blanche gardée : %q", got.Waiting)
+	}
+	if err := f.s.SetItem(ctx, "c", chef, board.ItemPatch{Waiting: new(board.Line("  la X4 Pro "))}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.item("c"); got.Waiting != "la X4 Pro" {
+		t.Errorf("attente non rognée : %q", got.Waiting)
+	}
+	if err := f.s.AddItem(ctx, chef, board.Item{ID: "p-blanc", Project: "p", Title: "T", Waiting: " \t"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.item("p-blanc"); got.Waiting != "" {
+		t.Errorf("attente blanche à la création : %q", got.Waiting)
+	}
 	if err := f.s.SetItem(ctx, "c", chef, board.ItemPatch{Due: new(board.Due("demain"))}); err == nil {
 		t.Error("échéance invalide acceptée")
 	}

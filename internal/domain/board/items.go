@@ -169,6 +169,10 @@ func checkPRURL(s string) error {
 	return nil
 }
 
+// trimWaiting rogne l'attente : une attente blanche bloquerait la carte sans rien dire de ce
+// qu'elle attend, elle vaut une attente levée.
+func trimWaiting(w Line) Line { return Line(strings.TrimSpace(string(w))) }
+
 // CompareItemsInColumn ordonne les cartes d'une même colonne comme la page les montre : celles à
 // lancer avant celles en attente, et dans chaque groupe les datées d'abord, par échéance, puis
 // les autres par rang. La première carte prête est ainsi la même pour le chef et pour Gabriel.
@@ -219,6 +223,7 @@ func nextRank(items []Item, state ItemState) int {
 // AddItem crée une carte « à valider », en haut de sa colonne, au nom de as : le chef, une session
 // ou Gabriel (depuis la page) proposent. Seul l'import crée une carte dans un autre état.
 func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
+	it.Waiting = trimWaiting(it.Waiting)
 	if it.State == "" {
 		it.State = ItemValidate
 	}
@@ -271,6 +276,7 @@ func assigneeLine(tx Tx, name string) (string, sessions.ShortID, error) {
 func (s *Service) SetItem(ctx context.Context, id ID, as string, p ItemPatch) error {
 	errs := []error{checkID(string(id)), checkID(as), checkOptionalTitle(p.Title)}
 	if p.Waiting != nil {
+		p.Waiting = new(trimWaiting(*p.Waiting))
 		errs = append(errs, checkLine("attente", *p.Waiting))
 	}
 	if p.Due != nil {
@@ -459,6 +465,7 @@ func (s *Service) importItems(tx Tx, items []Item) error {
 	now := s.nowUTC()
 	for _, it := range items {
 		it.PRs = slices.Clone(it.PRs)
+		it.Waiting = trimWaiting(it.Waiting)
 		if _, err := mustGet(tx.Project, "projet", it.Project); err != nil {
 			return fmt.Errorf("carte %s : %w", it.ID, err)
 		}
