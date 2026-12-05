@@ -209,9 +209,11 @@ sur 443, qui mélangerait deux instances.
   cookie de session en HMAC-SHA-256, `HMAC(clé, "login")` pour chiffrer le cookie de connexion
   en AES-256-GCM), pour qu'un cookie de connexion ne puisse jamais passer pour un cookie de
   session, ni l'inverse ; `HMAC(clé, "basic-pw")` calcule le champ `pw` d'une session basic.
-  Phase B : la clé est écrite dans un fichier temporaire du même dossier puis renommée, pour
-  qu'un crash entre la création et l'écriture ne laisse pas un fichier vide qui bloque le
-  démarrage (le cas de #94).
+  Phase B : la clé est écrite dans un fichier temporaire du même dossier, synchronisé, puis
+  liée au chemin par `os.Link` (et le dossier synchronisé), pour qu'un crash entre la création et
+  l'écriture ne laisse pas un fichier vide qui bloque le démarrage (le cas de #94). `os.Link`
+  plutôt qu'un renommage : il échoue si le fichier existe, donc une clé existante n'est jamais
+  remplacée (deux démarrages simultanés gardent la même).
 - **Durée** : 30 jours glissants, plafond de 90 jours depuis `login_at`, vérifié à chaque requête
   (refus si `maintenant > login_at + 90 j`). Une requête authentifiée dont le cookie a été émis il
   y a plus de 24 h (`maintenant − iat`) le réémet, avec `exp = min(maintenant + 30 j, login_at +
@@ -430,7 +432,7 @@ sont dans des requêtes d'URL) :
 - `auth login start` (hôte, `redirect_uri`, `next`).
 - `auth login ok` (`user`, `sub`, `method=oidc|basic`, fin de session).
 - `auth login refused` (`reason` : `authelia_error` avec le code d'erreur renvoyé,
-  `state_mismatch`, `iss_mismatch`, `login_cookie_missing`, `token_exchange` avec le statut HTTP
+  `authelia_unreachable` (découverte impossible), `state_mismatch`, `iss_mismatch`, `login_cookie_missing`, `token_exchange` avec le statut HTTP
   et le code d'erreur OAuth, `id_token` (message de go-oidc, qui ne cite pas le jeton),
   `nonce_mismatch`, `userinfo` avec le statut, `sub_mismatch`, `user_not_allowed` avec le nom
   refusé). Comme reader-hub : jamais `RetrieveError.Error()` ni le message brut d'un refus de
@@ -440,7 +442,8 @@ sont dans des requêtes d'URL) :
   `key_missing`, `key_mismatch`, `user_not_allowed`, `basic_not_local`), avec l'adresse et l'âge de la session quand
   il est lisible : une ligne quand la raison change pour une même adresse, les répétitions en
   Debug (les relances de la page et les cookies bidon sur le port du bureau noieraient le journal).
-- Le journal d'accès de #86 gagne `user` et `auth` (`session`, `basic` ou vide) : `AccessLog`,
+- Le journal d'accès de #86 gagne `user` et `auth` (`session`, `basic` ou vide ; `oidc` pour la
+  requête `/auth/callback` qui ouvre une session par Authelia) : `AccessLog`,
   en tête de chaîne, pose dans le contexte de la requête un pointeur vers une petite structure
   que l'authentification remplit, et l'écrit à la fin de la requête.
 
@@ -570,8 +573,9 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        reste).
      - Fusionner `outcome` et `verdict`, qui disent la même chose.
      - `refused` : un ensemble borné à 8 empreintes suffit, au lieu de la LRU actuelle.
-     - `LoadSigningKey` : fichier temporaire puis renommage (§ « Contenu, durée,
-       renouvellement »), avec un test (un fichier de clé vide n'est jamais laissé).
+     - `LoadSigningKey` : fichier temporaire synchronisé, puis `os.Link` (jamais de remplacement
+       d'une clé existante ; § « Contenu, durée, renouvellement »), avec un test (un fichier de
+       clé vide n'est jamais laissé).
    - CHANGELOG, README (options, lien de secours `/auth/basic`), `CLAUDE.md` (dépendances), et `docs/install.md`, sous-section
      « Forme sans Caddy » de « Serveur et accès » : options `-oidc-*`, basic auth de secours sur
      `/auth/basic`, `redirect_uri` à déclarer, clé de signature dans le dossier d'état, URL du
