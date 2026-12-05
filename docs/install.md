@@ -444,7 +444,16 @@ D'après le message de la session `sans-caddy` du 05/12 (PR code en cours ; PR d
    (umask 077; printf 'CLAUDE_CHEF_UI_HASH=%s\n' '<hash>' > ~/.config/claude-chef-ui/server.env)
    ```
 
-3. Unité utilisateur `~/.config/systemd/user/claude-chef-ui.service` (dotfiles ne la pose pas sur
+3. Port : **21761**, fixé par Gabriel dans sa plage `SDEV_PORT_MIN`–`SDEV_PORT_MAX` de
+   `/etc/ovh.conf.d/sdev.conf` ; ne le choisis pas automatiquement. L'adresse est celle du serveur
+   côté NAT (son nom d'hôte n'est pas dans ce dépôt public). Vérifie que le port est libre avant
+   de démarrer (aucune ligne `LISTEN` attendue) :
+
+   ```bash
+   ss -ltn 'sport = :21761'
+   ```
+
+   Unité utilisateur `~/.config/systemd/user/claude-chef-ui.service` (dotfiles ne la pose pas sur
    une machine `work`) :
 
    ```ini
@@ -454,7 +463,7 @@ D'après le message de la session `sans-caddy` du 05/12 (PR code en cours ; PR d
    [Service]
    Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
    EnvironmentFile=%h/.config/claude-chef-ui/server.env
-   ExecStart=%h/.local/bin/claude-chef-ui -listen <adresse du port NATé>:<port> -db %S/claude-chef-ui/board.db
+   ExecStart=%h/.local/bin/claude-chef-ui -listen <adresse NATée du serveur>:21761 -db %S/claude-chef-ui/board.db
    Restart=on-failure
 
    [Install]
