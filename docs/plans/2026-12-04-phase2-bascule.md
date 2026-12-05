@@ -1213,21 +1213,29 @@ migré ; ces points attendent jusque-là) :
   sessions que le bouton, les non terminées (#62) ; jauge du quota de la semaine en 7 jours, repères
   par jour et « jour N/7 » (#63). Retour de Gabriel sur #63 vue en vrai (« on dirait que j'ai
   franchi une limite déjà » : le trait de la part écoulée au bout du remplissage) : #66 remplace le
-  trait par une zone claire (en attente de fusion à la passation ; elle réécrit aussi l'entrée
-  `## Unreleased` de #63, qui parle encore d'un « trait cerné »), la part permise jusqu'à la fin du jour en cours, derrière le
-  remplissage ; en avance, seul le dépassement est orange (les seuils 80 % et 100 % restent
-  prioritaires).
+  trait par une zone claire, la part permise jusqu'à la fin du jour en cours, derrière le
+  remplissage ; en avance d'au moins un point, seul le dépassement est orange (les seuils 80 % et
+  100 % restent prioritaires). Gabriel l'a vue en vrai : « bien mieux ». Ses deux mineurs
+  (contraste de la zone en clair, avance de 0,2 %) sont dans #67.
+- ~~**Demande de Gabriel du 05/12**~~ (décidée) : pastille du nombre de points ouverts sur le
+  favicon (#67, `/favicon.svg?n=<N>`, 9+ au-delà de 9). Mineur laissé : à 16 px réels (écran 1x),
+  « 9+ » est illisible et 1 à 9 se devinent ; un point rouge sans chiffre au-delà de 9 si Gabriel
+  le veut (laissé, à rouvrir sur sa demande). #66 et #67 sont publiées en `v0.5.1` (#68, tag sur
+  `7193787`, dotfiles#25, `chezmoi apply` fait).
 - ~~Erreur de liste cachée quand les sessions sont repliées sur mobile~~ (relecture de #57) : #60.
-- Avant la première liste, l'en-tête prend les lignes du tableau pour des orphelines et les compte
-  dans « N sessions » (le bouton n'affiche pas de compte à ce moment) (relecture de #62 par le chef).
-- Jauge de la semaine, en sombre : les repères de jour sont discrets sur la partie non remplie
-  (relecture de #63 par le chef). À 80 % et plus, une avance même énorme ne se voit pas : l'alarme
-  « presque épuisé » l'emporte (relecture de #66, choix assumé).
-- Rappels du chef (relecture de #58) : `.reminders` (13 px, 72ch) ne s'aligne pas sur le bord droit
-  de la carte du mot ; le titre est un `<b>`, pas un titre pour les lecteurs d'écran.
-- Tableaux Markdown : plafonner colonnes × lignes dans `renderTable` (18 Kio de texte peuvent
-  donner 9 M nœuds) ; cellules en trop ; renommer le test de `page_test.mjs` dont le nom trompe.
-- `summarize` : masquer `Authorization` et `Bearer` dans le détail d'un appel Bash.
+- ~~Avant la première liste, l'en-tête compte les lignes du tableau comme orphelines~~ (relecture
+  de #62) : #69, les compteurs de sessions n'apparaissent qu'après la première liste.
+- ~~Jauge de la semaine, en sombre : repères de jour discrets sur la partie vide~~ (relecture de
+  #63) : #71 (`--track`, piste à 16 % en sombre). À 80 % et plus, une avance même énorme ne se voit
+  pas : l'alarme « presque épuisé » l'emporte (relecture de #66, choix assumé).
+- ~~Rappels du chef : alignement et titre~~ (relecture de #58) : #72 (`<section>`, `<h2>`, même
+  boîte que `.word`). Choix assumé : sans mot du chef, les rappels gardent le retrait de 15 px.
+- ~~Tableaux Markdown : plafond, cellules en trop, nom de test trompeur~~ (relecture de #27) : #73
+  (64 colonnes au plus, 5 000 cellules par message, budget sur tout `renderMarkdown` ; cellules en
+  trop rendues une par une dans la dernière).
+- **Suivant** : `summarize` : masquer `Authorization` et `Bearer` dans le détail d'un appel Bash.
+- Bloc de code : le texte après les ``` d'une ligne d'ouverture (chaîne d'info, ou texte collé)
+  n'est jamais affiché (fuzz du chef sur #73 : 26 messages ; antérieur à #73).
 - Résumés d'outils vides (154 constatés : outils MCP à tableaux, `AskUserQuestion`).
 - `a_https://x` devient un lien.
 - Sous-agent relancé (`revivedAt` et `finished`) : peut-être caché à tort, à constater.
@@ -1291,104 +1299,99 @@ défauts (la phase 2 se clôt par le serveur sans Caddy et le bureau, après la 
 
 ## Handoff
 
-Cinquième passation de la session `phase2-build` (05/12, fin de matinée ; ids précédents `bbfa3ab9`,
-puis `096c1ea8` après la veille de l'ordinateur, même conversation). La
-suite reprend dans le même worktree (`.claude/worktrees/phase2-build`, repartir de `origin/main`),
-sous le même nom (`phase2-build`, ligne `sessions/phase2-build`), avec un nouvel id à poser sur
-la ligne : l'`id` court (8 caractères) de son entrée dans `claude agents --json` (même cwd). Le
-chef arrête cette session et lance la suite (consigne `rules/handoffs`). Lancement (fish) :
+Sixième passation de la session `phase2-build` (05/12, vers 12 h 40 ; id précédent `819b7868`, qui
+avait repris de `096c1ea8`). La suite reprend dans le même worktree
+(`.claude/worktrees/phase2-build`, repartir de `origin/main`), sous le même nom (`phase2-build`,
+ligne `sessions/phase2-build`), avec un nouvel id à poser sur la ligne : l'`id` court (8
+caractères) de son entrée dans `claude agents --json` (même cwd). Le chef arrête cette session et
+lance la suite (consigne `rules/handoffs`). Lancement (fish) :
 
 ```
-cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/phase2-build; and claude -n phase2-build "Tu es la suite de phase2-build. Lis la section ## Handoff (« Cinquième passation ») de docs/plans/2026-12-04-phase2-bascule.md (git fetch, repars de origin/main) et le journal .superpowers/sdd/2026-12-04-phase2-bascule/progress.md, puis reprends les fils ouverts."
+cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/phase2-build; and claude -n phase2-build "Tu es la suite de phase2-build. Lis la section ## Handoff (« Sixième passation ») de docs/plans/2026-12-04-phase2-bascule.md (git fetch, repars de origin/main), docs/vision.md et le journal .superpowers/sdd/2026-12-04-phase2-bascule/progress.md, puis reprends les fils ouverts."
 ```
 
-**But** : finir la phase 2 par petites PR. Vision de Gabriel (règle du chef
-`rules/vision-chef-ui`) : « j'ai besoin de visibilité, c'est le maître mot » ; elle tranche les
-choix de conception et l'ordre. Règle `rules/parler-sans-numeros` : ce que Gabriel lit (lignes
-« pour Gabriel », points, étapes et phase d'un projet, textes de la page) nomme les choses en
-clair, sans numéro de phase ou de tâche des plans ; un numéro peut suivre entre parenthèses dans
-un texte technique, jamais seul.
+**But** : finir la phase 2 par petites PR. Vision : `docs/vision.md` (fusionné par #74 ; « la
+visibilité est le maître mot », ordre des prochains chantiers) ; elle tranche les choix de
+conception et l'ordre. Règle `rules/parler-sans-numeros` : ce que Gabriel lit (lignes « pour
+Gabriel », points, étapes et phase d'un projet, textes de la page) nomme les choses en clair,
+sans numéro de phase ou de tâche des plans ; un numéro peut suivre entre parenthèses dans un
+texte technique, jamais seul.
 
 **Façon de travailler** (inchangée) : une branche et une PR en brouillon par retouche (sous-agent
 implémenteur pour les grosses, moi pour les petites), relecture indépendante (un sous-agent qui
-n'a pas écrit le code, briefé avec le diff et le but, pas mes conclusions), corrections en
-commits séparés, CI verte, PR prête, puis `SendMessage` au chef avec URL, tête et verdict : il
-fait relire à son tour (sessions `review-*`) et fusionne (squash). Ligne `chef-board session set
-phase2-build …` dans le même tour que chaque message au chef. Points pour Gabriel : `chef-board
-point open phase2-build-<sujet> …`, fermés par moi une fois répondus. Limites de ressources :
-`.superpowers/sdd/2026-12-04-phase2-bascule/resource-limits.md` dans chaque brief, **un seul gros
-processus par scope** `systemd-run`.
+n'a pas écrit le code, briefé avec le diff et le but, pas mes conclusions ; avec captures pour
+l'affichage, fuzz différentiel contre `origin/main` pour le parsing), corrections en commits
+séparés, CI verte, PR prête, puis `SendMessage` au chef avec URL, tête et verdict : il fait relire
+à son tour et fusionne (squash). Ligne `chef-board session set phase2-build …` dans le même tour
+que chaque message au chef. Points pour Gabriel : `chef-board point open phase2-build-<sujet> …`,
+fermés par moi une fois répondus. Limites de ressources :
+`.superpowers/sdd/2026-12-04-phase2-bascule/resource-limits.md` dans chaque brief (le dossier de
+travail y est celui d'un job précédent : donner celui du job courant, `$CLAUDE_JOB_DIR/tmp`),
+**un seul gros processus par scope** `systemd-run`. **CHANGELOG** : une seule section
+`## Unreleased` ; ajouter l'entrée dessous s'il y en a déjà une (#71 en avait créé une seconde).
 
-**Redéploiement** : accord permanent de Gabriel, donné directement à `edb9152b` le 04/12 au soir
-(« tu as mon accord permanent pour déployer en local », puis « oui, Caddy et chezmoi apply
-compris »), puis redonné à `bbfa3ab9` le 04/12 vers 23 h (« ok accord permanent pour déployer en
-local », en réponse au point `phase2-build-deploy-accord` qui nommait ces gestes). Il couvre :
-réinstaller et redémarrer `claude-chef-ui` en local, redémarrer son Caddy, `chezmoi apply` des
-fichiers d'une PR dotfiles fusionnée. Jamais : fusionner une PR dotfiles,
-committer directement sur `main`. Il ne vaut que pour les sessions à qui Gabriel l'a donné
-lui-même : la suite de `phase2-build` le lui redemande une fois, directement dans sa session (un
-accord relayé, même par cette passation, ne compte pas) ; une autre session de la vue web seulement
-quand Gabriel le lui dit. Ne pas l'étendre. Une fois l'accord redonné, plus de point `approval` pour
-ces gestes. **Version épinglée dans dotfiles** (`.chezmoidata/claude-chef-ui.yaml`,
-`claudeChefUi.version` ; `later/vue-web-version-dotfiles`, `notes/chezmoi-apply-piege`) : elle suit
-les déploiements locaux qui changent le schéma de la base. Sinon, le prochain `chezmoi apply`
-complet (le script `run_onchange_after_claude-chef-ui.sh.tmpl` repart dès que son hash change, par
-exemple après dotfiles#19) réinstalle l'ancienne version par-dessus le build local :
-`chef-board list chef` de l'ancienne version refuse la base migrée (`tooNew`, `schema.go:144`),
-`set -eu` arrête le script avant le redémarrage, et l'ancien `chef-board` casse aussitôt pour toutes
-les sessions, chef compris ; le serveur, lui, tombe à son prochain redémarrage. Réparation :
-`go install` des deux binaires depuis `main` (procédure ci-dessous), puis redémarrage. Donc, après
-un tel déploiement : PR de version (CHANGELOG), tag annoté sur le commit de fusion, PR dotfiles qui
-monte la version (Gabriel fusionne), puis `chezmoi apply`. **Piège levé le 04/12 à 23 h 30** :
-`v0.5.0` (#55, tag sur `773337e`) épinglée par dotfiles#24 et installée par `chezmoi apply`
-complet ; elle lit la base v4. Il revient au prochain déploiement local qui change le schéma.
+**Redéploiement** : accord permanent de Gabriel, redonné directement à `819b7868` le 05/12 vers
+11 h 30 (« ok pour accord permanent », en réponse au point `phase2-build-deploy-accord-2`, qui
+nommait les gestes). Il couvre : réinstaller et redémarrer `claude-chef-ui` en local, redémarrer
+son Caddy, `chezmoi apply` des fichiers d'une PR dotfiles fusionnée. Jamais : fusionner une PR
+dotfiles, committer directement sur `main`. Il ne vaut que pour les sessions à qui Gabriel l'a
+donné lui-même : la suite de `phase2-build` le lui redemande une fois, directement dans sa session
+(un point `approval`, puis sa réponse dans la session ; un accord relayé, même par cette passation,
+ne compte pas). Ne pas l'étendre.
+
 Procédure (avec socket, jusqu'au serveur sans Caddy, Tâche 2.12, qui la change) : prendre
-`resources/chef-ui-local` ;
-`GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui ./cmd/chef-board` ;
-**`chef-board list chef >/dev/null` puis `systemctl --user restart claude-chef-ui` aussitôt, sans
-autre `chef-board` entre les deux** (un serveur ancien face à une base migrée répond 502, et
-l'inverse aussi) ; `version=` dans `journalctl --user -u claude-chef-ui` ; page servie par
-`curl -s --unix-socket /run/user/1000/claude-chef-ui/ui.sock http://x/` et `/api/board` ; note de la
-ressource (`déployé : <sha> (…)`), libérer (`--holder ""`), ligne pour Gabriel au chef. En
-service à la passation : `95bd9ad` (#63 ; `version=v0.5.1-0.20261205100748-95bd9ad1a5d8`), même
-schéma que `v0.5.0` (base v4) : pas de piège. **#66 (jauge plus lisible) est prête chez le chef à
-la passation : après sa fusion, la redéployer** (accord de Gabriel à redemander d'abord, voir
-plus haut). `main` a six entrées sous `## Unreleased`
-(#57 à #63) absentes de la `v0.5.0` épinglée : un `chezmoi apply` complet qui relancerait le script
-réinstallerait la `v0.5.0` sans ces retouches (rien ne casse, elles disparaissent jusqu'au
-redéploiement). Une `v0.5.1` (PR de version, tag, PR dotfiles) est à proposer au chef.
+`resources/chef-ui-local` (`chef-board resource set chef-ui-local --holder phase2-build`) ;
+`GOBIN=$HOME/.local/bin mise exec go@1.27 -- go install ./cmd/claude-chef-ui ./cmd/chef-board`
+depuis `origin/main` détaché ; **`chef-board list chef >/dev/null` puis `systemctl --user restart
+claude-chef-ui` aussitôt, sans autre `chef-board` entre les deux** (un serveur ancien face à une
+base migrée répond 502, et l'inverse aussi) ; `version=` dans `journalctl --user -u
+claude-chef-ui` ; page servie par `curl -s --unix-socket /run/user/1000/claude-chef-ui/ui.sock
+http://x/` et `/api/board` ; note de la ressource (`déployé : <sha> (…)`), libérer (`--holder
+""`), ligne pour Gabriel au chef. D'autres sessions déploient aussi (`sf-state` pour la base v5) :
+toujours prendre la ressource, et regarder qui la tient avant.
 
-**Fils ouverts**, dans l'ordre (suite fixée avec le chef ; ensuite, ordre de Gabriel du 04/12 au
-soir) :
+En service à la passation : `9a5d003` (#73 ; contient aussi #76, `chef-board tokens` ;
+`version=v0.5.2-0.20261205113404-9a5d00374ab7`), base v4. **Version épinglée dans dotfiles :
+`v0.5.1`** (#68, tag sur `7193787`, dotfiles#25, `chezmoi apply` fait le 05/12 : binaires v0.5.1,
+`chezmoi status` vide), qui lit la base v4. **Piège à venir** : #77 (`sf-state`, base v5) attendait
+ce redéploiement ; à la passation, il est ouvert et en conflit avec `main` (à `sf-state` de le
+rebaser). Une fois la base en v5, la `v0.5.1` épinglée la refuse (`tooNew`, `schema.go`). Le script
+`run_onchange_after_claude-chef-ui.sh.tmpl` repart dès que son hash change (tout changement de
+dotfiles qui le touche) : il réinstallerait la `v0.5.1`, `chef-board list chef` refuserait la
+base, `set -eu` arrêterait le script avant le redémarrage, et l'ancien `chef-board` casserait
+aussitôt pour toutes les sessions, chef compris ; le serveur tomberait à son prochain redémarrage
+(voir `notes/chezmoi-apply-piege` et `later/vue-web-version-dotfiles`). Il faut donc, après #77 : PR de version `v0.5.2` (CHANGELOG), tag
+annoté sur le commit de fusion (vérifier `proxy.golang.org`), PR dotfiles qui monte
+`claudeChefUi.version` (point `pr` pour Gabriel, qui fusionne), puis `chezmoi apply`. Qui s'en
+charge (`sf-state` ou `phase2-build`) : à proposer au chef. Réparation si le piège tombe : `go install`
+des deux binaires depuis `main` (procédure ci-dessus), puis redémarrage. Entrées sous `## Unreleased`
+à la passation : #69, #71, #72, #73, #76 (et #77 quand il sera fusionné).
 
-1. ~~Renommer une étape~~ (#53, `project step set`), ~~`v0.5.0`~~ (#55, tag sur `773337e`),
-   ~~PR dotfiles de version~~ (dotfiles#24, `chezmoi apply` fait), ~~PR dotfiles `chef.md`~~
-   (dotfiles#23), ~~favicon~~ (#54) : faits le 04/12 dans la nuit (session `bbfa3ab9`). Petits
-   défauts faits depuis : #57, #58, #59, #60, #62, #63 (voir « Retouches après la 2.7 ») et #61
-   (deux tests JS supposaient que l'horloge réelle n'est jamais un jour des fixtures : rouges le
-   05/12 ; `farFromFixtures` fige l'horloge de la page pour eux).
-2. Proposer au chef une `v0.5.1` (voir Redéploiement), puis la suite des petits défauts de
-   « Retouches après la 2.7 », plus : description d'un sous-agent comme résumé de son rapport
-   (`<session>/subagents/agent-<id>.meta.json`, champ `description`), proposée au chef.
-3. **Écrire depuis la page** (`later/vue-web-ecrire-depuis-page`).
+**Fils ouverts**, dans l'ordre (ordre de `docs/vision.md`) :
+
+1. **Petits défauts** de « Retouches après la 2.7 » : le suivant est `summarize` (masquer
+   `Authorization` et `Bearer` dans le détail d'un appel Bash ; consigne du chef : la suite le
+   commence, pas cette session). Puis, au choix d'après la vision : description d'un sous-agent
+   comme résumé de son rapport (`<session>/subagents/agent-<id>.meta.json`, champ `description`,
+   proposée au chef), texte après les ``` d'ouverture, résumés d'outils vides, etc.
+2. **`v0.5.2`** après #77 (voir Redéploiement) : à proposer au chef, qui décide qui s'en charge.
+3. **Écrire depuis la page** (`later/vue-web-ecrire-depuis-page` ; première utilisation : le backlog
+   par projet, `docs/plans/2026-12-05-backlog.md`).
 4. **Terminal des sessions dans la page** (phase 3).
 5. **Serveur sans Caddy** (Tâche 2.12, `later/vue-web-sans-caddy`) : une PR de code, puis la PR
    dotfiles (Gabriel fusionne).
 6. **Bureau** (2.9, à partir du 07/12, section « Tâche 2.9 ») : sur la décision et la date de
    Gabriel ; attend le serveur sans Caddy pour le port NATé (pas pour un tunnel SSH).
-7. Ménage : 10 worktrees de sous-agents propres et fusionnés retirés le 04/12 (oui de Gabriel ; le
-   mode auto avait refusé sur la seule consigne du chef). Restent 6 worktrees `agent-*` de PR
-   fusionnées avec des fichiers non suivis (a064d7f8, a2914fb4, a601f5fa, a6bdd085, aa329c00,
-   abe22bfd) : regarder ces fichiers avant de proposer quoi que ce soit à Gabriel.
-   `/tmp/rev-chefui` n'est pas à `phase2-build`.
+7. Ménage : 6 worktrees `agent-*` de PR fusionnées avec des fichiers non suivis (a064d7f8,
+   a2914fb4, a601f5fa, a6bdd085, aa329c00, abe22bfd) : regarder ces fichiers avant de proposer quoi
+   que ce soit à Gabriel. `/tmp/rev-chefui` n'est pas à `phase2-build`.
 
-Fait pendant la session `edb9152b` (04/12, soir) : #44, #46, #48, #49 (plans), #47 (frictions,
-43 importées `--as chef`), #50 et dotfiles#21 (`v0.4.0`, `chezmoi apply` fait), #51 (étapes des
-projets, déployée, base v4, `vue-web` 8/15).
-Fait pendant la session `bbfa3ab9` (04/12, nuit) : #53 (`project step set`), #54 (favicon),
-#55 et dotfiles#24 (`v0.5.0`, `chezmoi apply` complet, piège levé), dotfiles#23 (`chef.md`) ;
-accord permanent de déploiement redonné par Gabriel dans cette session ; #56 (plan), #57 à #60,
-puis le 05/12 (id `096c1ea8`) #61, #62, #63, déployés, et #66 (prête, pas encore fusionnée).
+Fait pendant la session `819b7868` (05/12, matin) : accord de déploiement redonné ; #66 redéployée ;
+#67 (pastille de points sur le favicon, avec les deux mineurs de #66) ; #68 et dotfiles#25
+(`v0.5.1`, tag, `chezmoi apply`) ; #69 (en-tête sans compte avant la liste) ; #71 (repères de jour
+en sombre) ; #72 (rappels du chef alignés, `<h2>`) ; #73 (plafond des tableaux Markdown,
+reproducteur OOM, budget par message après relecture) ; tous fusionnés et déployés.
+#74, #75, #76 et #77 sont d'autres sessions. Sessions précédentes : voir le journal SDD.
 
 **Pinailles laissées de côté** (relectures du 04/12, à ne pas rouvrir sans raison) : nom d'un
 message entre sessions coupé à 45 % même avec de la place (#38) ; espace insécable dans une URL du
@@ -1396,19 +1399,22 @@ résumé (Go `\s` ASCII contre JS) (#38) ; URL de « Ensuite » non cliquable da
 dépliable, pour ne pas mettre de lien dans un `summary` (#43) ; dans la migration v4 (#51), un
 projet v3 avec un avancement mais des textes vides perd son compteur, le découpage sur « ; » coupe
 dans une URL et un morceau fait d'une espace insécable donne une étape invisible : sans effet sur
-la vraie base, la migration ne resservira pas.
+la vraie base, la migration ne resservira pas. Du 05/12 : un code en ligne à cheval sur deux
+cellules en trop d'un tableau n'est plus du code (cohérent avec GFM, #73).
 
 **Captures** (à mettre à jour avec le serveur sans Caddy, Tâche 2.12) : chromium headless ne
-finit pas avec `--virtual-time-budget` (flux SSE) ; utiliser
-`--timeout=5000`, un serveur de test (`claude-chef-ui -socket <dossier 0700>/ui.sock -db <base>`)
-relié en TCP par `socat`, une base remplie par `chef-board -db`, et
-`--blink-settings=preferredColorScheme=0` pour le sombre. Ne jamais `pkill -f` un motif présent
-dans sa propre ligne de commande.
+finit pas avec `--virtual-time-budget` (flux SSE) ; utiliser `--timeout=5000`, un serveur de test
+(`claude-chef-ui -socket <dossier 0700>/ui.sock -db <base>`) relié en TCP par `socat`, une base
+remplie par `chef-board -db` (dossier de la base en 0700), et
+`--blink-settings=preferredColorScheme=0` pour le sombre. Quotas : `XDG_STATE_HOME=<dossier>/state`
+avec `<dossier>/state/claude-usage/rate-limits.json` (`written_at`, `rate_limits.five_hour` et
+`seven_day` avec `used_percentage` et `resets_at` en secondes epoch). Le serveur relit la base en
+différé : attendre une seconde après un `chef set` avant la capture. Recadrer avec PIL (Python).
+Ne jamais `pkill -f` un motif présent dans sa propre ligne de commande.
 
 **Ne pas refaire** : redemander le design des étapes, des frictions ou du serveur sans Caddy
-(arrêtés) ; le relevé des notes du harnais (comptes dans #38) ; la lecture de l'artifact
-gelé (zéro ressource : « Aucune ressource suivie. », repris dans #41) ; l'enquête sur l'OOM de
-18:58.
+(arrêtés) ; le relevé des notes du harnais (comptes dans #38) ; la lecture de l'artifact gelé ;
+l'enquête sur l'OOM de 18:58.
 
 Le journal SDD (`.superpowers/sdd/2026-12-04-phase2-bascule/progress.md`) a l'historique.
 `.superpowers/` est ignoré par git et n'existe que dans ce worktree : ne pas le supprimer sans
