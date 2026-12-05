@@ -542,15 +542,15 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   font-size: 14px;
 }
 .figs .you b { color: var(--you); }
-.kanban {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(15rem, 1fr);
-  gap: 12px;
-  align-items: start;
-  padding: 1rem 1.6rem;
-  overflow-x: auto;
-}
+/* Pas de défilement horizontal : en fenêtre étroite (écran partagé), les colonnes passent à la
+   ligne ; « Fait », hors de la grille pour qu'auto-fit replie les pistes vides, prend toute la
+   largeur, en bas. */
+.kanban { display: grid; gap: 12px; padding: 1rem 1.6rem; }
+.kcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 12px; align-items: start; }
+/* Une longue colonne défile en elle-même : celles d'à côté et de la ligne suivante restent en vue. */
+.kcol .klist { max-height: 70vh; overflow-y: auto; }
+.kcol.done .klist { grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }
+.kcol.done .kproj, .kcol.done .empty-note { grid-column: 1 / -1; }
 .kcol { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass-card); }
 .kcol > summary { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; }
 .kcol > summary::-webkit-details-marker { display: none; }
@@ -569,6 +569,11 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   font-size: 13.5px;
 }
 .k-title { font-weight: 600; overflow-wrap: anywhere; }
+.k-steps { display: flex; gap: 3px; align-items: center; }
+.k-step { width: 18px; height: 5px; border-radius: 3px; background: var(--track); }
+.k-step.past { background: color-mix(in srgb, var(--run) 60%, transparent); }
+.k-step.on { background: var(--run); }
+.k-step-label { margin-left: 5px; color: var(--run); font-size: 12px; font-weight: 600; }
 .k-who { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 .k-who .n { font-size: 13px; font-weight: 600; }
 .k-role { font-size: 12px; color: var(--faint); }
@@ -754,7 +759,9 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   .view-head { padding: .8rem 1rem; }
   #transcript { padding-left: 1rem; padding-right: 1rem; overflow: visible; }
   #board, #backlog { overflow: visible; }
-  .kanban { display: block; padding-left: 1rem; padding-right: 1rem; overflow: visible; }
+  .kanban, .kcols { display: block; }
+  .kcol .klist { max-height: none; overflow-y: visible; }
+  .kanban { padding-left: 1rem; padding-right: 1rem; }
   .kcol { margin-bottom: 8px; }
   .hero, .board-grid, .folds, .placeholder { padding-left: 1rem; padding-right: 1rem; }
   #board-error { margin: 8px 8px 0; }
@@ -1738,12 +1745,17 @@ function frictionRow(f) {
   return li;
 }
 
-// Backlog : une colonne par état, les cartes d'un projet ou de tous (groupées par projet).
-const ITEM_STATES = [
-  ["validate", "À valider"], ["ready", "Prêt"], ["design", "Conception"], ["build", "Implémentation"],
-  ["review", "Relecture"], ["trial", "À tester"], ["done", "Fait"],
+// Backlog : une colonne par état, les cartes d'un projet ou de tous (groupées par projet). Les trois
+// états que mène le chef partagent la colonne « En cours », l'étape de chaque carte dans sa frise.
+// Les deux colonnes de Gabriel viennent d'abord : quand les colonnes passent à la ligne, « À tester »
+// ne finit pas sous une longue colonne « Prêt ».
+const KANBAN_COLUMNS = [
+  ["validate", "À valider"], ["trial", "À tester"], ["ready", "Prêt"], ["doing", "En cours"], ["done", "Fait"],
 ];
-const IN_PROGRESS = new Set(["design", "build", "review"]);
+const STEPS = [["design", "Conception"], ["build", "Implémentation"], ["review", "Relecture"]];
+const IN_PROGRESS = new Set(STEPS.map(([s]) => s));
+const columnOf = (state) => (IN_PROGRESS.has(state) ? "doing" : state);
+const stepIndex = (state) => STEPS.findIndex(([s]) => s === state);
 const byRank = (a, b) => a.rank - b.rank || cmp(timeOr(a.createdAt, 0), timeOr(b.createdAt, 0)) || cmp(a.id, b.id);
 const mineOf = (items) => ({
   validate: (items || []).filter((it) => it.state === "validate").length,
@@ -1754,7 +1766,6 @@ const mineOf = (items) => ({
 // tableau reçu au suivant.
 let backlogProject = "";
 const kanbanOpen = new Map();
-let kanbanScroll = 0;
 
 // Session de l'assigné : sa ligne (ou sa session) porte l'id court copié à l'assignation, le nom
 // ne sert pas (une passation le réutilise).
@@ -1764,8 +1775,23 @@ function assigneeCard(it) {
   return all.find((c) => (c.line && c.line.sessionId === it.assigneeId) || (c.session && c.session.shortId === it.assigneeId)) || null;
 }
 
+// La frise d'une carte en cours : un segment par étape (passée, la sienne, à venir), puis le nom de
+// la sienne ; tient sur une ligne même en colonne étroite.
+function stepsOf(it) {
+  const at = stepIndex(it.state);
+  const box = el("div", "k-steps");
+  STEPS.forEach((_, i) => {
+    box.append(el("span", i < at ? "k-step past" : i === at ? "k-step on" : "k-step"));
+  });
+  box.append(el("span", "k-step-label", STEPS[at][1]));
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", "Étape " + (at + 1) + " sur " + STEPS.length + " : " + STEPS[at][1]);
+  return box;
+}
+
 function itemCard(it) {
   const li = el("li", "kcard");
+  if (IN_PROGRESS.has(it.state)) li.append(stepsOf(it));
   li.append(el("div", "k-title", it.title));
   if (it.assignee) {
     const who = assigneeCard(it);
@@ -1829,14 +1855,6 @@ function kanbanColumn(state, label, list, grouped) {
   return col;
 }
 
-// Le kanban défile : reconstruit, ou démasqué après la vue Tableau, il reprend où Gabriel en était.
-// La position se retient au défilement, car un kanban caché rend scrollLeft = 0 et ignore qu'on
-// l'écrive : il faut la remettre quand la vue redevient visible.
-function restoreKanbanScroll() {
-  const kanban = $("backlog-body").children[0];
-  if (kanban && kanban.className === "kanban") kanban.scrollLeft = kanbanScroll;
-}
-
 function renderBacklog() {
   const all = board ? board.items || [] : [];
   const mine = mineOf(all);
@@ -1870,16 +1888,20 @@ function renderBacklog() {
     fig("run", inProgress, "en cours", "en cours"),
   );
   const body = el("div", "kanban");
-  for (const [state, label] of ITEM_STATES) {
-    const list = items.filter((it) => it.state === state)
-      .sort(state === "done" ? (a, b) => cmp(timeOr(b.stateAt, 0), timeOr(a.stateAt, 0)) : byRank);
-    body.append(kanbanColumn(state, label, list, !backlogProject));
+  const order = {
+    done: (a, b) => cmp(timeOr(b.stateAt, 0), timeOr(a.stateAt, 0)),
+    doing: (a, b) => stepIndex(a.state) - stepIndex(b.state) || byRank(a, b),
+  };
+  const cols = el("div", "kcols");
+  let done = null;
+  for (const [column, label] of KANBAN_COLUMNS) {
+    const list = items.filter((it) => columnOf(it.state) === column).sort(order[column] || byRank);
+    const col = kanbanColumn(column, label, list, !backlogProject);
+    if (column === "done") done = col;
+    else cols.append(col);
   }
+  body.append(cols, done);
   $("backlog-body").replaceChildren(all.length ? body : el("p", "placeholder", "Aucune carte pour l'instant."));
-  if (all.length) {
-    body.addEventListener("scroll", () => { kanbanScroll = body.scrollLeft; });
-    restoreKanbanScroll();
-  }
 }
 
 $("backlog-project").addEventListener("change", () => {
@@ -2761,7 +2783,6 @@ function select() {
   $("session-view").hidden = !selected;
   $("nav-board").setAttribute("aria-current", String(!selected && !backlog));
   $("nav-backlog").setAttribute("aria-current", String(backlog));
-  if (backlog) restoreKanbanScroll();
   renderList();
   if (selected && narrow()) fold(true);
   if (selected && !SESSION_ID.test(selected)) {
