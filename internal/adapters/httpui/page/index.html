@@ -534,8 +534,8 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .klist { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .kproj { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--faint); overflow-wrap: anywhere; }
 .ksub { margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: 12px; font-weight: 600; font-style: italic; color: var(--muted); }
-.k-fold { padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.k-fold:hover { color: var(--ink); }
+.k-fold, .k-pfold { padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.k-fold:hover, .k-pfold:hover { color: var(--ink); }
 /* Une carte en attente ne se lance pas : elle s'efface un peu devant celles à lancer. */
 .kcard.waiting { opacity: 0.78; }
 .k-wait, .k-due { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
@@ -2323,29 +2323,38 @@ function itemCard(it) {
   return li;
 }
 
-// Le repli du sous-groupe « En attente », par colonne : replié par défaut. Tenu en mémoire, chargé
-// du navigateur et recopié dedans quand il l'accepte (navigation privée : pour cette page seulement).
-const WAITING_OPEN = "kanban_waiting_open";
-let waitingOpenState = null;
-function waitingOpen() {
-  if (waitingOpenState) return waitingOpenState;
-  let stored = {};
-  try {
-    stored = JSON.parse(localStorage.getItem(WAITING_OPEN) || "{}");
-  } catch {
-    // Valeur illisible ou stockage refusé : tout replié.
-  }
-  waitingOpenState = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
-  return waitingOpenState;
+// Un repli du kanban : une table clé → ouvert, tenue en mémoire, chargée du navigateur et recopiée
+// dedans quand il l'accepte (navigation privée : pour cette page seulement).
+function foldStore(storageKey) {
+  let state = null;
+  const load = () => {
+    if (state) return state;
+    let stored = {};
+    try {
+      stored = JSON.parse(localStorage.getItem(storageKey) || "{}");
+    } catch {
+      // Valeur illisible ou stockage refusé : tout dans l'état par défaut.
+    }
+    // Sans prototype : un projet nommé constructor ou __proto__ n'hérite de rien.
+    state = Object.assign(Object.create(null), stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {});
+    return state;
+  };
+  const set = (key, value) => {
+    load()[key] = value;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(state));
+    } catch {
+      // Stockage refusé : l'état en mémoire suffit à cette page.
+    }
+  };
+  return { load, set };
 }
-function setWaitingOpen(state, open) {
-  waitingOpen()[state] = open;
-  try {
-    localStorage.setItem(WAITING_OPEN, JSON.stringify(waitingOpenState));
-  } catch {
-    // Stockage refusé : l'état en mémoire suffit à cette page.
-  }
-}
+// Sous-groupe « En attente », par colonne : replié par défaut. Groupe d'un projet sous « Tous les
+// projets », dans toutes les colonnes : déplié par défaut, la table garde les projets repliés.
+const waitingFold = foldStore("kanban_waiting_open");
+const projectFold = foldStore("kanban_projects_closed");
+const waitingOpen = waitingFold.load;
+const setWaitingOpen = waitingFold.set;
 
 // Les cartes d'un projet dans une colonne. Sauf dans « Fait », celles en attente forment en bas un
 // sous-groupe « En attente (N) » replié par défaut ; une carte en attente dont l'échéance est
@@ -2374,6 +2383,22 @@ function cards(state, list) {
   return out;
 }
 
+// L'en-tête d'un projet sous « Tous les projets » : un clic replie ses cartes dans toutes les
+// colonnes, les autres projets restent visibles.
+function projectHead(state, id, title, count, closed) {
+  const btn = el("button", "k-pfold", title + " (" + count + ") " + (closed ? "▸" : "▾"));
+  btn.setAttribute("type", "button");
+  btn.setAttribute("aria-expanded", String(!closed));
+  btn.dataset.field = "pfold:" + state + ":" + id;
+  btn.addEventListener("click", () => {
+    projectFold.set(id, !closed);
+    renderBacklog();
+  });
+  const li = el("li", "kproj");
+  li.append(btn);
+  return li;
+}
+
 function kanbanColumn(state, label, list, grouped) {
   const col = el("details", "kcol " + state);
   col.open = kanbanOpen.has(state) ? kanbanOpen.get(state) : narrow() ? state === "validate" || state === "trial" : state !== "done";
@@ -2391,7 +2416,8 @@ function kanbanColumn(state, label, list, grouped) {
       const mine = list.filter((it) => it.project === id);
       if (!mine.length) continue;
       const pr = board.projects.find((p) => p.id === id);
-      ul.append(el("li", "kproj", (pr && pr.title) || id), ...cards(state, mine));
+      const closed = !!projectFold.load()[id];
+      ul.append(projectHead(state, id, (pr && pr.title) || id, mine.length, closed), ...(closed ? [] : cards(state, mine)));
     }
   }
   col.append(ul);
@@ -2458,7 +2484,7 @@ function renderBacklog() {
     items.map((it) => { const w = assigneeCard(it); return w && [w.role, w.state, w.now, w.nowAt]; }),
     items.map((it) => contradictions[it.id] || null),
     [...gestures.pending], [...gestures.errors], [...gestures.forms].map(([id, f]) => [id, f.kind]),
-    newProject.open, waitingOpen(),
+    newProject.open, waitingOpen(), projectFold.load(),
   ]);
   if (key === backlogKey) return;
   backlogKey = key;
