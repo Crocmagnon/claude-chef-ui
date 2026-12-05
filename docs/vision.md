@@ -8,14 +8,13 @@ l'ordre de deux retouches tranche d'après ce document.
 
 ## Pour qui et pourquoi
 
-Gabriel délègue à un chef qui lance et coordonne des dizaines de sessions Claude Code en arrière-plan.
-claude-chef-ui est son poste de pilotage : un serveur web local qui liste les sessions, streame
+Gabriel délègue à un chef qui lance et coordonne des dizaines de sessions Claude Code en
+arrière-plan. claude-chef-ui est son poste de pilotage : un serveur web local qui liste les sessions, streame
 leurs transcripts et montre le tableau du chef (ce qui l'attend, les sessions, les projets, ce
 qu'il reste).
 
-**La visibilité est le maître mot** (Gabriel, 04/12). La page lui montre d'un coup d'œil où en est
-chaque chose : les sessions, les projets, ce qui l'attend, ce qu'il reste. Les choix de
-conception et l'ordre des retouches s'arbitrent en ce sens.
+**La visibilité est le maître mot** (Gabriel, 04/12). Les choix de conception et l'ordre des
+retouches s'arbitrent en ce sens.
 
 ## Ce que Gabriel veut
 
@@ -36,8 +35,8 @@ conception et l'ordre des retouches s'arbitrent en ce sens.
 - **Contrôler ce qui part en travail** (05/12) : voir et piloter ce qui vient ensuite, qui le fait
   et quand, au niveau de la fonctionnalité (backlog par projet, `docs/plans/2026-12-05-software-factory-design.md`
   § 7).
-- **Pouvoir s'en servir au bureau** (décision et date à lui, dès le 07/12), dans les contraintes
-  ci-dessous.
+- **Pouvoir s'en servir au bureau** : quand et comment, c'est lui qui décide, pas avant le 07/12.
+  Contraintes ci-dessous.
 
 ## Ce que Gabriel ne veut pas
 
@@ -46,8 +45,8 @@ conception et l'ordre des retouches s'arbitrent en ce sens.
 - **Deux sources pour le tableau**, même quelques jours : la bascule se fait d'un coup.
 - **Une CLI qui reproduit les erreurs de `db_write`** : champs mal nommés, conflits de version à
   la main.
-- **Plus de sollicitations pour lui** : un changement qui ajoute des points qui l'attendent doit
-  s'en justifier.
+- **Plus de sollicitations pour lui** (anti-objectif de la conception du 05/12, acceptée par
+  Gabriel) : un changement qui ajoute des points qui l'attendent doit s'en justifier.
 - **Des numéros de phase ou de tâche dans ce qu'il lit** (page, mots du chef, points, rapports) :
   les choses se nomment en clair.
 - **Relire le code** : il ne relit pas les PR de ce dépôt. Une PR de code est fusionnée par le
@@ -67,9 +66,13 @@ Les plus récentes en dernier. Une décision change seulement sur la parole de G
 | 04/12 | Bascule de l'artifact vers la page d'un coup, à un moment calme ; l'artifact reste figé une semaine, puis suppression sur le oui de Gabriel. |
 | 04/12 | Style doux et thème du système, police Inter, verre dépoli adouci, disposition à barre latérale (voir ci-dessus). Les réglages fins se font par petites PR, sans le bloquer. |
 | 04/12 | « Terminées » replié ; « Fait aujourd'hui » replié avec « Voir les N autres » ; même chose par groupe dans « Plus tard ». |
-| 04/12 | Serveur local derrière Caddy avec `basic_auth` à la maison ; au bureau, chezmoi gère l'hôte, `go install` passe, l'accès (SSH ou `basic_auth`) reste à décider. |
+| 04/12 | Le serveur écoute directement sur un port TCP, sert lui-même en TLS autosigné et vérifie lui-même le mot de passe : Caddy, le socket Unix et leurs unités disparaissent (un seul binaire, le même à la maison et au bureau). Pas urgent, mais avant l'accès depuis le bureau, qui en dépend. Caddy avec `basic_auth` n'est que l'état transitoire. Au bureau, chezmoi gère l'hôte et `go install` passe. |
+| 04/12 | La bascule du tableau passe avant le terminal des sessions dans la page. |
+| 04/12 | Accord permanent pour toute session qui travaille sur la vue web : réinstaller et redémarrer le serveur local, et `chezmoi apply` des fichiers d'une PR dotfiles fusionnée. Jamais fusionner une PR dotfiles (Gabriel le fait) ni committer sur `main`. |
 | 05/12 | Au bureau, pas de déploiement manuel : on passe par les pipelines de CI/CD, sauf demande explicite. À la maison, ce qui est fusionné sur `main` peut être déployé par une session. |
 | 05/12 | La vision de chaque projet vit dans son dépôt, pas dans le board. |
+| 05/12 | Le backlog par projet remplace les étapes de projet et les idées de « Plus tard » : « à valider » est un état, pas un point ; une carte par fonctionnalité ; pas de limite d'en-cours pour l'instant. |
+| 05/12 | Sonnet pour l'implémentation, les petites tâches et les relectures de doc ; Opus pour la conception. |
 | 05/12 | Pas de chef de projet ni de PO pour l'instant ; pas de rôle de concepteur à part (un worker sur Opus avec la skill de brainstorming). |
 
 ## Contraintes du travail
@@ -84,24 +87,21 @@ Les plus récentes en dernier. Une décision change seulement sur la parole de G
 
 ## Ordre des prochains chantiers
 
-Fixé par Gabriel le 04/12 au soir, dans cet ordre :
+Ce qui reste de l'ordre fixé par Gabriel le 04/12 au soir, dans cet ordre ; l'avancement est dans
+le board.
 
-1. Accès depuis Tailscale (`tailscale serve`, session à part dans dotfiles).
-2. Les frictions sur la page.
-3. Les étapes cochées des projets.
-4. Le favicon.
-5. Les petits défauts d'affichage.
-6. Écrire depuis la page.
-7. Le terminal des sessions dans la page.
-8. Un serveur sans Caddy : pas urgent, mais avant le bureau, qui en dépend.
-9. L'accès depuis le bureau, dès le 7/12, sur sa décision et sa date.
+1. Les petits défauts d'affichage de la page.
+2. Écrire depuis la page : sa première utilisation est le backlog par projet.
+3. Le terminal des sessions dans la page.
+4. Un serveur sans Caddy : pas urgent, mais avant le bureau, qui en dépend.
+5. L'accès depuis le bureau, dès le 07/12, sur sa décision et sa date.
 
-Ajouts du 05/12 : le backlog par projet et la mesure des tokens, décrits dans
-`docs/plans/2026-12-05-software-factory-design.md`. Leur place dans cet ordre est à fixer avec
-Gabriel quand il le voudra.
+Le backlog par projet et la mesure des tokens (05/12, `docs/plans/2026-12-05-software-factory-design.md`)
+s'ajoutent à cet ordre ; leur place est à fixer avec Gabriel quand il le voudra.
 
 ## Où est le reste
 
-- Conception et décisions détaillées : `docs/plans/`.
+- Conception et décisions détaillées : `docs/plans/`. En cas d'écart sur un détail technique, le
+  plan prime sur ce document.
 - Règles de Gabriel et état d'avancement : le board (`chef-board list rules|notes|projects`).
 - Vision des liseuses : `reader-hub/docs/plans/ecosystem.md`, dans le dépôt reader-hub.
