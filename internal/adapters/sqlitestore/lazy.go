@@ -41,11 +41,11 @@ func (l *Lazy) Read(ctx context.Context) (board.Snapshot, error) {
 	return l.s.Read(ctx)
 }
 
-func (l *Lazy) Purge(ctx context.Context, before time.Time) (points, done int, err error) {
+func (l *Lazy) Purge(ctx context.Context, before time.Time) (points, done, items int, err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err := l.openLocked(ctx); err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	return l.s.Purge(ctx, before)
 }

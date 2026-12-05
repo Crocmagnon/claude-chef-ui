@@ -53,6 +53,13 @@ type Tx interface {
 	// AnyFriction : la collection des frictions a au moins une ligne.
 	AnyFriction() (bool, error)
 
+	// Une carte se lit et s'écrit avec ses PR : PutItem remplace aussi ses PR, DeleteItem les
+	// retire. ItemsOf rend les cartes d'un projet par rang croissant, tous états confondus.
+	Item(ID) (Item, bool, error)
+	PutItem(Item) error
+	DeleteItem(ID) (bool, error)
+	ItemsOf(project ID) ([]Item, error)
+
 	// Chef rend la valeur zéro tant que rien n'a été écrit.
 	Chef() (ChefMeta, error)
 	PutChef(ChefMeta) error

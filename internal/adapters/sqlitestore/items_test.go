@@ -1,0 +1,266 @@
+package sqlitestore
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
+)
+
+var itemAt = time.Date(2026, 12, 5, 10, 30, 15, 123456789, time.UTC)
+
+func someItems() []board.Item {
+	return []board.Item{
+		{ID: "vue-web-b", Project: "vue-web", Title: "Seconde", Text: "Plan : docs/plans/x.md\nsur deux lignes",
+			State: board.ItemBuild, Rank: 2, Assignee: "backlog-build", AssigneeID: "603deeb1",
+			PRs:       []string{"https://github.com/o/r/pull/9", "https://github.com/o/r/pull/2"},
+			Note:      "essaie sur la page Backlog",
+			CreatedAt: itemAt, StateAt: itemAt.Add(time.Minute), UpdatedAt: itemAt.Add(2 * time.Minute)},
+		{ID: "vue-web-a", Project: "vue-web", Title: "Première", State: board.ItemReady, Rank: 1,
+			CreatedAt: itemAt, StateAt: itemAt, UpdatedAt: itemAt},
+		{ID: "aaa", Project: "autre", Title: "D'un autre projet", State: board.ItemValidate, Rank: 1,
+			CreatedAt: itemAt, StateAt: itemAt, UpdatedAt: itemAt},
+	}
+}
+
+func TestRoundTripItemsAndSessionItem(t *testing.T) {
+	s := open(t, tempPath(t))
+	ctx := context.Background()
+	items := someItems()
+	line := board.SessionLine{Name: "backlog-build", SessionID: "603deeb1", Item: "vue-web-b", UpdatedAt: itemAt}
+	err := s.Update(ctx, func(tx board.Tx) error {
+		return errors.Join(tx.PutItem(items[0]), tx.PutItem(items[1]), tx.PutItem(items[2]), tx.PutSession(line))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := s.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Lues par projet, puis par rang ; les PR dans l'ordre d'ajout, pas celui des URL.
+	want := []board.Item{items[2], items[1], items[0]}
+	if !reflect.DeepEqual(snap.Items, want) {
+		t.Errorf("relu :\n%+v\nwant :\n%+v", snap.Items, want)
+	}
+	if len(snap.Sessions) != 1 || snap.Sessions[0].Item != "vue-web-b" {
+		t.Errorf("ligne : %+v", snap.Sessions)
+	}
+}
+
+func TestTxItemAndItemsOf(t *testing.T) {
+	s := open(t, tempPath(t))
+	ctx := context.Background()
+	items := someItems()
+	if err := s.Update(ctx, func(tx board.Tx) error {
+		return errors.Join(tx.PutItem(items[0]), tx.PutItem(items[1]), tx.PutItem(items[2]))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := s.Update(ctx, func(tx board.Tx) error {
+		got, found, err := tx.Item("vue-web-b")
+		if err != nil || !found || !reflect.DeepEqual(got, items[0]) {
+			return fmt.Errorf("Item : %+v, found=%v, %w", got, found, err)
+		}
+		if _, found, err := tx.Item("nope"); err != nil || found {
+			return fmt.Errorf("Item inconnu : found=%v, %w", found, err)
+		}
+		of, err := tx.ItemsOf("vue-web")
+		if want := []board.Item{items[1], items[0]}; err != nil || !reflect.DeepEqual(of, want) {
+			return fmt.Errorf("ItemsOf :\n%+v\nwant\n%+v, %w", of, want, err)
+		}
+		none, err := tx.ItemsOf("rien")
+		if err != nil || len(none) != 0 {
+			return fmt.Errorf("projet sans carte : %+v, %w", none, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPutItemReplacesPRsAndDeleteTakesThem(t *testing.T) {
+	s := open(t, tempPath(t))
+	ctx := context.Background()
+	it := someItems()[0]
+	prCount := func() (n int) {
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM item_prs`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	put := func(it board.Item) {
+		t.Helper()
+		if err := s.Update(ctx, func(tx board.Tx) error { return tx.PutItem(it) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(it)
+	it.PRs = []string{"https://github.com/o/r/pull/2"}
+	put(it)
+	if n := prCount(); n != 1 {
+		t.Errorf("PR après remplacement : %d, want 1", n)
+	}
+	it.PRs = nil
+	put(it)
+	if n := prCount(); n != 0 {
+		t.Errorf("PR après retrait : %d, want 0", n)
+	}
+	it.PRs = []string{"https://github.com/o/r/pull/3"}
+	put(it)
+	err := s.Update(ctx, func(tx board.Tx) error {
+		if found, err := tx.DeleteItem(it.ID); err != nil || !found {
+			return fmt.Errorf("suppression : found=%v, %w", found, err)
+		}
+		if found, err := tx.DeleteItem(it.ID); err != nil || found {
+			return fmt.Errorf("deuxième suppression : found=%v, %w", found, err)
+		}
+		if empty, err := tx.Empty(); err != nil || !empty {
+			return fmt.Errorf("après suppression : empty=%v, %w", empty, err)
+		}
+		return tx.PutItem(board.Item{ID: it.ID, Project: "p", Title: "Recréée", State: board.ItemValidate})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := s.Read(ctx)
+	if err != nil || len(snap.Items) != 1 || snap.Items[0].PRs != nil {
+		t.Errorf("carte recréée : %+v, %v (les PR de l'ancienne ne reviennent pas)", snap.Items, err)
+	}
+}
+
+func TestEmptyCountsItemsAndPRs(t *testing.T) {
+	s := open(t, tempPath(t))
+	err := s.Update(context.Background(), func(tx board.Tx) error {
+		if err := tx.PutItem(board.Item{ID: "i", Project: "p", Title: "Seule", State: board.ItemValidate}); err != nil {
+			return err
+		}
+		if empty, err := tx.Empty(); err != nil || empty {
+			return fmt.Errorf("une seule carte : empty=%v, %w", empty, err)
+		}
+		if _, err := tx.DeleteItem("i"); err != nil {
+			return err
+		}
+		// Une PR seule, comme en laisserait une base sans clés étrangères.
+		if _, err := tx.(txn).tx.Exec(`INSERT INTO item_prs (item_id, url, pos) VALUES ('i', 'https://x.test/1', 0)`); err != nil {
+			return err
+		}
+		if empty, err := tx.Empty(); err != nil || empty {
+			return fmt.Errorf("une seule PR : empty=%v, %w", empty, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Une base v5 remplie passe à la version de ce binaire sans rien perdre : elle gagne les cartes,
+// leurs PR et la colonne item des lignes de session, qui s'écrivent ensuite.
+func TestMigrateV5ToV6AddsItems(t *testing.T) {
+	path := tempPath(t)
+	want := v1Snapshot(t)
+	writeOldBase(t, path, 5, func(tx board.Tx) error { return putV1(tx, want) })
+	s := openMigrated(t, path, want)
+	ctx := context.Background()
+	line := want.Sessions[0]
+	line.Item = "vue-web-b"
+	it := someItems()[0]
+	err := s.Update(ctx, func(tx board.Tx) error { return errors.Join(tx.PutSession(line), tx.PutItem(it)) })
+	if err != nil {
+		t.Fatalf("écriture après migration : %v", err)
+	}
+	got, err := s.Read(ctx)
+	if err != nil || got.Sessions[0].Item != "vue-web-b" || !reflect.DeepEqual(got.Items, []board.Item{it}) {
+		t.Errorf("relu : %+v, %v", got.Items, err)
+	}
+}
+
+// Deux Store écrivent des cartes en même temps : un déplacement par l'un, un texte par l'autre,
+// sur la même carte, ne s'effacent pas ; deux créations de la même carte, une seule réussit.
+func TestConcurrentItemWrites(t *testing.T) {
+	path := tempPath(t)
+	stores := []*Store{open(t, path), open(t, path)}
+	ctx := context.Background()
+	now := func() time.Time { return itemAt }
+	svcs := []*board.Service{board.New(stores[0], now), board.New(stores[1], now)}
+	if err := svcs[0].SetProject(ctx, "p", board.ProjectPatch{Title: new(board.Title("P"))}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svcs[0].SetSession(ctx, "w", board.SessionPatch{SessionID: new(sessions.ShortID("aaaaaaaa"))}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svcs[0].AddItem(ctx, board.Chef, board.Item{ID: "p-a", Project: "p", Title: "A"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	creations := make(chan error, 40)
+	for i := range 20 {
+		for j := range svcs {
+			wg.Go(func() {
+				id := board.ID(fmt.Sprintf("p-c%d", i))
+				creations <- svcs[j].AddItem(ctx, board.Chef, board.Item{ID: id, Project: "p", Title: "Idée"})
+			})
+		}
+	}
+	wg.Wait()
+	close(creations)
+	created, exists := 0, 0
+	for err := range creations {
+		switch {
+		case err == nil:
+			created++
+		case errors.Is(err, board.ErrExists):
+			exists++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if created != 20 || exists != 20 {
+		t.Errorf("%d créées, %d refusées, want 20 et 20", created, exists)
+	}
+
+	if err := svcs[0].MoveItem(ctx, "p-a", board.ItemValidate, board.Gabriel, board.MoveOpts{}); err == nil {
+		t.Fatal("transition vide acceptée")
+	}
+	if err := svcs[0].MoveItem(ctx, "p-a", board.ItemReady, board.Gabriel, board.MoveOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	errs := make(chan error, 100)
+	for i := range 50 {
+		wg.Go(func() {
+			errs <- svcs[0].SetItem(ctx, "p-a", board.Chef, board.ItemPatch{Text: new(fmt.Sprintf("texte-%d", i))})
+		})
+		wg.Go(func() {
+			errs <- svcs[1].AddItemPR(ctx, "p-a", fmt.Sprintf("https://x.test/pr/%d", i), board.Chef)
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap, err := stores[0].Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a board.Item
+	for _, it := range snap.Items {
+		if it.ID == "p-a" {
+			a = it
+		}
+	}
+	if len(a.PRs) != 50 || a.Text == "" || a.State != board.ItemReady {
+		t.Errorf("écriture perdue : %d PR, texte %q, état %s", len(a.PRs), a.Text, a.State)
+	}
+}

@@ -90,7 +90,7 @@ func TestWatchSeesOtherConnection(t *testing.T) {
 	}
 	waitChanged(t, ch, "étape écrite par un autre Store")
 
-	_, done, err := watched.Purge(context.Background(), time.Now().AddDate(0, 0, -30))
+	_, done, _, err := watched.Purge(context.Background(), time.Now().AddDate(0, 0, -30))
 	if err != nil || done != 1 {
 		t.Fatal(errors.Join(err, fmt.Errorf("%d faits purgés, want 1", done)))
 	}
