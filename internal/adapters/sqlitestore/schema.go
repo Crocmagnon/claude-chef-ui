@@ -218,6 +218,19 @@ ALTER TABLE items ADD COLUMN status_by TEXT NOT NULL DEFAULT '';
 ALTER TABLE items ADD COLUMN waiting_at TEXT NOT NULL DEFAULT '';
 ALTER TABLE items ADD COLUMN read_at TEXT NOT NULL DEFAULT '';
 `,
+	// Le rattachement d'un point à une carte, et les réponses de Gabriel à un point (le point en
+	// porte la liste, par position ; les transmises d'abord).
+	`
+ALTER TABLE points ADD COLUMN item TEXT NOT NULL DEFAULT '';
+CREATE TABLE point_replies (
+	point_id TEXT NOT NULL,
+	pos INTEGER NOT NULL,
+	at TEXT NOT NULL,
+	text TEXT NOT NULL,
+	forwarded_at TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (point_id, pos)
+) STRICT;
+`,
 }
 
 // guards[v] vérifie, avant la migration qui mène à la version v, qu'elle ne perd rien.
@@ -349,21 +362,21 @@ type table[V any] struct {
 
 // tableNames : les tables du tableau, schema_version exclue.
 var tableNames = []string{"points", "sessions", "resources", "notes", "done", "rules", "projects",
-	"frictions", "items", "item_prs", "chef"}
+	"frictions", "items", "item_prs", "point_replies", "chef"}
 
 var pointsT = table[board.Point]{
 	name: "points",
 	cols: []string{"id", "author", "session", "session_id", "kind", "title", "context", `"where"`,
-		"priority", "open", "created_at", "closed_at", "outcome", "updated_at"},
+		"priority", "open", "created_at", "closed_at", "outcome", "updated_at", "item"},
 	order: "created_at, id",
 	values: func(p board.Point) []any {
 		return []any{p.ID, p.Author, p.Session, p.SessionID, p.Kind, p.Title, p.Context, p.Where,
-			p.Priority, p.Open, ts(p.CreatedAt), ts(p.ClosedAt), p.Outcome, ts(p.UpdatedAt)}
+			p.Priority, p.Open, ts(p.CreatedAt), ts(p.ClosedAt), p.Outcome, ts(p.UpdatedAt), p.Item}
 	},
 	scan: func(scan func(...any) error) (p board.Point, err error) {
 		err = scan(&p.ID, &p.Author, &p.Session, &p.SessionID, &p.Kind, &p.Title, &p.Context, &p.Where,
 			&p.Priority, &p.Open, textTime{&p.CreatedAt}, textTime{&p.ClosedAt}, &p.Outcome,
-			textTime{&p.UpdatedAt})
+			textTime{&p.UpdatedAt}, &p.Item)
 		return p, err
 	},
 }
@@ -500,6 +513,28 @@ var prsT = table[prRow]{
 	scan: func(scan func(...any) error) (p prRow, err error) {
 		err = scan(&p.item, &p.url, &p.pos)
 		return p, err
+	},
+}
+
+// replyRow est une réponse et le point qui la porte.
+type replyRow struct {
+	point board.ID
+	pos   int
+	board.Reply
+}
+
+// repliesT a une clé à deux colonnes (point_id, pos) : get et del n'y valent rien ; on ne la lit et
+// ne l'écrit que par point entier.
+var repliesT = table[replyRow]{
+	name:  "point_replies",
+	cols:  []string{"point_id", "pos", "at", "text", "forwarded_at"},
+	order: "point_id, pos",
+	values: func(r replyRow) []any {
+		return []any{r.point, r.pos, ts(r.At), r.Text, ts(r.ForwardedAt)}
+	},
+	scan: func(scan func(...any) error) (r replyRow, err error) {
+		err = scan(&r.point, &r.pos, textTime{&r.At}, &r.Text, textTime{&r.ForwardedAt})
+		return r, err
 	},
 }
 
