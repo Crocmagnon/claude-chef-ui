@@ -12,9 +12,9 @@
   de Paris, quel que soit le fuseau du navigateur, comme le reste de la page.
 - Le chiffre « N sessions » en tête du tableau compte les sessions non terminées, comme le bouton
   des sessions sur mobile : un chef arrêté n'y est plus compté.
-- La jauge du quota de la semaine est découpée en 7 jours : un repère par jour, un trait cerné pour
-  la part de la semaine déjà écoulée et « jour N/7 » à côté de la remise à zéro, pour voir si la
-  consommation prend sur les jours suivants.
+- La jauge du quota de la semaine est découpée en 7 jours : un repère par jour, une zone claire pour
+  la part permise jusqu'à la fin du jour en cours (derrière le remplissage) et « jour N/7 » à côté
+  de la remise à zéro ; quand la consommation dépasse cette part, seul le dépassement est orange.
 
 ## v0.5.0 - 2026-12-04
 
