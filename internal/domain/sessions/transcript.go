@@ -18,6 +18,7 @@ const (
 	KindReset     EventKind = "reset"
 	KindPeerIn    EventKind = "peer-in"  // message reçu d'une autre session
 	KindPeerOut   EventKind = "peer-out" // message envoyé par SendMessage
+	KindModel     EventKind = "model"    // modèle et effort actuels de la session
 )
 
 // ToolCall est un appel d'outil : Summary tient sur une ligne, Detail en donne l'entrée complète.
@@ -37,7 +38,9 @@ type Event struct {
 	Summary string
 	// peer-in : notes du harnais retirées de Text, telles qu'écrites.
 	Notes []string
-	Tools []ToolCall // tool : un par appel ; vide pour les autres (fin de tâche, sortie de !, contexte compacté)
+	// model : modèle et effort de la dernière réponse ; Effort vide si le transcript ne l'enregistre pas.
+	Model, Effort string
+	Tools         []ToolCall // tool : un par appel ; vide pour les autres (fin de tâche, sortie de !, contexte compacté)
 }
 
 type FollowOptions struct {
