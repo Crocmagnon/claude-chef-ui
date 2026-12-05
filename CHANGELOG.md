@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Les étapes de projet (`chef-board project step …`) et `project set --next` sont retirés au profit
+  des cartes du backlog (`chef-board item …`) : l'avancement d'un projet, « Ensuite : » et « En
+  cours : » de la page viennent de ses cartes, et `/api/board` n'envoie plus `steps` ni `next`. La
+  migration de schéma qui supprime `project_steps` et la colonne `next` refuse de s'appliquer tant
+  qu'il reste une étape : migre-les d'abord vers les cartes
+  (`docs/plans/2026-12-05-backlog-migration.sh`), la base n'est alors pas modifiée.
+
 ## v0.6.0 - 2026-12-05
 
 - Connexion par Authelia (OpenID Connect) : `-oidc-issuer`, `-oidc-client-id` et `-oidc-users`

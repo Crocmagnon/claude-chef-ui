@@ -65,8 +65,7 @@ func TestBoardJSON(t *testing.T) {
 		Done:      []board.DoneItem{{ID: "fait", Title: "Livré", Text: "v0.1", At: t0, UpdatedAt: t0}},
 		Rules:     []board.Rule{{ID: "regle", Title: "Squash", Text: "toujours", Given: "le 01/12", UpdatedAt: t0}},
 		Projects: []board.Project{
-			{ID: "vue-web", Title: "Vue web", Repo: "claude-chef-ui", Phase: "Phase 2", Next: "2.10b", UpdatedAt: t0,
-				Steps: []board.ProjectStep{{ID: "e1", Title: "La base", Done: true, Rank: 1}, {ID: "e3", Title: "La page", Rank: 3}}},
+			{ID: "vue-web", Title: "Vue web", Repo: "claude-chef-ui", Phase: "Phase 2", UpdatedAt: t0},
 			{ID: "debut", Title: "Pas commencé"},
 		},
 		Items: []board.Item{
@@ -108,10 +107,9 @@ func TestBoardJSON(t *testing.T) {
 		"done":      []any{map[string]any{"id": "fait", "title": "Livré", "text": "v0.1", "at": at, "updatedAt": at}},
 		"rules":     []any{map[string]any{"id": "regle", "title": "Squash", "text": "toujours", "given": "le 01/12", "updatedAt": at}},
 		"projects": []any{
-			map[string]any{"id": "vue-web", "title": "Vue web", "repo": "claude-chef-ui", "phase": "Phase 2", "next": "2.10b", "updatedAt": at,
-				"steps":    []any{map[string]any{"id": "e1", "title": "La base", "done": true}, map[string]any{"id": "e3", "title": "La page", "done": false}},
-				"progress": map[string]any{"done": 1.0, "total": 2.0}},
-			map[string]any{"id": "debut", "title": "Pas commencé", "steps": []any{}, "progress": map[string]any{"done": 0.0, "total": 2.0}},
+			map[string]any{"id": "vue-web", "title": "Vue web", "repo": "claude-chef-ui", "phase": "Phase 2", "updatedAt": at,
+				"progress": map[string]any{"done": 0.0, "total": 0.0}},
+			map[string]any{"id": "debut", "title": "Pas commencé", "progress": map[string]any{"done": 0.0, "total": 2.0}},
 		},
 		// Une carte écartée est cachée : le serveur ne l'envoie pas.
 		"items": []any{

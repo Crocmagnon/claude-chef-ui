@@ -92,15 +92,14 @@ go install ./cmd/chef-board
 chef-board point open w-sujet --as w --kind question --title "Une ligne" --context "Quelques lignes"
 chef-board point close w-sujet --as w --outcome "Ce qui a été répondu"
 chef-board session set w --state run --label "travaille" --now "Une phrase"
-chef-board project set vue-web --title "Vue web" --phase "Finitions de la page tableau" --next "Favicon"
-chef-board project step add vue-web e1 --title "Page de lecture des sessions" --done
-chef-board project step done vue-web e2
+chef-board project set vue-web --title "Vue web" --phase "Finitions de la page tableau"
+chef-board item add vue-web-favicon --project vue-web --title "Favicon" --as chef
 chef-board list points --open --json
 ```
 
 Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|priority|edit`,
 `session set|rm`, `resource set|rm`, `later add|edit|rm`, `note set|rm`, `done add`,
-`rule set|rm`, `project set|rm`, `project step add|set|done|undo|rm`, `friction add|rm|import`, `item add|set|move|pr add|rank|rm`, `chef set`, puis `list <collection>
+`rule set|rm`, `project set|rm`, `friction add|rm|import`, `item add|set|move|pr add|rank|rm`, `chef set`, puis `list <collection>
 [--open] [--today] [--json]`, `get <collection> <id> [--json]` et `import <export.json>`
 (`import -` lit l'export sur l'entrée standard). Les collections : `points`, `sessions`,
 `resources`, `later`, `notes`, `done`, `rules`, `projects`, `frictions`, `items`, `chef`.
@@ -112,15 +111,10 @@ Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|pr
   point pour une autre session, seulement avec `--as chef`.
 - `done add --at` prend une date RFC 3339 ou `AAAA-MM-JJ` (midi, heure de Paris) ; `list done
   --today` ne garde que le jour de Paris en cours.
-- `project set` crée (avec `--title`) ou fusionne un projet en cours : `--repo`, `--phase` et
-  `--next` (une ligne). Son avancement se calcule sur ses étapes : `project step add <projet>
-  <étape> --title … [--done]` en ajoute une à la fin (identifiant unique dans le projet, titre
-  d'une ligne), `project step set <projet> <étape> --title …` la renomme sans la déplacer ni la
-  cocher ou décocher, `project step done|undo <projet> <étape>` la coche ou la décoche sans la
-  déplacer, `project step rm <projet> <étape>` la retire ; `project rm` retire le projet et ses étapes.
-  `--progress`, `--done-text` et `--left` n'existent plus. `list projects` donne fait/total,
-  `get projects <id>` les étapes (✓ faite, ☐ à faire) ; dans le JSON, `steps` est la liste
-  `[{id, title, done}]` dans l'ordre, `[]` sans étape.
+- `project set` crée (avec `--title`) ou fusionne un projet en cours : `--repo` et `--phase`
+  (une ligne). Son avancement se calcule sur ses cartes (voir `item` plus bas) ; `project rm` le
+  retire s'il n'a plus de carte. `project step …`, `--next`, `--progress`, `--done-text` et `--left`
+  n'existent plus : la CLI renvoie à `chef-board item …`. `list projects` donne fait/total.
 - `friction add <id> --as <session> --text …` note une friction (une ligne), datée de maintenant
   ou de `--at` (comme `done add`) ; `friction rm <id>` la retire. Une friction ne se purge jamais ;
   `list frictions` les donne de la plus récente à la plus ancienne.
@@ -139,8 +133,8 @@ Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|pr
   marquer vue et la renvoyer sont à Gabriel, depuis la page : la CLI refuse `--as gabriel`. À
   l'assignation, la carte copie le `--session-id` de la ligne de session de l'assigné (elle doit
   exister, avec son id). `session set <nom> --item <carte>` dit la carte que la session travaille.
-  `list items [--project <projet>] [--state <état>]`. Un projet sans étape a pour avancement ses
-  cartes faites sur ses cartes (écartées exclues).
+  `list items [--project <projet>] [--state <état>]`. L'avancement d'un projet est ses cartes
+  faites sur ses cartes (écartées exclues).
 - La sortie texte donne une ligne par entrée, dates en heure de Paris ; la sortie JSON garde les
   noms de champs du tableau (`createdAt`, `sessionId`…), dates en RFC 3339 UTC, champs vides omis.
 - Toute erreur sort en code 1 avec un message qui dit quoi corriger.

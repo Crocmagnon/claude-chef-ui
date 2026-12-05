@@ -134,16 +134,16 @@ func TestListItemsFilters(t *testing.T) {
 	}
 }
 
-func TestListProjectsProgressFollowsStepsThenItems(t *testing.T) {
+func TestListProjectsProgressCountsItems(t *testing.T) {
 	b := itemBoard(t)
 	b.ok("item", "add", "p-a", "--project", "p", "--title", "A", "--as", "chef")
 	b.ok("item", "add", "p-b", "--project", "p", "--title", "B", "--as", "chef")
 	if out := b.ok("list", "projects"); !strings.Contains(out, "p · Projet · 0/2") {
-		t.Errorf("sur les cartes : %q", out)
+		t.Errorf("avant : %q", out)
 	}
-	b.ok("project", "step", "add", "p", "e1", "--title", "Étape", "--done")
-	if out := b.ok("list", "projects"); !strings.Contains(out, "p · Projet · 1/1") {
-		t.Errorf("sur les étapes : %q", out)
+	b.ok("import", writeExport(t, `{"items": [{"id": "p-c", "data": {"project": "p", "title": "C", "state": "done"}}]}`))
+	if out := b.ok("list", "projects"); !strings.Contains(out, "p · Projet · 1/3") {
+		t.Errorf("après : %q", out)
 	}
 }
 

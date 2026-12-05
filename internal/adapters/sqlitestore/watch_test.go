@@ -83,12 +83,12 @@ func TestWatchSeesOtherConnection(t *testing.T) {
 	waitChanged(t, ch, "écriture par un autre Store")
 
 	err = other.Update(context.Background(), func(tx board.Tx) error {
-		return tx.PutProject(board.Project{ID: "p", Title: "T", Steps: []board.ProjectStep{{ID: "e1", Title: "A", Rank: 1}}})
+		return tx.PutProject(board.Project{ID: "p", Title: "T"})
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitChanged(t, ch, "étape écrite par un autre Store")
+	waitChanged(t, ch, "projet écrit par un autre Store")
 
 	_, done, _, err := watched.Purge(context.Background(), time.Now().AddDate(0, 0, -30))
 	if err != nil || done != 1 {

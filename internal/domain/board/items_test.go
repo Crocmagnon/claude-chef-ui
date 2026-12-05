@@ -584,7 +584,7 @@ func TestSetSessionItem(t *testing.T) {
 	}
 }
 
-func TestProgressFollowsStepsThenItems(t *testing.T) {
+func TestProgressCountsItems(t *testing.T) {
 	ctx := context.Background()
 	f := newItems(t)
 	for st, n := range map[board.ItemState]int{validate: 1, ready: 1, build: 2, done: 3, dropped: 4} {
@@ -607,17 +607,7 @@ func TestProgressFollowsStepsThenItems(t *testing.T) {
 	}
 	s, p := snap()
 	if d, total := s.Progress(p); d != 3 || total != 7 {
-		t.Errorf("sans étape : %d/%d, want 3/7 (écartées exclues)", d, total)
-	}
-	if err := f.s.AddProjectStep(ctx, "p", board.ProjectStep{ID: "e1", Title: "Une étape", Done: true}); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.s.AddProjectStep(ctx, "p", board.ProjectStep{ID: "e2", Title: "Une autre"}); err != nil {
-		t.Fatal(err)
-	}
-	s, p = snap()
-	if d, total := s.Progress(p); d != 1 || total != 2 {
-		t.Errorf("avec étapes : %d/%d, want 1/2 (les cartes ne changent rien)", d, total)
+		t.Errorf("%d/%d, want 3/7 (écartées exclues)", d, total)
 	}
 	// Une carte d'un autre projet ne compte pas.
 	if err := f.s.SetProject(ctx, "q", board.ProjectPatch{Title: new(board.Title("Q"))}); err != nil {
