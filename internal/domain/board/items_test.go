@@ -159,8 +159,8 @@ func TestAddItem(t *testing.T) {
 		got.Text != "Le détail\nsur deux lignes" || got.Assignee != "" {
 		t.Errorf("carte créée : %+v", got)
 	}
-	if got := f.item("p-" + assignee); got.Rank != 3 {
-		t.Errorf("rang en fin de colonne : %d, want 3", got.Rank)
+	if a, g := f.item("p-"+assignee).Rank, f.item("p-"+gabriel).Rank; a != 1 || g != 3 {
+		t.Errorf("la dernière créée en haut de la colonne : rangs %d et %d, want 1 et 3", a, g)
 	}
 	for _, st := range []board.ItemState{ready, done, build, "inconnu"} {
 		err := f.s.AddItem(ctx, chef, board.Item{ID: "p-x", Project: "p", Title: "T", State: st})
@@ -199,6 +199,44 @@ func TestAddItemIgnoresWhatOnlyImportMayWrite(t *testing.T) {
 	got := f.item("p-a")
 	if got.Assignee != "" || got.PRs != nil || got.Note != "" || got.Rank != 1 {
 		t.Errorf("carte : %+v", got)
+	}
+}
+
+func TestAddItemGoesOnTopAndLeavesOtherColumnsAlone(t *testing.T) {
+	f := newItems(t)
+	ctx := context.Background()
+	if err := f.s.SetProject(ctx, "q", board.ProjectPatch{Title: new(board.Title("Autre"))}); err != nil {
+		t.Fatal(err)
+	}
+	f.put("v1", validate, func(i *board.Item) { i.Rank = 3 })
+	f.put("v2", validate, func(i *board.Item) { i.Rank = 7 })
+	f.put("r1", ready, func(i *board.Item) { i.Rank = 1 })
+	f.put("q1", validate, func(i *board.Item) { i.Project, i.Rank = "q", 1 })
+	f.c.now = t0.Add(time.Hour)
+	if err := f.s.AddItem(ctx, gabriel, board.Item{ID: "neuve", Project: "p", Title: "Neuve"}); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]int{"neuve": 1, "v1": 2, "v2": 3, "r1": 1, "q1": 1} {
+		if got := f.item(id).Rank; got != want {
+			t.Errorf("%s : rang %d, want %d", id, got, want)
+		}
+	}
+	t1 := t0.Add(time.Hour)
+	for id, want := range map[string]time.Time{"r1": t0, "q1": t0, "v1": t1, "v2": t1, "neuve": t1} {
+		if got := f.item(id).UpdatedAt; !got.Equal(want) {
+			t.Errorf("%s : UpdatedAt %v, want %v", id, got, want)
+		}
+	}
+	if n := f.item("neuve"); !n.CreatedAt.Equal(t1) || !n.StateAt.Equal(t1) {
+		t.Errorf("dates de la carte créée : %+v", n)
+	}
+	for _, refused := range []board.Item{{ID: "neuve", Project: "p", Title: "T"}, {ID: "x", Project: "nope", Title: "T"}} {
+		if err := f.s.AddItem(ctx, gabriel, refused); err == nil {
+			t.Fatalf("%s accepté", refused.ID)
+		}
+	}
+	if a, b := f.item("neuve").Rank, f.item("v1").Rank; a != 1 || b != 2 {
+		t.Errorf("colonne changée par un ajout refusé : rangs %d et %d", a, b)
 	}
 }
 

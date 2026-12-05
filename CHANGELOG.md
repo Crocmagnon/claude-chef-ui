@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Une nouvelle carte, créée depuis la page (« Nouvelle idée ») ou par `chef-board item add`, arrive
+  en haut de la colonne « À valider » de son projet, et non plus en bas.
 - Colonnes du kanban selon la largeur de la fenêtre : à partir de 1400 px, les quatre sur une
   rangée dans l'ordre du flux (À valider, Prêt, En cours, À tester) ; de 900 à 1399 px, deux par
   rangée, À valider | À tester puis Prêt | En cours ; en dessous, empilées (À valider, À tester,

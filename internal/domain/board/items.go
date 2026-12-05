@@ -175,8 +175,8 @@ func nextRank(items []Item, state ItemState) int {
 	return r + 1
 }
 
-// AddItem crée une carte « à valider » au nom de as : le chef, une session ou Gabriel (depuis la
-// page) proposent. Seul l'import crée une carte dans un autre état.
+// AddItem crée une carte « à valider », en haut de sa colonne, au nom de as : le chef, une session
+// ou Gabriel (depuis la page) proposent. Seul l'import crée une carte dans un autre état.
 func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
 	if it.State == "" {
 		it.State = ItemValidate
@@ -200,12 +200,7 @@ func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
 		} else if found {
 			return fmt.Errorf("carte %s : %w", it.ID, ErrExists)
 		}
-		siblings, err := tx.ItemsOf(it.Project)
-		if err != nil {
-			return err
-		}
-		it.Rank = nextRank(siblings, ItemValidate)
-		return tx.PutItem(it)
+		return placeAt(tx, it, 1, now)
 	})
 }
 
@@ -354,38 +349,43 @@ func (s *Service) RankItem(ctx context.Context, id ID, as string, pos int) error
 		if it.State == ItemDropped {
 			return fmt.Errorf("carte %s : écartée, plus rien ne la change (recrée-la) : %w", id, ErrTransition)
 		}
-		all, err := tx.ItemsOf(it.Project)
-		if err != nil {
+		return placeAt(tx, it, pos, s.nowUTC())
+	})
+}
+
+// placeAt met it à la position pos (de 1) de sa colonne (projet et état), renumérote la colonne de
+// 1 à n et écrit les cartes dont le rang change ; une carte nouvelle arrive avec le rang 0.
+func placeAt(tx Tx, it Item, pos int, now time.Time) error {
+	all, err := tx.ItemsOf(it.Project)
+	if err != nil {
+		return err
+	}
+	var column []Item
+	for _, o := range all {
+		if o.State == it.State && o.ID != it.ID {
+			column = append(column, o)
+		}
+	}
+	slices.SortStableFunc(column, func(a, b Item) int {
+		if c := a.Rank - b.Rank; c != 0 {
+			return c
+		}
+		if c := a.CreatedAt.Compare(b.CreatedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(string(a.ID), string(b.ID))
+	})
+	column = slices.Insert(column, min(pos-1, len(column)), it)
+	for i, o := range column {
+		if o.Rank == i+1 {
+			continue
+		}
+		o.Rank, o.UpdatedAt = i+1, now
+		if err := tx.PutItem(o); err != nil {
 			return err
 		}
-		var column []Item
-		for _, o := range all {
-			if o.State == it.State && o.ID != id {
-				column = append(column, o)
-			}
-		}
-		slices.SortStableFunc(column, func(a, b Item) int {
-			if c := a.Rank - b.Rank; c != 0 {
-				return c
-			}
-			if c := a.CreatedAt.Compare(b.CreatedAt); c != 0 {
-				return c
-			}
-			return strings.Compare(string(a.ID), string(b.ID))
-		})
-		column = slices.Insert(column, min(pos-1, len(column)), it)
-		now := s.nowUTC()
-		for i, o := range column {
-			if o.Rank == i+1 {
-				continue
-			}
-			o.Rank, o.UpdatedAt = i+1, now
-			if err := tx.PutItem(o); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // RemoveItem retire la carte et ses PR : réservé au chef.
