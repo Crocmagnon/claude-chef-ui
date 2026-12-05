@@ -2147,10 +2147,12 @@ test("backlog : le fragment #backlog montre la vue, le bouton du menu la désign
   assert.equal(q.byId["board-view"].hidden, false);
 });
 
-test("backlog : le badge et l'en-tête du tableau comptent « à valider » et « à tester », pas les autres états", () => {
+test("backlog : le badge ne compte que « à tester » ; l'en-tête du tableau compte aussi « à valider », pas les autres états", () => {
   const p = backlogPage([item("a", "validate"), item("b", "validate", { rank: 2 }), item("c", "trial"), item("d", "build")], {}, "");
-  assert.equal(p.byId["backlog-badge"].textContent, "3");
+  assert.equal(p.byId["backlog-badge"].textContent, "1");
   assert.equal(p.byId["backlog-badge"].hidden, false);
+  // Les « à valider » peuvent être nombreux : seuls, ils ne font pas de pastille.
+  assert.equal(backlogPage([item("a", "validate"), item("b", "validate", { rank: 2 })], {}, "").byId["backlog-badge"].hidden, true);
   assert.match(p.byId["board-figs"].textContent, /^2 à valider1 à tester/);
   // Le compte des points reste celui de l'en-tête.
   assert.equal(p.byId["board-title"].textContent, "2 points t'attendent");

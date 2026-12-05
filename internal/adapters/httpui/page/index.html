@@ -1782,9 +1782,9 @@ function restoreKanbanScroll() {
 function renderBacklog() {
   const all = board ? board.items || [] : [];
   const mine = mineOf(all);
-  const n = mine.validate + mine.trial;
-  $("backlog-badge").textContent = String(n);
-  $("backlog-badge").hidden = n === 0;
+  // Seul ce qui attend Gabriel en propre : les « à valider », nombreux, ne comptent pas.
+  $("backlog-badge").textContent = String(mine.trial);
+  $("backlog-badge").hidden = mine.trial === 0;
   if (!board) return;
 
   const known = new Map(board.projects.map((p) => [p.id, p.title || p.id]));
