@@ -36,7 +36,8 @@ class Node {
   hasChildNodes() { return this.children.length > 0; }
   get lastChild() { return this.children.at(-1); }
   remove() { for (const n of all) n.children = n.children.filter((c) => c !== this); }
-  focus() { doc.activeElement = this; }
+  // Comme un navigateur, un élément désactivé ne prend pas le focus.
+  focus() { if (!this.disabled) doc.activeElement = this; }
   setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
 }
 let all;
@@ -2533,6 +2534,92 @@ test("backlog : une double Entrée n'envoie qu'une fois, sur la note comme sur l
   await p.tick();
   await p.tick();
   assert.deepEqual(plain(p.posts.map((x) => x.url)), ["/api/board/items/t/move", "/api/board/items"]);
+});
+
+test("backlog : Nouveau projet crée un projet et l'affiche quand le tableau l'apporte", async () => {
+  const p = backlogPage([item("v", "validate")]);
+  const form = () => descendants(p.byId["backlog-body"], "k-newproj")[0];
+  const field = (cls) => descendants(form(), cls)[0];
+  const type = (cls, v) => { field(cls).value = v; field(cls).listeners.input(); };
+  assert.equal(form(), undefined);
+  await click(p, p.byId["backlog-new-project"]);
+  assert.deepEqual(texts(descendants(form(), "k-act")), ["Créer", "Annuler"]);
+  // Sans identifiant ni titre, rien ne part.
+  await click(p, descendants(form(), "k-act")[0]);
+  assert.equal(p.posts.length, 0);
+  assert.deepEqual(texts(descendants(form(), "k-error")), ["Il faut un identifiant et un titre."]);
+  type("k-np-id", " liseuses ");
+  type("k-np-title", "Liseuses");
+  p.replies.push({ status: 409, body: JSON.stringify({ error: "projet liseuses : existe déjà" }) });
+  await click(p, descendants(form(), "k-act")[0]);
+  assert.deepEqual(plain([p.posts.at(-1).url, p.posts.at(-1).body]), ["/api/board/projects", { id: "liseuses", title: "Liseuses" }]);
+  assert.deepEqual(texts(descendants(form(), "k-error")), ["projet liseuses : existe déjà"]);
+  assert.equal(field("k-np-title").value, "Liseuses");
+  type("k-np-repo", "Crocmagnon/reader-hub");
+  field("k-np-title").listeners.keydown({ key: "Enter" });
+  await p.tick(); await p.tick();
+  assert.deepEqual(plain(p.posts.at(-1).body), { id: "liseuses", title: "Liseuses", repo: "Crocmagnon/reader-hub" });
+  assert.equal(form(), undefined);
+  // Le projet est choisi en haut dès que le tableau l'apporte.
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "liseuses", title: "Liseuses" }], items: [item("v", "validate")] }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(p.byId["backlog-project"].value, "liseuses");
+  // Annuler referme sans rien envoyer.
+  await click(p, p.byId["backlog-new-project"]);
+  type("k-np-id", "x");
+  await click(p, descendants(form(), "k-act")[1]);
+  assert.equal(form(), undefined);
+  assert.equal(p.posts.length, 2);
+});
+
+test("backlog : Nouveau projet au clavier, pendant l'envoi et sans aucune carte", async () => {
+  const p = backlogPage([]);
+  const btn = p.byId["backlog-new-project"];
+  const form = () => descendants(p.byId["backlog-body"], "k-newproj")[0];
+  const field = (cls) => descendants(form(), cls)[0];
+  const type = (cls, v) => { field(cls).value = v; field(cls).listeners.input(); };
+  // Des projets, aucune carte : le kanban vide et « Nouvelle idée » restent là.
+  assert.equal(descendants(p.byId["backlog-body"], "k-idea").length, 1);
+  assert.equal(btn.attrs["aria-expanded"], "false");
+  await click(p, btn);
+  assert.equal(btn.attrs["aria-expanded"], "true");
+  assert.equal(p.doc.activeElement, field("k-np-id"));
+  // Le flux reconstruit le kanban : la saisie et le focus restent.
+  type("k-np-title", "Lis");
+  field("k-np-title").focus();
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("v", "validate")] }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(field("k-np-title").value, "Lis");
+  assert.equal(p.doc.activeElement, field("k-np-title"));
+  // Échap referme, vide, et rend le focus au bouton.
+  field("k-np-title").listeners.keydown({ key: "Escape" });
+  assert.equal(form(), undefined);
+  assert.equal(p.doc.activeElement, btn);
+  await click(p, btn);
+  assert.equal(field("k-np-title").value, "");
+  // Pendant l'envoi, ni le bouton ni Échap ne referment le formulaire : le refus s'y affiche.
+  type("k-np-id", "web");
+  type("k-np-title", "Encore");
+  p.replies.push({ status: 409, body: JSON.stringify({ error: "projet web : existe déjà" }) });
+  descendants(form(), "k-act")[0].listeners.click();
+  assert.equal(btn.disabled, true);
+  field("k-np-title").listeners.keydown({ key: "Escape" });
+  assert.ok(form(), "Échap pendant l'envoi");
+  await p.tick(); await p.tick();
+  assert.equal(btn.disabled, false);
+  assert.deepEqual(texts(descendants(form(), "k-error")), ["projet web : existe déjà"]);
+  // Créé : le focus revient au bouton. Puis Gabriel choisit un autre projet avant que le tableau
+  // n'apporte le nouveau : son choix tient.
+  type("k-np-id", "lis");
+  field("k-np-id").focus();
+  await click(p, descendants(form(), "k-act")[0]);
+  assert.equal(form(), undefined);
+  assert.equal(p.doc.activeElement, btn);
+  p.byId["backlog-project"].value = "web";
+  p.byId["backlog-project"].listeners.change();
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "lis", title: "Lis" }], items: [] }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(p.byId["backlog-project"].value, "web");
 });
 
 test("backlog : Nouvelle idée crée une carte à valider dans le projet choisi", async () => {

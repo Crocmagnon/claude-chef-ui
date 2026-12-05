@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Bouton « Nouveau projet » dans la vue Backlog : identifiant et titre, dépôt facultatif. Le projet
+  créé est choisi en haut ; un identifiant déjà pris est refusé, sans écraser le projet existant.
+  Nouvelle route `POST /api/board/projects`.
 - Une nouvelle carte, créée depuis la page (« Nouvelle idée ») ou par `chef-board item add`, arrive
   en haut de la colonne « À valider » de son projet, et non plus en bas.
 - Colonnes du kanban selon la largeur de la fenêtre : à partir de 1400 px, les quatre sur une
