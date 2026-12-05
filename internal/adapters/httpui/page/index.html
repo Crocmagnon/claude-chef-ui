@@ -1809,7 +1809,24 @@ function alignments(sep, n) {
   return c.map((x) => (x.startsWith(":") ? (x.endsWith(":") ? "center" : "left") : x.endsWith(":") ? "right" : ""));
 }
 
-const tableAt = (lines, i) => PIPE.test(lines[i]) && i + 1 < lines.length && alignments(lines[i + 1], cells(lines[i]).length);
+// Plafonds des tableaux d'un message : chaque ligne est complétée jusqu'au nombre de colonnes,
+// donc quelques Kio de « | » feraient des millions de cellules. Au-delà, le reste s'affiche en texte.
+const MAX_TABLE_COLS = 64;
+const MAX_TABLE_CELLS = 5000;
+
+// tableAt rend les alignements d'un tableau qui commence en i, si son en-tête et une première ligne
+// tiennent dans budget cellules, sinon null.
+const tableAt = (lines, i, budget) => {
+  if (!PIPE.test(lines[i]) || i + 1 >= lines.length) return null;
+  const n = cells(lines[i]).length;
+  return n <= MAX_TABLE_COLS && 2 * n <= budget ? alignments(lines[i + 1], n) : null;
+};
+
+function trimEmptyTail(row) {
+  let n = row.length;
+  while (n > 1 && row[n - 1] === "") n--;
+  return row.slice(0, n);
+}
 
 function renderTable(head, aligns, rows) {
   const wrap = el("div", "table-wrap");
@@ -1819,7 +1836,13 @@ function renderTable(head, aligns, rows) {
     aligns.forEach((a, k) => {
       const c = el(tag);
       if (a) c.style.textAlign = a;
-      inline(c, row[k] || "");
+      // Les cellules en trop vont dans la dernière plutôt que d'être perdues (sauf les vides de fin),
+      // chacune rendue à part : un ** ouvert dans l'une ne se ferme pas dans la suivante.
+      const parts = k === aligns.length - 1 && row.length > aligns.length ? trimEmptyTail(row.slice(k)) : [row[k] || ""];
+      parts.forEach((part, j) => {
+        if (j > 0) c.append(document.createTextNode(" | "));
+        inline(c, part);
+      });
       tr.append(c);
     });
     parent.append(tr);
@@ -2004,6 +2027,8 @@ function renderMarkdown(text) {
   let i = 0;
   // Après une liste, une ligne indentée continue souvent un élément : elle n'ouvre plus de code.
   let afterList = false;
+  // Cellules encore permises pour les tableaux du message (MAX_TABLE_CELLS).
+  let budget = MAX_TABLE_CELLS;
   while (i < lines.length) {
     const line = lines[i];
     if (line.trim() === "") {
@@ -2076,15 +2101,17 @@ function renderMarkdown(text) {
         inline(top.item, m[3]);
       }
       afterList = true;
-    } else if (tableAt(lines, i)) {
+    } else if (tableAt(lines, i, budget)) {
       const head = cells(line);
       const aligns = alignments(lines[i + 1], head.length);
       const rows = [];
-      for (i += 2; i < lines.length && PIPE.test(lines[i]) && !isBlockStart(lines[i]); i++) rows.push(cells(lines[i]));
+      const maxRows = Math.floor(budget / head.length) - 1;
+      for (i += 2; i < lines.length && rows.length < maxRows && PIPE.test(lines[i]) && !isBlockStart(lines[i]); i++) rows.push(cells(lines[i]));
+      budget -= (rows.length + 1) * head.length;
       out.append(renderTable(head, aligns, rows));
     } else {
       const para = [];
-      for (; i < lines.length && lines[i].trim() !== "" && (para.length === 0 || !(isBlockStart(lines[i]) || tableAt(lines, i))); i++) para.push(lines[i]);
+      for (; i < lines.length && lines[i].trim() !== "" && (para.length === 0 || !(isBlockStart(lines[i]) || tableAt(lines, i, budget))); i++) para.push(lines[i]);
       out.append(paragraph(para));
     }
   }
