@@ -1771,6 +1771,14 @@ function kanbanColumn(state, label, list, grouped) {
   return col;
 }
 
+// Le kanban défile : reconstruit, ou démasqué après la vue Tableau, il reprend où Gabriel en était.
+// La position se retient au défilement, car un kanban caché rend scrollLeft = 0 et ignore qu'on
+// l'écrive : il faut la remettre quand la vue redevient visible.
+function restoreKanbanScroll() {
+  const kanban = $("backlog-body").children[0];
+  if (kanban && kanban.className === "kanban") kanban.scrollLeft = kanbanScroll;
+}
+
 function renderBacklog() {
   const all = board ? board.items || [] : [];
   const mine = mineOf(all);
@@ -1810,11 +1818,9 @@ function renderBacklog() {
     body.append(kanbanColumn(state, label, list, !backlogProject));
   }
   $("backlog-body").replaceChildren(all.length ? body : el("p", "placeholder", "Aucune carte pour l'instant."));
-  // Le kanban défile : reconstruit, il reprend où Gabriel en était. La position se retient au
-  // défilement, car le kanban caché (vue Tableau) rend scrollLeft = 0.
   if (all.length) {
-    body.scrollLeft = kanbanScroll;
     body.addEventListener("scroll", () => { kanbanScroll = body.scrollLeft; });
+    restoreKanbanScroll();
   }
 }
 
@@ -2697,6 +2703,7 @@ function select() {
   $("session-view").hidden = !selected;
   $("nav-board").setAttribute("aria-current", String(!selected && !backlog));
   $("nav-backlog").setAttribute("aria-current", String(backlog));
+  if (backlog) restoreKanbanScroll();
   renderList();
   if (selected && narrow()) fold(true);
   if (selected && !SESSION_ID.test(selected)) {

@@ -2067,19 +2067,37 @@ test("backlog : le projet d'une carte inconnu du tableau entre dans le sélecteu
   assert.deepEqual(titlesIn(columns(p)[1]), ["Carte b"]);
 });
 
-test("backlog : un nouveau tableau garde le défilement du kanban et le détail ouvert d'une carte", () => {
+test("backlog : le kanban garde son défilement d'un tableau au suivant et après un aller-retour par la vue Tableau", () => {
   const p = backlogPage([item("a", "ready", { text: "le texte" })]);
-  const kanban = descendants(p.byId["backlog-body"], "kanban")[0];
-  kanban.scrollLeft = 340;
-  kanban.listeners.scroll();
-  // Caché par la vue Tableau, le kanban rend 0 sans qu'on ait défilé.
-  kanban.scrollLeft = 0;
+  const kanban = () => descendants(p.byId["backlog-body"], "kanban")[0];
+  const go = (hash) => { p.get("location").hash = hash; p.get("select")(); };
+  kanban().scrollLeft = 340;
+  kanban().listeners.scroll();
+  // Caché, un kanban rend 0 et ignore l'écriture ; le navigateur ne le remet pas de lui-même.
+  go("#tableau");
+  kanban().scrollLeft = 0;
+  go("#backlog");
+  assert.equal(kanban().scrollLeft, 340);
+  // Un tableau reçu pendant que la vue est cachée : le nouveau kanban, caché, ignore l'écriture.
+  go("#tableau");
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("a", "ready", { text: "le texte" }), item("c", "validate")], readAt: "2026-12-05T12:02:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  kanban().scrollLeft = 0;
+  go("#backlog");
+  assert.equal(kanban().scrollLeft, 340);
+  // Et un tableau reçu vue visible ne ramène pas à gauche.
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("a", "ready", { text: "le texte" })], readAt: "2026-12-05T12:03:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(kanban().scrollLeft, 340);
+});
+
+test("backlog : le détail ouvert d'une carte se garde d'un tableau au suivant", () => {
+  const p = backlogPage([item("a", "ready", { text: "le texte" })]);
   const details = descendants(p.byId["backlog-body"], "kcard")[0].children.find((c) => c.tagName === "details");
   details.open = true;
   details.listeners.toggle();
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("a", "ready", { text: "le texte" }), item("b", "validate")], readAt: "2026-12-05T12:01:00Z" }) });
   p.get("renderBoard")(NOW5);
-  assert.equal(descendants(p.byId["backlog-body"], "kanban")[0].scrollLeft, 340);
   const again = descendants(columns(p)[1], "kcard")[0].children.find((c) => c.tagName === "details");
   assert.equal(again.open, true);
 });
