@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.7.0 - 2026-12-05
 
 - Kanban sur téléphone (moins de 900 px) : les colonnes empilées suivent l'ordre du flux, À valider,
   Prêt, En cours, À tester, au lieu de mettre À tester en 2e. Les dispositions à 2 et 4 colonnes
