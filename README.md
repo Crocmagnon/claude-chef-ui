@@ -17,6 +17,22 @@ CLAUDE_CHEF_UI_HASH='$2a$14$…' ./claude-chef-ui -listen 192.168.1.5:8743
 ```
 
 - `-listen` : adresse TCP (défaut `127.0.0.1:8743` ; au bureau, l'adresse du port NATé).
+  Répétable : une écoute TLS par adresse, avec le même certificat (au bureau, l'adresse NATée et
+  `127.0.0.1:21761` pour le tunnel SSH).
+- Connexion par Authelia (OpenID Connect), en client public (PKCE, sans secret) :
+  `-oidc-issuer https://auth.example` (vide : mot de passe seul), `-oidc-client-id <client>` et
+  `-oidc-users <nom,nom>` (le `preferred_username` admis) vont ensemble, et refusent `-socket`. La
+  `redirect_uri` à déclarer chez Authelia est `https://<hôte et port d'accès>/auth/callback`, une
+  par adresse d'accès (`https://localhost:8743/auth/callback`, le nom `ts.net`, …). La session
+  dure 30 jours glissants (90 au plus) ; la clé qui la signe est dans
+  `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/session-signing.key` (0600, créée au premier
+  démarrage ; la supprimer et redémarrer coupe toutes les sessions). Authelia injoignable n'empêche
+  pas de démarrer : la découverte est retentée au plus une fois par minute.
+- Lien de secours **`/auth/basic`** (`https://localhost:8743/auth/basic`) : avec OIDC, le mot de
+  passe seul n'ouvre une session que depuis la machine du serveur (adresse de bouclage, hôte
+  `localhost`, sans `X-Forwarded-For` ni `Tailscale-User-*`), donc aussi par un tunnel SSH. Par le
+  tailnet ou le bureau, seule la voie Authelia est ouverte : Authelia en panne, il ne reste que
+  la machine même ou un tunnel.
 - `CLAUDE_CHEF_UI_HASH` : hash bcrypt du mot de passe, obligatoire (le serveur refuse de démarrer
   sans). L'utilisateur est `gabriel`. Un hash, mot de passe demandé au clavier (jamais sur la ligne de commande) :
   `htpasswd -nBC 14 x` ou `caddy hash-password` (la partie après `x:` pour `htpasswd`). Le serveur

@@ -515,6 +515,35 @@ le `bind` et l'adresse de site du Caddyfile changés pour l'hôte ou l'IP du por
 de la requête dans l'adresse de site, Caddy répond un 200 vide, et `tls internal` n'émet de
 certificat que pour les noms de l'adresse de site). Ce montage n'a pas été essayé au travail.
 
+#### Connexion par Authelia (OIDC)
+
+Optionnelle ; sans `-oidc-issuer`, la forme ci-dessus ne change pas (plan
+`docs/plans/2026-12-05-authelia-oidc.md`).
+
+- Options : `-oidc-issuer https://auth.srv-1.augendre.info`, `-oidc-client-id claude-chef-ui-<machine>`,
+  `-oidc-users gaugendre` (les trois ensemble, sans `-socket`). `CLAUDE_CHEF_UI_HASH` reste
+  obligatoire : c'est le repli.
+- Authelia : un client **public** par machine (`public`, `token_endpoint_auth_method = "none"`,
+  PKCE S256, scopes `openid profile`), dont les `redirect_uris` sont
+  `https://<hôte:port>/auth/callback` pour chaque adresse d'accès, à l'identique (par exemple
+  `https://localhost:8743/auth/callback` et `https://<machine>.<tailnet>.ts.net/auth/callback`).
+  Au bureau : `https://sdev.g4b.ovh:21761/auth/callback` et
+  `https://localhost:21761/auth/callback` (tunnel). Les clients sont déclarés dans nixos-config.
+- Clé de signature des sessions : `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/session-signing.key`
+  (0600, créée au premier démarrage). La supprimer puis redémarrer coupe toutes les sessions
+  (téléphone perdu).
+- Bureau : le certificat doit porter le nom d'accès, d'où `-tls-name sdev.g4b.ovh` (l'hôte de
+  `-listen <adresse NATée>:21761` ne le donne pas). Ajoute un second `-listen 127.0.0.1:21761` et
+  ouvre, depuis le poste, `ssh -L 21761:127.0.0.1:21761 <serveur>` : par ce tunnel l'hôte est
+  `localhost:21761`, la connexion Authelia et le repli par mot de passe y marchent, ce que l'adresse
+  NATée n'offre pas (mot de passe seul refusé hors de la machine). Un second `-listen` change les
+  noms du certificat : une nouvelle exception à accepter.
+- Repli : `https://localhost:8743/auth/basic` (ou le port du tunnel) ouvre une session par mot de
+  passe, depuis la machine du serveur seulement. Pas depuis le téléphone ni par `ts.net`.
+- Journal : `auth login start` (hôte, `redirect_uri`), `auth login ok`, `auth login refused` avec
+  sa raison, `auth session invalid` avec sa raison (`journalctl --user -u claude-chef-ui`).
+  Rien de cela n'a été essayé contre le vrai Authelia.
+
 ### Changer le mot de passe
 
 Le hash vit dans `~/.config/claude-chef-ui/` de chaque machine. Sur les machines perso, il vient
