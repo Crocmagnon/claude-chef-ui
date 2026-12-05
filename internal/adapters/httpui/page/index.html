@@ -42,6 +42,7 @@
   --err: #b42318;
   /* Part permise de la semaine : en clair, la piste grise demande plus de contraste. */
   --allowed: color-mix(in srgb, var(--run) 38%, transparent);
+  --track: var(--line);
   /* Codelia est une police sous licence installée localement : nommée seulement, jamais fournie. */
   --mono: "Codelia", monospace;
   --sans: "Inter", system-ui, sans-serif;
@@ -70,6 +71,8 @@
     --idle: #9a9ea6;
     --err: #ff8a80;
     --allowed: color-mix(in srgb, var(--run) 28%, transparent);
+    /* Piste des jauges : à 9 %, les repères de jour (couleur du fond) s'y voyaient à peine. */
+    --track: rgb(255 255 255 / .16);
   }
 }
 
@@ -268,7 +271,7 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
 .quota { margin: 0 0 .55rem; }
 .quota-head { display: flex; justify-content: space-between; gap: .5rem; font-size: 12.5px; color: var(--muted); }
 .quota-head .pct { font-weight: 600; font-variant-numeric: tabular-nums; }
-.bar { position: relative; height: 6px; margin: .25rem 0; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bar { position: relative; height: 6px; margin: .25rem 0; border-radius: 3px; background: var(--track); overflow: hidden; }
 /* Semaine : la part permise (jusqu'à la fin du jour en cours) en zone claire derrière le
    remplissage, un repère par jour par-dessus ; en avance, le dépassement est orange (style posé
    par quota). */
