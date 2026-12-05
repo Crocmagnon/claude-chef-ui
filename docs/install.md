@@ -392,10 +392,11 @@ l'étape 1 reste jusqu'à ce que tu aies relu la page.
 
 ## Serveur et accès
 
-> Cette section est la seule qui dépend du montage réseau. Deux formes : la forme actuelle
-> (Caddy, `v0.5.2`) et la forme sans Caddy, annoncée par la PR `sans-caddy` (voir la note).
+> Cette section est la seule qui dépend du montage réseau. Deux formes : la forme Caddy
+> (`v0.5.2`, la dernière version publiée) et la forme sans Caddy, fusionnée dans `main` (#86) mais
+> pas encore dans une version.
 
-### Forme actuelle (`v0.5.2`) : Caddy devant un socket Unix
+### Forme Caddy (`v0.5.2`) : Caddy devant un socket Unix
 
 `claude-chef-ui` n'écoute que sur un socket Unix (`-socket`, dossier parent en `0700`, socket en
 `0600`) ; Caddy porte TLS (`tls internal`) et le mot de passe.
@@ -416,28 +417,40 @@ l'étape 1 reste jusqu'à ce que tu aies relu la page.
 - Sans session ouverte, les unités utilisateur s'arrêtent : sur un serveur, `sudo loginctl
   enable-linger $USER` (une fois ; desktop perso : `Linger=no`, inutile).
 
-### Forme sans Caddy (annoncée, pas encore dans `main`)
+### Forme sans Caddy (dans `main`, pas encore publiée)
 
-D'après le message de la session `sans-caddy` du 05/12 (PR code en cours ; PR dotfiles ensuite ;
-**à revérifier contre le README et le CHANGELOG de la version qui la porte avant de l'utiliser**) :
+Source : README et CHANGELOG (« Unreleased ») de `main` après #86. La dernière version publiée,
+`v0.5.2`, **n'a pas** cette forme : installe un tag plus récent dès qu'il existe (le CHANGELOG
+donne son numéro), ou, en attendant, `@main` à la place de `@$v` à l'étape 2 (reproductible
+seulement jusqu'au prochain commit). Les dotfiles du desktop perso restent sur la forme Caddy tant
+que leur PR n'est pas fusionnée.
 
-- Un seul binaire : `claude-chef-ui -listen <adresse>` (défaut `127.0.0.1:8743` ; au travail,
-  l'adresse du port NATé). `-socket` disparaît après une version de transition.
-- TLS auto-signé créé au premier démarrage dans `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/tls/`
-  (`cert.pem`, `key.pem`) ; HTTP/2 ; exception à accepter une fois dans le navigateur.
-- Mot de passe : variable d'environnement `CLAUDE_CHEF_UI_HASH`, hash bcrypt brut (`$2a$…`),
-  utilisateur `gabriel`. Sans hash valide, le serveur refuse de démarrer.
-- Limite d'essais : 10 échecs par minute, globale (`-max-auth-failures`).
+- Un seul binaire : `claude-chef-ui -listen <adresse>` (défaut `127.0.0.1:8743`). `-socket` (sans
+  TLS ni mot de passe, derrière un proxy) reste accepté une version de plus, déprécié, et ne se
+  combine pas avec `-listen`.
+- TLS auto-signé, créé au premier démarrage dans
+  `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/tls/` (`cert.pem`, `key.pem`, dossier `0700`).
+  Noms du certificat : `localhost`, `127.0.0.1`, `::1`, le nom de la machine et l'hôte de
+  `-listen`. Réutilisé d'un démarrage à l'autre, refait s'il manque, si les noms changent ou à
+  30 jours de l'expiration (825 jours de validité) : le navigateur redemande alors une exception.
+- Mot de passe : variable d'environnement `CLAUDE_CHEF_UI_HASH`, hash bcrypt de 60 caractères et de
+  coût au moins 10, obligatoire (le serveur refuse de démarrer sans) ; utilisateur `gabriel`. Pour
+  le produire sans mot de passe sur la ligne de commande : `htpasswd -nBC 14 x` (garder ce qui suit
+  `x:`) ou `caddy hash-password`.
+- Limite d'essais : `-max-auth-failures` mots de passe refusés par minute (global, défaut 10), puis
+  429 avec `Retry-After`. Elle est globale, pas par adresse : derrière `tailscale serve`, tout
+  arrive de 127.0.0.1. Tant qu'aucun couple n'a été accepté depuis le démarrage, quiconque atteint
+  le port peut bloquer la première connexion pendant une minute (redémarrer l'unité lève le
+  blocage).
+- Journal d'accès sur la sortie d'erreur (une ligne par requête), sans l'en-tête `Authorization`
+  ni le mot de passe : `journalctl --user -u claude-chef-ui`.
 - Tailnet : `tailscale serve --https=443 https+insecure://localhost:8743`.
-- Sur le desktop perso, la PR dotfiles renomme `caddy.env` (même secret) et retire Caddy et ses
-  unités ; Caddy reste installé pour `claude-proxy`.
 
-**Serveur du travail, avec cette forme** (à adapter aux noms définitifs) :
+**Serveur du travail, avec cette forme** :
 
 1. Hash : `caddy hash-password` (sur une machine qui a Caddy, par exemple le desktop) demande le
    mot de passe sans l'afficher ni le mettre dans l'historique ; ne l'écris que dans le fichier
-   suivant. Le format attendu est un hash bcrypt (`$2a$…`) ; le coût, lui, n'est pas imposé par
-   cette doc : prends celui que la version installée annonce dans son README.
+   suivant. Format et coût minimal : voir ci-dessus.
 2. Fichier d'environnement :
 
    ```bash
@@ -446,8 +459,8 @@ D'après le message de la session `sans-caddy` du 05/12 (PR code en cours ; PR d
    ```
 
 3. Port : **21761**, fixé par Gabriel dans sa plage de ports sur ce serveur ; ne le choisis pas
-   automatiquement. L'adresse est celle du serveur
-   côté NAT (son nom d'hôte n'est pas dans ce dépôt public). Vérifie que le port est libre avant
+   automatiquement. L'adresse publique est `https://sdev.g4b.ovh:21761` ; `-listen` prend l'adresse
+   locale du serveur côté NAT (le nom d'hôte du serveur partagé n'est pas dans ce dépôt public). Vérifie que le port est libre avant
    de démarrer (aucune ligne `LISTEN` attendue) :
 
    ```bash
@@ -471,6 +484,10 @@ D'après le message de la session `sans-caddy` du 05/12 (PR code en cours ; PR d
    WantedBy=default.target
    ```
 
+   Le certificat ne porte `sdev.g4b.ovh` que si cet hôte est celui de `-listen` : sur l'adresse
+   locale, le navigateur signalera donc aussi une erreur de nom en plus de l'exception, et cette
+   version n'a pas d'option pour ajouter un nom (non essayé : à préciser avant d'ouvrir le port).
+
    Le serveur lance `claude agents` : `claude` doit être dans le `PATH` de l'unité. La ligne
    `Environment=PATH` y met `~/.local/bin` ; si `claude` est ailleurs au travail (`command -v claude`),
    change-la. Puis `systemctl --user daemon-reload`, `systemctl --user enable --now claude-chef-ui`,
@@ -478,10 +495,10 @@ D'après le message de la session `sans-caddy` du 05/12 (PR code en cours ; PR d
 4. Écoute d'abord sur `127.0.0.1` et teste par tunnel SSH (`ssh -L 8743:127.0.0.1:8743 <serveur>`,
    puis `https://localhost:8743` dans le navigateur du poste) avant d'ouvrir le port NATé : le mot de passe est la seule
    barrière et la limite d'essais est globale, pas par adresse.
-5. Mets l'adresse dans `## Vue` de `BOARD.md`.
+5. Mets l'adresse (`https://sdev.g4b.ovh:21761`) dans `## Vue` de `BOARD.md`.
 
-*Si la version sans Caddy n'est pas sortie quand tu installes le serveur*, tu n'as que la forme
-`v0.5.2`, et **attends-la plutôt que d'improviser** : le montage Caddy n'est pas livré pour le
+*Si tu n'installes que `v0.5.2`*, tu n'as que la forme Caddy, et **installe plutôt la forme sans
+Caddy (`@main` ou un tag plus récent) que d'improviser** : le montage Caddy n'est pas livré pour le
 serveur. Il faudrait au minimum : Caddy lui-même, `caddy.env` créé à la main (voir ci-dessus),
 le chemin du binaire de `ExecStart` corrigé (`/usr/bin/caddy` n'existe pas si Caddy vient de mise),
 le `bind` et l'adresse de site du Caddyfile changés pour l'hôte ou l'IP du port NATé (sans l'hôte
@@ -543,8 +560,8 @@ unités, le `401` sans mot de passe.
 
 **Pas essayé** : tout ce qui se passe sur le serveur du travail (distribution, shell, chemin du
 board, accès au port NATé), l'installation complète d'une machine vierge, la forme sans Caddy
-(non fusionnée), la génération d'un hash par `htpasswd` ou `caddy hash-password` pour la nouvelle
-variable, le comportement d'un hook Herdr sans binaire herdr, et l'import réel d'un
+(lue dans le README et le CHANGELOG de `main`, jamais lancée par moi), la génération d'un hash par
+`htpasswd` ou `caddy hash-password`, le comportement d'un hook Herdr sans binaire herdr, et l'import réel d'un
 `BOARD.md` ancien (la procédure du chef est celle de `~/.claude/agents/chef.md`, non rejouée).
 
 Constat hors de la portée de cette doc : le démarrage du chef décrit l'import de la page artifact
