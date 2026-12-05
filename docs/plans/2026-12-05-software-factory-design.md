@@ -212,7 +212,7 @@ retirées pour ne pas avoir deux vérités.
 | Fusions sous règle refusées au chef (5 fois) | Revoir le texte de l'exception de fusion ; noter chaque refus avec la commande exacte pour un `/feedback` groupé | Jusqu'à 5 points, même réserve |
 | Lignes de session périmées (4 frictions) | La page croise la ligne écrite par le worker avec `claude agents --json --all` (`state`, `waitingFor`) : une session arrêtée, finie ou bloquée sur une permission est montrée comme telle, quoi que dise sa ligne ; la ligne garde le libellé et la phrase | La page ne ment plus sur l'état |
 | Heures fausses écrites à la main (5 frictions) | La CLI date déjà ses écritures ; `chef-board` refuse une date `--at` dans le futur (phase 4) | Plus d'heures fausses |
-| Paragraphes répétés dans chaque brief | Les mettre dans les fichiers d'agent `worker` et `reviewer` | Briefs de quelques lignes |
+| Paragraphes répétés dans chaque brief | Les mettre dans les textes de rôle `roles/worker.md` et `roles/reviewer.md` | Briefs de quelques lignes |
 
 Ce que donne `claude agents --json --all` (doc « agent view ») : pour une session de fond, `state`
 (`working`, `blocked`, `done`, `failed`, `stopped`) ; tant que le processus vit, `status`
