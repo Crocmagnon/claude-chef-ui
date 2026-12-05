@@ -11,7 +11,6 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -98,25 +97,32 @@ func (g *Gate) Protect(next http.Handler) http.Handler {
 // localhost (la vue locale et un tunnel) ne s'écrasent ainsi pas leurs cookies.
 func sessionCookieName(r *http.Request) string {
 	port := "443"
-	if _, p, err := net.SplitHostPort(r.Host); err == nil && isDigits(p) {
+	if _, p, err := net.SplitHostPort(r.Host); err == nil && validPort(p) {
 		port = p
 	}
 	return sessionCookie + "-" + port
 }
 
-// validHostPort refuse un hôte dont le port n'est pas un entier décimal de 1 à 65535 : le nom du
-// cookie en dépend, et un navigateur n'en envoie pas d'autre.
-func validHostPort(host string) bool {
-	_, port, err := net.SplitHostPort(host)
-	if err != nil {
-		return true // sans port
+// validPort : des chiffres ASCII seulement, sans zéro de tête, de 1 à 65535. Le nom du cookie en
+// dépend, et « 080 » ou « +80 » désigneraient le même port qu'« 80 » sous un autre nom.
+func validPort(port string) bool {
+	if port == "" || port[0] == '0' || len(port) > 5 {
+		return false
 	}
-	n, err := strconv.Atoi(port)
-	return err == nil && isDigits(port) && n >= 1 && n <= 65535
+	n := 0
+	for _, c := range []byte(port) {
+		if c < '0' || c > '9' {
+			return false
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n <= 65535
 }
 
-func isDigits(s string) bool {
-	return s != "" && !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' })
+// validHostPort : un hôte sans port convient, un hôte avec port exige un port valide.
+func validHostPort(host string) bool {
+	_, port, err := net.SplitHostPort(host)
+	return err != nil || validPort(port)
 }
 
 func isShell(r *http.Request) bool {
@@ -140,7 +146,7 @@ func isLocal(r *http.Request) bool {
 	}
 	host := lowerASCII(r.Host)
 	if h, port, err := net.SplitHostPort(host); err == nil {
-		if !isDigits(port) {
+		if !validPort(port) {
 			return false
 		}
 		host = h

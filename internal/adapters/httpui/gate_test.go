@@ -599,11 +599,6 @@ var notLocal = map[string][]func(*http.Request){
 	"adresse IPv6 non locale": {withAddr("[2001:db8::1]:4000")},
 	"X-Forwarded-For vide":    {withHeader("X-Forwarded-For", "")},
 	"localhost.":              {withHost("localhost.:8743")},
-	"port vide 127.0.0.1":     {withHost("127.0.0.1:")},
-	"port vide IPv6":          {withHost("[::1]:")},
-	"port non numérique":      {withHost("localhost:abc")},
-	"port avec signe":         {withHost("localhost:+80")},
-	"port vide":               {withHost("localhost:")},
 	"hôte ::1 sans crochets":  {withHost("::1")},
 	"autre 127.x":             {withHost("127.0.0.2:8743")},
 }
@@ -760,7 +755,7 @@ func TestSessionCookieNameFollowsPort(t *testing.T) {
 
 func TestInvalidHostPortIs400WithoutCookie(t *testing.T) {
 	f := newGateFixture(t, gateOpts{})
-	for _, host := range []string{"x:abc", "x:a;b=c", "x:0", "x:70000", "x:", "localhost:+80", "localhost:-1", "localhost:0x50"} {
+	for _, host := range []string{"x:abc", "x:a;b=c", "x:0", "x:70000", "x:", "x:+80", "x:080", "x:00", "x:65536", "localhost:", "127.0.0.1:", "[::1]:", "localhost:abc", "localhost:-1", "localhost:0x50"} {
 		for _, p := range []string{"/", "/api/sessions", "/auth/basic"} {
 			w := f.do(p, withHost(host), withBasic("gabriel", testPassword))
 			if w.Code != 400 || w.Header().Get("Set-Cookie") != "" {
@@ -771,9 +766,20 @@ func TestInvalidHostPortIs400WithoutCookie(t *testing.T) {
 	if f.calls.Load() != 0 {
 		t.Fatal("bcrypt calculé pour un hôte invalide")
 	}
-	for _, host := range []string{"x", "x:1", "x:65535", "[::1]"} {
+	for _, host := range []string{"x", "x:1", "x:65535", "x:8743", "[::1]"} {
 		if w := f.do("/", withHost(host)); w.Code != 200 {
 			t.Errorf("%s : %d", host, w.Code)
+		}
+	}
+}
+
+// validHostPort refuse déjà ces hôtes en mode session ; isLocal les refuse aussi seule.
+func TestIsLocalRefusesInvalidPorts(t *testing.T) {
+	for _, host := range []string{"localhost:", "127.0.0.1:", "[::1]:", "localhost:abc", "localhost:+80", "localhost:080"} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr, r.Host = "127.0.0.1:50000", host
+		if isLocal(r) {
+			t.Errorf("%q jugé local", host)
 		}
 	}
 }
