@@ -222,3 +222,28 @@ func TestLazyUpdateDuringCLIWrites(t *testing.T) {
 		t.Fatalf("%d notes, want 20", len(snap.Notes))
 	}
 }
+
+// Une CLI plus récente migre en place (même inode) : une écriture de la page qui précède la sonde
+// est refusée, au lieu d'effacer les colonnes qu'elle ne connaît pas.
+func TestLazyUpdateAfterMigrationInPlace(t *testing.T) {
+	path := tempPath(t)
+	putNote(t, open(t, path), "n1")
+	l := NewLazy(path, time.Hour)
+	t.Cleanup(func() { _ = l.Close() })
+	if _, err := l.Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	setVersion(t, path, 99)
+	err := lazyPutNote(l, "page")
+	if !errors.Is(err, board.ErrUnavailable) || !errors.Is(err, board.ErrSchemaTooNew) {
+		t.Fatalf("got %v, want ErrUnavailable et ErrSchemaTooNew", err)
+	}
+	setVersion(t, path, schemaVersion)
+	snap, err := open(t, path).Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Notes) != 1 {
+		t.Fatalf("notes : %+v, want la seule n1", snap.Notes)
+	}
+}
