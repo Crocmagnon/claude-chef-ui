@@ -435,3 +435,18 @@ func TestPauseRouteAbsentWithoutWriter(t *testing.T) {
 		t.Errorf("statut %d, want 404", rec.Code)
 	}
 }
+
+func TestPauseWriteRequiresLevel(t *testing.T) {
+	for _, body := range []string{`{}`, `{"pause":null}`} {
+		t.Run(body, func(t *testing.T) {
+			items := &fakeItems{}
+			rec := post(t, itemsHandler(t, items), "/api/board/pause", body, nil)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("statut %d, want 400", rec.Code)
+			}
+			if got := items.got(); len(got) != 0 {
+				t.Errorf("appels %q, want aucun", got)
+			}
+		})
+	}
+}

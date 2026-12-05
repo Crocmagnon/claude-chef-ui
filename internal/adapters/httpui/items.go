@@ -73,11 +73,14 @@ func (s *server) itemRead(w http.ResponseWriter, r *http.Request) {
 // pauseSet pose le niveau de pause du chef ("" le lève) ; le domaine refuse un niveau inconnu.
 func (s *server) pauseSet(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Pause string `json:"pause"`
+		Pause *string `json:"pause"`
 	}
 	id := board.ID("pause")
 	s.write(w, r, "pause", &id, &body, func(ctx context.Context) error {
-		return s.items.SetPause(ctx, board.PauseLevel(body.Pause))
+		if body.Pause == nil {
+			return fmt.Errorf("pause : niveau attendu (\"\", \"start\" ou \"full\") : %w", board.ErrInvalid)
+		}
+		return s.items.SetPause(ctx, board.PauseLevel(*body.Pause))
 	})
 }
 

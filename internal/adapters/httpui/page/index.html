@@ -384,14 +384,16 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 /* Pause du chef : sélecteur à trois positions et bandeau, dans le Tableau et le Backlog. */
 .pause-select { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--glass-card); }
 .pause-opt { min-height: 2rem; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.pause-opt:hover:not(:disabled) { color: var(--ink); }
+.pause-opt:hover:not([aria-disabled="true"]) { color: var(--ink); }
 .pause-opt[aria-pressed="true"] { border-color: var(--line); background: var(--glass-cover); color: var(--ink); }
-.pause-opt:disabled { opacity: .55; cursor: default; }
+.pause-opt[aria-disabled="true"] { opacity: .55; cursor: default; }
 .pause-banner { --pause: var(--pause-start); display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin: 10px 0 0; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--pause) 40%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--pause) 12%, var(--glass-card)); font-size: 14px; font-weight: 600; }
 .pause-banner.pause-full { --pause: var(--pause-full); }
 .pause-banner::before { content: ""; flex: none; align-self: center; width: 10px; height: 12px; background: linear-gradient(90deg, var(--pause) 0 35%, transparent 35% 65%, var(--pause) 65%); }
+.kcol-pause.pause-full { --pause: var(--pause-full); }
+.pause-banner > span { flex: 1 1 0; min-width: 0; }
 .pause-err { flex-basis: 100%; margin: 0; color: var(--err); font-weight: 500; }
-.kcol-pause { padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--pause-start) 16%, transparent); color: var(--pause-start); font-size: 12px; font-weight: 600; }
+.kcol-pause { --pause: var(--pause-start); padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--pause) 16%, transparent); color: var(--pause); font-size: 12px; font-weight: 600; }
 @media (max-width: 720px) { .pause-select { flex-basis: 100%; } .pause-opt { flex: 1 1 auto; } }
 
 /* Tableau : en-tête */
@@ -2527,7 +2529,7 @@ function kanbanColumn(state, label, list, grouped) {
   const head = el("summary", "", label);
   // Comme l'en-tête d'un projet : les cartes à lancer, puis à part celles en attente.
   const all = splitWaiting(state, list);
-  if (state === "ready" && pauseOf(board.chef)) head.append(el("span", "kcol-pause", "en pause"));
+  if (state === "ready" && pauseOf(board.chef)) head.append(el("span", "kcol-pause pause-" + pauseOf(board.chef), "en pause"));
   head.append(el("span", "grp-count", countLabel(all.shown.length, all.waiting.length)));
   col.append(head);
   if (state === "validate" && board.projects.length) col.append(ideaForm());
@@ -2818,6 +2820,7 @@ function pauseBanner(chef, team, viewKnown, now) {
 }
 
 let pausePending = false;
+let shownPause = "";
 let pauseError = "";
 
 async function setPause(level) {
@@ -2839,6 +2842,9 @@ async function setPause(level) {
 // à jour sur place : le flux du tableau qui suit un clic ne leur fait pas perdre le focus.
 function renderPause(now = Date.now()) {
   const level = pauseOf(board && board.chef);
+  // Un refus ne vaut que pour l'état où il est tombé : un autre niveau reçu l'efface.
+  if (level !== shownPause) pauseError = "";
+  shownPause = level;
   const text = pauseBanner(board && board.chef, pauseTeam(joined), loaded, now);
   for (const view of ["board", "backlog"]) {
     const select = $(view + "-pause-select");
@@ -2852,7 +2858,8 @@ function renderPause(now = Date.now()) {
     }
     [...select.children].forEach((b, i) => {
       b.setAttribute("aria-pressed", String(PAUSE_LEVELS[i][0] === level));
-      b.disabled = pausePending;
+      // aria-disabled et non disabled : un bouton désactivé perd le focus clavier.
+      b.setAttribute("aria-disabled", String(pausePending));
     });
     const box = $(view + "-pause");
     box.className = "pause-banner" + (level ? " pause-" + level : "");

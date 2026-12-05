@@ -3550,3 +3550,30 @@ test("pause : un refus du serveur reste affiché sous le bandeau", async () => {
   assert.match(p.byId["board-pause"].textContent, /niveau inconnu/);
   assert.equal(p.byId["board-pause"].hidden, false);
 });
+
+test("pause : pendant l'envoi les boutons sont aria-disabled, jamais disabled (le focus reste)", async () => {
+  const p = await pausedBoard({});
+  const btn = p.byId["board-pause-select"].children[1];
+  btn.listeners.click();
+  assert.equal(btn.attrs["aria-disabled"], "true");
+  assert.notEqual(btn.disabled, true);
+  await p.tick();
+  assert.equal(btn.attrs["aria-disabled"], "false");
+});
+
+test("pause : le refus affiché s'efface quand le flux apporte un autre niveau", async () => {
+  const p = await pausedBoard({});
+  p.replies.push({ status: 400, body: JSON.stringify({ error: "niveau inconnu" }) });
+  p.byId["board-pause-select"].children[1].listeners.click();
+  await p.tick();
+  assert.match(p.byId["board-pause"].textContent, /niveau inconnu/);
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [], chef: { checkedAt: CHECKED, pause: "full", pauseAt: PAUSE_AT }, readAt: "2026-12-05T12:02:00Z" }) });
+  p.get("renderBoard")(NIGHT);
+  assert.doesNotMatch(p.byId["board-pause"].textContent, /niveau inconnu/);
+  assert.match(p.byId["board-pause"].textContent, /^Pause complète/);
+});
+
+test("pause : « en pause » de « Prêt » suit le niveau", async () => {
+  const p = await pausedBoard({ pause: "full", pauseAt: PAUSE_AT });
+  assert.match(descendants(columns(p)[1], "kcol-pause")[0].className, /pause-full/);
+});
