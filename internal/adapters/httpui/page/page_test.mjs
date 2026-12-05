@@ -661,6 +661,8 @@ const tables = {
   "ligne courte : cellules vides": ["| a | b | c |\n|---|---|---|\n| 1 |", table(["a", "b", "c"], [["1", "", ""]])],
   "ligne longue : l'excédent va dans la dernière cellule": [
     "| a | b |\n|---|---|\n| 1 | 2 | 3 | 4 |", table(["a", "b"], [["1", "2 | 3 | 4"]])],
+  "ligne longue : les cellules vides en trop ne laissent pas de | pendants": [
+    "| a | b |\n|---|---|\n| 1 | 2 | | |", table(["a", "b"], [["1", "2"]])],
   "séparation au mauvais nombre de cellules": [
     "| a | b |\n|---|\n| 1 | 2 |", "<p>| a | b |<br>|---|<br>| 1 | 2 |</p>"],
   "séparation invalide": ["| a | b |\n| x | y |\n| 1 | 2 |", "<p>| a | b |<br>| x | y |<br>| 1 | 2 |</p>"],
@@ -678,7 +680,8 @@ for (const [name, [input, want]] of Object.entries(tables)) {
   test("tableau : " + name, () => assert.equal(md(input), want));
 }
 
-// Plafonds de renderTable : sans eux, 18 Kio de « | » donnaient des millions de cellules vides.
+// Plafonds des tableaux (tableAt, renderMarkdown) : sans eux, 18 Kio de « | » donnaient des
+// millions de cellules vides.
 const MAX_COLS = page([ok("[]")]).get("MAX_TABLE_COLS");
 const MAX_CELLS = page([ok("[]")]).get("MAX_TABLE_CELLS");
 const countTags = (out, tag) => (out.match(new RegExp("<" + tag + "[ >]", "g")) || []).length;
@@ -705,6 +708,15 @@ test("tableau : les lignes au-delà du plafond de cellules restent du texte, rie
   // La suite est un paragraphe : la première ligne non affichée en tableau y est, la dernière aussi.
   assert.match(out, new RegExp("</table></div><p>\\| r" + kept + " \\|"));
   assert.match(out, new RegExp("\\| r" + (rows - 1) + " \\|</p>$"));
+});
+
+test("tableau : le plafond de cellules vaut pour tout le message, pas pour chaque tableau", () => {
+  // Chaque bloc ferme un tableau au plafond de lignes, puis le texte suivant en ouvre un nouveau.
+  const block = "|" + " a |".repeat(MAX_COLS) + "\n|" + "-|".repeat(MAX_COLS) + "\n" + "|\n".repeat(80);
+  const out = md(block.repeat(20));
+  assert.ok(countTags(out, "td") + countTags(out, "th") <= MAX_CELLS, countTags(out, "td") + " cellules");
+  // Rien n'est perdu : chaque « a » des 20 en-têtes est là, en cellule ou en texte.
+  assert.equal(out.replace(/<[^>]+>/g, " ").match(/\ba\b/g).length, 20 * MAX_COLS);
 });
 
 test("tableau : 18 Kio de | ne donnent pas des millions de cellules", () => {

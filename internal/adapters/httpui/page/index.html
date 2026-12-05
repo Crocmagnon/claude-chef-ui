@@ -1809,16 +1809,24 @@ function alignments(sep, n) {
   return c.map((x) => (x.startsWith(":") ? (x.endsWith(":") ? "center" : "left") : x.endsWith(":") ? "right" : ""));
 }
 
-// Plafonds d'un tableau : chaque ligne est complétée jusqu'au nombre de colonnes, donc quelques Kio
-// de « | » feraient des millions de cellules. Au-delà, le reste s'affiche en texte.
+// Plafonds des tableaux d'un message : chaque ligne est complétée jusqu'au nombre de colonnes,
+// donc quelques Kio de « | » feraient des millions de cellules. Au-delà, le reste s'affiche en texte.
 const MAX_TABLE_COLS = 64;
 const MAX_TABLE_CELLS = 5000;
 
-const tableAt = (lines, i) => {
+// tableAt rend les alignements d'un tableau qui commence en i, si son en-tête et une première ligne
+// tiennent dans budget cellules, sinon null.
+const tableAt = (lines, i, budget) => {
   if (!PIPE.test(lines[i]) || i + 1 >= lines.length) return null;
   const n = cells(lines[i]).length;
-  return n <= MAX_TABLE_COLS ? alignments(lines[i + 1], n) : null;
+  return n <= MAX_TABLE_COLS && 2 * n <= budget ? alignments(lines[i + 1], n) : null;
 };
+
+function trimEmptyTail(cells) {
+  let n = cells.length;
+  while (n > 1 && cells[n - 1] === "") n--;
+  return cells.slice(0, n);
+}
 
 function renderTable(head, aligns, rows) {
   const wrap = el("div", "table-wrap");
@@ -1828,9 +1836,9 @@ function renderTable(head, aligns, rows) {
     aligns.forEach((a, k) => {
       const c = el(tag);
       if (a) c.style.textAlign = a;
-      // Les cellules en trop vont dans la dernière plutôt que d'être perdues.
+      // Les cellules en trop vont dans la dernière plutôt que d'être perdues (sauf les vides de fin).
       const last = k === aligns.length - 1 && row.length > aligns.length;
-      inline(c, last ? row.slice(k).join(" | ") : row[k] || "");
+      inline(c, last ? trimEmptyTail(row.slice(k)).join(" | ") : row[k] || "");
       tr.append(c);
     });
     parent.append(tr);
@@ -2015,6 +2023,8 @@ function renderMarkdown(text) {
   let i = 0;
   // Après une liste, une ligne indentée continue souvent un élément : elle n'ouvre plus de code.
   let afterList = false;
+  // Cellules encore permises pour les tableaux du message (MAX_TABLE_CELLS).
+  let budget = MAX_TABLE_CELLS;
   while (i < lines.length) {
     const line = lines[i];
     if (line.trim() === "") {
@@ -2087,16 +2097,17 @@ function renderMarkdown(text) {
         inline(top.item, m[3]);
       }
       afterList = true;
-    } else if (tableAt(lines, i)) {
+    } else if (tableAt(lines, i, budget)) {
       const head = cells(line);
       const aligns = alignments(lines[i + 1], head.length);
       const rows = [];
-      const maxRows = Math.floor(MAX_TABLE_CELLS / head.length) - 1;
+      const maxRows = Math.floor(budget / head.length) - 1;
       for (i += 2; i < lines.length && rows.length < maxRows && PIPE.test(lines[i]) && !isBlockStart(lines[i]); i++) rows.push(cells(lines[i]));
+      budget -= (rows.length + 1) * head.length;
       out.append(renderTable(head, aligns, rows));
     } else {
       const para = [];
-      for (; i < lines.length && lines[i].trim() !== "" && (para.length === 0 || !(isBlockStart(lines[i]) || tableAt(lines, i))); i++) para.push(lines[i]);
+      for (; i < lines.length && lines[i].trim() !== "" && (para.length === 0 || !(isBlockStart(lines[i]) || tableAt(lines, i, budget))); i++) para.push(lines[i]);
       out.append(paragraph(para));
     }
   }

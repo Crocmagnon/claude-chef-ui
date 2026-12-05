@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- Tableaux Markdown des messages : au-delà de 64 colonnes, ou de 5 000 cellules, la suite
-  s'affiche en texte au lieu de bloquer la page (quelques Kio de « | » donnaient des millions de
-  cellules) ; les cellules en trop d'une ligne vont dans sa dernière cellule au lieu d'être perdues.
+- Tableaux Markdown des messages : un tableau de plus de 64 colonnes, ou les tableaux d'un message
+  au-delà de 5 000 cellules en tout, s'affichent en texte au lieu de bloquer la page (quelques Kio
+  de « | » donnaient des millions de cellules) ; les cellules en trop d'une ligne vont dans sa
+  dernière cellule au lieu d'être perdues.
 - `chef-board tokens [--days <n>] [--top <n>] [--json]` relève les tokens des transcripts par
   session, rôle et modèle (pondérés par les prix publics) et les tours de relecture par PR. Il
   ne touche pas à la base du tableau.
