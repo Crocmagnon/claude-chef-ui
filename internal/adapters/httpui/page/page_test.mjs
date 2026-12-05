@@ -24,7 +24,7 @@ class Text {
 class Node {
   constructor(tagName = "") {
     this.tagName = tagName; this.children = []; this.dataset = {}; this.attrs = {}; this.hidden = false;
-    this.style = {}; this.classes = new Set(); this.listeners = {}; this.open = false;
+    this.style = { setProperty(k, v) { this[k] = v; } }; this.classes = new Set(); this.listeners = {}; this.open = false;
     this.classList = { toggle: (c, on) => (on ? this.classes.add(c) : this.classes.delete(c)) };
   }
   get textContent() { return this.children.map((c) => c.textContent).join(""); }
@@ -40,6 +40,8 @@ class Node {
   addEventListener(type, fn) { this.listeners[type] = fn; }
   hasChildNodes() { return this.children.length > 0; }
   get lastChild() { return this.children.at(-1); }
+  get nextElementSibling() { const c = this.parentNode.children; return c[c.indexOf(this) + 1] ?? null; }
+  get previousElementSibling() { const c = this.parentNode.children; return c[c.indexOf(this) - 1] ?? null; }
   remove() { for (const n of all) n.children = n.children.filter((c) => c !== this); }
   // Comme un navigateur, un élément désactivé ne prend pas le focus.
   focus() { if (!this.disabled) doc.activeElement = this; }
@@ -2450,6 +2452,97 @@ test("backlog : sous « Tous les projets », la carte se range parmi celles de s
   g.listeners.pointerup({ pointerId: 1, clientY: 500 - 350 });
   await p.tick(); await p.tick();
   assert.deepEqual(rankPosts(p), [["/api/board/items/r1/rank", { rank: 2 }], ["/api/board/items/k2/rank", { rank: 1 }]]);
+});
+
+test("backlog : pendant le glisser, les voisines s'écartent pour ouvrir la place d'arrivée", () => {
+  const p = backlogPage([
+    item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 }), item("r4", "ready", { rank: 4 }),
+  ]);
+  // r1 fait 70 px, les autres 90, 10 px d'écart : le cran est la hauteur de la carte glissée et un écart.
+  const place = () => {
+    cardOf(p, "r1").rect = { top: 0, bottom: 70, height: 70 };
+    ["r2", "r3", "r4"].forEach((id, i) => { cardOf(p, id).rect = { top: 80 + i * 100, bottom: 170 + i * 100, height: 90 }; });
+  };
+  place();
+  const ul = cardOf(p, "r1").parentNode;
+  const shifts = () => ["r1", "r2", "r3", "r4"].map((id) => cardOf(p, id).style.transform || "");
+  const g = grip(p, "r1");
+  press(g);
+  assert.deepEqual([ul.style["--slot"], ul.style["--slot-gap"]], ["70px", "10px"]);
+  // r1 (milieu à 35) descendue de 160 : entre r2 et r3. r2 remonte d'un cran.
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 + 160 });
+  assert.deepEqual(shifts(), ["translateY(160px)", "translateY(-80px)", "", ""]);
+  assert.ok(cardOf(p, "r3").classes.has("drop-before"));
+  // Le navigateur a déplacé r2 : sa place se lit toujours à sa position de départ.
+  cardOf(p, "r2").rect = { top: 0, bottom: 90, height: 90 };
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 + 160 });
+  assert.deepEqual(shifts(), ["translateY(160px)", "translateY(-80px)", "", ""]);
+  // La liste défile de 50 px sous le pointeur immobile : la carte suit, les voisines montent, r1
+  // passe sous r3.
+  ul.scrollTop = 50;
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 + 160 });
+  assert.deepEqual(shifts(), ["translateY(210px)", "translateY(-80px)", "translateY(-80px)", ""]);
+  assert.ok(cardOf(p, "r4").classes.has("drop-before"));
+  ul.scrollTop = 0;
+  g.listeners.pointercancel({ pointerId: 1 });
+  assert.deepEqual(shifts(), ["", "", "", ""]);
+  assert.deepEqual([ul.style["--slot"], ul.style["--slot-gap"]], ["", ""]);
+  assert.ok(!cardOf(p, "r4").classes.has("drop-before"));
+  // r4 (milieu à 325) montée de 250 : entre r1 et r2. r2 et r3 descendent.
+  place();
+  const g4 = grip(p, "r4");
+  press(g4);
+  g4.listeners.pointermove({ pointerId: 1, clientY: 500 - 250 });
+  assert.deepEqual(shifts(), ["", "translateY(100px)", "translateY(100px)", "translateY(-250px)"]);
+  assert.ok(cardOf(p, "r2").classes.has("drop-before"));
+});
+
+test("backlog : une carte datée entre deux cartes libres (À tester, par rang) s'écarte aussi", () => {
+  const p = backlogPage([
+    item("t1", "trial", { rank: 1, assignee: "w" }), item("td", "trial", { rank: 2, assignee: "w", due: "2099-12-07" }),
+    item("t2", "trial", { rank: 3, assignee: "w" }),
+  ]);
+  cardOf(p, "t1").rect = { top: 0, bottom: 90, height: 90 };
+  cardOf(p, "td").rect = { top: 100, bottom: 240, height: 140 };
+  cardOf(p, "t2").rect = { top: 250, bottom: 340, height: 90 };
+  const ul = cardOf(p, "t1").parentNode;
+  const shifts = () => ["t1", "td", "t2"].map((id) => cardOf(p, id).style.transform || "");
+  // t1 lâchée sous t2 : td et t2 remontent de la hauteur de t1 et d'un écart, la place est sous t2.
+  const g = grip(p, "t1");
+  press(g);
+  assert.equal(ul.style["--slot-gap"], "10px");
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 + 260 });
+  assert.deepEqual(shifts(), ["translateY(260px)", "translateY(-100px)", "translateY(-100px)"]);
+  assert.ok(cardOf(p, "t2").classes.has("drop-after"));
+  g.listeners.pointercancel({ pointerId: 1 });
+  // t2 à peine bougée reste à sa place, sous la datée : rien ne s'écarte, la place est la sienne.
+  const g2 = grip(p, "t2");
+  press(g2);
+  g2.listeners.pointermove({ pointerId: 1, clientY: 500 - 20 });
+  assert.deepEqual(shifts(), ["", "", "translateY(-20px)"]);
+  assert.ok(cardOf(p, "td").classes.has("drop-after"));
+  assert.ok(!cardOf(p, "t1").classes.has("drop-after"));
+  g2.listeners.pointercancel({ pointerId: 1 });
+  // t2 montée au-dessus de t1 : t1 et la datée descendent d'un cran, la place est au-dessus de t1.
+  press(g2);
+  g2.listeners.pointermove({ pointerId: 1, clientY: 500 - 260 });
+  assert.deepEqual(shifts(), ["translateY(100px)", "translateY(100px)", "translateY(-260px)"]);
+  assert.ok(cardOf(p, "t1").classes.has("drop-before"));
+});
+
+test("backlog : l'intertitre « En attente » ne bouge pas ; la place sous la dernière carte libre", () => {
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("rw", "ready", { rank: 3, waiting: "x" })]);
+  cardOf(p, "r1").rect = { top: 0, bottom: 90, height: 90 };
+  cardOf(p, "r2").rect = { top: 100, bottom: 190, height: 90 };
+  const ul = cardOf(p, "r1").parentNode;
+  const sub = ul.children.find((c) => c.className === "ksub");
+  const g = grip(p, "r1");
+  press(g);
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 + 120 });
+  assert.equal(cardOf(p, "r2").style.transform, "translateY(-100px)");
+  assert.equal(sub.style.transform || "", "");
+  assert.equal(cardOf(p, "rw").style.transform || "", "");
+  assert.ok(cardOf(p, "r2").classes.has("drop-after"));
 });
 
 test("backlog : la barre de dépôt passe sous la dernière carte", () => {

@@ -571,10 +571,28 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .k-grip:hover { color: var(--ink); background: var(--glass-card); }
 .kcard:has(.k-grip) .k-title { padding-right: 30px; }
 .kanban:has(.dragging) { user-select: none; -webkit-user-select: none; }
-/* Opaque : elle passe au-dessus des autres cartes sans que leurs textes se mêlent. */
-.kcard.dragging { z-index: 1; background: var(--glass-cover); box-shadow: 0 8px 24px rgb(0 0 0 / .18); cursor: grabbing; }
-.kcard.drop-before { box-shadow: 0 -4px 0 -1px var(--run); }
-.kcard.drop-after { box-shadow: 0 4px 0 -1px var(--run); }
+/* Opaque : elle passe au-dessus des autres cartes sans que leurs textes se mêlent. Un peu réduite,
+   elle laisse voir le bord de la place qui l'attend. */
+.kcard.dragging { z-index: 1; scale: .96; background: var(--glass-cover); box-shadow: 0 10px 28px rgb(0 0 0 / .22); cursor: grabbing; }
+.kanban:has(.dragging) .kcard:not(.dragging) { transition: transform .15s ease; }
+@media (prefers-reduced-motion: reduce) { .kanban:has(.dragging) .kcard:not(.dragging) { transition: none; } }
+/* La place d'arrivée : le vide ouvert par les voisines, de la taille de la carte glissée (--slot,
+   --slot-gap posées sur la liste au début du glisser), dessiné au-dessus de la voisine qui suit ou
+   sous la dernière. */
+.kcard.drop-before::before, .kcard.drop-after::after {
+  content: "";
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  height: var(--slot);
+  box-sizing: border-box;
+  border: 2px dashed var(--run);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--run) 10%, transparent);
+  pointer-events: none;
+}
+.kcard.drop-before::before { bottom: calc(100% + 1px + var(--slot-gap)); }
+.kcard.drop-after::after { top: calc(100% + 1px + var(--slot-gap)); }
 .k-steps { display: flex; gap: 3px; align-items: center; }
 .k-acts, .k-idea, .k-newproj { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .k-idea { margin: 8px 0 0; }
@@ -2043,16 +2061,30 @@ function dropPos(id, others, at) {
   return before ? i + 1 : i + 2;
 }
 
+const isCard = (n) => n && /\bkcard\b/.test(n.className);
+const translate = (n, dy) => { n.style.transform = dy ? "translateY(" + dy + "px)" : ""; };
+
 function showDrop(d, y) {
   autoScroll(d, y);
-  const shift = y - d.startY + scrolled(d) - d.startScroll;
-  d.li.style.transform = "translateY(" + shift + "px)";
+  const scroll = scrolled(d) - d.startScroll;
+  translate(d.li, y - d.startY + scroll);
   const others = dragSiblings(d);
-  // Le milieu de la carte glissée, là où elle est affichée, décide de sa place.
-  const at = dropIndex(d.startMid + y - d.startY, others.map((n) => n.getBoundingClientRect()));
-  others.forEach((n, i) => {
-    n.classList.toggle("drop-before", i === at);
-    n.classList.toggle("drop-after", at === others.length && i === others.length - 1);
+  // Le milieu de la carte glissée, là où elle est affichée, décide de sa place. Les voisines se
+  // lisent à leur position de départ, défilement compris : décalées, elles ne changent pas la place.
+  const rects = d.rects.map((r) => ({ top: r.top - scroll, height: r.height }));
+  const at = dropIndex(d.startMid + y - d.startY, rects);
+  // k : où la carte s'insère parmi les autres éléments de la liste. Tout ce qui est entre sa place
+  // de départ et k, cartes datées comprises (« À tester » ne les met pas à part), glisse d'un cran
+  // pour ouvrir le vide.
+  const rest = [...d.ul.children].filter((n) => n !== d.li);
+  const s = [...d.ul.children].indexOf(d.li);
+  const k = at === d.startAt ? s : at < others.length ? rest.indexOf(others[at]) : rest.indexOf(others.at(-1)) + 1;
+  // La place se dessine au-dessus de la carte qui la suit, sinon sous celle qui la précède.
+  const below = isCard(rest[k]) ? rest[k] : null;
+  rest.forEach((n, j) => {
+    translate(n, j < s ? (j >= k ? d.step : 0) : (j < k ? -d.step : 0));
+    n.classList.toggle("drop-before", n === below);
+    n.classList.toggle("drop-after", !below && j === k - 1);
   });
   return at;
 }
@@ -2060,12 +2092,14 @@ function showDrop(d, y) {
 function endDrag() {
   const d = drag;
   drag = null;
-  for (const n of [d.li, ...dragSiblings(d)]) {
+  for (const n of d.ul.children) {
     n.classList.toggle("dragging", false);
     n.classList.toggle("drop-before", false);
     n.classList.toggle("drop-after", false);
+    translate(n, 0);
   }
-  d.li.style.transform = "";
+  d.ul.style.setProperty("--slot", "");
+  d.ul.style.setProperty("--slot-gap", "");
   return d;
 }
 
@@ -2096,6 +2130,14 @@ function grip(it, li) {
     // Sa place de départ parmi les voisines : lâchée là, elle n'a pas bougé. dropPos ne peut pas le
     // dire, une carte datée ou en attente pouvant la séparer par rang de sa voisine libre.
     drag.startAt = [...drag.ul.children].filter((n) => n === li || dragSiblings(drag).includes(n)).indexOf(li);
+    drag.rects = dragSiblings(drag).map((n) => n.getBoundingClientRect());
+    // Le cran dont s'écartent les voisines : la carte et l'écart avec la carte d'à côté (une voisine
+    // de son projet, au moins d'un côté), mesurés plutôt que lus dans le CSS.
+    const next = li.nextElementSibling, prev = li.previousElementSibling;
+    drag.step = r.height + (isCard(next)
+      ? next.getBoundingClientRect().top - r.bottom : r.top - prev.getBoundingClientRect().bottom);
+    drag.ul.style.setProperty("--slot", r.height + "px");
+    drag.ul.style.setProperty("--slot-gap", drag.step - r.height + "px");
     li.classList.toggle("dragging", true);
   });
   g.addEventListener("pointermove", (e) => {
