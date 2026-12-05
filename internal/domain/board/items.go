@@ -349,6 +349,16 @@ func (s *Service) MoveItem(ctx context.Context, id ID, to ItemState, as string, 
 			return fmt.Errorf("carte %s : en attente de %s, elle ne se lance pas ; lève l'attente d'abord : "+
 				"chef-board item set %s --waiting \"\" --as … : %w", id, it.Waiting, id, ErrTransition)
 		}
+		if it.State == ItemReady && (to == ItemDesign || to == ItemBuild) {
+			c, err := tx.Chef()
+			if err != nil {
+				return err
+			}
+			if c.Pause != PauseNone {
+				return fmt.Errorf("carte %s : %s : aucune carte ne démarre ; Gabriel la lève depuis la page, "+
+					"ou le chef à sa demande : chef-board chef set --resume : %w", id, c.Pause.label(), ErrTransition)
+			}
+		}
 		if o.Assignee != "" {
 			if to != ItemDesign && to != ItemBuild {
 				return fmt.Errorf("carte %s : --assignee ne vaut qu'en passant en design ou build : %w", id, ErrTransition)

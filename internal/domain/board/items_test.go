@@ -939,3 +939,64 @@ func TestCompareItems(t *testing.T) {
 		t.Errorf("ordre : %v, want %v", got, want)
 	}
 }
+
+func pausedItems(t *testing.T, level board.PauseLevel) itemFixture {
+	t.Helper()
+	f := newItems(t)
+	if err := f.s.SetPause(context.Background(), level); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestMoveItemRefusedDuringPause(t *testing.T) {
+	for level, label := range map[board.PauseLevel]string{board.PauseStart: "pause démarrage", board.PauseFull: "pause complète"} {
+		for _, to := range []board.ItemState{design, build} {
+			t.Run(fmt.Sprintf("%s→%s", level, to), func(t *testing.T) {
+				f := pausedItems(t, level)
+				f.put("c", ready)
+				err := f.s.MoveItem(context.Background(), "c", to, chef, board.MoveOpts{Assignee: assignee})
+				if !errors.Is(err, board.ErrTransition) || !strings.Contains(err.Error(), label) ||
+					!strings.Contains(err.Error(), "chef-board chef set --resume") {
+					t.Fatalf("err = %v", err)
+				}
+				if got := f.item("c"); got.State != ready || got.Assignee != "" {
+					t.Fatalf("carte changée : %+v", got)
+				}
+			})
+		}
+	}
+}
+
+func TestMoveItemDuringPauseOtherMovesAllowed(t *testing.T) {
+	f := pausedItems(t, board.PauseFull)
+	ctx := context.Background()
+	f.put("v", validate)
+	f.put("d", design)
+	f.put("b", build)
+	f.put("r1", ready)
+	f.put("r2", ready)
+	for _, m := range []struct {
+		id string
+		to board.ItemState
+		as string
+	}{{"v", ready, gabriel}, {"d", build, chef}, {"b", review, assignee}, {"r1", validate, gabriel}, {"r2", dropped, chef}} {
+		if err := f.s.MoveItem(ctx, board.ID(m.id), m.to, m.as, board.MoveOpts{}); err != nil {
+			t.Errorf("%s → %s : %v", m.id, m.to, err)
+		}
+	}
+	if err := f.s.SetItem(ctx, "b", chef, board.ItemPatch{Assignee: new(other)}); err != nil {
+		t.Errorf("item set --assignee : %v", err)
+	}
+}
+
+func TestMoveItemNoChefRowNotPaused(t *testing.T) {
+	f := newItems(t)
+	f.put("c", ready)
+	if f.m.d.chef != nil {
+		t.Fatal("la base de l'essai a une ligne chef")
+	}
+	if err := f.s.MoveItem(context.Background(), "c", build, chef, board.MoveOpts{Assignee: assignee}); err != nil {
+		t.Fatal(err)
+	}
+}

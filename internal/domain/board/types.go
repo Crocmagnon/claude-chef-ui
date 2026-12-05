@@ -287,12 +287,41 @@ type Friction struct {
 	CreatedAt, UpdatedAt time.Time
 }
 
+// PauseLevel est l'état de pause global : tant qu'il n'est pas PauseNone, aucune carte prête ne
+// démarre.
+type PauseLevel string
+
+const (
+	PauseNone  PauseLevel = ""
+	PauseStart PauseLevel = "start"
+	PauseFull  PauseLevel = "full"
+)
+
+func checkPause(p PauseLevel) error {
+	switch p {
+	case PauseNone, PauseStart, PauseFull:
+		return nil
+	}
+	return fmt.Errorf("pause %q inconnue : start ou full ; chef-board chef set --resume la lève", string(p))
+}
+
+// label dit la pause dans les messages à Gabriel.
+func (p PauseLevel) label() string {
+	if p == PauseFull {
+		return "pause complète"
+	}
+	return "pause démarrage"
+}
+
 type ChefMeta struct {
 	Word              string
 	WordAt, CheckedAt time.Time
 	ChefSessionID     sessions.ShortID
 	Reminders         string
-	UpdatedAt         time.Time
+	// PauseAt est posée quand le niveau change, vide à PauseNone.
+	Pause     PauseLevel
+	PauseAt   time.Time
+	UpdatedAt time.Time
 }
 
 // Snapshot est le tableau entier.

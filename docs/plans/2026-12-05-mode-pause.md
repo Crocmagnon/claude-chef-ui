@@ -99,6 +99,8 @@ Dans `service_test.go` :
 - Dans `TestImportValidatesEntries`, ajouter `"pause": {Chef: board.ChefMeta{Pause: "stop"}}`.
 - `TestImportWithoutPause` : un import dont le `Chef` n'a ni `Pause` ni `PauseAt` passe, état
   normal.
+- `TestImportPauseWithoutPauseAt` : un import dont le `Chef` a `Pause: "start"` mais pas de
+  `PauseAt` est refusé (`ErrInvalid`), la base reste inchangée.
 
 Dans `items_test.go` :
 - `TestMoveItemRefusedDuringPause` : pour `start` et `full`, une carte `ready` sans attente,
@@ -120,7 +122,8 @@ Attendu : échec de compilation (`PauseLevel`, `ChefPatch.Pause` inconnus).
 `SetChef` applique `Pause` après `checkPause` ; ne touche `PauseAt` que si le niveau change
 (zéro pour `PauseNone`). `MoveItem` lit `tx.Chef()` dans la même transaction, juste après le
 refus de l'attente, et refuse `ready → design|build` si `Pause != ""`. `validateSnapshot` ajoute
-`checkPause(snap.Chef.Pause)` sous l'entrée `chef`. `onlyItems` compare toujours `ChefMeta` à sa
+`checkPause(snap.Chef.Pause)` sous l'entrée `chef`, et refuse (`ErrInvalid`) une `Pause` non vide
+sans `PauseAt`. `onlyItems` compare toujours `ChefMeta` à sa
 valeur zéro : vérifier qu'il compile encore.
 
 - [ ] **Étape 4 : les relancer, les voir passer**
@@ -141,7 +144,7 @@ avant `updated_at`, `values` et `scan` suivent (`ts`, `textTime` pour `pause_at`
 Étendre `chefT` casse les tests qui écrivent une base d'avant par `tx.PutChef` : `putV1`
 (`store_test.go:243`) l'appelle sur une base sans colonnes `pause`, et `writeOldBase` ne joue que
 `migrations[:version]` (`TestMigrateV1KeepsRows`, `V2ToV3`, `V3ToV4`, `V4ToV5`, et
-`items_test.go:167`, `:187`). Ajouter `putV1Chef(tx board.Tx, c board.ChefMeta) error` en SQL
+`items_test.go:170`, `:189`). Ajouter `putV1Chef(tx board.Tx, c board.ChefMeta) error` en SQL
 brut avec les colonnes des versions 1 à 9, sur le modèle de `putV1Session` (l.229), et l'appeler
 dans `putV1` à la place de `tx.PutChef`. Ajouter `u(&s.Chef.PauseAt)` dans `toUTC` (l.283-322).
 Run : `go test ./internal/adapters/sqlitestore/` → PASS, anciens tests de migration compris.
@@ -194,7 +197,8 @@ Branche `mode-pause-page`, après la fusion de la tâche 1.
 - Produit : `ItemWriter` gagne `SetPause(ctx context.Context, p board.PauseLevel) error` ;
   route `POST /api/board/pause`, corps `{"pause": "" | "start" | "full"}`, même protection et
   même `s.write` que les cartes ; `s.write` prend un `*board.ID` qu'il journalise : lui passer
-  `id := board.ID("pause")`. Erreur du domaine → 400 avec son texte, comme `itemMove`. Le seul
+  `id := board.ID("pause")`. Erreur `ErrInvalid` du domaine → 400 avec son texte, comme `itemMove` (`writeStatus` : 409 pour
+  `ErrTransition` et `ErrExists`). Le seul
   faux `ItemWriter` des tests est `fakeItems` (`internal/adapters/httpui/items_test.go`) : il
   gagne `SetPause` (aucun dans `cmd/claude-chef-ui`, qui câble le vrai `*board.Service`).
 - Produit (JS) : `function pauseBanner(chef, team, viewKnown, now) → string` (texte du bandeau,
@@ -204,20 +208,26 @@ Branche `mode-pause-page`, après la fusion de la tâche 1.
 - [ ] **Étape 1 : tests qui échouent**
 
 Go, `items_test.go` : `TestPauseWriteCallsDomain` (corps `{"pause":"full"}` → `SetPause(full)`),
-`TestPauseWriteDomainError` (le faux domaine refuse → 400 et son texte), et la route absente
+`TestPauseWriteDomainError` (le faux domaine renvoie `board.ErrInvalid` → 400 et son texte ;
+`writeStatus` renvoie 409 pour `ErrTransition` et `ErrExists`, pas pour ce cas), et la route absente
 sans `Items`, sur le modèle de `TestItemWritesAsGabriel` et `TestItemWriteDomainErrors`.
 
 JS, `page_test.mjs`, `pauseBanner` (heure figée avec `frozenAt`) :
 - normal → `""` ;
 - `start` posée le jour même à 22:10Z (hiver) → « Pause démarrage depuis 23:10 : le chef ne
   démarre aucune carte. » (« depuis » formaté par `wordWhen`) ;
-- `bandeau : pause d'un autre jour` : posée la veille → « depuis hier 23:10 » ; avant → « depuis
-  ven. 04/12 23:10 » (vendredi 4 décembre 2026) ;
+- `bandeau : pause d'un autre jour` : deux « now » figés distincts. Posée la veille (`pauseAt`
+  22:10Z de la veille, « now » le lendemain) → « depuis hier 23:10 » ; posée avant (`pauseAt` le
+  04/12 22:10Z, « now » au moins deux jours après) → « depuis ven. 04/12 23:10 » (vendredi 4
+  décembre 2026) ;
 - `full`, `bandeau : liste non chargée` (`viewKnown` faux) → se termine par « état des sessions
   en cours de chargement. » ;
 - `full`, 2 sessions `busy`, 1 bloquée sur une permission sans label `en pause`, 1 bloquée avec,
   2 au repos sans label → « … — 2 travaillent encore, 1 bloquée sur une permission. » ;
 - `full`, 1 `busy` seule → « … — 1 travaille encore. » ;
+- `full`, 1 session à la fois `busy` et `waitingFor === "permission prompt"` (sans label `en
+  pause`) → comptée une seule fois, dans « bloquée(s) sur une permission » (M), pas dans « travaille(nt)
+  encore » (N) : « … — 1 bloquée sur une permission. » ;
 - `full`, aucune `busy` ni bloquée sans label, des sessions au repos sans label → « … — plus
   aucune session ne travaille. » ;
 - une session sans ligne, une ligne sans `sessionId`, un rôle autre que `worker`/`reviewer`, ou

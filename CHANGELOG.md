@@ -9,6 +9,8 @@
   ligne) ; `a_https://x` n'est plus un lien. Appels d'outils : un appel dont les arguments sont
   des tableaux ou des objets a un résumé (`batch[2] container{}`), et `AskUserQuestion` montre sa
   première question.
+- Pause du chef : `chef-board chef set --pause start|full` et `--resume` ; pendant une pause,
+  aucune carte prête ne démarre.
 - Kanban : les contradictions des cartes (« fusionnée, à passer À tester », session arrêtée,
   « travaillée par ») apparaissent et disparaissent sans recharger la page. Le serveur les relit
   toutes les 30 s tant qu'une page est ouverte (la forge garde chaque PR 2 minutes, sans appel de plus quand aucune carte en

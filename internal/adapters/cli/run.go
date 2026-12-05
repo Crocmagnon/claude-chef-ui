@@ -185,8 +185,13 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 	case "item rm":
 		return svc.RemoveItem(ctx, id, c.As)
 	case "chef set":
-		return svc.SetChef(ctx, board.ChefPatch{Word: v("word"), Checked: c.Checked, SessionID: shortID,
-			Reminders: v("reminders")})
+		patch := board.ChefPatch{Word: v("word"), Checked: c.Checked, SessionID: shortID, Reminders: v("reminders")}
+		if p := v("pause"); p != nil {
+			patch.Pause = new(board.PauseLevel(*p))
+		} else if c.Resume {
+			patch.Pause = new(board.PauseNone)
+		}
+		return svc.SetChef(ctx, patch)
 	}
 	return fmt.Errorf("commande sans exécution : %s %s", c.Object, c.Verb)
 }
@@ -299,7 +304,8 @@ func entries(snap board.Snapshot, coll string) []fields {
 
 func chefFields(c board.ChefMeta) fields {
 	return fields{{"word", c.Word}, {"wordAt", c.WordAt}, {"checkedAt", c.CheckedAt},
-		{"chefSessionId", string(c.ChefSessionID)}, {"reminders", c.Reminders}, {"updatedAt", c.UpdatedAt}}
+		{"chefSessionId", string(c.ChefSessionID)}, {"reminders", c.Reminders},
+		{"pause", string(c.Pause)}, {"pauseAt", c.PauseAt}, {"updatedAt", c.UpdatedAt}}
 }
 
 // dueReached : une carte ni faite ni écartée dont l'échéance est aujourd'hui ou passée.
@@ -320,7 +326,7 @@ var summary = map[string][]string{
 	"projects":  {"id", "title", "phase", "progress"},
 	"frictions": {"id", "at", "author", "text"},
 	"items":     {"id", "project", "state", "due", "assignee", "title", "waiting", "note"},
-	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId"},
+	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId", "pause"},
 }
 
 func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {

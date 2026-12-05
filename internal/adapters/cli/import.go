@@ -476,6 +476,7 @@ func (e *entry) chef() board.ChefMeta {
 	return board.ChefMeta{
 		Word: e.str("word"), WordAt: e.date("wordAt"), CheckedAt: e.date("checkedAt"),
 		ChefSessionID: e.shortID("chefSessionId"), Reminders: e.lines("reminders"),
+		Pause: board.PauseLevel(e.str("pause")), PauseAt: e.date("pauseAt"),
 		UpdatedAt: e.date("updatedAt"),
 	}
 }

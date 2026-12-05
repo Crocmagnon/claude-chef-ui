@@ -378,6 +378,95 @@ func TestSetChefEmptyWordClears(t *testing.T) {
 	}
 }
 
+func TestSetPauseStampsPauseAt(t *testing.T) {
+	s, m, c := newService(t)
+	ctx := context.Background()
+	start, full, none := board.PauseStart, board.PauseFull, board.PauseNone
+	if err := s.SetChef(ctx, board.ChefPatch{Pause: &start}); err != nil {
+		t.Fatal(err)
+	}
+	if got := *m.d.chef; got.Pause != board.PauseStart || !got.PauseAt.Equal(t0) {
+		t.Fatalf("chef = %+v", got)
+	}
+	c.tick()
+	if err := s.SetChef(ctx, board.ChefPatch{Pause: &full}); err != nil {
+		t.Fatal(err)
+	}
+	if got := *m.d.chef; got.Pause != board.PauseFull || !got.PauseAt.Equal(c.now) {
+		t.Fatalf("chef = %+v", got)
+	}
+	if err := s.SetChef(ctx, board.ChefPatch{Pause: &none}); err != nil {
+		t.Fatal(err)
+	}
+	if got := *m.d.chef; got.Pause != board.PauseNone || !got.PauseAt.IsZero() {
+		t.Fatalf("chef = %+v", got)
+	}
+}
+
+func TestSetPauseSameLevelKeepsPauseAt(t *testing.T) {
+	s, m, c := newService(t)
+	ctx := context.Background()
+	start := board.PauseStart
+	if err := s.SetChef(ctx, board.ChefPatch{Pause: &start}); err != nil {
+		t.Fatal(err)
+	}
+	c.tick()
+	if err := s.SetChef(ctx, board.ChefPatch{Pause: &start}); err != nil {
+		t.Fatal(err)
+	}
+	if got := *m.d.chef; !got.PauseAt.Equal(t0) {
+		t.Fatalf("PauseAt = %v, want %v", got.PauseAt, t0)
+	}
+}
+
+func TestSetPauseRejectsUnknown(t *testing.T) {
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	start, stop := board.PauseStart, board.PauseLevel("stop")
+	if err := s.SetPause(ctx, start); err != nil {
+		t.Fatal(err)
+	}
+	before := *m.d.chef
+	if err := s.SetChef(ctx, board.ChefPatch{Pause: &stop}); !errors.Is(err, board.ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+	if *m.d.chef != before {
+		t.Fatalf("ligne changée : %+v, avant %+v", *m.d.chef, before)
+	}
+}
+
+func TestSetPauseOnEmptyBase(t *testing.T) {
+	s, m, _ := newService(t)
+	if err := s.SetPause(context.Background(), board.PauseStart); err != nil {
+		t.Fatal(err)
+	}
+	if m.d.chef == nil || m.d.chef.Pause != board.PauseStart {
+		t.Fatalf("chef = %+v", m.d.chef)
+	}
+}
+
+func TestImportWithoutPause(t *testing.T) {
+	s, m, _ := newService(t)
+	snap := board.Snapshot{Notes: []board.Note{{ID: "n", Title: "T"}}, Chef: board.ChefMeta{Word: "Bonjour", WordAt: t0}}
+	if err := s.Import(context.Background(), snap); err != nil {
+		t.Fatal(err)
+	}
+	if got := *m.d.chef; got.Pause != board.PauseNone || !got.PauseAt.IsZero() {
+		t.Fatalf("chef = %+v", got)
+	}
+}
+
+func TestImportPauseWithoutPauseAt(t *testing.T) {
+	s, m, _ := newService(t)
+	snap := board.Snapshot{Notes: []board.Note{{ID: "n", Title: "T"}}, Chef: board.ChefMeta{Pause: board.PauseStart}}
+	if err := s.Import(context.Background(), snap); !errors.Is(err, board.ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+	if len(m.d.notes) != 0 || m.d.chef != nil {
+		t.Fatalf("écrit malgré le refus : %+v", m.d)
+	}
+}
+
 func TestImportRefusesNonEmpty(t *testing.T) {
 	s, m, _ := newService(t)
 	ctx := context.Background()
@@ -415,6 +504,7 @@ func TestImportValidatesEntries(t *testing.T) {
 		"fait sans date":    {Done: []board.DoneItem{{ID: "d", Title: "T"}}},
 		"titre de consigne": {Rules: []board.Rule{{ID: "r", Title: "a\rb"}}},
 		"chefSessionId":     {Chef: board.ChefMeta{ChefSessionID: "PAS-HEXA"}},
+		"pause":             {Chef: board.ChefMeta{Pause: "stop"}},
 		"titre de projet":   {Projects: []board.Project{{ID: "pr"}}},
 		"phase de projet":   {Projects: []board.Project{{ID: "pr", Title: "T", Phase: "a\nb"}}},
 	} {

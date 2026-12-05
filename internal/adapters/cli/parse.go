@@ -36,7 +36,7 @@ type Command struct {
 	// Stdin nomme l'option dont la valeur ("-") se lit sur l'entrée standard.
 	Stdin string
 	// Due : list items --due, les cartes dont l'échéance est atteinte.
-	JSON, Open, Today, Checked, Due bool
+	JSON, Open, Today, Checked, Due, Resume bool
 }
 
 type spec struct {
@@ -179,9 +179,9 @@ var specs = map[string]spec{
 		required: []string{"as"},
 	},
 	"chef set": {
-		usage:  "chef set [--word …] [--checked] [--session-id …] [--reminders …]",
-		values: []string{"word", "session-id", "reminders"},
-		bools:  []string{"checked"},
+		usage:  "chef set [--word …] [--checked] [--session-id …] [--reminders …] [--pause start|full | --resume]",
+		values: []string{"word", "session-id", "reminders", "pause"},
+		bools:  []string{"checked", "resume"},
 	},
 	"list": {
 		usage:  "list <collection> [--open] [--today] [--project <projet>] [--state <état>] [--due] [--json] (--project, --state et --due, échéance atteinte : list items)",
@@ -274,6 +274,8 @@ func Parse(args []string) (Command, error) {
 				c.Due = true
 			case "checked":
 				c.Checked = true
+			case "resume":
+				c.Resume = true
 			}
 		case slices.Contains(sp.values, name):
 			if !hasValue {
@@ -312,6 +314,14 @@ func Parse(args []string) (Command, error) {
 	for _, name := range sp.required {
 		if _, ok := c.Values[name]; !ok {
 			return fail("--%s manquante", name)
+		}
+	}
+	if p, ok := c.Values["pause"]; ok {
+		if c.Resume {
+			return fail("--pause et --resume s'excluent")
+		}
+		if p != string(board.PauseStart) && p != string(board.PauseFull) {
+			return fail("--pause %q : start ou full ; --resume lève la pause", p)
 		}
 	}
 	if as, ok := c.Values["as"]; ok {

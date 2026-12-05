@@ -205,6 +205,11 @@ ALTER TABLE items ADD COLUMN due TEXT NOT NULL DEFAULT '';
 	`
 DROP TABLE later;
 `,
+	// La pause du chef : niveau et date, vides (normal) par défaut.
+	`
+ALTER TABLE chef ADD COLUMN pause TEXT NOT NULL DEFAULT '';
+ALTER TABLE chef ADD COLUMN pause_at TEXT NOT NULL DEFAULT '';
+`,
 }
 
 // guards[v] vérifie, avant la migration qui mène à la version v, qu'elle ne perd rien.
@@ -493,15 +498,16 @@ const chefKey = 1
 
 var chefT = table[board.ChefMeta]{
 	name:  "chef",
-	cols:  []string{"id", "word", "word_at", "checked_at", "chef_session_id", "reminders", "updated_at"},
+	cols:  []string{"id", "word", "word_at", "checked_at", "chef_session_id", "reminders", "pause", "pause_at", "updated_at"},
 	order: "id",
 	values: func(c board.ChefMeta) []any {
-		return []any{chefKey, c.Word, ts(c.WordAt), ts(c.CheckedAt), c.ChefSessionID, c.Reminders, ts(c.UpdatedAt)}
+		return []any{chefKey, c.Word, ts(c.WordAt), ts(c.CheckedAt), c.ChefSessionID, c.Reminders,
+			c.Pause, ts(c.PauseAt), ts(c.UpdatedAt)}
 	},
 	scan: func(scan func(...any) error) (c board.ChefMeta, err error) {
 		var key int
 		err = scan(&key, &c.Word, textTime{&c.WordAt}, textTime{&c.CheckedAt}, &c.ChefSessionID,
-			&c.Reminders, textTime{&c.UpdatedAt})
+			&c.Reminders, &c.Pause, textTime{&c.PauseAt}, textTime{&c.UpdatedAt})
 		return c, err
 	},
 }

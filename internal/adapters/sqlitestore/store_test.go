@@ -240,8 +240,49 @@ func putV1(tx board.Tx, snap board.Snapshot) error {
 		tx.PutPoint(snap.Points[0]), tx.PutPoint(snap.Points[1]),
 		putV1Session(tx, snap.Sessions[0]), tx.PutResource(snap.Resources[0]),
 		tx.PutNote(snap.Notes[0]), tx.PutDone(snap.Done[0]),
-		tx.PutRule(snap.Rules[0]), tx.PutChef(snap.Chef),
+		tx.PutRule(snap.Rules[0]), putV1Chef(tx, snap.Chef),
 	)
+}
+
+// putV1Chef écrit la ligne chef avec les colonnes des versions 1 à 9, sans pause.
+func putV1Chef(tx board.Tx, c board.ChefMeta) error {
+	_, err := tx.(txn).tx.Exec(`INSERT INTO chef (id, word, word_at, checked_at, chef_session_id, reminders,
+		updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		chefKey, c.Word, ts(c.WordAt), ts(c.CheckedAt), c.ChefSessionID, c.Reminders, ts(c.UpdatedAt))
+	return err
+}
+
+// Une base v9 migre en 10 : la ligne chef garde mot, rappels et id, sans pause ; la pause, une
+// fois posée, se relit avec sa date.
+func TestMigrationAddsPauseKeepsChef(t *testing.T) {
+	path := tempPath(t)
+	chef := v1Snapshot(t).Chef
+	writeOldBase(t, path, 9, func(tx board.Tx) error { return putV1Chef(tx, chef) })
+	s := open(t, path)
+	got, err := s.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := board.Snapshot{Chef: chef}
+	toUTC(&want)
+	if got.Chef != want.Chef || got.Chef.Pause != board.PauseNone || !got.Chef.PauseAt.IsZero() {
+		t.Fatalf("chef = %+v, want %+v", got.Chef, want.Chef)
+	}
+	pause := want.Chef
+	pause.Pause, pause.PauseAt = board.PauseFull, time.Date(2026, 12, 5, 22, 10, 0, 7, time.UTC)
+	err = s.Update(context.Background(), func(tx board.Tx) error {
+		if err := tx.PutChef(pause); err != nil {
+			return err
+		}
+		c, err := tx.Chef()
+		if err == nil && c != pause {
+			err = fmt.Errorf("relu %+v, want %+v", c, pause)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestRoundTripAllCollections(t *testing.T) {
@@ -318,6 +359,7 @@ func toUTC(s *board.Snapshot) {
 	}
 	u(&s.Chef.WordAt)
 	u(&s.Chef.CheckedAt)
+	u(&s.Chef.PauseAt)
 	u(&s.Chef.UpdatedAt)
 }
 
