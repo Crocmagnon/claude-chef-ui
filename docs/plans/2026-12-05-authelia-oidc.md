@@ -439,3 +439,62 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
 
 L'installation change ainsi : un client Authelia public par machine, trois options de plus, le nom
 du bureau dans le certificat, l'URL de secours `/auth/basic` ; la basic auth reste obligatoire.
+
+## Handoff
+
+Passation de la session `authelia-oidc` (05/12, id `f99b9bf9`) vers une session neuve, lancée par
+le chef **dans le worktree `.claude/worktrees/authelia-oidc`** (branche `authelia-oidc`, partie de
+`origin/main` à `f6ac557`, propre, rien d'écrit). Elle garde le nom `authelia-oidc` et pose son
+nouvel id sur sa ligne du board.
+
+**Pourquoi une session neuve** : contexte plein, et l'ancienne session a dû passer dans le worktree
+`authelia-oidc-plan` pour committer les retouches du plan ; depuis, ses sous-agents ne peuvent plus
+écrire dans `authelia-oidc`. Lancer les implémenteurs (Sonnet, décision de la vision) depuis une
+session dont le worktree est `authelia-oidc`.
+
+**État au départ** :
+
+- Plan : PR #87 (branche `authelia-oidc-plan`, worktree `.claude/worktrees/authelia-oidc-plan`),
+  en brouillon ; retouches de la relecture du chef faites (une par commit), tête envoyée au chef,
+  qui la fait revérifier puis fusionne. Page : https://claude.ai/artifact/VAD5SFx6Qc36NoRWqZMqRx
+  (à republier avec md2page si le plan change ; à proposer à la suppression une fois le plan lu).
+- DNS : terraform-ovh#12 fusionnée et appliquée ; `sdev.g4b.ovh` → `5.196.197.1` (adresse NAT
+  confirmée par Gabriel).
+- nixos-config#90 (branche `claude-chef-ui-oidc`, worktree
+  `nixos-config/.claude/worktrees/claude-chef-ui-oidc`), en brouillon : politique
+  `admins_seulement` et les trois clients publics ; build à blanc et `authelia validate-config`
+  (4.39.28, secrets factices) passent. **Reste** : relecture indépendante, puis prête ; Gabriel
+  fusionne, le chef déploie `main` sur srv-1.
+- `-tls-name` : PR #89 de la session `sans-caddy` ; ne pas y toucher ici.
+- Session `install-doc` prévenue ; `docs/install.md` est mis à jour par la phase B.
+- Points du board : tous fermés (`authelia-oidc-bureau`, `-secret`, `-cookie`, `-dns`).
+
+**À faire** : phase A (tâche 3), puis phase B (tâche 4), puis dotfiles (tâche 6), puis l'essai.
+Une PR en brouillon par phase, relecture indépendante, retouches en commits séparés, fusion par le
+chef, redéploiement local (`web-view-live-deploy`).
+
+**Choix de lecture de l'implémenteur (non écrits ; à reprendre tels quels sauf raison)** :
+
+- Phase A : `session.go` (cookie signé, clé dérivée « session », clé de page, fichier de clé 0600,
+  réémission 24 h, plafond 90 j, journaux dédoublonnés par adresse) ; `gate.go`, un type `Gate`
+  réglé par une `GateConfig` interne (`Basic`, `SigningKey`, `OIDCUsers`, `LoginPath`, `Now`) ;
+  chaîne `AccessLog` → `guard` → `Protect` → routes via `Deps.Protect` ; page de retour en
+  `html/template` ; `index.html` (clé en `X-Chef-Key` / `k`, redirection sur 401 avec
+  `X-Chef-Login` seulement, marqueur anti-boucle) ; test node.
+- Phase A n'ajoute aucune option à `main.go` : le mode session n'est atteint que par les tests
+  (la PR le dit) ; `LoginPath` vide en A, donc pas d'`X-Chef-Login` hors tests.
+- Le dédoublonnage du couple refusé vit dans `Auth`, pour les deux modes : trois tests de
+  `auth_test.go` qui réutilisent un même mauvais mot de passe prennent des mots de passe
+  distincts (écart à dire dans la PR, avec le 401 → 403 de l'`Origin`).
+- Session basic : champ `pw` (8 octets de HMAC du hash bcrypt).
+- Phase B : `-oidc-client-id` ou `-oidc-users` sans `-oidc-issuer` → refus de démarrer
+  (réponse de la session `authelia-oidc` à la question de l'implémenteur).
+
+**À ne pas refaire** : les trois relectures du plan, la validation Authelia de #90, les questions
+à Gabriel (toutes tranchées, voir l'en-tête du plan).
+
+Lancement (fish), si le chef le demande :
+
+```fish
+cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/authelia-oidc; and claude -n authelia-oidc "Reprends la connexion OIDC de claude-chef-ui : lis le § Handoff de docs/plans/2026-12-05-authelia-oidc.md (git show origin/authelia-oidc-plan:docs/plans/2026-12-05-authelia-oidc.md) et commence la phase A."
+```
