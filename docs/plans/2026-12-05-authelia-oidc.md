@@ -323,9 +323,11 @@ inchangée : la redirection vers Authelia est une navigation, pas une requête d
   obligatoire) : depuis la machine même, ou par tunnel SSH. Par le tailnet et au bureau
   (`sdev.g4b.ovh`), seule la voie Authelia est ouverte. Une requête est locale si les trois
   conditions sont réunies :
-  1. l'adresse distante est une adresse de bouclage (127.0.0.0/8, `::1`) ;
-  2. l'hôte de la requête, sans le port, est `localhost`, `127.0.0.1` ou `[::1]` (jamais
-     `*.ts.net` ni `sdev.g4b.ovh`) ;
+  1. l'adresse distante est une adresse de bouclage (127.0.0.0/8, `::1`, `::ffff:127.0.0.1`) ;
+  2. l'hôte de la requête (`r.Host`, comparé en minuscules, port facultatif, IPv6 entre
+     crochets) est `localhost`, `127.0.0.1` ou `[::1]` : jamais `*.ts.net` ni `sdev.g4b.ovh`, ni
+     `localhost.` ou `localhost:` (port vide). `net.SplitHostPort` échoue sans port : ne
+     l'appeler que si un port suit le dernier `]` ou le seul `:` ;
   3. aucun en-tête posé par `tailscale serve` : ni `Tailscale-User-*`, ni `X-Forwarded-For`.
   L'adresse seule ne suffit pas : `tailscale serve` se connecte depuis 127.0.0.1
   (`https+insecure://localhost:8743`). Hors local : un `Basic` même juste reçoit 401 sans
@@ -420,7 +422,11 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        pour un cookie `method=basic`, accepté depuis le bouclage avec l'hôte `localhost` (le cas
        du tunnel SSH), refusé depuis le bouclage avec l'hôte `x.ts.net`, avec `Tailscale-User-Login`,
        avec `X-Forwarded-For`, et depuis une adresse non locale avec l'hôte `localhost` ; hors
-       mode session, un `Basic` du tailnet passe toujours ;
+       mode session, un `Basic` du tailnet passe toujours ; de plus : adresses distantes `::1`
+       et `::ffff:127.0.0.1` acceptées ; hôtes `127.0.0.1` et `[::1]` avec et sans port, et
+       `LOCALHOST:8743`, acceptés ; `Tailscale-User-Name` seul refusé ; `X-Forwarded-For`
+       présent mais vide refusé (c'est la présence qui compte) ; `localhost.` et `localhost:`
+       refusés ;
      - clé de signature créée en 0600, réutilisée, refusée si trop ouverte ; mode session inactif :
        comportement de #86 ;
      - aucune clé ni secret dans les journaux ; `user` et `auth` présents dans la ligne d'accès ;
