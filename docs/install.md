@@ -219,8 +219,8 @@ C'est donc le cas **A** ci-dessus ; B et C sont rédigés pour les autres machin
 reprise après échec.
 
 **Shell.** Les blocs de ce cas sont en bash (le serveur est sous zsh, pas fish, et plusieurs
-commandes y utilisent des constructions que fish n'a pas) : tape `bash` avant, ou passe chaque bloc
-par `bash -c '…'`. Les blocs du cas 1 et de « Vérifier » sont des commandes simples, valables sous
+commandes y utilisent des constructions que fish n'a pas) : tape `bash` avant (les blocs ont des
+apostrophes : ne les passe pas par `bash -c '…'`). Les blocs du cas 1 et de « Vérifier » sont des commandes simples, valables sous
 fish comme sous bash ou zsh.
 
 Principe : le chef sait migrer seul un ancien `BOARD.md` (étape 3 de son démarrage). Ce qu'il ne
@@ -240,14 +240,15 @@ rejouée), pas celle du code. Que `chef-board import` refuse une base non vide, 
 vont **hors du dépôt**, pour qu'un `git add -A` ne les embarque pas :
 
 ```bash
-BOARD_DIR=<dossier du board>
-FRICTIONS=<chemin du fichier de frictions que detect.sh a trouvé, ex. $BOARD_DIR/frictions.md>   # vide s'il n'y en a pas
+BOARD_DIR="$HOME/board"                  # à remplacer par le dossier du board
+FRICTIONS="$BOARD_DIR/frictions.md"       # à remplacer par le fichier que detect.sh a trouvé ; "" s'il n'y en a pas
 cp -a "$BOARD_DIR/BOARD.md" ~/BOARD.md.avant-migration
 [ -n "$FRICTIONS" ] && cp -a "$FRICTIONS" ~/frictions.md.avant-import
 ```
 
 Le fichier s'appelle `FRICTIONS.md` ou `frictions.md` selon la machine (sur le serveur du travail :
-`frictions.md`) ; `FRICTIONS` garde le nom réel pour l'import (étape 7).
+`frictions.md`) ; `FRICTIONS` garde le nom réel pour l'import (étape 7), qui se saute si `FRICTIONS`
+est vide.
 
 Le chef commite aussi `BOARD.md` tel quel avant de le toucher. Si une base existe déjà (cas C),
 arrête le serveur (`systemctl --user stop claude-chef-ui` ou ton lanceur), puis copie
@@ -301,7 +302,7 @@ claude --agent chef -n chef "Reprends depuis BOARD.md, section Passation."
 
 ### 4. Accès à la vue
 
-Voir [Serveur et accès](#serveur-et-accès), cas « port NATé, sans Caddy ». Ce n'est pas bloquant
+Voir [Serveur et accès](#serveur-et-accès), sous-section « Forme sans Caddy ». Ce n'est pas bloquant
 pour la migration : le chef et `chef-board` n'ont pas besoin du serveur. L'adresse, le port et le
 mot de passe du montage retenu s'y décident ; cette étape est la seule à refaire quand l'accès
 change.
