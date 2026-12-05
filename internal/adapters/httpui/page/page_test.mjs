@@ -3259,3 +3259,68 @@ test("backlog : Nouvelle idée crée une carte à valider dans le projet choisi"
   assert.deepEqual(texts(descendants(idea(), "k-error")), ["carte web-autre : existe déjà"]);
   assert.equal(field("k-idea-title").value, "Autre");
 });
+
+// Colonne de gauche réduite en rail (grand écran) : les états restent visibles.
+const A1 = "aaaaaaaa-0000-4000-8000-000000000001";
+const A2 = "aaaaaaaa-0000-4000-8000-000000000002";
+const A3 = "aaaaaaaa-0000-4000-8000-000000000003";
+const railed = (p) => p.byId.side.classes.has("rail");
+
+test("rail : déployée par défaut, le bouton réduit puis déplie et la page s'en souvient", () => {
+  const p = page([ok("[]")]);
+  assert.ok(!railed(p));
+  assert.equal(p.byId["rail-toggle"].attrs["aria-expanded"], "true");
+  p.byId["rail-toggle"].listeners.click();
+  assert.ok(railed(p));
+  assert.equal(p.byId["rail-toggle"].attrs["aria-expanded"], "false");
+  assert.deepEqual(JSON.parse(p.storage.side_rail), { on: true });
+  const again = page([ok("[]")], "", undefined, false, { storage: p.storage });
+  assert.ok(railed(again));
+  assert.equal(again.byId["rail-toggle"].attrs["aria-expanded"], "false");
+  again.byId["rail-toggle"].listeners.click();
+  assert.ok(!railed(again));
+  assert.deepEqual(JSON.parse(again.storage.side_rail), { on: false });
+});
+
+test("rail : stockage refusé ou illisible, la colonne se réduit quand même", () => {
+  for (const opts of [{ refuseWrites: true }, { storage: { side_rail: '"x"' } }, { storage: { side_rail: "null" } }, { storage: { side_rail: "{" } }]) {
+    const p = page([ok("[]")], "", undefined, false, opts);
+    assert.ok(!railed(p), JSON.stringify(opts));
+    p.byId["rail-toggle"].listeners.click();
+    assert.ok(railed(p), JSON.stringify(opts));
+  }
+});
+
+test("rail : une pastille par session non terminée, chef compris, avec son état", async () => {
+  const chef = agent({ sessionId: A1, name: "chef", status: "waiting" });
+  const w = agent({ sessionId: A2, name: "worker", status: "busy" });
+  const stopped = agent({ sessionId: A3, name: "old", status: "", live: false });
+  const p = page([ok(JSON.stringify([chef, w, stopped]))]);
+  await p.tick();
+  const dots = p.byId.rail.children;
+  assert.deepEqual(dots.map((d) => d.className), ["dot you", "dot run"]);
+  assert.deepEqual(dots.map((d) => d.attrs.title), ["chef · t'attend", "worker · travaille"]);
+  assert.deepEqual(dots.map((d) => d.attrs["aria-label"]), ["chef · t'attend", "worker · travaille"]);
+  assert.deepEqual(dots.map((d) => d.textContent), ["c", "w"]);
+  dots[1].listeners.click();
+  assert.equal(p.get("location.hash"), A2);
+});
+
+test("rail : la pastille de la session ouverte est marquée, et suit les changements d'état", async () => {
+  const w = agent({ sessionId: A2, name: "worker", status: "busy" });
+  const p = page([ok(JSON.stringify([w])), ok(JSON.stringify([{ ...w, status: "waiting" }]))], "#" + A2);
+  await p.tick();
+  assert.equal(p.byId.rail.children[0].attrs["aria-current"], "true");
+  assert.equal(p.byId.rail.children[0].className, "dot run");
+  await p.refresh();
+  assert.equal(p.byId.rail.children[0].className, "dot you");
+});
+
+test("rail : les règles ne valent que sur grand écran, et la liste garde son erreur visible", () => {
+  // Hors du bloc « grand écran », l'écran étroit garderait un rail sans bouton pour en sortir.
+  const wide = html.match(/@media \(min-width: 721px\) \{([\s\S]*?)\n\}\n/);
+  assert.ok(wide, "bloc grand écran introuvable");
+  for (const sel of ["#side.rail", "body:has(#side.rail)", "#rail-toggle"]) assert.ok(wide[1].includes(sel), sel);
+  assert.match(wide[1], /#side\.rail #list-error:not\(:empty\)/);
+  assert.doesNotMatch(html.replace(wide[0], ""), /#side\.rail/);
+});

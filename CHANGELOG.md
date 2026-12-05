@@ -9,6 +9,12 @@
 - Kanban : une carte en relecture montre sa session de revue (rôle `reviewer`) par « relue par
   review-<n> », sans alerte, au lieu de « travaillée par » en orange. Une autre session qui travaille
   la carte sans en être l'assignée reste une alerte.
+||||||| parent of 26d4ee9 (Colonne de gauche réductible en rail, états des sessions visibles)
+- Grand écran : le bouton « « » en haut de la colonne de gauche la réduit en rail de 4,5 rem
+  pour laisser la place au kanban. Le rail garde Tableau et Backlog (icône et badge) et une
+  pastille par session non terminée, chef compris, de la couleur de son état (pleine quand elle
+  t'attend) : nom et état en infobulle, un clic ouvre la session ; une erreur de la liste y devient
+  un « ! ». Le choix est gardé dans le navigateur ; sur téléphone, rien ne change.
 - Kanban : « Modifier », dans le détail de chaque carte, change son titre et son texte (ajouter un
   détail ou une question, renommer). Le serveur l'enregistre comme les autres gestes de la page
   (`POST /api/board/items/<id>/edit`). Entrée dans le titre ou Ctrl+Entrée dans le texte

@@ -132,7 +132,7 @@ aside {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-#side-toggle {
+#side-toggle, #rail-toggle {
   display: none;
   padding: 6px 10px;
   border: 1px solid var(--line);
@@ -146,6 +146,29 @@ aside {
 }
 #side-toggle::after { content: " ▴"; }
 #side-toggle[aria-expanded="false"]::after { content: " ▾"; }
+#rail-toggle::after { content: "«"; }
+#rail-toggle[aria-expanded="false"]::after { content: "»"; }
+/* Colonne réduite (grand écran seulement) : une pastille par session non terminée. */
+#rail { display: none; }
+.dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.1rem;
+  height: 2.1rem;
+  padding: 0;
+  border: 2px solid var(--st);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--st) 16%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.dot.you, .dot.blocked { background: var(--st); color: var(--badge-ink); }
+.dot[aria-current="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
 .error {
   padding: .55rem .7rem;
   border-radius: 10px;
@@ -834,6 +857,24 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 
 .note { margin: 0 0 1.1rem; font-size: 13px; font-style: italic; color: var(--faint); }
 
+/* Grand écran : la colonne de gauche se réduit en rail de 4,5 rem ; les états restent visibles. */
+@media (min-width: 721px) {
+  #rail-toggle { display: block; align-self: center; }
+  body:has(#side.rail) { grid-template-columns: 4.5rem minmax(0, 1fr); }
+  #side.rail { align-items: center; padding-left: 6px; padding-right: 6px; }
+  #side.rail > :not(.side-head):not(.rail-bar):not(#rail):not(#list-error):not(#login-error) { display: none; }
+  #side.rail .side-head { width: 100%; }
+  #side.rail .nav { flex-direction: column; gap: 2px; padding: 6px 2px; justify-content: center; font-size: 12px; }
+  #side.rail #nav-board::before { content: "▦"; font-size: 18px; }
+  #side.rail #nav-backlog::before { content: "☰"; font-size: 18px; }
+  #side.rail .nav .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #side.rail .badge { margin-left: 0; padding: 0 6px; }
+  #side.rail #rail { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  /* Une erreur de la liste ne se lit pas dans 4,5 rem : un point d'exclamation, texte pour les lecteurs d'écran. */
+  #side.rail #list-error:not(:empty), #side.rail #login-error:not([hidden]) { padding: 2px 0; font-size: 0; text-align: center; }
+  #side.rail #list-error:not(:empty)::before, #side.rail #login-error:not([hidden])::before { content: "!"; font-size: 18px; font-weight: 700; }
+}
+
 /* Écran étroit : la barre latérale passe au-dessus, repliable ; la page défile en entier. */
 @media (max-width: 720px) {
   html, body { height: auto; }
@@ -859,15 +900,17 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 </head>
 <body>
 <aside id="side" class="glass">
+  <div class="rail-bar"><button id="rail-toggle" type="button" aria-expanded="true" aria-controls="side" aria-label="Réduire la colonne" title="Réduire la colonne"></button></div>
   <div class="side-head">
-    <a id="nav-board" class="nav" href="#tableau">Tableau<span id="board-badge" class="badge" hidden></span></a>
+    <a id="nav-board" class="nav" href="#tableau" title="Tableau"><span class="lbl">Tableau</span><span id="board-badge" class="badge" hidden></span></a>
     <button id="side-toggle" type="button" aria-expanded="true" aria-controls="side">Sessions</button>
   </div>
   <div class="side-head">
-    <a id="nav-backlog" class="nav" href="#backlog">Backlog<span id="backlog-badge" class="badge" hidden></span></a>
+    <a id="nav-backlog" class="nav" href="#backlog" title="Backlog"><span class="lbl">Backlog</span><span id="backlog-badge" class="badge" hidden></span></a>
   </div>
   <div id="list-error" class="error"></div>
   <div id="login-error" class="error" role="alert" hidden></div>
+  <div id="rail"></div>
   <div id="chef"></div>
   <div id="pin" class="pin" hidden>autres sessions</div>
   <div id="live" class="cards"></div>
@@ -1414,6 +1457,19 @@ function sessionCard(c) {
   return b;
 }
 
+// Pastille de la colonne réduite : initiale du nom, couleur de l'état ; nom et état en infobulle.
+function railDot(c) {
+  const id = c.session && c.session.sessionId;
+  const label = c.name + " · " + c.state.label;
+  const b = el("button", "dot " + c.state.key, c.name.charAt(0));
+  b.type = "button";
+  b.setAttribute("title", label);
+  b.setAttribute("aria-label", label);
+  b.setAttribute("aria-current", String(id === selected));
+  if (id) b.addEventListener("click", () => { location.hash = id; });
+  return b;
+}
+
 // Les cartes ne sont reconstruites que si ce qu'elles montrent a changé : un événement du tableau
 // qui ne touche que les points ne doit pas faire perdre le focus clavier.
 let shown = null;
@@ -1435,6 +1491,7 @@ function renderList() {
   $("done").replaceChildren(...ended.map(sessionCard));
   $("done-summary").textContent = "Terminées (" + ended.length + ")";
   $("done-group").hidden = ended.length === 0;
+  $("rail").replaceChildren(...unfinished(joined).map(railDot));
   $("empty").hidden = !loaded || live.length + ended.length > 0 || chef !== null;
   // Avant la première liste, un compte serait faux (lignes du tableau prises pour orphelines).
   $("side-toggle").textContent = loaded ? "Sessions (" + unfinished(joined).length + ")" : "Sessions";
@@ -2797,6 +2854,24 @@ function fold(folded) {
   $("side").classList.toggle("folded", folded);
 }
 $("side-toggle").addEventListener("click", () => fold(!$("side").classList.contains("folded")));
+
+// Grand écran : la colonne se réduit en rail, choix gardé dans le navigateur (CSS : min-width 721 px).
+const railFold = foldStore("side_rail");
+let railOn = false;
+function setRail(on) {
+  railOn = on;
+  $("side").classList.toggle("rail", on);
+  const t = $("rail-toggle");
+  t.setAttribute("aria-expanded", String(!on));
+  const label = on ? "Déplier la colonne" : "Réduire la colonne";
+  t.setAttribute("aria-label", label);
+  t.setAttribute("title", label);
+}
+setRail(railFold.load().on === true);
+$("rail-toggle").addEventListener("click", () => {
+  railFold.set("on", !railOn);
+  setRail(!railOn);
+});
 
 // Flux du transcript.
 const view = $("transcript");
