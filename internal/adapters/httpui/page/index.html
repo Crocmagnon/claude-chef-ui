@@ -169,7 +169,7 @@ aside {
 .cards:empty { display: none; }
 
 /* Carte de session */
-.you { --st: var(--you); }
+.you, .blocked { --st: var(--you); }
 .run { --st: var(--run); }
 .hold { --st: var(--hold); }
 .done { --st: var(--done); }
@@ -195,6 +195,8 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
 .card > .l1 { display: flex; align-items: center; gap: 8px; }
 .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .l1 .chip { margin-left: auto; }
+.role { flex: none; font-size: 12px; color: var(--faint); }
+.line-says { font-size: 12px; font-style: italic; color: var(--faint); }
 .where {
   margin-top: 1px;
   overflow: hidden;
@@ -928,17 +930,31 @@ async function refreshUsage() {
   }
 }
 
-// État d'une carte : la ligne du tableau l'emporte, sinon claude agents ; une session qui ne tourne
-// plus est arrêtée quoi que dise sa ligne.
-const STATES = { you: "t'attend", run: "travaille", hold: "attend", done: "finie", idle: "au repos", stopped: "arrêtée" };
+// État d'une carte, déduit de claude agents et de la ligne du tableau (docs/plans/2026-12-05-
+// software-factory-design.md, § 3). claude agents l'emporte sur ce que la ligne ne peut pas savoir :
+//   - arrêtée (stopped, failed, processus mort, ou ligne avec un id de session absent de la vue) ;
+//   - finie (done) ; sa ligne you ou hold ne l'emporte que tant que le processus vit ;
+//   - bloquée sur une permission, ou en attente d'une réponse dans la session ;
+//   - travaille (busy), même si la ligne dit autre chose.
+// Au repos, la ligne dit pourquoi (you, hold, done, run), sinon claude agents.
+const STATES = { you: "t'attend", run: "travaille", hold: "attend", done: "finie", idle: "au repos", stopped: "arrêtée", blocked: "bloquée" };
 const LINE_STATES = new Set(["you", "run", "hold", "done"]);
 const FROM_STATUS = new Map([["waiting", "you"], ["busy", "run"], ["idle", "idle"]]);
 const stateNamed = (key) => ({ key, label: STATES[key] });
+const lineStateOf = (line) => (line && LINE_STATES.has(line.state) ? line.state : "");
 
 function stateOf(s, line) {
-  if (s && !s.live) return stateNamed("stopped");
-  if (line && LINE_STATES.has(line.state)) return stateNamed(line.state);
-  return stateNamed((s && FROM_STATUS.get(s.status)) || "idle");
+  const asked = lineStateOf(line);
+  if (!s) {
+    // Un id de session que la vue ne connaît plus : la session n'existe plus, sa ligne est périmée.
+    return stateNamed(line && line.sessionId && asked && asked !== "done" ? "stopped" : asked || "idle");
+  }
+  if (s.state === "stopped" || s.state === "failed" || (!s.live && s.state !== "done")) return stateNamed("stopped");
+  if (s.state === "done") return stateNamed(s.live && (asked === "you" || asked === "hold") ? asked : "done");
+  if (s.waitingFor === "permission prompt") return stateNamed("blocked");
+  if (s.status === "waiting") return stateNamed("you");
+  if (s.status === "busy") return stateNamed("run");
+  return stateNamed(asked || (s.state === "blocked" ? "you" : FROM_STATUS.get(s.status) || "idle"));
 }
 
 const lastPart = (path) => (path || "").replace(/\/+$/, "").split("/").pop();
@@ -991,11 +1007,17 @@ function joinSessions(agents, lines, chef) {
     agents.find(isChefId);
   const card = (a, l) => {
     const { repo, wt } = repoParts(a ? a.cwd : l.repo, l && l.worktree);
+    const state = stateOf(a, l);
+    const asked = lineStateOf(l);
     return {
       name: a ? a.name || "(sans nom)" : l.name,
       session: a,
       line: l,
-      state: stateOf(a, l),
+      state,
+      role: (l && l.role) || "",
+      // Ce que dit la ligne quand claude agents la contredit ; une ligne done sur une session
+      // arrêtée est normale (le chef arrête les sessions finies).
+      lineSays: asked && asked !== state.key && !(asked === "done" && state.key === "stopped") ? asked : "",
       repo,
       wt,
       where: wt ? repo + " · " + wt : repo,
@@ -1056,7 +1078,9 @@ function sessionCard(c) {
     b.addEventListener("click", () => { location.hash = id; });
   }
   const l1 = el("span", "l1");
-  l1.append(el("span", "n", c.name), chip(c.state));
+  l1.append(el("span", "n", c.name));
+  if (c.role) l1.append(el("span", "role", c.role));
+  l1.append(chip(c.state));
   b.append(l1);
   if (c.repo || c.wt) {
     const where = el("span", "where");
@@ -1072,6 +1096,7 @@ function sessionCard(c) {
   if (c.now && c.nowAt) parts.push(ageSpan(c.nowAt));
   if (c.pr) parts.push(el("span", "pr", prLabel(c.pr)));
   if (c.session && c.session.waitingFor) parts.push(el("span", "waiting-for", c.session.waitingFor));
+  if (c.lineSays) parts.push(el("span", "line-says", "sa ligne dit « " + STATES[c.lineSays] + " »"));
   if (c.offView) parts.push(el("span", "off", "hors de la vue agents"));
   if (parts.length) {
     const now = el("span", "now");

@@ -781,11 +781,91 @@ const fns = () => page([ok("[]")]);
 const agent = (over) => ({ sessionId: ID, shortId: "", name: "s", cwd: "/home/x/Projects/r", status: "idle", live: true, startedAt: "2026-12-04T09:00:00Z", subagents: [], ...over });
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
-test("état : la ligne du tableau l'emporte sur claude agents", () => {
+// Relevés réels de `claude agents --json --all` (5 décembre 2026), tels que la page les reçoit.
+const READINGS = {
+  busy: { state: "working", status: "busy", live: true },
+  idle: { state: "working", status: "idle", live: true },
+  doneAlive: { state: "done", status: "idle", live: true },
+  done: { state: "done", status: "", live: false },
+  stopped: { state: "stopped", status: "", live: false },
+  permission: { state: "blocked", status: "waiting", waitingFor: "permission prompt", live: true },
+};
+const stateKey = (reading, line) => fns().get("stateOf")(agent(READINGS[reading]), line).key;
+
+test("état : au repos, la ligne du tableau dit pourquoi", () => {
+  for (const state of ["you", "hold", "done", "run"]) assert.equal(stateKey("idle", { name: "s", state }), state, state);
+  assert.equal(stateKey("idle", null), "idle");
+  assert.equal(stateKey("idle", { name: "s" }), "idle");
+});
+
+test("état : une session qui travaille est « travaille » quoi que dise sa ligne", () => {
+  for (const state of ["you", "hold", "done", "run"]) assert.equal(stateKey("busy", { name: "s", state }), "run", state);
+  assert.equal(stateKey("busy", null), "run");
+});
+
+test("état : bloquée sur une permission, quoi que dise la ligne", () => {
   const stateOf = fns().get("stateOf");
-  assert.deepEqual(plain(stateOf(agent({ status: "busy" }), { name: "s", state: "you" })), { key: "you", label: "t'attend" });
-  assert.deepEqual(plain(stateOf(agent({ status: "busy" }), { name: "s", state: "hold" })), { key: "hold", label: "attend" });
-  assert.deepEqual(plain(stateOf(agent({ status: "idle" }), { name: "s", state: "done" })), { key: "done", label: "finie" });
+  for (const state of ["run", "you", "hold", "done"]) assert.equal(stateKey("permission", { name: "s", state }), "blocked", state);
+  assert.equal(stateKey("permission", null), "blocked");
+  assert.deepEqual(plain(stateOf(agent(READINGS.permission), null)), { key: "blocked", label: "bloquée" });
+});
+
+test("état : en attente d'une réponse dans la session, ou bloquée sans attente", () => {
+  const stateOf = fns().get("stateOf");
+  for (const waitingFor of ["input needed", "dialog open", "sandbox request", "worker request"]) {
+    assert.equal(stateOf(agent({ state: "blocked", status: "waiting", waitingFor }), { name: "s", state: "run" }).key, "you", waitingFor);
+  }
+  // Bloquée selon la session mais sans attente : la ligne dit pourquoi, sinon elle attend Gabriel.
+  assert.equal(stateOf(agent({ state: "blocked", status: "idle" }), { name: "s", state: "hold" }).key, "hold");
+  assert.equal(stateOf(agent({ state: "blocked", status: "idle" }), null).key, "you");
+});
+
+test("état : finie, quoi que dise la ligne ; sa ligne you ou hold ne tient que tant que le processus vit", () => {
+  assert.equal(stateKey("done", { name: "s", state: "run" }), "done");
+  assert.equal(stateKey("done", { name: "s", state: "you" }), "done");
+  assert.equal(stateKey("done", null), "done");
+  assert.equal(stateKey("doneAlive", { name: "s", state: "run" }), "done");
+  assert.equal(stateKey("doneAlive", { name: "s", state: "you" }), "you");
+  assert.equal(stateKey("doneAlive", { name: "s", state: "hold" }), "hold");
+  assert.equal(stateKey("doneAlive", null), "done");
+});
+
+test("état : arrêtée ou échouée, quoi que dise la ligne", () => {
+  for (const state of ["run", "you", "hold", "done"]) assert.equal(stateKey("stopped", { name: "s", state }), "stopped", state);
+  const stateOf = fns().get("stateOf");
+  assert.equal(stateOf(agent({ state: "failed", status: "", live: false }), { name: "s", state: "run" }).key, "stopped");
+});
+
+test("état : une ligne dont l'id de session est absent de la vue est arrêtée, sauf done ou sans id", () => {
+  const stateOf = fns().get("stateOf");
+  for (const state of ["run", "you", "hold"]) assert.equal(stateOf(null, { name: "s", sessionId: "abcd1234", state }).key, "stopped", state);
+  assert.equal(stateOf(null, { name: "s", sessionId: "abcd1234", state: "done" }).key, "done");
+  assert.equal(stateOf(null, { name: "s", state: "run" }).key, "run");
+});
+
+test("carte : le rôle de la ligne et ce qu'elle dit quand elle est contredite", () => {
+  const join = fns().get("joinSessions");
+  const lines = [{ name: "w", sessionId: "abcd1234", role: "reviewer", state: "you", now: "Question" }];
+  const c = join([agent({ ...READINGS.busy, name: "w", shortId: "abcd1234" })], lines, {}).live[0];
+  assert.equal(c.role, "reviewer");
+  assert.equal(c.state.key, "run");
+  assert.equal(c.lineSays, "you");
+  const same = join([agent({ ...READINGS.idle, name: "w", shortId: "abcd1234" })], lines, {}).live[0];
+  assert.equal(same.lineSays, "");
+  // Une ligne done sur une session arrêtée est normale.
+  const ended = join([agent({ ...READINGS.stopped, name: "w", shortId: "abcd1234" })], [{ ...lines[0], state: "done" }], {}).ended[0];
+  assert.equal(ended.lineSays, "");
+  const none = join([agent({ ...READINGS.busy, name: "x" })], [], {}).live[0];
+  assert.deepEqual([none.role, none.lineSays], ["", ""]);
+});
+
+test("carte : le rôle et « sa ligne dit » sont affichés", () => {
+  const p = fns();
+  const c = p.get("joinSessions")([agent({ ...READINGS.busy, name: "w", shortId: "abcd1234" })],
+    [{ name: "w", sessionId: "abcd1234", role: "reviewer", state: "you" }], {}).live[0];
+  const text = p.get("sessionCard")(c).textContent;
+  assert.match(text, /reviewer/);
+  assert.match(text, /sa ligne dit « t'attend »/);
 });
 
 test("état : sans ligne, waiting, busy et idle sont traduits", () => {
