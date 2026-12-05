@@ -124,7 +124,7 @@ func isLocal(r *http.Request) bool {
 	}
 	host := lowerASCII(r.Host)
 	if h, port, err := net.SplitHostPort(host); err == nil {
-		if port == "" {
+		if !isDigits(port) {
 			return false
 		}
 		host = h
