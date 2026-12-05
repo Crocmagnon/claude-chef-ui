@@ -1248,9 +1248,14 @@ migré ; ces points attendent jusque-là) :
   transcripts n'a pas été fait (extraction refusée par le mode auto).
 - Bloc de code : le texte après les ``` d'une ligne d'ouverture (chaîne d'info, ou texte collé)
   n'est jamais affiché (fuzz du chef sur #73 : 26 messages ; antérieur à #73).
-- Résumés d'outils vides (154 constatés : outils MCP à tableaux, `AskUserQuestion`).
-- `a_https://x` devient un lien.
-- Sous-agent relancé (`revivedAt` et `finished`) : peut-être caché à tort, à constater.
+  Corrigé (carte `chef-petits-defauts`, 05/12) : le langage s'affiche, le texte collé devient la
+  première ligne du bloc.
+- Résumés d'outils vides (154 constatés : outils MCP à tableaux, `AskUserQuestion`). Corrigé (même PR).
+- `a_https://x` devient un lien. Corrigé (même PR).
+- Sous-agent relancé (`revivedAt` et `finished`) : constaté le 05/12 sur les deux `meta.json`
+  relancés de la session `e037cf49` : leurs `jsonl` ont été écrits après `revivedAt` puis `finished`
+  est revenu, donc « fini » est exact ; pas de défaut. Reste inconnu : un sous-agent relancé encore
+  en cours avec un `finished` périmé (aucun exemple).
 - Page à 400 px : `main { min-height: 85vh }` laisse un panneau vide sous un transcript court.
 - Sous-agents en cours dans l'en-tête du transcript (comme la maquette v2).
 - ~~Heures du transcript en heure de Paris~~ : #59 (`parisClock`, avec les secondes ; les tests

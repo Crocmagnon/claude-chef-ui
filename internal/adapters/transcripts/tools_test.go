@@ -201,3 +201,24 @@ func TestSummarizeMasksSecretCarriedByKey(t *testing.T) {
 		t.Errorf("détail %q, attendu %q", got.Detail, want)
 	}
 }
+
+// Un outil dont les arguments sont des tableaux ou des objets n'a pas de résumé vide.
+func TestSummarizeStructuredArgs(t *testing.T) {
+	tests := []struct{ name, input, want string }{
+		{"AskUserQuestion", `{"questions":[{"question":"Quel mode ?\nsuite","header":"Mode","options":[{"label":"a","description":"b"}],"multiSelect":false},{"question":"Autre ?"}]}`,
+			"Quel mode ? (+1)"},
+		{"AskUserQuestion", `{"questions":[{"question":"Seule ?"}]}`, "Seule ?"},
+		{"AskUserQuestion", `{"questions":[]}`, ""},
+		{"mcp__demo__batch", `{"batch":[{"a":1},{"a":2}],"container":{"kind":"p"},"ids":[]}`, "batch[2] container{} ids[0]"},
+		{"mcp__demo__batch", `{"a":[1],"b":[2],"c":[3],"d":[4]}`, "a[1] b[1] c[1]"},
+		{"mcp__demo__mixte", `{"owner":"alice","items":[1]}`, "owner=alice"},
+		{"Inconnu", `{"items":["x"]}`, "items[1]"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name+" "+tc.input, func(t *testing.T) {
+			if got := summarize(tc.name, json.RawMessage(tc.input)).Summary; got != tc.want {
+				t.Fatalf("résumé %q, attendu %q", got, tc.want)
+			}
+		})
+	}
+}

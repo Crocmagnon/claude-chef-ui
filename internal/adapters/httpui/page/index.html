@@ -747,6 +747,13 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.md pre[data-lang]::before {
+  content: attr(data-lang);
+  display: block;
+  margin-bottom: .3em;
+  color: var(--muted);
+  font-size: .85em;
+}
 /* Un tableau large défile dans son conteneur au lieu d'élargir la page. */
 .md .table-wrap { overflow-x: auto; }
 /* overflow-wrap: anywhere hérité du texte écraserait les colonnes au lieu de faire défiler. */
@@ -3070,7 +3077,10 @@ const count = (s, c) => s.split(c).length - 1;
 // urlAt rend l'URL http(s) qui commence en i, sans sa ponctuation finale, ou "". Une ) finale n'en
 // fait partie que si l'URL contient une ( non fermée. Elle ne commence pas collée à une lettre ou un chiffre.
 function urlAt(t, i) {
-  if (i > 0 && LETTER_BEFORE.test(t.slice(Math.max(0, i - 2), i))) return "";
+  // Les _ collés à l'URL ne comptent pas : _https://x_ est de l'italique, a_https://x est un mot.
+  let j = i;
+  while (j > 0 && t[j - 1] === "_") j--;
+  if (j > 0 && LETTER_BEFORE.test(t.slice(Math.max(0, j - 2), j))) return "";
   URL_START.lastIndex = i;
   const m = URL_START.exec(t);
   if (!m) return "";
@@ -3263,10 +3273,27 @@ function renderMarkdown(text) {
     } else if (FENCE.test(line)) {
       // Une clôture indentée (dans un élément de liste) retire son indentation à chaque ligne.
       const indent = new RegExp("^ {0," + line.indexOf("`") + "}");
+      const info = line.replace(/^ *`+/, "").trim();
       const code = [];
-      for (i++; i < lines.length && !FENCE_END.test(lines[i]); i++) code.push(lines[i].replace(indent, ""));
+      let lang = "";
+      // Un bloc d'une ligne (```texte```) n'a pas de clôture plus bas.
+      let closed = false;
+      if (/^[^\s`]+$/.test(info)) {
+        lang = info;
+      } else if (info.length > 3 && info.endsWith("```") && !info.slice(0, -3).includes("```")) {
+        code.push(info.slice(0, -3));
+        closed = true;
+      } else if (info) {
+        code.push(info);
+      }
       i++;
-      out.append(el("pre", "", code.join("\n")));
+      if (!closed) {
+        for (; i < lines.length && !FENCE_END.test(lines[i]); i++) code.push(lines[i].replace(indent, ""));
+        i++;
+      }
+      const pre = el("pre", "", code.join("\n"));
+      if (lang) pre.setAttribute("data-lang", lang);
+      out.append(pre);
     } else if (HEADING.test(line)) {
       const h = el("h4");
       inline(h, line.replace(HEADING, ""));

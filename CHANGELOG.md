@@ -4,6 +4,11 @@
 
 - Kanban : la pastille d'une colonne compte les cartes à lancer et dit à part celles en attente
   (« 6 + 2 en attente »), comme l'en-tête d'un projet ; plus de « Prêt 12 » dont la moitié ne se lance pas.
+- Messages : le langage d'un bloc de code (` ```go `) s'affiche au-dessus du bloc ; un texte collé
+  après les ``` d'ouverture devient la première ligne du bloc (un bloc ` ```texte``` ` tient sur une
+  ligne) ; `a_https://x` n'est plus un lien. Appels d'outils : un appel dont les arguments sont
+  des tableaux ou des objets a un résumé (`batch[2] container{}`), et `AskUserQuestion` montre sa
+  première question.
 - Kanban : les contradictions des cartes (« fusionnée, à passer À tester », session arrêtée,
   « travaillée par ») apparaissent et disparaissent sans recharger la page. Le serveur les relit
   toutes les 30 s tant qu'une page est ouverte (la forge garde chaque PR 2 minutes, sans appel de plus quand aucune carte en

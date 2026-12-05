@@ -72,6 +72,8 @@ func summarize(name string, input json.RawMessage) sessions.ToolCall {
 		summary = join(firstLine(str("description")), " (", firstLine(str("subagent_type")), ")")
 	case "Skill":
 		summary = str("skill")
+	case "AskUserQuestion":
+		summary = firstQuestion(fields)
 	default:
 		if server, tool, ok := strings.Cut(strings.TrimPrefix(name, "mcp__"), "__"); ok && strings.HasPrefix(name, "mcp__") {
 			call.Name = server + " · " + tool
@@ -83,6 +85,9 @@ func summarize(name string, input json.RawMessage) sessions.ToolCall {
 					break
 				}
 			}
+		}
+		if summary == "" {
+			summary = shapeArgs(fields)
 		}
 	}
 	call.Summary = cutRunes(firstLine(redact(cutBytes(summary, redactMax, ""))), summaryMax)
@@ -134,6 +139,47 @@ func scalarArgs(fields []field) string {
 		parts = append(parts, f.key+"="+cutRunes(s, mcpValueMax))
 	}
 	return strings.Join(parts, " ")
+}
+
+// shapeArgs rend jusqu'à trois arguments tableau ou objet sous la forme « clé[n] » ou « clé{} » :
+// à défaut de scalaire, le résumé dit au moins ce que l'appel porte.
+func shapeArgs(fields []field) string {
+	var parts []string
+	for _, f := range fields {
+		if len(parts) == mcpArgsMax {
+			break
+		}
+		var list []json.RawMessage
+		var obj map[string]json.RawMessage
+		switch {
+		case json.Unmarshal(f.value, &list) == nil && list != nil:
+			parts = append(parts, fmt.Sprintf("%s[%d]", f.key, len(list)))
+		case json.Unmarshal(f.value, &obj) == nil && obj != nil:
+			parts = append(parts, f.key+"{}")
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+// firstQuestion rend la première question d'AskUserQuestion, suivie de « (+N) » pour les autres.
+func firstQuestion(fields []field) string {
+	for _, f := range fields {
+		if f.key != "questions" {
+			continue
+		}
+		var qs []struct {
+			Question string `json:"question"`
+		}
+		if json.Unmarshal(f.value, &qs) != nil || len(qs) == 0 {
+			return ""
+		}
+		q := firstLine(qs[0].Question)
+		if q != "" && len(qs) > 1 {
+			q += fmt.Sprintf(" (+%d)", len(qs)-1)
+		}
+		return q
+	}
+	return ""
 }
 
 // maskedDetail masque les identifiants avant de couper à detailMax : un jeton à cheval sur la
