@@ -1,6 +1,9 @@
 package transcripts
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRedact(t *testing.T) {
 	cases := map[string]string{
@@ -52,6 +55,45 @@ func TestRedact(t *testing.T) {
 	for in, want := range cases {
 		if got := redact(in); got != want {
 			t.Errorf("redact(%q)\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
+
+// Chaque forme doit cacher « S3cr3t », même quand le contexte (guillemets du shell, JSON, heredoc,
+// concaténation) coupe la valeur en morceaux.
+func TestRedactHidesSecret(t *testing.T) {
+	cases := []string{
+		`curl -H "Authorization: Basic S3cr3t" https://x`,
+		`http example.org Authorization:"Basic S3cr3t"`,
+		`http example.org Authorization:'Token S3cr3t'`,
+		`curl -d '{"Authorization": "Basic S3cr3t"}' https://x`,
+		`curl -d "{\"Authorization\": \"Basic S3cr3t\"}" https://x`,
+		`curl -H "X-Authorization: ApiKey S3cr3t" https://x`,
+		`curl -H "Proxy-Authorization: AWS4-HMAC-SHA256 Credential=a, Signature=S3cr3t" https://x`,
+		`curl -H "X-Authorization: Digest username=\"a\", response=\"S3cr3t\"" https://x`,
+		`curl -H Authorization:\ ApiKey\ S3cr3t https://x`,
+		`curl -H Authorization: Bearer "S3cr3t" https://x`,
+		`curl -H Authorization: Basic 'S3cr3t' https://x`,
+		`curl -H Authorization: Token token="S3cr3t" https://x`,
+		`curl -H "Authorization: Basic \"S3cr3t\"" https://x`,
+		`curl -H "Authorization: Bearer "S3cr3t https://x`,
+		"curl -H 'Authorization: Basic\nS3cr3t' https://x",
+		`h = {"Authorization": 'Basic ' + 'S3cr3t'}`,
+		`curl -H 'Authorization: Bearer "S3cr3tS3cr3t"' https://x`,
+		`echo bearer=S3cr3tS3cr3t`,
+		`echo bearer:S3cr3tS3cr3t`,
+		"echo Bearer S3cr3tS3cr3t",
+		`export TOKEN="Bearer S3cr3tS3cr3t"`,
+		`echo Bearer "S3cr3tS3cr3t"`,
+		`curl -H "X-Auth: Bearer S3cr3tS3cr3t" https://x`,
+		`echo bearer S3cr3tS3cr3t | wc`,
+		"printf 'a\\r\\nAuthorization: Basic S3cr3t\\r\\n'",
+		"cat <<EOF\nAuthorization: Basic S3cr3t\nEOF",
+		`wget --header=Authorization:\ Bearer\ S3cr3t https://x`,
+	}
+	for _, in := range cases {
+		if got := redact(in); strings.Contains(got, "S3cr3t") {
+			t.Errorf("redact(%q) laisse le secret : %q", in, got)
 		}
 	}
 }
