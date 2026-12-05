@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Connexion par Authelia (OpenID Connect) : `-oidc-issuer`, `-oidc-client-id` et `-oidc-users`
+  (liste séparée par des virgules) activent une connexion par un client public (PKCE, sans secret)
+  de l'Authelia indiqué. La session dure 30 jours glissants, 90 au plus depuis la connexion, et
+  survit aux redémarrages (clé de signature `session-signing.key` dans
+  `~/.local/state/claude-chef-ui/`, créée en 0600 ; la supprimer coupe toutes les sessions). Elle
+  tient en deux moitiés : un cookie `HttpOnly` et une clé que la page garde dans son
+  `localStorage`. Avec OIDC, la coquille de la page est publique, les données restent derrière la
+  session, et le mot de passe seul (`CLAUDE_CHEF_UI_HASH`, toujours obligatoire) n'est accepté que
+  depuis la machine du serveur, par `/auth/basic` ou `curl -u`. Sans `-oidc-issuer`, rien ne change,
+  sauf qu'une `Origin` étrangère sans mot de passe reçoit 403 au lieu de 401. Nouvelles
+  dépendances : `github.com/coreos/go-oidc/v3` et `golang.org/x/oauth2`.
+- `-listen` est répétable (une écoute TLS par adresse, même certificat) ; le certificat porte les
+  hôtes de toutes les adresses. Une adresse en double ou sans port valide refuse le démarrage ;
+  cela vaut aussi sans OIDC : le port 0 et les noms de service (`:https`) sont désormais refusés,
+  seul un port numérique de 1 à 65535 est accepté.
+- Le journal gagne `auth login start|ok|refused`, `auth session renewed|invalid` (avec
+  `X-Forwarded-For` derrière `tailscale serve`) et `oidc discovery`, et la ligne d'accès `user` et
+  `auth`.
 - Le backlog s'écrit depuis la page : Valider et Écarter (note facultative) sur une carte à valider,
   ↑ et ↓ pour l'ordre des cartes prêtes, Vu et Renvoyer (note obligatoire, retour à l'implémentation
   pour la même session) sur une carte à tester, et un champ « Nouvelle idée » qui crée une carte à

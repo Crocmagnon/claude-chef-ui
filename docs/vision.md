@@ -73,7 +73,7 @@ Les plus récentes en dernier. Une décision change seulement sur la parole de G
 | 05/12 | Le backlog par projet remplace les étapes de projet et les idées de « Plus tard » : « à valider » est un état, pas un point ; une carte par fonctionnalité ; pas de limite d'en-cours pour l'instant. |
 | 05/12 | Sonnet pour l'implémentation, les petites tâches et les relectures de doc ; Opus pour la conception. |
 | 05/12 | Pas de chef de projet ni de PO pour l'instant ; pas de rôle de concepteur à part (un worker sur Opus avec la skill de brainstorming). |
-| 05/12 | Dépendances : préférer la bibliothèque standard est une recommandation, pas une règle ; on ajoute une dépendance quand elle est vraiment pertinente (`modernc.org/sqlite`, `golang.org/x/crypto`). On n'écrit pas l'OIDC soi-même : go-oidc + `golang.org/x/oauth2`, comme reader-hub. Remplace la ligne du 04/12 « Bibliothèque standard seulement », qui venait d'une session, pas de Gabriel. |
+| 05/12 | Dépendances : préférer la bibliothèque standard est une recommandation, pas une règle ; on ajoute une dépendance quand elle est vraiment pertinente (`modernc.org/sqlite`, `golang.org/x/crypto`). On n'écrit pas l'OIDC soi-même : go-oidc + `golang.org/x/oauth2`, comme reader-hub. Une ancienne ligne du 04/12, « Bibliothèque standard seulement », venait d'une session, pas de Gabriel : elle est retirée. |
 
 ## Contraintes du travail
 

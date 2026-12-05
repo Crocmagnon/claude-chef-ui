@@ -99,7 +99,7 @@ func TestSecureTailscaleHostAndOrigin(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("hôte ts.net et même origine : %d", resp.StatusCode)
 	}
-	resp = secureGet(t, srv, "/api/sessions", true, func(r *http.Request) {
+	resp = secureGet(t, srv, "/api/sessions", false, func(r *http.Request) {
 		r.Host = host
 		r.Header.Set("Origin", "https://autre.example")
 	})
@@ -192,7 +192,7 @@ func captureLogs(t *testing.T) *lockedBuffer {
 	t.Helper()
 	buf := &lockedBuffer{}
 	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(buf, nil)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(old) })
 	return buf
 }

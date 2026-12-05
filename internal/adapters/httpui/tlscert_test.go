@@ -15,7 +15,7 @@ func TestCertCreatedReusedAndRenewed(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "tls")
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return now }
-	names := CertNames("127.0.0.1:8743", "desktop-gab")
+	names := CertNames([]string{"127.0.0.1:8743"}, "desktop-gab")
 
 	c, err := NewCertStore(dir, names, clock)
 	if err != nil {
@@ -48,7 +48,7 @@ func TestCertCreatedReusedAndRenewed(t *testing.T) {
 	}
 
 	// Noms changés (autre adresse d'écoute) : nouveau certificat.
-	c3, err := NewCertStore(dir, CertNames("192.168.1.5:8743", "desktop-gab"), clock)
+	c3, err := NewCertStore(dir, CertNames([]string{"192.168.1.5:8743"}, "desktop-gab"), clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestCertCreatedReusedAndRenewed(t *testing.T) {
 
 func TestCertRegeneratedWhenUnreadable(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "tls")
-	names := CertNames("127.0.0.1:8743", "")
+	names := CertNames([]string{"127.0.0.1:8743"}, "")
 	if _, err := NewCertStore(dir, names, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestCertNames(t *testing.T) {
 		{"192.168.1.5:8743", []string{"localhost", "127.0.0.1", "::1", "h", "192.168.1.5"}},
 	}
 	for _, c := range cases {
-		if got := CertNames(c.listen, "h"); !slices.Equal(got, c.want) {
+		if got := CertNames([]string{c.listen}, "h"); !slices.Equal(got, c.want) {
 			t.Errorf("%q : %v, attendu %v", c.listen, got, c.want)
 		}
 	}
@@ -118,7 +118,7 @@ func assertMode(t *testing.T, path string, want os.FileMode) {
 
 func TestCertReuseTightensPermissions(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "tls")
-	names := CertNames("127.0.0.1:8743", "")
+	names := CertNames([]string{"127.0.0.1:8743"}, "")
 	first, err := NewCertStore(dir, names, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +143,7 @@ func TestCertReuseTightensPermissions(t *testing.T) {
 }
 
 func TestCertNamesExtra(t *testing.T) {
-	got := CertNames("0.0.0.0:21761", "h", "sdev.g4b.ovh", "5.196.197.1")
+	got := CertNames([]string{"0.0.0.0:21761"}, "h", "sdev.g4b.ovh", "5.196.197.1")
 	want := []string{"localhost", "127.0.0.1", "::1", "h", "sdev.g4b.ovh", "5.196.197.1"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("%v, attendu %v", got, want)
@@ -186,19 +186,26 @@ func TestCertRebuiltWhenExtraNameAddedOrRemovedButNotWhenRepeated(t *testing.T) 
 		cert, _ := c.GetCertificate(nil)
 		return cert.Leaf.SerialNumber.String()
 	}
-	base := serial(CertNames("0.0.0.0:21761", "h"))
-	if again := serial(CertNames("0.0.0.0:21761", "h", "LOCALHOST", "::ffff:127.0.0.1", "h")); again != base {
+	base := serial(CertNames([]string{"0.0.0.0:21761"}, "h"))
+	if again := serial(CertNames([]string{"0.0.0.0:21761"}, "h", "LOCALHOST", "::ffff:127.0.0.1", "h")); again != base {
 		t.Fatal("noms déjà présents (casse, IPv4 mappée, doublon) : certificat refait")
 	}
-	withExtra := serial(CertNames("0.0.0.0:21761", "h", "sdev.g4b.ovh"))
+	withExtra := serial(CertNames([]string{"0.0.0.0:21761"}, "h", "sdev.g4b.ovh"))
 	if withExtra == base {
 		t.Fatal("nom ajouté : certificat conservé")
 	}
-	if again := serial(CertNames("0.0.0.0:21761", "h", "SDEV.G4B.OVH")); again != withExtra {
+	if again := serial(CertNames([]string{"0.0.0.0:21761"}, "h", "SDEV.G4B.OVH")); again != withExtra {
 		t.Fatal("même nom en majuscules : certificat refait")
 	}
-	if removed := serial(CertNames("0.0.0.0:21761", "h")); removed == withExtra {
+	if removed := serial(CertNames([]string{"0.0.0.0:21761"}, "h")); removed == withExtra {
 		t.Fatal("nom retiré : certificat conservé")
 	}
 }
 
+func TestCertNamesFromEveryListenAddress(t *testing.T) {
+	got := CertNames([]string{"10.0.0.5:21761", "127.0.0.1:21761", "0.0.0.0:9", "192.168.1.5:21761"}, "h")
+	want := []string{"localhost", "127.0.0.1", "::1", "h", "10.0.0.5", "192.168.1.5"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%v, attendu %v", got, want)
+	}
+}

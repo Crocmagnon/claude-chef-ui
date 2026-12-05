@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -47,7 +48,7 @@ type Auth struct {
 
 	mu          sync.Mutex
 	accepted    []byte   // empreinte du dernier couple accepté
-	refused     [][]byte // empreintes des derniers couples refusés, le plus récent en tête
+	refused     [][]byte // empreintes des derniers couples refusés, le plus ancien en tête
 	windowStart time.Time
 	failures    int
 }
@@ -138,17 +139,11 @@ func (a *Auth) check(r *http.Request) (out outcome, wait time.Duration) {
 	if wait, blocked := a.blocked(); blocked {
 		return outcomeBlocked, wait
 	}
-	switch a.verifyOne(user, pass, fp) {
-	case verdictOK:
-		return outcomeOK, 0
-	case verdictBlocked:
-		wait, _ := a.blocked()
-		return outcomeBlocked, wait
-	case verdictRepeated:
-		return outcomeRefused, 0
+	out = a.verifyOne(r, user, pass, fp)
+	if out == outcomeBlocked {
+		wait, _ = a.blocked()
 	}
-	a.logRefused(r, "mot de passe refusé")
-	return outcomeRefused, 0
+	return out, wait
 }
 
 // Wrap refuse toute requête sans le bon couple. Une requête sans en-tête Authorization (le
@@ -173,32 +168,24 @@ func (a *Auth) Wrap(next http.Handler) http.Handler {
 // User est l'utilisateur de la basic auth.
 func (a *Auth) User() string { return string(a.user) }
 
-type verdict int
-
-const (
-	verdictOK verdict = iota
-	verdictRefused
-	verdictRepeated // couple déjà refusé récemment : pas recompté
-	verdictBlocked
-)
-
 // refusedKept : combien de couples refusés sont retenus. Deux ou trois clients aux identifiants
 // périmés se relaient sans épuiser la limite ; au-delà, c'est une devinette qui compte.
 const refusedKept = 8
 
 // verifyOne vérifie un couple, un bcrypt à la fois. Les requêtes en file derrière le verrou
 // revérifient : l'état a pu changer pendant l'attente (couple accepté entre-temps, seuil atteint).
-func (a *Auth) verifyOne(user, pass string, fp []byte) verdict {
+// Un couple déjà refusé récemment est refusé sans bcrypt, sans être recompté ni rejournalisé.
+func (a *Auth) verifyOne(r *http.Request, user, pass string, fp []byte) outcome {
 	a.verify.Lock()
 	defer a.verify.Unlock()
 	if a.isAccepted(fp) {
-		return verdictOK
+		return outcomeOK
 	}
 	if _, blocked := a.blocked(); blocked {
-		return verdictBlocked
+		return outcomeBlocked
 	}
 	if a.wasRefused(fp) {
-		return verdictRepeated
+		return outcomeRefused
 	}
 	userOK := subtle.ConstantTimeCompare([]byte(user), a.user) == 1
 	// Le bcrypt tourne même pour un mauvais utilisateur : même durée dans les deux cas.
@@ -207,11 +194,12 @@ func (a *Auth) verifyOne(user, pass string, fp []byte) verdict {
 		a.mu.Lock()
 		a.accepted = fp
 		a.mu.Unlock()
-		return verdictOK
+		return outcomeOK
 	}
 	a.recordFailure()
 	a.remember(fp)
-	return verdictRefused
+	a.logRefused(r, "mot de passe refusé")
+	return outcomeRefused
 }
 
 func (a *Auth) challenge(w http.ResponseWriter) {
@@ -274,26 +262,19 @@ func (a *Auth) recordFailure() {
 	}
 }
 
-// wasRefused dit si le couple fait partie des derniers refusés, et le remet en tête : un couple
-// que le navigateur renvoie à chaque interrogation ne sort pas de l'ensemble.
+// wasRefused dit si le couple fait partie des refusedKept derniers refusés.
 func (a *Auth) wasRefused(fp []byte) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for i, r := range a.refused {
-		if subtle.ConstantTimeCompare(fp, r) == 1 {
-			copy(a.refused[1:i+1], a.refused[:i])
-			a.refused[0] = r
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(a.refused, func(r []byte) bool { return subtle.ConstantTimeCompare(fp, r) == 1 })
 }
 
+// remember retient le couple refusé, le plus ancien sortant quand l'ensemble est plein.
 func (a *Auth) remember(fp []byte) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.refused = append([][]byte{fp}, a.refused...)
+	a.refused = append(a.refused, fp)
 	if len(a.refused) > refusedKept {
-		a.refused = a.refused[:refusedKept]
+		a.refused = a.refused[1:]
 	}
 }

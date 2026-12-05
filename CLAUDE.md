@@ -10,7 +10,8 @@ prochains chantiers) : `docs/vision.md`. À lire avant un choix de conception ou
 Préférer la bibliothèque standard est une recommandation, pas une règle : une dépendance entre
 quand elle est vraiment pertinente (`docs/vision.md`). Dépendances hors bibliothèque standard :
 `modernc.org/sqlite` (pilote SQLite pur Go, sans CGO), pour la base du tableau ;
-`golang.org/x/crypto` (bcrypt), pour le mot de passe de la page.
+`golang.org/x/crypto` (bcrypt), pour le mot de passe de la page ; `github.com/coreos/go-oidc/v3` et
+`golang.org/x/oauth2`, pour la connexion par Authelia.
 
 ## Organisation Go
 

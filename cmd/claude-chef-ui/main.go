@@ -12,11 +12,14 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -39,7 +42,11 @@ func main() {
 }
 
 func run() error {
-	listenFlag := flag.String("listen", "", "adresse TCP d'écoute, servie en HTTPS avec mot de passe (défaut "+defaultListen+")")
+	var listens []string
+	flag.Func("listen", "adresse TCP d'écoute, servie en HTTPS avec mot de passe (répétable ; défaut "+defaultListen+")", func(v string) error {
+		listens = append(listens, v)
+		return nil
+	})
 	socket := flag.String("socket", "", "DÉPRÉCIÉ : socket Unix sans TLS ni mot de passe, derrière un proxy (dossier parent en 0700)")
 	var tlsNames []string
 	flag.Func("tls-name", "nom DNS ou adresse IP à ajouter au certificat (répétable) : celui par lequel on atteint le serveur quand -listen ne le donne pas", func(v string) error {
@@ -49,10 +56,17 @@ func run() error {
 		tlsNames = append(tlsNames, v)
 		return nil
 	})
+	oidcIssuer := flag.String("oidc-issuer", "", "adresse de l'OpenID Connect (Authelia) : active la connexion par lui ; vide, mot de passe seul")
+	oidcClientID := flag.String("oidc-client-id", "", "identifiant du client OpenID Connect public de cette machine")
+	oidcUsers := flag.String("oidc-users", "", "utilisateurs (preferred_username) admis par OpenID Connect, séparés par des virgules")
 	maxFailures := flag.Int("max-auth-failures", 10, "mots de passe refusés par minute avant de répondre 429 (global)")
 	db := flag.String("db", "", "chemin de la base du tableau (défaut : $CHEF_BOARD_DB, sinon $XDG_STATE_HOME/claude-chef-ui/board.db)")
 	flag.Parse()
-	addr, err := resolveListen(*listenFlag, *socket)
+	addrs, err := resolveListen(listens, *socket)
+	if err != nil {
+		return err
+	}
+	oidcOpts, err := parseOIDC(*oidcIssuer, *oidcClientID, *oidcUsers, *socket)
 	if err != nil {
 		return err
 	}
@@ -97,7 +111,7 @@ func run() error {
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 
-	var serve func() error
+	var served <-chan error
 	if *socket != "" {
 		ln, err := listen(*socket)
 		if err != nil {
@@ -108,7 +122,9 @@ func run() error {
 		srv.Handler = httpui.New(boardCtx, deps)
 		slog.Warn("-socket est déprécié : ni TLS ni mot de passe, un proxy doit les porter ; passer à -listen", "socket", *socket)
 		slog.Info("démarrage", "version", version(), "socket", *socket, "claude", claude, "base", dbPath)
-		serve = func() error { return srv.Serve(ln) }
+		one := make(chan error, 1)
+		go func() { one <- srv.Serve(ln) }()
+		served = one
 	} else {
 		hash, err := hashFromEnv(os.Getenv)
 		if err != nil {
@@ -122,17 +138,27 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("%s : %w", hashEnv, err)
 		}
-		gate, err := httpui.NewGate(httpui.GateConfig{Basic: auth})
+		gateCfg := httpui.GateConfig{Basic: auth}
+		if oidcOpts.issuer != "" {
+			gateCfg.SigningKey, err = httpui.LoadSigningKey(stateDir(home, os.Getenv))
+			if err != nil {
+				return fmt.Errorf("clé de signature des sessions : %w", err)
+			}
+			gateCfg.OIDC = &httpui.OIDCConfig{Issuer: oidcOpts.issuer, ClientID: oidcOpts.clientID}
+			gateCfg.OIDCUsers = oidcOpts.users
+			gateCfg.LoginPath = "/auth/login"
+		}
+		gate, err := httpui.NewGate(gateCfg)
 		if err != nil {
 			return err
 		}
 		host, _ := os.Hostname()
 		dir := tlsDir(home, os.Getenv)
-		certs, err := httpui.NewCertStore(dir, httpui.CertNames(addr, host, tlsNames...), nil)
+		certs, err := httpui.NewCertStore(dir, httpui.CertNames(addrs, host, tlsNames...), nil)
 		if err != nil {
 			return fmt.Errorf("certificat TLS (%s) : %w", dir, err)
 		}
-		ln, err := net.Listen("tcp", addr)
+		lns, err := listenAll(addrs)
 		if err != nil {
 			return err
 		}
@@ -140,11 +166,9 @@ func run() error {
 		srv.Handler = httpui.AccessLog(httpui.New(boardCtx, deps))
 		srv.TLSConfig = &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12}
 		purging.Go(func() { certs.Run(boardCtx, 24*time.Hour) })
-		slog.Info("démarrage", "version", version(), "ecoute", ln.Addr().String(), "tls", dir, "echecs_max_par_minute", *maxFailures, "claude", claude, "base", dbPath)
-		serve = func() error { return srv.ServeTLS(ln, "", "") }
+		slog.Info("démarrage", "version", version(), "ecoute", addrs, "tls", dir, "echecs_max_par_minute", *maxFailures, "claude", claude, "base", dbPath, "oidc_issuer", oidcOpts.issuer, "oidc_client_id", oidcOpts.clientID)
+		served = serveListeners(srv, lns)
 	}
-	served := make(chan error, 1)
-	go func() { served <- serve() }()
 	select {
 	case err := <-served:
 		return err
@@ -169,18 +193,87 @@ const (
 	hashEnv       = "CLAUDE_CHEF_UI_HASH"
 )
 
-// resolveListen choisit l'adresse TCP ; -listen et -socket ensemble sont refusés. Avec -socket
-// seul, l'adresse rendue est vide.
-func resolveListen(listen, socket string) (string, error) {
+// resolveListen choisit les adresses TCP ; -listen et -socket ensemble sont refusés, comme une
+// adresse en double ou sans port valide. Avec -socket seul, la liste rendue est vide.
+func resolveListen(listens []string, socket string) ([]string, error) {
 	switch {
-	case listen != "" && socket != "":
-		return "", errors.New("-listen et -socket s'excluent")
+	case len(listens) > 0 && socket != "":
+		return nil, errors.New("-listen et -socket s'excluent")
 	case socket != "":
-		return "", nil
-	case listen == "":
-		return defaultListen, nil
+		return nil, nil
+	case len(listens) == 0:
+		return []string{defaultListen}, nil
 	}
-	return listen, nil
+	for i, l := range listens {
+		if _, port, err := net.SplitHostPort(l); err != nil {
+			return nil, fmt.Errorf("-listen %q : %w", l, err)
+		} else if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return nil, fmt.Errorf("-listen %q : port invalide", l)
+		}
+		if slices.Contains(listens[:i], l) {
+			return nil, fmt.Errorf("-listen %q répété", l)
+		}
+	}
+	return listens, nil
+}
+
+// listenAll ouvre une écoute par adresse ; si l'une échoue, les ouvertes sont refermées.
+func listenAll(addrs []string) ([]net.Listener, error) {
+	var lns []net.Listener
+	for _, a := range addrs {
+		ln, err := net.Listen("tcp", a)
+		if err != nil {
+			for _, l := range lns {
+				_ = l.Close()
+			}
+			return nil, err
+		}
+		lns = append(lns, ln)
+	}
+	return lns, nil
+}
+
+// serveListeners sert srv en TLS sur chaque écoute ; le canal rend le résultat de chacune.
+func serveListeners(srv *http.Server, lns []net.Listener) <-chan error {
+	out := make(chan error, len(lns))
+	for _, ln := range lns {
+		go func() { out <- srv.ServeTLS(ln, "", "") }()
+	}
+	return out
+}
+
+type oidcOptions struct {
+	issuer, clientID string
+	users            []string
+}
+
+// parseOIDC lit les options -oidc-* : toutes vides, OIDC est désactivé ; un issuer exige un
+// client et des utilisateurs, et exclut -socket (sans TLS, les cookies Secure n'y marchent pas).
+func parseOIDC(issuer, clientID, users, socket string) (oidcOptions, error) {
+	var list []string
+	for u := range strings.SplitSeq(users, ",") {
+		if u = strings.TrimSpace(u); u != "" {
+			list = append(list, u)
+		}
+	}
+	if issuer == "" {
+		if clientID != "" || len(list) > 0 {
+			return oidcOptions{}, errors.New("-oidc-client-id et -oidc-users exigent -oidc-issuer")
+		}
+		return oidcOptions{}, nil
+	}
+	if u, err := url.Parse(issuer); err != nil || u.Scheme != "https" || u.Host == "" {
+		return oidcOptions{}, fmt.Errorf("-oidc-issuer %q : une URL https:// avec un hôte est attendue", issuer)
+	}
+	switch {
+	case clientID == "":
+		return oidcOptions{}, errors.New("-oidc-issuer exige -oidc-client-id")
+	case len(list) == 0:
+		return oidcOptions{}, errors.New("-oidc-issuer exige -oidc-users")
+	case socket != "":
+		return oidcOptions{}, errors.New("-oidc-issuer et -socket s'excluent : -socket n'a pas de TLS")
+	}
+	return oidcOptions{issuer: issuer, clientID: clientID, users: list}, nil
 }
 
 // hashFromEnv lit le hash bcrypt du mot de passe ; sans lui le serveur ne démarre pas.
@@ -192,13 +285,19 @@ func hashFromEnv(getenv func(string) string) ([]byte, error) {
 	return []byte(h), nil
 }
 
-// tlsDir : le dossier du certificat auto-signé, sous XDG_STATE_HOME ou ~/.local/state.
-func tlsDir(home string, getenv func(string) string) string {
+// stateDir : le dossier d'état du serveur (clé de signature des sessions), sous XDG_STATE_HOME ou
+// ~/.local/state.
+func stateDir(home string, getenv func(string) string) string {
 	state := getenv("XDG_STATE_HOME")
 	if state == "" {
 		state = filepath.Join(home, ".local", "state")
 	}
-	return filepath.Join(state, "claude-chef-ui", "tls")
+	return filepath.Join(state, "claude-chef-ui")
+}
+
+// tlsDir : le dossier du certificat auto-signé.
+func tlsDir(home string, getenv func(string) string) string {
+	return filepath.Join(stateDir(home, getenv), "tls")
 }
 
 // boardRetention : un point fermé, un fait ou une carte écartée plus anciens sortent du tableau.

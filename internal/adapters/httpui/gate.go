@@ -29,6 +29,8 @@ type GateConfig struct {
 	SigningKey []byte
 	// OIDCUsers : utilisateurs admis pour une session method=oidc.
 	OIDCUsers []string
+	// OIDC active la connexion par un fournisseur OpenID Connect ; il exige SigningKey.
+	OIDC *OIDCConfig
 	// LoginPath : adresse que la page rejoint sur un 401 pour se connecter, annoncée dans
 	// X-Chef-Login ; vide, l'en-tête n'est pas envoyé.
 	LoginPath string
@@ -40,6 +42,7 @@ type GateConfig struct {
 type Gate struct {
 	basic     *Auth
 	codec     *sessionCodec // nil sans mode session
+	oidc      *oidcClient   // nil sans OIDC
 	pwKey     []byte
 	users     []string
 	loginPath string
@@ -47,8 +50,9 @@ type Gate struct {
 	invalid   invalidLog
 }
 
-// NewGate refuse une configuration sans basic auth ou une clé de signature qui n'a pas la bonne
-// taille.
+// NewGate refuse une configuration sans basic auth, une clé de signature qui n'a pas la bonne
+// taille ou OIDC sans clé. Il ne contacte pas le fournisseur : la découverte se fait à la première
+// connexion.
 func NewGate(c GateConfig) (*Gate, error) {
 	if c.Basic == nil {
 		return nil, errors.New("basic auth absente")
@@ -64,12 +68,23 @@ func NewGate(c GateConfig) (*Gate, error) {
 		g.codec = newSessionCodec(c.SigningKey)
 		g.pwKey = derive(c.SigningKey, "basic-pw")
 	}
+	if c.OIDC != nil {
+		if g.codec == nil {
+			return nil, errors.New("OIDC exige une clé de signature")
+		}
+		o, err := newOIDCClient(*c.OIDC, c.SigningKey, g.now)
+		if err != nil {
+			return nil, err
+		}
+		g.oidc = o
+	}
 	return g, nil
 }
 
 // Protect pose l'authentification devant next. Sans mode session, c'est la basic auth de la
 // version précédente. Avec lui :
 //   - publics : la coquille de la page (HTML, polices, icône), qui n'embarque aucune donnée ;
+//   - /auth/login et /auth/callback (avec OIDC) : la connexion par le fournisseur ;
 //   - /auth/basic : la basic auth, qui ouvre une session ;
 //   - le reste : session et clé, sinon basic auth, mais seulement en local.
 func (g *Gate) Protect(next http.Handler) http.Handler {
@@ -84,6 +99,10 @@ func (g *Gate) Protect(next http.Handler) http.Handler {
 		switch {
 		case r.URL.Path == "/auth/basic":
 			g.basicLogin(w, r)
+		case r.URL.Path == "/auth/login" && g.oidc != nil:
+			g.oidcLogin(w, r)
+		case r.URL.Path == "/auth/callback" && g.oidc != nil:
+			g.oidcCallback(w, r)
 		case isShell(r):
 			next.ServeHTTP(w, r)
 		default:
@@ -95,12 +114,30 @@ func (g *Gate) Protect(next http.Handler) http.Handler {
 // sessionCookieName porte le port de la requête : les cookies partent vers tous les ports d'un nom
 // d'hôte, alors que le localStorage et la clé de page sont propres à un port. Deux serveurs sur
 // localhost (la vue locale et un tunnel) ne s'écrasent ainsi pas leurs cookies.
-func sessionCookieName(r *http.Request) string {
+func sessionCookieName(r *http.Request) string { return cookieName(sessionCookie, r) }
+
+// cookieName suffixe prefix du port de l'hôte de la requête, 443 sans port. Protect a déjà refusé
+// un hôte dont le port n'est pas valide.
+func cookieName(prefix string, r *http.Request) string {
 	port := "443"
-	if _, p, err := net.SplitHostPort(r.Host); err == nil && validPort(p) {
+	if _, p, err := net.SplitHostPort(r.Host); err == nil {
 		port = p
 	}
-	return sessionCookie + "-" + port
+	return prefix + "-" + port
+}
+
+// setHostCookie pose un cookie __Host- : Secure, HttpOnly, SameSite=Lax, Path=/, sans Domain. Un
+// maxAge négatif l'efface.
+func setHostCookie(w http.ResponseWriter, name, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     name,
+		Value:    value,
+		Path:     "/",
+		MaxAge:   maxAge,
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 // validPort : des chiffres ASCII seulement, sans zéro de tête, de 1 à 65535. Le nom du cookie en
@@ -143,8 +180,8 @@ func isShell(r *http.Request) bool {
 	return false
 }
 
-// isLocal dit si la requête vient d'un navigateur de la machine elle-même : bouclage, adressée à
-// localhost, sans trace de proxy. `tailscale serve` se connecte depuis 127.0.0.1 et garde le nom
+// isLocal (après validHostPort) dit si la requête vient d'un navigateur de la machine elle-même :
+// bouclage, adressée à localhost, sans trace de proxy. `tailscale serve` se connecte depuis 127.0.0.1 et garde le nom
 // ts.net comme hôte, mais il pose toujours X-Forwarded-For en remplaçant la valeur reçue : c'est la
 // présence de cet en-tête qui tient la condition. Tailscale-User-* n'est qu'un indice de plus,
 // absent pour un nœud étiqueté.
@@ -154,10 +191,7 @@ func isLocal(r *http.Request) bool {
 		return false
 	}
 	host := lowerASCII(r.Host)
-	if h, port, err := net.SplitHostPort(host); err == nil {
-		if !validPort(port) {
-			return false
-		}
+	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 		if strings.Contains(h, ":") {
 			host = "[" + h + "]"
@@ -188,7 +222,7 @@ func (g *Gate) authenticate(w http.ResponseWriter, r *http.Request, next http.Ha
 	}
 	if !isLocal(r) {
 		if _, ok := r.Header["Authorization"]; ok {
-			g.invalid.note("auth basic refused", hostOf(r.RemoteAddr), "basic_not_local")
+			g.invalid.note("auth basic refused", clientAddr(r), "basic_not_local")
 		}
 		g.needLogin(w, http.StatusUnauthorized)
 		return
@@ -241,7 +275,7 @@ func (g *Gate) validSession(r *http.Request) (sessionClaims, bool) {
 		if cl.User != "" {
 			attrs = append(attrs, "user", cl.User, "age", g.age(cl))
 		}
-		g.invalid.note("auth session invalid", hostOf(r.RemoteAddr), reason, attrs...)
+		g.invalid.note("auth session invalid", clientAddr(r), reason, attrs...)
 		return sessionClaims{}, false
 	}
 	return cl, true
@@ -297,26 +331,28 @@ func (g *Gate) renew(w http.ResponseWriter, r *http.Request, cl sessionClaims) {
 	cl.IAT = now.Unix()
 	cl.EXP = min(now.Add(sessionLifetime).Unix(), time.Unix(cl.LoginAt, 0).Add(sessionMaxAge).Unix())
 	g.setCookie(w, r, cl)
-	slog.Info("auth session renewed", "user", cl.User, "method", cl.Method, "age", g.age(cl), "fin", time.Unix(cl.EXP, 0).UTC(), "adresse", hostOf(r.RemoteAddr))
+	slog.Info("auth session renewed", "user", cl.User, "method", cl.Method, "age", g.age(cl), "fin", time.Unix(cl.EXP, 0).UTC(), "adresse", clientAddr(r))
 }
 
 func (g *Gate) setCookie(w http.ResponseWriter, r *http.Request, cl sessionClaims) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName(r),
-		Value:    g.codec.seal(cl),
-		Path:     "/",
-		MaxAge:   int(time.Unix(cl.EXP, 0).Sub(g.now()).Seconds()),
-		Secure:   true,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
+	setHostCookie(w, sessionCookieName(r), g.codec.seal(cl), int(time.Unix(cl.EXP, 0).Sub(g.now()).Seconds()))
+}
+
+// clientAddr est l'adresse du client pour le journal : derrière tailscale serve, l'adresse distante
+// est toujours 127.0.0.1, et X-Forwarded-For donne celle du client du tailnet.
+func clientAddr(r *http.Request) string {
+	addr := hostOf(r.RemoteAddr)
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		return addr + " via " + xff
+	}
+	return addr
 }
 
 // basicLogin demande la basic auth (seule route à envoyer WWW-Authenticate en mode session),
 // ouvre une session method=basic et rend la page de retour. Réservé au local : un mot de passe
 // seul n'ouvre pas de session depuis le réseau.
 func (g *Gate) basicLogin(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if r.Method != http.MethodGet {
 		http.Error(w, "méthode refusée", http.StatusMethodNotAllowed)
 		return
 	}
@@ -334,6 +370,14 @@ func (g *Gate) basicLogin(w http.ResponseWriter, r *http.Request) {
 		g.basic.challenge(w)
 		return
 	}
+	g.openSession(w, r, sessionClaims{
+		User: g.basic.User(), Sub: g.basic.User(), Method: "basic", PW: g.basicTag(),
+	}, cleanNext(r.URL.Query().Get("next")))
+}
+
+// openSession ouvre la session décrite par cl (utilisateur, sujet, méthode, et PW pour basic) :
+// tire la clé de page, pose le cookie et rend la page de retour, qui range la clé puis va à next.
+func (g *Gate) openSession(w http.ResponseWriter, r *http.Request, cl sessionClaims, next string) {
 	key, hash, err := newPageKey()
 	if err != nil {
 		slog.Error("clé de page impossible à tirer", "erreur", err)
@@ -341,28 +385,19 @@ func (g *Gate) basicLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := g.now()
-	cl := sessionClaims{
-		V: sessionVersion, User: g.basic.User(), Sub: g.basic.User(), Method: "basic",
-		LoginAt: now.Unix(), IAT: now.Unix(), EXP: now.Add(sessionLifetime).Unix(),
-		KeyHash: hash, PW: g.basicTag(),
-	}
+	cl.V, cl.LoginAt, cl.IAT, cl.EXP, cl.KeyHash = sessionVersion, now.Unix(), now.Unix(), now.Add(sessionLifetime).Unix(), hash
 	g.setCookie(w, r, cl)
-	noteAuth(r, cl.User, "basic")
-	slog.Info("auth login ok", "user", cl.User, "sub", cl.Sub, "method", cl.Method, "fin", time.Unix(cl.EXP, 0).UTC(), "adresse", hostOf(r.RemoteAddr))
-	renderReturn(w, returnData{Key: key, Next: cleanNext(r.URL.Query().Get("next"))})
+	noteAuth(r, cl.User, cl.Method)
+	slog.Info("auth login ok", "user", cl.User, "sub", cl.Sub, "method", cl.Method, "fin", time.Unix(cl.EXP, 0).UTC(), "adresse", clientAddr(r))
+	renderReturn(w, returnData{Key: key, Next: next})
 }
 
 // cleanNext ne laisse passer qu'un chemin du serveur : tout le reste devient /. Les navigateurs
-// retirent tabulations et sauts de ligne d'une URL, d'où le refus de tout octet de contrôle
-// (« /<TAB>/evil.com » deviendrait « //evil.com »).
+// retirent tabulations et sauts de ligne d'une URL (« /<TAB>/evil.com » deviendrait
+// « //evil.com ») : url.Parse refuse tout octet de contrôle, ce qui les écarte.
 func cleanNext(next string) string {
-	if len(next) > maxNextLen || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
+	if len(next) > maxNextLen || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, `\`) {
 		return "/"
-	}
-	for i := range len(next) {
-		if c := next[i]; c < 0x20 || c == 0x7f || c == '\\' {
-			return "/"
-		}
 	}
 	u, err := url.Parse(next)
 	if err != nil || u.Scheme != "" || u.Host != "" {

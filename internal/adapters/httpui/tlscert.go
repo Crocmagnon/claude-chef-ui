@@ -190,17 +190,19 @@ func (c *CertStore) generate(certPath, keyPath string) (*tls.Certificate, error)
 }
 
 // CertNames : les noms que le certificat couvre : localhost, les adresses de boucle, le nom de la
-// machine (vide ignoré), l'hôte de l'adresse d'écoute quand ce n'est ni vide ni la « toute
-// adresse » (0.0.0.0, ::), et extra (les noms d'accès que l'adresse d'écoute ne donne pas, par
+// machine (vide ignoré), les hôtes des adresses d'écoute quand ce ne sont ni vides ni la « toute
+// adresse » (0.0.0.0, ::), et extra (les noms d'accès que les adresses d'écoute ne donnent pas, par
 // exemple le nom DNS d'un port NATé).
-func CertNames(listen, hostname string, extra ...string) []string {
+func CertNames(listens []string, hostname string, extra ...string) []string {
 	names := []string{"localhost", "127.0.0.1", "::1"}
 	if hostname != "" {
 		names = append(names, hostname)
 	}
-	if host, _, err := net.SplitHostPort(listen); err == nil && host != "" {
-		if ip := net.ParseIP(host); (ip == nil || !ip.IsUnspecified()) && !slices.Contains(names, host) {
-			names = append(names, host)
+	for _, listen := range listens {
+		if host, _, err := net.SplitHostPort(listen); err == nil && host != "" {
+			if ip := net.ParseIP(host); (ip == nil || !ip.IsUnspecified()) && !slices.Contains(names, host) {
+				names = append(names, host)
+			}
 		}
 	}
 	return append(names, extra...)

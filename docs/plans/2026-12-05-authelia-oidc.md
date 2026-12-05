@@ -104,9 +104,10 @@ Le flux suit `internal/adapters/web/oidc.go` de reader-hub, adapté au client pu
 - **`response_mode=query`** (le défaut du flux *code*, qu'`AuthCodeURL` ne change pas) :
   `form_post` serait un POST intersite, qui ne porte pas le cookie de connexion (`SameSite=Lax`)
   et dont l'`Origin` étrangère serait refusée par `guard`.
-- **`iss` du retour** (RFC 9207) : ni go-oidc ni `x/oauth2` ne le traitent ; à nous. Obligatoire
-  et comparé à l'issuer quand la découverte annonce `authorization_response_iss_parameter_supported`
-  (c'est le cas d'Authelia), lu par `Provider.Claims`.
+- **`iss` du retour** (RFC 9207) : ni go-oidc ni `x/oauth2` ne le traitent ; à nous. Comparé à
+  l'issuer dès qu'il est présent ; obligatoire quand la découverte annonce
+  `authorization_response_iss_parameter_supported` (lu par `Provider.Claims` ; Authelia l'annonce,
+  vérifié le 05/12 sur sa découverte).
 - **Autorisation et échange de jeton** : `state`, `nonce` et `code_verifier` tirés par
   `oauth2.GenerateVerifier` (32 octets aléatoires en base64url, soit 43 caractères, le minimum de
   RFC 7636) ; `AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier))`, puis
@@ -119,7 +120,8 @@ Le flux suit `internal/adapters/web/oidc.go` de reader-hub, adapté au client pu
 - **Contrôle du jeton** : `Provider.Verifier(&oidc.Config{ClientID, SupportedSigningAlgs: RS256,
   ES256})` (comme reader-hub) vérifie la signature, `iss`, `aud` (chaîne ou tableau, qui contient
   le `client_id`) et `exp` (sans tolérance d'horloge : l'`id_token` est vérifié dès sa
-  réception). Le `nonce` est comparé par nous, en temps constant : go-oidc ne le vérifie pas.
+  réception) ; il refuse aussi un `nbf` de plus de 5 minutes dans le futur. Le JWKS d'Authelia
+  n'a qu'une clé RSA `RS256` (vérifié le 05/12). Le `nonce` est comparé par nous, en temps constant : go-oidc ne le vérifie pas.
   Un `id_token` où `iss`, `aud`, `exp` ou `nonce` manque est donc refusé. `azp` n'est pas
   vérifié (go-oidc ne le fait pas, reader-hub non plus) : Authelia émet un seul `aud`, le
   `client_id`. Les claims d'identité viennent de `userinfo` (`Provider.UserInfo` ; Authelia 4.39
@@ -207,9 +209,11 @@ sur 443, qui mélangerait deux instances.
   cookie de session en HMAC-SHA-256, `HMAC(clé, "login")` pour chiffrer le cookie de connexion
   en AES-256-GCM), pour qu'un cookie de connexion ne puisse jamais passer pour un cookie de
   session, ni l'inverse ; `HMAC(clé, "basic-pw")` calcule le champ `pw` d'une session basic.
-  Phase B : la clé est écrite dans un fichier temporaire du même dossier puis renommée, pour
-  qu'un crash entre la création et l'écriture ne laisse pas un fichier vide qui bloque le
-  démarrage (le cas de #94).
+  Phase B : la clé est écrite dans un fichier temporaire du même dossier, synchronisé, puis
+  liée au chemin par `os.Link` (et le dossier synchronisé), pour qu'un crash entre la création et
+  l'écriture ne laisse pas un fichier vide qui bloque le démarrage (le cas de #94). `os.Link`
+  plutôt qu'un renommage : il échoue si le fichier existe, donc une clé existante n'est jamais
+  remplacée (deux démarrages simultanés gardent la même).
 - **Durée** : 30 jours glissants, plafond de 90 jours depuis `login_at`, vérifié à chaque requête
   (refus si `maintenant > login_at + 90 j`). Une requête authentifiée dont le cookie a été émis il
   y a plus de 24 h (`maintenant − iat`) le réémet, avec `exp = min(maintenant + 30 j, login_at +
@@ -428,7 +432,7 @@ sont dans des requêtes d'URL) :
 - `auth login start` (hôte, `redirect_uri`, `next`).
 - `auth login ok` (`user`, `sub`, `method=oidc|basic`, fin de session).
 - `auth login refused` (`reason` : `authelia_error` avec le code d'erreur renvoyé,
-  `state_mismatch`, `iss_mismatch`, `login_cookie_missing`, `token_exchange` avec le statut HTTP
+  `authelia_unreachable` (découverte impossible), `state_mismatch`, `iss_mismatch`, `login_cookie_missing`, `token_exchange` avec le statut HTTP
   et le code d'erreur OAuth, `id_token` (message de go-oidc, qui ne cite pas le jeton),
   `nonce_mismatch`, `userinfo` avec le statut, `sub_mismatch`, `user_not_allowed` avec le nom
   refusé). Comme reader-hub : jamais `RetrieveError.Error()` ni le message brut d'un refus de
@@ -438,7 +442,8 @@ sont dans des requêtes d'URL) :
   `key_missing`, `key_mismatch`, `user_not_allowed`, `basic_not_local`), avec l'adresse et l'âge de la session quand
   il est lisible : une ligne quand la raison change pour une même adresse, les répétitions en
   Debug (les relances de la page et les cookies bidon sur le port du bureau noieraient le journal).
-- Le journal d'accès de #86 gagne `user` et `auth` (`session`, `basic` ou vide) : `AccessLog`,
+- Le journal d'accès de #86 gagne `user` et `auth` (`session`, `basic` ou vide ; `oidc` pour la
+  requête `/auth/callback` qui ouvre une session par Authelia) : `AccessLog`,
   en tête de chaîne, pose dans le contexte de la requête un pointeur vers une petite structure
   que l'authentification remplit, et l'écrit à la fin de la requête.
 
@@ -537,7 +542,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        `redirect_uri` qu'à l'autorisation ; réponse non 200 du point de jeton, échec de
        `userinfo` ;
      - `id_token` signé par une autre clé, ou d'un `kid` inconnu, refusé ; `state`, `nonce`,
-       `aud` (chaîne et tableau), `iss` (jeton, retour, retour absent quand annoncé), `exp`,
+       `aud` (chaîne et tableau), `iss` (jeton, retour faux annoncé ou non, retour absent quand
+       annoncé), `exp`,
        `sub` faux refusés ; `id_token` sans `iss`, `aud`, `exp` ou `nonce` refusé ; `issuer` de
        découverte différent refusé ;
        utilisateur non autorisé refusé, et retiré de `-oidc-users` après la connexion ;
@@ -567,8 +573,9 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        reste).
      - Fusionner `outcome` et `verdict`, qui disent la même chose.
      - `refused` : un ensemble borné à 8 empreintes suffit, au lieu de la LRU actuelle.
-     - `LoadSigningKey` : fichier temporaire puis renommage (§ « Contenu, durée,
-       renouvellement »), avec un test (un fichier de clé vide n'est jamais laissé).
+     - `LoadSigningKey` : fichier temporaire synchronisé, puis `os.Link` (jamais de remplacement
+       d'une clé existante ; § « Contenu, durée, renouvellement »), avec un test (un fichier de
+       clé vide n'est jamais laissé).
    - CHANGELOG, README (options, lien de secours `/auth/basic`), `CLAUDE.md` (dépendances), et `docs/install.md`, sous-section
      « Forme sans Caddy » de « Serveur et accès » : options `-oidc-*`, basic auth de secours sur
      `/auth/basic`, `redirect_uri` à déclarer, clé de signature dans le dossier d'état, URL du
@@ -612,7 +619,13 @@ session `be7b7c9b` le 05/12.
 - **Phase A : #94 fusionnée** dans `main` le 05/12 à 14 h 49 (heure de Paris). Sans
   `-oidc-issuer`, pas de mode session : rien de visible pour Gabriel.
 - **Plan remanié pour go-oidc + `x/oauth2`** (décision de Gabriel, en-tête) et suites de la
-  relecture de #94 reportées dans la tâche 4 : PR de doc `authelia-oidc-plan-lib`.
+  relecture de #94 reportées dans la tâche 4 : #98, fusionnée.
+- **Phase B : PR #101** (branche `authelia-oidc-b`) : relecture indépendante, retouches en
+  commits séparés, contre-relecture « fusionnable » ; lint et `go test -race` verts. À fusionner
+  par le chef, puis redéploiement local (sans `-oidc-issuer`, rien ne change). Vérifié le 05/12
+  sur la découverte d'Authelia : `authorization_response_iss_parameter_supported` annoncé, JWKS
+  d'une seule clé RSA `RS256`. Non vérifié, pour l'essai : un seul `aud` dans l'`id_token`, et
+  pas de claims d'identité dans l'`id_token` (Authelia 4.39).
 - Plan : #87 et #93 fusionnées ; la passkey comme second facteur est écrite dans #94. Page :
   https://claude.ai/artifact/VAD5SFx6Qc36NoRWqZMqRx, à republier avec md2page quand le plan
   change, et à proposer à la suppression : à proposer à Gabriel une fois la PR de doc
@@ -628,8 +641,7 @@ session `be7b7c9b` le 05/12.
   `git worktree remove` une fois la session finie ; signalés au chef, qui s'en charge.
 - Points du board de cette session : tous fermés.
 
-**À faire** : phase B (tâche 4, branche `authelia-oidc-b` partie de `origin/main` après la fusion
-de #94), puis dotfiles (tâche 6), puis l'essai (tâche 7). Une PR en brouillon par phase,
+**À faire** : fusion de #101 (phase B), puis dotfiles (tâche 6), puis l'essai (tâche 7). Une PR en brouillon par phase,
 relecture indépendante, retouches en commits séparés, fusion par le chef.
 
 **Pour la phase B, en plus de la tâche 4** :
