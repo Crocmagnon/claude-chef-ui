@@ -334,7 +334,7 @@ collection à l'export, puis supprime l'export. Il faut les outils `claude-artif
 (`ToolSearch` les trouve) : sinon il s'arrête et te le dit.
 
 *Cas C (base d'une version plus ancienne)* : après la sauvegarde et l'installation des binaires,
-le premier appel de `chef-board` migre (v0.3.0 : schéma 1 ; v0.4.0 : 3 ; v0.5.0 : 4 ; v0.5.2 : 5).
+le premier appel de `chef-board` migre (v0.3.0 : schéma 1 ; v0.4.0 : 3 ; v0.5.0 : 4 ; v0.5.2 : 5 ; `main` après #86 : 6).
 Les lignes de session existantes gardent un rôle vide ; les projets passent de « fait / reste »
 en étapes. Rien d'autre à faire.
 
@@ -421,20 +421,22 @@ l'étape 1 reste jusqu'à ce que tu aies relu la page.
 
 Source : README et CHANGELOG (« Unreleased ») de `main` après #86. La dernière version publiée,
 `v0.5.2`, **n'a pas** cette forme : installe un tag plus récent dès qu'il existe (le CHANGELOG
-donne son numéro), ou, en attendant, `@main` à la place de `@$v` à l'étape 2 (reproductible
-seulement jusqu'au prochain commit). Les dotfiles du desktop perso restent sur la forme Caddy tant
+donne son numéro), ou, en attendant, le commit `f6ac557` (le merge de #86) à la place de `@$v` à l'étape 2
+(`GOPROXY=direct` évite un proxy en retard ; non essayé). Ce commit migre la base au schéma 6 (le
+CHANGELOG « Unreleased » le dit) sans retour arrière : réserve-le à une base neuve, comme celle du
+serveur du travail. Les dotfiles du desktop perso restent sur la forme Caddy tant
 que leur PR n'est pas fusionnée.
 
 - Un seul binaire : `claude-chef-ui -listen <adresse>` (défaut `127.0.0.1:8743`). `-socket` (sans
-  TLS ni mot de passe, derrière un proxy) reste accepté une version de plus, déprécié, et ne se
-  combine pas avec `-listen`.
+  TLS, sans mot de passe ni journal d'accès, derrière un proxy) reste accepté une version de plus,
+  déprécié, et ne se combine pas avec `-listen`.
 - TLS auto-signé, créé au premier démarrage dans
   `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/tls/` (`cert.pem`, `key.pem`, dossier `0700`).
   Noms du certificat : `localhost`, `127.0.0.1`, `::1`, le nom de la machine et l'hôte de
   `-listen`. Réutilisé d'un démarrage à l'autre, refait s'il manque, si les noms changent ou à
   30 jours de l'expiration (825 jours de validité) : le navigateur redemande alors une exception.
 - Mot de passe : variable d'environnement `CLAUDE_CHEF_UI_HASH`, hash bcrypt de 60 caractères et de
-  coût au moins 10, obligatoire (le serveur refuse de démarrer sans) ; utilisateur `gabriel`. Pour
+  coût au moins 10, obligatoire avec `-listen` (le serveur refuse de démarrer sans) ; utilisateur `gabriel`. Pour
   le produire sans mot de passe sur la ligne de commande : `htpasswd -nBC 14 x` (garder ce qui suit
   `x:`) ou `caddy hash-password`.
 - Limite d'essais : `-max-auth-failures` mots de passe refusés par minute (global, défaut 10), puis
@@ -477,7 +479,7 @@ que leur PR n'est pas fusionnée.
    [Service]
    Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
    EnvironmentFile=%h/.config/claude-chef-ui/server.env
-   ExecStart=%h/.local/bin/claude-chef-ui -listen <adresse NATée du serveur>:21761 -db %S/claude-chef-ui/board.db
+   ExecStart=%h/.local/bin/claude-chef-ui -listen 127.0.0.1:8743 -db %S/claude-chef-ui/board.db
    Restart=on-failure
 
    [Install]
@@ -486,19 +488,24 @@ que leur PR n'est pas fusionnée.
 
    Le certificat ne porte `sdev.g4b.ovh` que si cet hôte est celui de `-listen` : sur l'adresse
    locale, le navigateur signalera donc aussi une erreur de nom en plus de l'exception, et cette
-   version n'a pas d'option pour ajouter un nom (non essayé : à préciser avant d'ouvrir le port).
+   version n'a pas d'option pour ajouter un nom. Deux contournements lus dans le code, non
+   essayés : `-listen sdev.g4b.ovh:21761` si ce nom résout vers l'adresse locale, ou déposer ses
+   propres `cert.pem` et `key.pem` dans `tls/` (le serveur les refait si leurs noms ne sont pas
+   exactement la liste ci-dessus). À trancher avant d'ouvrir le port.
 
    Le serveur lance `claude agents` : `claude` doit être dans le `PATH` de l'unité. La ligne
    `Environment=PATH` y met `~/.local/bin` ; si `claude` est ailleurs au travail (`command -v claude`),
    change-la. Puis `systemctl --user daemon-reload`, `systemctl --user enable --now claude-chef-ui`,
    `sudo loginctl enable-linger $USER`. Sans systemd, lance la commande dans un panneau Herdr.
-4. Écoute d'abord sur `127.0.0.1` et teste par tunnel SSH (`ssh -L 8743:127.0.0.1:8743 <serveur>`,
-   puis `https://localhost:8743` dans le navigateur du poste) avant d'ouvrir le port NATé : le mot de passe est la seule
+4. **Premier démarrage** : l'unité de l'étape 3 écoute d'abord sur `127.0.0.1:8743`. Une fois
+   démarrée, teste par tunnel SSH (`ssh -L 8743:127.0.0.1:8743 <serveur>`, puis
+   `https://localhost:8743` dans le navigateur du poste). Ensuite seulement passe à
+   `-listen <adresse NATée du serveur>:21761`, `systemctl --user restart claude-chef-ui`, et ouvre le port NATé : le mot de passe est la seule
    barrière et la limite d'essais est globale, pas par adresse.
 5. Mets l'adresse (`https://sdev.g4b.ovh:21761`) dans `## Vue` de `BOARD.md`.
 
 *Si tu n'installes que `v0.5.2`*, tu n'as que la forme Caddy, et **installe plutôt la forme sans
-Caddy (`@main` ou un tag plus récent) que d'improviser** : le montage Caddy n'est pas livré pour le
+Caddy (le commit `f6ac557` ou un tag plus récent) que d'improviser** : le montage Caddy n'est pas livré pour le
 serveur. Il faudrait au minimum : Caddy lui-même, `caddy.env` créé à la main (voir ci-dessus),
 le chemin du binaire de `ExecStart` corrigé (`/usr/bin/caddy` n'existe pas si Caddy vient de mise),
 le `bind` et l'adresse de site du Caddyfile changés pour l'hôte ou l'IP du port NATé (sans l'hôte
