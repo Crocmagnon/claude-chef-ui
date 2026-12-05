@@ -2638,6 +2638,89 @@ test("backlog : pas de glisser pendant un geste en attente sur la carte", async 
   await p.tick(); await p.tick();
 });
 
+// Cartes en attente et échéances.
+const subsIn = (col) => texts(descendants(col, "ksub"));
+
+test("backlog : l'ordre d'une colonne est celui du Go (jeu d'essai commun avec column_order_test.go)", () => {
+  const { items, want } = JSON.parse(readFileSync(new URL("./testdata/column-order.json", import.meta.url), "utf8"));
+  const inColumn = page([ok("[]")]).get("inColumn");
+  const full = items.map((it) => ({ createdAt: "2026-12-05T08:00:00Z", ...it }));
+  assert.deepEqual(full.sort(inColumn).map((it) => it.id), want);
+});
+
+test("backlog : dans À valider et Prêt, les datées d'abord par échéance, puis le rang ; dans Prêt, les cartes en attente sous « En attente »", () => {
+  const p = backlogPage([
+    item("w1", "ready", { rank: 1, waiting: "la X4 Pro" }), item("r1", "ready", { rank: 2 }),
+    item("late", "ready", { rank: 3, due: "2099-12-10" }), item("soon", "ready", { rank: 4, due: "2099-12-07" }),
+    item("wd", "ready", { rank: 5, waiting: "lundi", due: "2099-12-01" }),
+    item("v1", "validate", { rank: 1 }), item("vd", "validate", { rank: 2, due: "2099-12-01" }),
+    item("b1", "build", { rank: 1 }), item("b2", "build", { rank: 2, due: "2099-12-01" }), item("rv", "review", { due: "2099-01-01" }),
+  ]);
+  const [validate, , ready, doing] = columns(p);
+  assert.deepEqual(titlesIn(ready), ["Carte soon", "Carte late", "Carte r1", "Carte wd", "Carte w1"]);
+  assert.deepEqual(subsIn(ready), ["En attente"]);
+  // L'intertitre précède la première carte en attente.
+  const ul = descendants(ready, "klist")[0];
+  const at = ul.children.findIndex((c) => c.className === "ksub");
+  assert.equal(texts(descendants(ul.children[at + 1], "k-title"))[0], "Carte wd");
+  assert.deepEqual(titlesIn(validate), ["Carte vd", "Carte v1"]);
+  assert.deepEqual(subsIn(validate), []);
+  // En cours : l'étape d'abord, puis l'ordre commun dans l'étape.
+  assert.deepEqual(titlesIn(doing), ["Carte b2", "Carte b1", "Carte rv"]);
+});
+
+test("backlog : « Tous les projets » met « En attente » une fois par projet ; sans carte en attente, pas d'intertitre", () => {
+  const p = backlogPage([
+    item("a", "ready"), item("aw", "ready", { rank: 2, waiting: "x" }),
+    item("k", "ready", { project: "kobo" }), item("kw", "ready", { project: "kobo", rank: 2, waiting: "y" }),
+  ]);
+  assert.deepEqual(subsIn(columns(p)[2]), ["En attente", "En attente"]);
+  assert.deepEqual(subsIn(columns(backlogPage([item("a", "ready")]))[2]), []);
+});
+
+test("backlog : la carte montre son attente et son échéance, en alerte une fois atteinte", () => {
+  const p = backlogPage([
+    item("w", "ready", { waiting: "réception de la X4 Pro", due: "2099-12-07" }), item("old", "ready", { due: "2026-01-02" }), item("n", "ready"),
+  ]);
+  assert.deepEqual(texts(descendants(cardOf(p, "w"), "k-wait")), ["En attente : réception de la X4 Pro"]);
+  const due = (id) => descendants(cardOf(p, id), "due");
+  assert.deepEqual(texts(due("w")), ["07/12"]);
+  assert.equal(due("w")[0].className, "due");
+  assert.equal(due("old")[0].className, "due reached");
+  assert.equal(due("n").length, 0);
+  assert.equal(descendants(cardOf(p, "n"), "k-wait").length, 0);
+});
+
+test("backlog : ↑ et ↓ seulement sur une carte prête sans échéance ni attente, entre ces seules cartes", async () => {
+  const p = backlogPage([
+    item("r1", "ready", { rank: 1 }), item("d", "ready", { rank: 2, due: "2099-12-07" }), item("r2", "ready", { rank: 3 }),
+    item("w", "ready", { rank: 4, waiting: "x" }), item("r3", "ready", { rank: 6 }),
+  ]);
+  assert.deepEqual(actsOf(cardOf(p, "d")), ["Reprendre"]);
+  assert.deepEqual(actsOf(cardOf(p, "w")), ["Reprendre"]);
+  assert.deepEqual(actsOf(cardOf(p, "r1")), ["↓", "Reprendre"]);
+  assert.deepEqual(actsOf(cardOf(p, "r3")), ["↑", "Reprendre"]);
+  // La position envoyée est celle de la voisine visible dans toute la colonne, par rang.
+  await click(p, button(cardOf(p, "r1"), "↓"));
+  await click(p, button(cardOf(p, "r3"), "↑"));
+  assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [
+    ["/api/board/items/r1/rank", { rank: 3 }], ["/api/board/items/r3/rank", { rank: 3 }],
+  ]);
+});
+
+test("tableau : « Ensuite : » nomme la première carte prête à lancer, pas une carte en attente", () => {
+  const items = [
+    item("w", "ready", { title: "Attend", rank: 1, waiting: "x" }), item("p", "ready", { title: "Ordinaire", rank: 2 }),
+    item("d", "ready", { title: "Datée", rank: 3, due: "2099-12-07" }),
+  ];
+  const p = backlogPage(items, { projects: [{ id: "web", title: "Vue web", updatedAt: "2026-12-04T10:00:00Z" }] }, "");
+  const [card] = descendants(descendants(p.byId["board-body"], "projects")[0], "proj");
+  assert.deepEqual(texts(descendants(card, "proj-next")), ["Ensuite : Datée"]);
+  const onlyWaiting = backlogPage([items[0]], { projects: [{ id: "web", title: "Vue web" }] }, "");
+  const [c2] = descendants(descendants(onlyWaiting.byId["board-body"], "projects")[0], "proj");
+  assert.equal(descendants(c2, "proj-next").length, 0);
+});
+
 test("backlog : une note en cours de saisie survit à un nouveau tableau", async () => {
   const p = backlogPage([item("t", "trial", { assignee: "w" }), item("v", "validate")]);
   await click(p, button(cardOf(p, "t"), "Renvoyer"));

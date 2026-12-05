@@ -558,6 +558,11 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .kcol.validate .grp-count, .kcol.trial .grp-count { background: color-mix(in srgb, var(--you) 14%, transparent); color: var(--you); }
 .klist { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .kproj { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--faint); overflow-wrap: anywhere; }
+.ksub { margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: 12px; font-weight: 600; font-style: italic; color: var(--muted); }
+/* Une carte en attente ne se lance pas : elle s'efface un peu devant celles à lancer. */
+.kcard.waiting { opacity: 0.78; }
+.k-wait, .k-due { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.kcard .due:not(.reached) { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
 .kcard {
   position: relative;
   display: grid;
@@ -1737,7 +1742,7 @@ function projectCard(pr) {
   }
   const cards = (board.items || []).filter((it) => it.project === pr.id);
   const nexts = [];
-  const ready = cards.filter((it) => it.state === "ready").sort(byRank)[0];
+  const ready = cards.filter((it) => it.state === "ready" && !it.waiting).sort(inColumn)[0];
   if (ready) nexts.push(["Ensuite : ", ready.title]);
   const going = cards.filter((it) => IN_PROGRESS.has(it.state)).sort(byRank);
   if (going.length) nexts.push(["En cours : ", going.map((it) => it.title).join(", ")]);
@@ -1820,6 +1825,11 @@ const IN_PROGRESS = new Set(STEPS.map(([s]) => s));
 const columnOf = (state) => (IN_PROGRESS.has(state) ? "doing" : state);
 const stepIndex = (state) => STEPS.findIndex(([s]) => s === state);
 const byRank = (a, b) => a.rank - b.rank || cmp(timeOr(a.createdAt, 0), timeOr(b.createdAt, 0)) || cmp(a.id, b.id);
+// L'ordre d'une colonne, celui de board.CompareItemsInColumn (list items du chef) : à lancer avant
+// en attente, les datées d'abord par échéance, puis le rang.
+const inColumn = (a, b) => !!a.waiting - !!b.waiting || !a.due - !b.due || cmp(a.due || "", b.due || "") || byRank(a, b);
+// Une carte prête que ↑ et ↓ déplacent : l'ordre commun place les autres.
+const rankable = (it) => it.state === "ready" && !it.waiting && !it.due;
 const mineOf = (items) => ({
   validate: (items || []).filter((it) => it.state === "validate").length,
   trial: (items || []).filter((it) => it.state === "trial").length,
@@ -1844,6 +1854,8 @@ let createdProject = "";
 const RANKED = new Set(["validate", "ready", "trial"]);
 // Position de chaque carte de ces colonnes parmi celles de son projet : { pos, last }.
 let columnRank = new Map();
+// ↑ et ↓ des cartes prêtes sans échéance ni attente : { up, down }, positions de leurs voisines.
+let readyRank = new Map();
 // Le glisser en cours : un nouveau tableau attend le dépôt, pour ne pas reconstruire la carte sous
 // le doigt.
 let drag = null;
@@ -1940,9 +1952,9 @@ function cardActions(it) {
     btn("Valider", () => move("ready"));
     btn("Écarter", openForm("drop"));
   } else if (it.state === "ready") {
-    const r = columnRank.get(it.id);
-    if (r && r.pos > 1) btn("↑", rank(r.pos - 1), "Monter " + it.title);
-    if (r && !r.last) btn("↓", rank(r.pos + 1), "Descendre " + it.title);
+    const r = readyRank.get(it.id);
+    if (r && r.up) btn("↑", rank(r.up), "Monter " + it.title);
+    if (r && r.down) btn("↓", rank(r.down), "Descendre " + it.title);
     btn("Reprendre", () => move("validate"));
   } else if (it.state === "trial") {
     btn("Vu", () => move("done"));
@@ -2188,7 +2200,7 @@ function grip(it, li) {
 }
 
 function itemCard(it) {
-  const li = el("li", "kcard");
+  const li = el("li", it.waiting ? "kcard waiting" : "kcard");
   const r = columnRank.get(it.id);
   if (RANKED.has(it.state) && r && !(r.pos === 1 && r.last)) {
     li.dataset.drag = it.project + "\n" + it.state;
@@ -2197,6 +2209,15 @@ function itemCard(it) {
   }
   if (IN_PROGRESS.has(it.state)) li.append(stepsOf(it));
   li.append(el("div", "k-title", it.title));
+  const due = dueChip(it.due);
+  if (due) {
+    const reached = it.due <= parisDay(new Date().toISOString());
+    if (reached) due.className = "due reached";
+    const row = el("div", "k-due", reached ? "Échéance atteinte " : "Échéance ");
+    row.append(due);
+    li.append(row);
+  }
+  if (it.waiting) li.append(el("div", "k-wait", "En attente : " + it.waiting));
   for (const c of contradictions[it.id] || []) li.append(el("div", "k-contra", c.text));
   if (it.assignee) {
     const who = assigneeCard(it);
@@ -2240,6 +2261,15 @@ function itemCard(it) {
   return li;
 }
 
+// Les cartes d'un projet dans une colonne ; dans « Prêt », celles en attente, rangées après les
+// autres, sous l'intertitre « En attente ».
+function cards(state, list) {
+  const out = list.map(itemCard);
+  const at = state === "ready" ? list.findIndex((it) => it.waiting) : -1;
+  if (at >= 0) out.splice(at, 0, el("li", "ksub", "En attente"));
+  return out;
+}
+
 function kanbanColumn(state, label, list, grouped) {
   const col = el("details", "kcol " + state);
   col.open = kanbanOpen.has(state) ? kanbanOpen.get(state) : narrow() ? state === "validate" || state === "trial" : state !== "done";
@@ -2250,14 +2280,14 @@ function kanbanColumn(state, label, list, grouped) {
   if (state === "validate" && board.projects.length) col.append(ideaForm());
   const ul = el("ul", "klist");
   if (!list.length) ul.append(el("li", "empty-note", "Rien."));
-  else if (!grouped) ul.append(...list.map(itemCard));
+  else if (!grouped) ul.append(...cards(state, list));
   else {
     const order = [...new Set([...board.projects.map((p) => p.id), ...list.map((it) => it.project)])];
     for (const id of order) {
       const mine = list.filter((it) => it.project === id);
       if (!mine.length) continue;
       const pr = board.projects.find((p) => p.id === id);
-      ul.append(el("li", "kproj", (pr && pr.title) || id), ...mine.map(itemCard));
+      ul.append(el("li", "kproj", (pr && pr.title) || id), ...cards(state, mine));
     }
   }
   col.append(ul);
@@ -2306,14 +2336,23 @@ function renderBacklog() {
   );
   if (drag) return;
   columnRank = new Map();
+  // ↑ et ↓ échangent une carte avec sa voisine parmi celles qu'ils déplacent ; la position envoyée
+  // est celle de la voisine dans toute la colonne du projet, par rang, celle que RankItem attend.
+  readyRank = new Map();
   for (const id of new Set(items.map((it) => it.project))) {
     for (const state of RANKED) {
       const col = items.filter((it) => it.project === id && it.state === state).sort(byRank);
       col.forEach((it, i) => columnRank.set(it.id, { project: id, state, pos: i + 1, last: i === col.length - 1 }));
     }
+    const ready = items.filter((it) => it.project === id && it.state === "ready").sort(byRank);
+    const pos = new Map(ready.map((it, i) => [it.id, i + 1]));
+    const free = ready.filter(rankable);
+    free.forEach((it, i) => readyRank.set(it.id, {
+      up: i > 0 ? pos.get(free[i - 1].id) : 0, down: i < free.length - 1 ? pos.get(free[i + 1].id) : 0,
+    }));
   }
   const key = JSON.stringify([
-    items, backlogProject, board.projects, narrow(),
+    items, backlogProject, board.projects, narrow(), parisDay(new Date().toISOString()),
     items.map((it) => { const w = assigneeCard(it); return w && [w.role, w.state, w.now, w.nowAt]; }),
     items.map((it) => contradictions[it.id] || null),
     [...gestures.pending], [...gestures.errors], [...gestures.forms].map(([id, f]) => [id, f.kind]),
@@ -2324,12 +2363,13 @@ function renderBacklog() {
   const body = el("div", "kanban");
   const order = {
     done: (a, b) => cmp(timeOr(b.stateAt, 0), timeOr(a.stateAt, 0)),
-    doing: (a, b) => stepIndex(a.state) - stepIndex(b.state) || byRank(a, b),
+    doing: (a, b) => stepIndex(a.state) - stepIndex(b.state) || inColumn(a, b),
+    trial: byRank,
   };
   const cols = el("div", "kcols");
   let done = null;
   for (const [column, label] of KANBAN_COLUMNS) {
-    const list = items.filter((it) => columnOf(it.state) === column).sort(order[column] || byRank);
+    const list = items.filter((it) => columnOf(it.state) === column).sort(order[column] || inColumn);
     const col = kanbanColumn(column, label, list, !backlogProject);
     if (column === "done") done = col;
     else cols.append(col);
