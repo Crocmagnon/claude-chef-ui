@@ -272,9 +272,11 @@ func TestAuthMalformedHeaderDuringBlockIs429(t *testing.T) {
 	}
 }
 
+// Les en-têtes viennent de guard, au-dessus de l'authentification, y compris sur ses refus.
 func TestAuthResponsesCarrySecurityHeaders(t *testing.T) {
 	f := newAuthFixture(t, 1)
-	for _, w := range []*httptest.ResponseRecorder{f.do("", ""), f.do("gabriel", "x"), f.do("gabriel", "x")} {
+	f.h = guard(f.h)
+	for _, w := range []*httptest.ResponseRecorder{f.do("", ""), f.do("gabriel", "x"), f.do("gabriel", "y")} {
 		if w.Header().Get("X-Frame-Options") != "DENY" || w.Header().Get("Content-Security-Policy") == "" {
 			t.Fatalf("%d sans en-têtes de sécurité : %v", w.Code, w.Header())
 		}

@@ -153,12 +153,10 @@ func (a *Auth) check(r *http.Request) (out outcome, wait time.Duration) {
 
 // Wrap refuse toute requête sans le bon couple. Une requête sans en-tête Authorization (le
 // navigateur en envoie une à chaque nouvelle origine) reçoit 401 sans compter comme un échec.
-// La limite est globale : derrière tailscale serve, tout arrive de 127.0.0.1.
+// La limite est globale : derrière tailscale serve, tout arrive de 127.0.0.1. Les en-têtes de
+// sécurité sont ceux de guard, qui entoure toujours l'authentification.
 func (a *Auth) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for k, v := range securityHeaders {
-			w.Header().Set(k, v)
-		}
 		out, wait := a.check(r)
 		switch out {
 		case outcomeOK:
