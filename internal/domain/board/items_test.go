@@ -884,4 +884,39 @@ func TestMoveItemRefusesLaunchingWaitingCard(t *testing.T) {
 	if err := f.s.MoveItem(ctx, "d", build, chef, board.MoveOpts{Assignee: other}); err != nil {
 		t.Errorf("une échéance seule ne bloque pas : %v", err)
 	}
+	// Une carte déjà lancée garde ses allers-retours malgré une attente posée en route.
+	waits := func(i *board.Item) { i.Waiting = "la PR amont" }
+	f.put("r", review, waits)
+	if err := f.s.MoveItem(ctx, "r", build, assignee, board.MoveOpts{}); err != nil {
+		t.Errorf("review → build en attente : %v", err)
+	}
+	f.put("g", design, waits)
+	if err := f.s.MoveItem(ctx, "g", build, assignee, board.MoveOpts{}); err != nil {
+		t.Errorf("design → build en attente : %v", err)
+	}
+	f.put("t", trial, waits)
+	if err := f.s.MoveItem(ctx, "t", build, gabriel, board.MoveOpts{Note: new("ne marche pas")}); err != nil {
+		t.Errorf("renvoi trial → build en attente : %v", err)
+	}
+}
+
+// CompareItems : par projet, puis dans l'ordre des colonnes, puis comme dans une colonne.
+func TestCompareItems(t *testing.T) {
+	items := []board.Item{
+		{ID: "q-ready", Project: "q", State: ready},
+		{ID: "p-done-due", Project: "p", State: done, Due: "2026-12-01"},
+		{ID: "p-build-wait", Project: "p", State: build, Waiting: "x"},
+		{ID: "p-ready-2", Project: "p", State: ready, Rank: 2},
+		{ID: "p-validate", Project: "p", State: validate},
+		{ID: "p-ready-1", Project: "p", State: ready, Rank: 1},
+	}
+	slices.SortStableFunc(items, board.CompareItems)
+	var got []string
+	for _, it := range items {
+		got = append(got, string(it.ID))
+	}
+	want := []string{"p-validate", "p-ready-1", "p-ready-2", "p-build-wait", "p-done-due", "q-ready"}
+	if !slices.Equal(got, want) {
+		t.Errorf("ordre : %v, want %v", got, want)
+	}
 }

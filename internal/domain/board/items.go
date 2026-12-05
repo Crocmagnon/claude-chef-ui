@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -196,6 +197,14 @@ func CompareItemsInColumn(a, b Item) int {
 	return a.Rank - b.Rank
 }
 
+// CompareItems ordonne les cartes par projet, puis dans l'ordre des colonnes (de « À valider » à
+// « Écarté »), puis comme CompareItemsInColumn.
+func CompareItems(a, b Item) int {
+	return cmp.Or(strings.Compare(string(a.Project), string(b.Project)),
+		slices.Index(itemStates, string(a.State))-slices.Index(itemStates, string(b.State)),
+		CompareItemsInColumn(a, b))
+}
+
 // nextRank rend le rang qui met une carte en fin de la colonne state parmi items.
 func nextRank(items []Item, state ItemState) int {
 	r := 0
@@ -257,7 +266,8 @@ func assigneeLine(tx Tx, name string) (string, sessions.ShortID, error) {
 	return name, l.SessionID, nil
 }
 
-// SetItem change le titre, le texte ou l'assigné d'une carte qui n'est pas écartée.
+// SetItem change le titre, le texte, l'attente, l'échéance ou l'assigné d'une carte qui n'est pas
+// écartée.
 func (s *Service) SetItem(ctx context.Context, id ID, as string, p ItemPatch) error {
 	errs := []error{checkID(string(id)), checkID(as), checkOptionalTitle(p.Title)}
 	if p.Waiting != nil {
@@ -327,7 +337,7 @@ func (s *Service) MoveItem(ctx context.Context, id ID, to ItemState, as string, 
 		if err := checkMove(it, to, as); err != nil {
 			return err
 		}
-		if it.Waiting != "" && (to == ItemDesign || to == ItemBuild) {
+		if it.State == ItemReady && it.Waiting != "" && (to == ItemDesign || to == ItemBuild) {
 			return fmt.Errorf("carte %s : en attente de %s, elle ne se lance pas ; lève l'attente d'abord : "+
 				"chef-board item set %s --waiting \"\" --as … : %w", id, it.Waiting, id, ErrTransition)
 		}

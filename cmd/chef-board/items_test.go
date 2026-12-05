@@ -228,4 +228,15 @@ func TestItemWaitingAndDue(t *testing.T) {
 	if text := b.ok("list", "items", "--due"); !strings.Contains(text, "2026-12-04") {
 		t.Errorf("sortie texte sans l'échéance : %q", text)
 	}
+	if text := b.ok("list", "items", "--state", "ready"); !strings.Contains(text, "en attente : un retour") {
+		t.Errorf("sortie texte sans l'attente : %q", text)
+	}
+
+	// À 0 h 30 à Paris le 5/12 (23 h 30 UTC le 4), l'échéance du 5 est atteinte ; une carte écartée
+	// n'est jamais listée.
+	b.ok("item", "move", "p-d", "dropped", "--as", "chef")
+	b.now = time.Date(2026, 12, 4, 23, 30, 0, 0, time.UTC)
+	if got := ids(b.list("items", "--due")); !slices.Equal(got, []string{"p-later"}) {
+		t.Errorf("--due à minuit et demie à Paris : %v", got)
+	}
 }

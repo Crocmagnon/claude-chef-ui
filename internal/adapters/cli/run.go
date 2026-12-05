@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -303,9 +302,7 @@ func entries(snap board.Snapshot, coll string) []fields {
 		}
 	case "items":
 		items := slices.Clone(snap.Items)
-		slices.SortStableFunc(items, func(a, b board.Item) int {
-			return cmp.Or(strings.Compare(string(a.Project), string(b.Project)), board.CompareItemsInColumn(a, b))
-		})
+		slices.SortStableFunc(items, board.CompareItems)
 		for _, it := range items {
 			out = append(out, fields{{"id", string(it.ID)}, {"project", string(it.Project)},
 				{"title", string(it.Title)}, {"text", it.Text}, {"state", string(it.State)}, {"rank", it.Rank},
@@ -385,7 +382,11 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 				v = progressOf[fs.lookup("id").(string)]
 			}
 			if !empty(name, v) {
-				parts = append(parts, strings.ReplaceAll(text(name, v), "\n", " / "))
+				t := text(name, v)
+				if name == "waiting" {
+					t = "en attente : " + t
+				}
+				parts = append(parts, strings.ReplaceAll(t, "\n", " / "))
 			}
 		}
 		if _, err := fmt.Fprintln(w, strings.Join(parts, " · ")); err != nil {
