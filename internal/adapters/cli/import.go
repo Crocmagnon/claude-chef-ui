@@ -113,6 +113,8 @@ func ReadExport(r io.Reader) (board.Snapshot, ImportReport, error) {
 				e.add(func() { snap.Done = append(snap.Done, e.done()) })
 			case "rules":
 				e.add(func() { snap.Rules = append(snap.Rules, e.rule()) })
+			case "items":
+				e.add(func() { snap.Items = append(snap.Items, e.item()) })
 			case "meta":
 				if id != "chef" {
 					rep.Unknown = append(rep.Unknown, e.path)
@@ -448,6 +450,34 @@ func (e *entry) rule() board.Rule {
 	r := board.Rule{ID: e.id(), Text: e.str("text"), Given: e.str("given"), UpdatedAt: e.date("updatedAt")}
 	r.Title = e.title(r.Text)
 	return r
+}
+
+// integer lit un entier ; absent : 0.
+func (e *entry) integer(name string) int {
+	v, ok := e.raw(name)
+	if !ok {
+		return 0
+	}
+	var n int
+	if err := json.Unmarshal(v, &n); err != nil {
+		e.fail("%s : entier attendu, lu %s", name, v)
+	}
+	return n
+}
+
+// item lit une carte. L'import est le seul chemin qui crée une carte dans n'importe quel état ;
+// assigneeId n'est pas lu : le service le recopie de la ligne de session de l'assigné.
+func (e *entry) item() board.Item {
+	it := board.Item{
+		ID: e.id(), Project: board.ID(e.str("project")), Text: e.str("text"), Rank: e.integer("rank"),
+		Assignee: e.str("assignee"), PRs: e.list("prs"), Note: board.Line(e.str("note")),
+		CreatedAt: e.date("createdAt"), StateAt: e.date("stateAt"), UpdatedAt: e.date("updatedAt"),
+	}
+	it.Title = e.title(it.Text)
+	state, err := board.ParseItemState(e.str("state"))
+	e.check(err)
+	it.State = state
+	return it
 }
 
 func (e *entry) chef() board.ChefMeta {

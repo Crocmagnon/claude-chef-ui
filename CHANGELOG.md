@@ -12,6 +12,15 @@
   (« opus-5-5 · xhigh »), lus sur la dernière réponse du transcript ; ils changent quand la session
   change de modèle. L'effort manque aux transcripts qui ne l'enregistrent pas : seul le modèle
   s'affiche alors.
+- Le backlog par projet, à la CLI (la page ne le montre pas encore) : `chef-board item add|set|move|pr
+  add|rank|rm` tient une carte par fonctionnalité, d'« à valider » à « fait » (états `validate`,
+  `ready`, `design`, `build`, `review`, `trial`, `done`, plus `dropped`, écartée et purgée après 30
+  jours). Une carte naît à valider ; valider, marquer vu et renvoyer sont réservés à Gabriel, qui n'agit que
+  depuis la page, et la CLI refuse `--as gabriel`. `list items [--project …] [--state …]` les lit,
+  `session set --item <carte>` dit la carte qu'une session travaille, et `import` verse des cartes
+  (`items`) dans tous les états, même dans une base déjà remplie. Une base existante migre à la
+  première ouverture par ce binaire (version 6). L'avancement d'un projet sans étape se calcule sur
+  ses cartes ; `project rm` refuse un projet qui a des cartes.
 
 ## v0.5.2 - 2026-12-05
 

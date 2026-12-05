@@ -8,17 +8,23 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
 
 // Command est une ligne de commande lue et vérifiée dans sa forme ; les valeurs, elles, sont
 // validées par le domaine.
 type Command struct {
-	// Object : point, session, resource, later, note, done, rule, project, friction, chef, list,
-	// get ou import. Verb a deux mots pour les étapes d'un projet : "step add".
+	// Object : point, session, resource, later, note, done, rule, project, friction, item, chef,
+	// list, get ou import. Verb a deux mots pour les étapes d'un projet et les PR d'une carte :
+	// "step add", "pr add".
 	Object, Verb string
 	ID           string
 	// Step : l'étape de project step, ID étant le projet.
 	Step string
+	// State, URL et Rank : les arguments de item move (l'état), item pr add (l'URL) et item rank.
+	State, URL string
+	Rank       int
 	// Collection de list et get.
 	Collection string
 	// Priority de point priority.
@@ -52,13 +58,13 @@ var stdinTexts = []string{"title", "context", "where", "outcome", "label", "now"
 
 // argNames : le nom des arguments sans option dans les messages.
 var argNames = map[string]string{"step": "étape", "collection": "collection", "priority": "priorité",
-	"file": "fichier"}
+	"file": "fichier", "state": "état", "url": "URL", "rank": "rang"}
 
 // bySteps remplace l'avancement et les textes « fait » et « reste » d'un projet.
 const bySteps = "utilise project step add|done|undo|rm (fait/total se calcule sur les étapes)"
 
 var collections = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects",
-	"frictions", "chef"}
+	"frictions", "items", "chef"}
 
 var specs = map[string]spec{
 	"point open": {
@@ -81,9 +87,9 @@ var specs = map[string]spec{
 		required: []string{"as"},
 	},
 	"session set": {
-		usage:  "session set <nom> [--state <run|you|hold|done>] [--role …] [--label …] [--now …] [--pr …] [--repo …] [--worktree …] [--session-id …]",
+		usage:  "session set <nom> [--state <run|you|hold|done>] [--role …] [--label …] [--now …] [--pr …] [--repo …] [--worktree …] [--session-id …] [--item <carte> (\"\" la vide)]",
 		args:   []string{"id"},
-		values: []string{"state", "role", "label", "now", "pr", "repo", "worktree", "session-id"},
+		values: []string{"state", "role", "label", "now", "pr", "repo", "worktree", "session-id", "item"},
 	},
 	"session rm": {usage: "session rm <nom>", args: []string{"id"}},
 	"resource set": {
@@ -158,15 +164,52 @@ var specs = map[string]spec{
 		values:   []string{"as"},
 		required: []string{"as"},
 	},
+	"item add": {
+		usage:    "item add <id> --project <projet> --title … [--text …] [--state validate] --as <session> (naît à valider)",
+		args:     []string{"id"},
+		values:   []string{"project", "title", "text", "state", "as"},
+		required: []string{"project", "title", "as"},
+	},
+	"item set": {
+		usage:    "item set <id> [--title …] [--text …] [--assignee <session>] --as <session> (--assignee : le chef, en design, build ou review)",
+		args:     []string{"id"},
+		values:   []string{"title", "text", "assignee", "as"},
+		required: []string{"as"},
+	},
+	"item move": {
+		usage:    "item move <id> <validate|ready|design|build|review|trial|done|dropped> --as <session> [--assignee <session>] [--note …]",
+		args:     []string{"id", "state"},
+		values:   []string{"assignee", "note", "as"},
+		required: []string{"as"},
+	},
+	"item pr add": {
+		usage:    "item pr add <id> <url> --as <session>",
+		args:     []string{"id", "url"},
+		values:   []string{"as"},
+		required: []string{"as"},
+	},
+	"item rank": {
+		usage:    "item rank <id> <rang> --as <session> (position dans la colonne, à partir de 1)",
+		args:     []string{"id", "rank"},
+		values:   []string{"as"},
+		required: []string{"as"},
+	},
+	"item rm": {
+		usage:    "item rm <id> --as chef",
+		args:     []string{"id"},
+		values:   []string{"as"},
+		required: []string{"as"},
+	},
 	"chef set": {
 		usage:  "chef set [--word …] [--checked] [--session-id …] [--reminders …]",
 		values: []string{"word", "session-id", "reminders"},
 		bools:  []string{"checked"},
 	},
 	"list": {
-		usage: "list <collection> [--open] [--today] [--json]",
-		args:  []string{"collection"},
-		bools: []string{"open", "today", "json"},
+		usage:  "list <collection> [--open] [--today] [--project <projet>] [--state <état>] [--json] (--project et --state : list items)",
+		args:   []string{"collection"},
+		values: []string{"project", "state"},
+		bools:  []string{"open", "today", "json"},
 	},
 	"get": {
 		usage: "get <collection> <id> [--json] (get chef, sans id)",
@@ -206,7 +249,7 @@ func Parse(args []string) (Command, error) {
 		}
 		c.Verb, key, rest = rest[0], key+" "+rest[0], rest[1:]
 	}
-	if key == "project step" {
+	if key == "project step" || key == "item pr" {
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
 			return Command{}, fmt.Errorf("commande incomplète : %q\n%s", key, Usage())
 		}
@@ -335,6 +378,16 @@ func Parse(args []string) (Command, error) {
 			c.Priority = n
 		case "file":
 			c.File = v
+		case "state":
+			c.State = v
+		case "url":
+			c.URL = v
+		case "rank":
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				return fail("rang invalide : %q (un entier, à partir de 1)", v)
+			}
+			c.Rank = n
 		}
 	}
 	if c.Open && c.Collection != "points" {
@@ -342,6 +395,18 @@ func Parse(args []string) (Command, error) {
 	}
 	if c.Today && c.Collection != "done" {
 		return fail("--today ne vaut que pour list done")
+	}
+	if key == "list" {
+		for _, name := range []string{"project", "state"} {
+			if _, ok := c.Values[name]; ok && c.Collection != "items" {
+				return fail("--%s ne vaut que pour list items", name)
+			}
+		}
+		if st, ok := c.Values["state"]; ok {
+			if _, err := board.ParseItemState(st); err != nil {
+				return fail("--state : %v", err)
+			}
+		}
 	}
 	return c, nil
 }

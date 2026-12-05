@@ -33,6 +33,8 @@ type (
 		State              *SessionState
 		Label, Now         *string
 		Role               *Role
+		// Item : la carte sur laquelle la session travaille ; "" la vide.
+		Item *ID
 	}
 	ResourcePatch struct {
 		Name, Holder *string
@@ -178,10 +180,20 @@ func (s *Service) SetSession(ctx context.Context, name ID, p SessionPatch) error
 			return err
 		}
 	}
+	if p.Item != nil && *p.Item != "" {
+		if err := checkID(string(*p.Item)); err != nil {
+			return fmt.Errorf("carte : %w", err)
+		}
+	}
 	return s.store.Update(ctx, func(tx Tx) error {
 		l, found, err := tx.Session(name)
 		if err != nil {
 			return err
+		}
+		if p.Item != nil && *p.Item != "" {
+			if _, err := mustGet(tx.Item, "carte", *p.Item); err != nil {
+				return err
+			}
 		}
 		if !found || (p.State != nil && *p.State != l.State) {
 			l.UpdatedAt = s.nowUTC()
@@ -195,6 +207,7 @@ func (s *Service) SetSession(ctx context.Context, name ID, p SessionPatch) error
 		set(&l.Label, p.Label)
 		set(&l.Now, p.Now)
 		set(&l.Role, p.Role)
+		set(&l.Item, p.Item)
 		return tx.PutSession(l)
 	})
 }
@@ -391,9 +404,25 @@ func (s *Service) SetProject(ctx context.Context, id ID, p ProjectPatch) error {
 	})
 }
 
-// RemoveProject retire le projet et ses étapes.
+// RemoveProject retire le projet et ses étapes ; il refuse un projet qui a encore des cartes.
 func (s *Service) RemoveProject(ctx context.Context, id ID) error {
-	return s.remove(ctx, "projet", id, Tx.DeleteProject)
+	return s.store.Update(ctx, func(tx Tx) error {
+		items, err := tx.ItemsOf(id)
+		if err != nil {
+			return err
+		}
+		if len(items) > 0 {
+			return fmt.Errorf("projet %s : %d cartes (chef-board item rm les retire) : %w", id, len(items), ErrHasItems)
+		}
+		found, err := tx.DeleteProject(id)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return fmt.Errorf("projet %s : %w", id, ErrNotFound)
+		}
+		return nil
+	})
 }
 
 // AddProjectStep ajoute st à la fin des étapes du projet : son rang est le plus grand rang + 1.
@@ -567,20 +596,30 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 	return s.store.Read(ctx)
 }
 
-// Import verse snap dans une base vide, en une transaction, tout ou rien. L'appelant, qui le lit
-// d'un export, nomme chaque entrée invalide ; Import revalide pour ne jamais écrire une ligne
-// qu'une commande refuserait.
+// onlyItems : snap n'a que des cartes, au moins une. Un tel import se verse dans une base qui a
+// déjà ses projets et ses lignes de session, et refuse seulement un id de carte qui existe.
+func (s Snapshot) onlyItems() bool {
+	return len(s.Items) > 0 && len(s.Points)+len(s.Sessions)+len(s.Resources)+len(s.Later)+len(s.Notes)+
+		len(s.Done)+len(s.Rules)+len(s.Projects)+len(s.Frictions) == 0 && s.Chef == (ChefMeta{})
+}
+
+// Import verse snap dans une base vide, en une transaction, tout ou rien ; un import de cartes
+// seules se verse dans une base qui a des projets (voir onlyItems). L'appelant, qui le lit d'un
+// export, nomme chaque entrée invalide ; Import revalide pour ne jamais écrire une ligne qu'une
+// commande refuserait. Seul l'import crée une carte dans un autre état que « à valider ».
 func (s *Service) Import(ctx context.Context, snap Snapshot) error {
-	if err := validateSnapshot(snap); err != nil {
+	if err := s.validateSnapshot(snap); err != nil {
 		return fmt.Errorf("import refusé, rien n'est écrit : %w", err)
 	}
 	return s.store.Update(ctx, func(tx Tx) error {
-		empty, err := tx.Empty()
-		if err != nil {
-			return err
-		}
-		if !empty {
-			return ErrNotEmpty
+		if !snap.onlyItems() {
+			empty, err := tx.Empty()
+			if err != nil {
+				return err
+			}
+			if !empty {
+				return ErrNotEmpty
+			}
 		}
 		return errors.Join(
 			putAll(snap.Points, tx.PutPoint),
@@ -592,13 +631,15 @@ func (s *Service) Import(ctx context.Context, snap Snapshot) error {
 			putAll(snap.Rules, tx.PutRule),
 			putAll(snap.Projects, tx.PutProject),
 			putAll(snap.Frictions, tx.PutFriction),
+			s.importItems(tx, snap.Items), // après les projets et les lignes de session qu'il consulte
 			putChef(snap.Chef, tx),
 		)
 	})
 }
 
-func validateSnapshot(snap Snapshot) error {
+func (s *Service) validateSnapshot(snap Snapshot) error {
 	var errs []error
+	now := s.nowUTC()
 	entry := func(what string, id ID, err error) {
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s %q : %w", what, id, err))
@@ -642,6 +683,9 @@ func validateSnapshot(snap Snapshot) error {
 	}
 	for _, f := range snap.Frictions {
 		entry("friction", f.ID, checkFriction(f))
+	}
+	for _, it := range snap.Items {
+		entry("carte", it.ID, s.checkImportedItem(it, now))
 	}
 	entry("meta", Chef, checkShortID(snap.Chef.ChefSessionID))
 	return errors.Join(errs...)
