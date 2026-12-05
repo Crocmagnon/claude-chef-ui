@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Colonnes du kanban selon la largeur de la fenêtre : à partir de 1400 px, les quatre sur une
+  rangée dans l'ordre du flux (À valider, Prêt, En cours, À tester) ; de 900 à 1399 px, deux par
+  rangée, À valider | À tester puis Prêt | En cours ; en dessous, empilées (À valider, À tester,
+  Prêt, En cours). « Fait » reste en dessous, sur toute la largeur, repliée.
 - Bouton « Reprendre » sur une carte prête du kanban : il la renvoie dans « À valider ». Seul
   Gabriel, depuis la page, peut faire ce retour (`ready → validate`).
 - Contradictions sur les cartes du backlog : une carte en cours dit, par une pastille et une
