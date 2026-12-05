@@ -337,9 +337,11 @@ inchangée : la redirection vers Authelia est une navigation, pas une requête d
   1. l'adresse distante est une adresse de bouclage (127.0.0.0/8, `::1`, `::ffff:127.0.0.1`) ;
   2. l'hôte de la requête (`r.Host`, comparé en minuscules, port facultatif, IPv6 entre
      crochets) est `localhost`, `127.0.0.1` ou `[::1]` : jamais `*.ts.net` ni `sdev.g4b.ovh`, ni
-     `localhost.` ou `localhost:` (port vide). `net.SplitHostPort` échoue sans port : ne
+     `localhost.`, ni un port vide (`localhost:`, `127.0.0.1:`, `[::1]:`) ou non numérique. `net.SplitHostPort` échoue sans port : ne
      l'appeler que si un port suit le dernier `]` ou le seul `:` ;
-  3. aucun en-tête posé par `tailscale serve` : ni `Tailscale-User-*`, ni `X-Forwarded-For`.
+  3. aucun en-tête posé par `tailscale serve` : ni `Tailscale-User-*`, ni `X-Forwarded-For`
+     (présence testée par `_, ok := r.Header["X-Forwarded-For"]`, pas par `Get`, qui confond
+     absent et vide).
   L'adresse seule ne suffit pas : `tailscale serve` se connecte depuis 127.0.0.1
   (`https+insecure://localhost:8743`). La condition 3 tient grâce à `X-Forwarded-For`, que
   `tailscale serve` pose (il remplace la valeur reçue : un client ne peut ni le forger ni le
@@ -453,8 +455,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        mode session, un `Basic` du tailnet passe toujours ; de plus : adresses distantes `::1`
        et `::ffff:127.0.0.1` acceptées ; hôtes `127.0.0.1` et `[::1]` avec et sans port, et
        `LOCALHOST:8743`, acceptés ; `Tailscale-User-Name` seul refusé ; `X-Forwarded-For`
-       présent mais vide refusé (c'est la présence qui compte) ; `localhost.` et `localhost:`
-       refusés ;
+       présent mais vide refusé (c'est la présence qui compte) ; `localhost.`, `localhost:`,
+       `127.0.0.1:`, `[::1]:` et un port non numérique (`localhost:abc`) refusés ;
      - clé de signature créée en 0600, réutilisée, refusée si trop ouverte ; mode session inactif :
        comportement de #86 ;
      - aucune clé ni secret dans les journaux ; `user` et `auth` présents dans la ligne d'accès ;
@@ -498,7 +500,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        issuer, comportement de la phase A sans mode session ;
      - aucun `code` ni jeton dans les journaux ;
      - `-listen` répété : le serveur répond sur chaque adresse ; une adresse en double ou
-       invalide refuse le démarrage.
+       invalide refuse le démarrage ; les noms du certificat viennent de **toutes** les adresses
+       `-listen` (aujourd'hui `CertNames` et `main.go` n'en prennent qu'une).
    - CHANGELOG, README (options, lien de secours `/auth/basic`), `CLAUDE.md` si besoin, et `docs/install.md`, sous-section
      « Forme sans Caddy » de « Serveur et accès » : options `-oidc-*`, basic auth de secours sur
      `/auth/basic`, `redirect_uri` à déclarer, clé de signature dans le dossier d'état, URL du
