@@ -1,6 +1,7 @@
 package httpui
 
 import (
+	"bytes"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -127,10 +128,15 @@ type loginState struct {
 
 // seal chiffre en AES-256-GCM : base64url(nonce GCM de 12 octets aléatoires || chiffré).
 func (o *oidcClient) seal(ls loginState) string {
-	raw, err := json.Marshal(ls)
-	if err != nil { // une structure de chaînes et d'un entier ne s'encode pas en échec
+	// Sans échappement HTML : json.Marshal écrirait chaque « & » en six octets, et le cookie d'un
+	// next de 1 Kio dépasserait les 4096 octets qu'un navigateur garde.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(ls); err != nil { // une structure de chaînes et d'un entier ne s'encode pas en échec
 		panic(err)
 	}
+	raw := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 	nonce := make([]byte, o.login.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		panic(err)

@@ -780,3 +780,34 @@ func TestKeysDerivedPerUseSeparateLoginAndSessionCookies(t *testing.T) {
 		t.Fatalf("session signée avec la clé « login » : %q", reason)
 	}
 }
+
+// json.Marshal écrit « & », « < » et « > » en six octets : un next de 1 Kio plein d'esperluettes
+// ferait dépasser au cookie de connexion les 4096 octets qu'un navigateur garde.
+func TestOIDCLoginCookieFitsInBrowserLimitWithLongNext(t *testing.T) {
+	o := newOIDCFixture(t)
+	next := "/" + strings.Repeat("&", maxNextLen-1)
+	if cleanNext(next) != next {
+		t.Fatal("le next de taille maximale est refusé : le test ne prouve rien")
+	}
+	w, login := o.start(next)
+	if w.Code != http.StatusFound || login == nil {
+		t.Fatalf("/auth/login : %d", w.Code)
+	}
+	if n := len(cookieHeader(w, login.Name)); n > 4096 {
+		t.Fatalf("cookie de connexion de %d octets, 4096 au plus", n)
+	}
+	got := o.callback(o.idp.authorize(w.Header().Get("Location")), login)
+	if got.Code != 200 || returnPage(t, got.Body.String()).Next != next {
+		t.Fatalf("retour : %d\n%.200s", got.Code, got.Body.String())
+	}
+}
+
+// cookieHeader rend la ligne Set-Cookie complète (nom, valeur, attributs) du cookie name.
+func cookieHeader(w *httptest.ResponseRecorder, name string) string {
+	for _, h := range w.Result().Header.Values("Set-Cookie") {
+		if strings.HasPrefix(h, name+"=") {
+			return h
+		}
+	}
+	return ""
+}
