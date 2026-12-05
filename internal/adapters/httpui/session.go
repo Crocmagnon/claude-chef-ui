@@ -128,17 +128,8 @@ func LoadSigningKey(dir string) ([]byte, error) {
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	switch {
+	switch err := createKeyFile(path, key); {
 	case err == nil:
-		_, werr := f.Write(key)
-		if cerr := f.Close(); werr == nil {
-			werr = cerr
-		}
-		if werr != nil {
-			_ = os.Remove(path)
-			return nil, werr
-		}
 		return key, nil
 	case !errors.Is(err, fs.ErrExist):
 		return nil, err
@@ -158,6 +149,25 @@ func LoadSigningKey(dir string) ([]byte, error) {
 		return nil, fmt.Errorf("%s fait %d octets, %d attendus", path, len(got), signingKeySize)
 	}
 	return got, nil
+}
+
+// createKeyFile écrit key dans un fichier temporaire puis le lie à path : le fichier n'apparaît
+// qu'entier, et jamais par-dessus un autre (fs.ErrExist). Un arrêt en cours d'écriture ne laisse
+// pas de clé vide qui bloquerait le démarrage suivant.
+func createKeyFile(path string, key []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), signingKeyFile+".*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if _, err := tmp.Write(key); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Link(tmp.Name(), path)
 }
 
 // invalidLog journalise les sessions refusées : une ligne en Info quand la raison change pour une

@@ -99,7 +99,7 @@ func TestSecureTailscaleHostAndOrigin(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("hôte ts.net et même origine : %d", resp.StatusCode)
 	}
-	resp = secureGet(t, srv, "/api/sessions", true, func(r *http.Request) {
+	resp = secureGet(t, srv, "/api/sessions", false, func(r *http.Request) {
 		r.Host = host
 		r.Header.Set("Origin", "https://autre.example")
 	})

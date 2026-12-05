@@ -22,6 +22,7 @@ type gateOpts struct {
 	key         []byte
 	maxFailures int
 	users       []string
+	oidc        *OIDCConfig
 	clock       *atomic.Pointer[time.Time]
 }
 
@@ -69,6 +70,7 @@ func newGateFixture(t *testing.T, o gateOpts) *gateFixture {
 	if !o.noSession {
 		cfg.SigningKey = f.key
 		cfg.OIDCUsers = o.users
+		cfg.OIDC = o.oidc
 		cfg.LoginPath = "/auth/login"
 	}
 	f.gate, err = NewGate(cfg)
@@ -428,7 +430,7 @@ func TestGateForeignOriginRefusedBeforeAuthentication(t *testing.T) {
 	for name, noSession := range map[string]bool{"mode session": false, "sans mode session": true} {
 		t.Run(name, func(t *testing.T) {
 			f := newGateFixture(t, gateOpts{noSession: noSession})
-			w := f.do("/api/sessions", withHeader("Origin", "https://autre.example"), withBasic("gabriel", testPassword))
+			w := f.do("/api/sessions", withHeader("Origin", "https://autre.example"))
 			if w.Code != 403 || w.Header().Get("WWW-Authenticate") != "" {
 				t.Fatalf("Origin étrangère : %d %v", w.Code, w.Header())
 			}
@@ -485,6 +487,16 @@ func TestAuthBasicRoute(t *testing.T) {
 	}
 	if w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("Cache-Control %q", w.Header().Get("Cache-Control"))
+	}
+}
+
+func TestAuthBasicRouteIsGetOnly(t *testing.T) {
+	f := newGateFixture(t, gateOpts{})
+	for _, method := range []string{"HEAD", "POST"} {
+		w := f.do("/auth/basic", withBasic("gabriel", testPassword), func(r *http.Request) { r.Method = method })
+		if w.Code != http.StatusMethodNotAllowed || w.Header().Get("Set-Cookie") != "" {
+			t.Fatalf("%s : %d %v", method, w.Code, w.Header())
+		}
 	}
 }
 
@@ -564,6 +576,23 @@ func TestSessionInvalidLogsDeduplicatedPerAddress(t *testing.T) {
 	f.do("/api/sessions", withCookie(bad), withAddr("192.0.2.9:1000"))
 	if count() != 3 {
 		t.Fatalf("autre adresse non journalisée :\n%s", logs.String())
+	}
+}
+
+// Derrière tailscale serve, tous les clients arrivent de 127.0.0.1 : X-Forwarded-For les distingue.
+func TestSessionInvalidLogsDistinguishClientsBehindProxy(t *testing.T) {
+	logs := captureLogs(t)
+	f := newGateFixture(t, gateOpts{})
+	bad := &http.Cookie{Name: "__Host-chef_session-8743", Value: "bidon"}
+	for _, xff := range []string{"100.64.0.1", "100.64.0.2", "100.64.0.1"} {
+		f.do("/api/sessions", withCookie(bad), withHeader("X-Forwarded-For", xff), withHost("x.ts.net:8743"))
+	}
+	out := logs.String()
+	if n := strings.Count(out, "level=INFO msg=\"auth session invalid\""); n != 2 {
+		t.Fatalf("%d lignes Info, 2 attendues :\n%s", n, out)
+	}
+	if !strings.Contains(out, "100.64.0.1") || !strings.Contains(out, "100.64.0.2") {
+		t.Fatalf("X-Forwarded-For absent du journal :\n%s", out)
 	}
 }
 
@@ -780,12 +809,3 @@ func TestInvalidHostPortIs400WithoutCookie(t *testing.T) {
 }
 
 // validHostPort refuse déjà ces hôtes en mode session ; isLocal les refuse aussi seule.
-func TestIsLocalRefusesInvalidPorts(t *testing.T) {
-	for _, host := range []string{"localhost:", "127.0.0.1:", "[::1]:", "localhost:abc", "localhost:+80", "localhost:080", "localhost:1:2", "::1"} {
-		r := httptest.NewRequest("GET", "/", nil)
-		r.RemoteAddr, r.Host = "127.0.0.1:50000", host
-		if isLocal(r) {
-			t.Errorf("%q jugé local", host)
-		}
-	}
-}

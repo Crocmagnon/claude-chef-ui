@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -78,5 +79,29 @@ func TestSessionCodecRejectsNonCanonicalSignature(t *testing.T) {
 	altered := value[:len(value)-1] + string(alphabet[i^1]) // seul le dernier bit de bourrage change
 	if _, reason := c.open(altered); reason == "" {
 		t.Fatal("signature non canonique acceptée")
+	}
+}
+
+func TestLoadSigningKeyNeverExposesAnEmptyFile(t *testing.T) {
+	dir := t.TempDir()
+	const n = 32
+	keys := make([][]byte, n)
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() { keys[i], errs[i] = LoadSigningKey(dir) })
+	}
+	wg.Wait()
+	for i := range n {
+		if errs[i] != nil {
+			t.Fatalf("appel %d : %v", i, errs[i])
+		}
+		if !bytes.Equal(keys[i], keys[0]) {
+			t.Fatalf("appel %d : clé différente", i)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("dossier : %v, %v", entries, err)
 	}
 }
