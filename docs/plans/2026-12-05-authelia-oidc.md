@@ -539,8 +539,11 @@ chef, redéploiement local (`web-view-live-deploy`).
 - Phase B : `-oidc-client-id` ou `-oidc-users` sans `-oidc-issuer` → refus de démarrer
   (réponse de la session `authelia-oidc` à la question de l'implémenteur).
 
-**À ne pas refaire** : les trois relectures du plan, la validation Authelia de #90, les questions
-à Gabriel (toutes tranchées, voir l'en-tête du plan).
+**À ne pas refaire** : les relectures du plan, la validation Authelia de #90, les questions à
+Gabriel tranchées (voir l'en-tête du plan), dont celles du 05/12 après #87 : deux facteurs
+(sans passkey comptée pour deux), mot de passe seul en local seulement, tunnel du bureau sur
+`127.0.0.1:21761` avec `-listen` répétable (phase B) et `https://localhost:21761/auth/callback`
+déclarée pour le client du bureau (8743 est pris sur le poste).
 
 Lancement (fish), si le chef le demande :
 
