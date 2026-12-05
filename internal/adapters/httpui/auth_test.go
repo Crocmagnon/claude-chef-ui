@@ -236,3 +236,47 @@ func TestNewAuthRefusesInvalidHash(t *testing.T) {
 		t.Errorf("bon hash refusé : %v", err)
 	}
 }
+
+func TestAuthQueuedSamePairRechecksAcceptedAfterLock(t *testing.T) {
+	f := newAuthFixture(t, 10)
+	real := f.auth.compare
+	var calls atomic.Int32
+	f.auth.compare = func(h, p []byte) error {
+		calls.Add(1)
+		time.Sleep(50 * time.Millisecond)
+		return real(h, p)
+	}
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if w := f.do("gabriel", testPassword); w.Code != 200 {
+				t.Errorf("code %d", w.Code)
+			}
+		})
+	}
+	wg.Wait()
+	if calls.Load() != 1 {
+		t.Fatalf("%d bcrypt pour un même couple demandé en parallèle", calls.Load())
+	}
+}
+
+func TestAuthMalformedHeaderDuringBlockIs429(t *testing.T) {
+	f := newAuthFixture(t, 1)
+	f.do("gabriel", "mauvais")
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Header.Set("Authorization", "Bearer x")
+	w := httptest.NewRecorder()
+	f.h.ServeHTTP(w, r)
+	if w.Code != 429 {
+		t.Fatalf("code %d", w.Code)
+	}
+}
+
+func TestAuthResponsesCarrySecurityHeaders(t *testing.T) {
+	f := newAuthFixture(t, 1)
+	for _, w := range []*httptest.ResponseRecorder{f.do("", ""), f.do("gabriel", "x"), f.do("gabriel", "x")} {
+		if w.Header().Get("X-Frame-Options") != "DENY" || w.Header().Get("Content-Security-Policy") == "" {
+			t.Fatalf("%d sans en-têtes de sécurité : %v", w.Code, w.Header())
+		}
+	}
+}
