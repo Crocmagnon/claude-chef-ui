@@ -1855,7 +1855,7 @@ const byRank = (a, b) => a.rank - b.rank || cmp(timeOr(a.createdAt, 0), timeOr(b
 // board.CompareItemsInColumn (list items du chef) : à lancer avant en attente, les datées d'abord
 // par échéance, puis le rang.
 const inColumn = (a, b) => !!a.waiting - !!b.waiting || !a.due - !b.due || cmp(a.due || "", b.due || "") || byRank(a, b);
-// Une carte que Gabriel range (poignée, et ↑ ↓ dans « Prêt ») : l'ordre commun place les autres.
+// Une carte que Gabriel range (par la poignée) : l'ordre commun place les autres.
 const rankable = (it) => !it.waiting && !it.due;
 const mineOf = (items) => ({
   validate: (items || []).filter((it) => it.state === "validate").length,
@@ -1880,7 +1880,7 @@ const IDEA = "idea";
 const newProject = { open: false, id: "", title: "", repo: "" };
 const NEW_PROJECT = "+projet";
 let createdProject = "";
-// Colonnes que Gabriel range : par le glisser-déposer, et « Prêt » aussi par ↑ et ↓.
+// Colonnes que Gabriel range, par le glisser-déposer.
 const RANKED = new Set(["validate", "ready", "trial"]);
 // Les cartes rangeables de ces colonnes : { project, state, pos, up, down }, pos sa position dans
 // toute la colonne du projet par rang (celle que RankItem attend), up et down celles de ses
@@ -1927,21 +1927,20 @@ async function gesture(id, url, body, onOk) {
 
 const itemURL = (id, what) => "/api/board/items/" + encodeURIComponent(id) + "/" + what;
 
-function actButton(box, label, busy, onClick, aria) {
+function actButton(box, label, busy, onClick) {
   const b = el("button", "k-act", label);
   b.type = "button";
   b.disabled = busy;
-  if (aria) b.setAttribute("aria-label", aria);
   b.addEventListener("click", onClick);
   box.append(b);
 }
 
-// Les boutons d'une carte : Valider et Écarter à valider, ↑, ↓ et Reprendre prête, Vu et Renvoyer à tester.
+// Les boutons d'une carte : Valider et Écarter à valider, Reprendre prête, Vu et Renvoyer à tester.
 // Écarter (note facultative) et Renvoyer (note obligatoire) ouvrent d'abord un champ.
 function cardActions(it) {
   const box = el("div", "k-acts");
   const busy = gestures.pending.has(it.id);
-  const btn = (label, fn, aria) => actButton(box, label, busy, fn, aria);
+  const btn = (label, fn) => actButton(box, label, busy, fn);
   const move = (to, note) => gesture(it.id, itemURL(it.id, "move"), note ? { to, note } : { to }, () => gestures.forms.delete(it.id));
   const form = gestures.forms.get(it.id);
   if (form) {
@@ -1977,14 +1976,10 @@ function cardActions(it) {
     gestures.errors.delete(it.id);
     renderBacklog();
   };
-  const rank = (pos) => () => gesture(it.id, itemURL(it.id, "rank"), { rank: pos });
   if (it.state === "validate") {
     btn("Valider", () => move("ready"));
     btn("Écarter", openForm("drop"));
   } else if (it.state === "ready") {
-    const r = columnRank.get(it.id);
-    if (r && r.up) btn("↑", rank(r.up), "Monter " + it.title);
-    if (r && r.down) btn("↓", rank(r.down), "Descendre " + it.title);
     btn("Reprendre", () => move("validate"));
   } else if (it.state === "trial") {
     btn("Vu", () => move("done"));
@@ -2260,7 +2255,7 @@ function cancelDrag() {
 window.addEventListener("blur", cancelDrag);
 
 // grip : la poignée qui range la carte à la souris comme au doigt (Pointer Events). Lâchée ailleurs
-// qu'à sa place, la carte part à sa nouvelle position par la route du rang, comme ↑ et ↓.
+// qu'à sa place, la carte part à sa nouvelle position par la route du rang.
 function grip(it, li) {
   const g = el("span", "k-grip", "⠿");
   g.setAttribute("aria-hidden", "true");
@@ -2552,8 +2547,8 @@ function renderBacklog() {
     fig("run", inProgress, "en cours", "en cours"),
   );
   if (drag) return;
-  // ↑ et ↓ échangent une carte avec sa voisine rangeable ; la position envoyée est celle de la
-  // voisine dans toute la colonne du projet, par rang.
+  // Le rang d'une carte rangeable dans toute la colonne du projet, et celui de ses voisines
+  // rangeables : la poignée n'apparaît que s'il y en a une.
   columnRank = new Map();
   for (const id of new Set(items.map((it) => it.project))) {
     for (const state of RANKED) {

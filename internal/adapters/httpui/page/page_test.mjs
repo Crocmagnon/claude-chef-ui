@@ -2328,17 +2328,13 @@ test("backlog : les boutons de chaque carte suivent son état", () => {
     item("m", "trial"),
   ]);
   assert.deepEqual(actsOf(cardOf(p, "v")), ["Valider", "Écarter"]);
-  // Le rang se change dans le projet : le premier n'a pas ↑, le dernier pas ↓.
-  assert.deepEqual(actsOf(cardOf(p, "r1")), ["↓", "Reprendre"]);
-  assert.deepEqual(actsOf(cardOf(p, "r2")), ["↑", "↓", "Reprendre"]);
-  assert.deepEqual(actsOf(cardOf(p, "r3")), ["↑", "Reprendre"]);
+  for (const id of ["r1", "r2", "r3"]) assert.deepEqual(actsOf(cardOf(p, id)), ["Reprendre"]);
   assert.deepEqual(actsOf(cardOf(p, "k")), ["Reprendre"]);
   assert.deepEqual(actsOf(cardOf(p, "t")), ["Vu", "Renvoyer"]);
   // Sans assigné (une carte migrée), un renvoi n'aurait pas de session où revenir.
   assert.deepEqual(actsOf(cardOf(p, "m")), ["Vu"]);
   assert.deepEqual(actsOf(cardOf(p, "b")), []);
   assert.deepEqual(actsOf(cardOf(p, "d")), []);
-  assert.equal(button(cardOf(p, "r2"), "↑").attrs["aria-label"], "Monter Carte r2");
 });
 
 test("backlog : Valider envoie le déplacement en JSON et bloque la carte le temps de la réponse", async () => {
@@ -2529,15 +2525,6 @@ test("backlog : Reprendre renvoie une carte prête à valider", async () => {
   assert.deepEqual(plain(p.posts), [{ url: "/api/board/items/r/move", body: { to: "validate" }, headers: { "Content-Type": "application/json" } }]);
 });
 
-test("backlog : ↑ et ↓ envoient la position voulue dans la colonne du projet", async () => {
-  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("k", "ready", { project: "kobo", rank: 2 }), item("r2", "ready", { rank: 5 })]);
-  await click(p, button(cardOf(p, "r1"), "↓"));
-  await click(p, button(cardOf(p, "r2"), "↑"));
-  assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [
-    ["/api/board/items/r1/rank", { rank: 2 }], ["/api/board/items/r2/rank", { rank: 1 }],
-  ]);
-});
-
 // layout pose les cartes les unes sous les autres, 100 px chacune, dans l'ordre donné.
 const layout = (p, ids) => ids.forEach((id, i) => { cardOf(p, id).rect = { top: i * 100, bottom: i * 100 + 100, height: 100 }; });
 const grip = (p, id) => descendants(cardOf(p, id), "k-grip")[0];
@@ -2559,11 +2546,10 @@ test("backlog : glisser-déposer une carte envoie sa nouvelle position dans la c
     item("t1", "trial", { rank: 1, assignee: "w" }), item("t2", "trial", { rank: 2, assignee: "w" }),
     item("b1", "build"), item("b2", "build"), item("d1", "done"), item("d2", "done"),
   ]);
-  // Une poignée dans les colonnes rangées par Gabriel, quand le projet y a plus d'une carte ; les
-  // boutons ↑ ↓ restent.
+  // Une poignée dans les colonnes rangées par Gabriel, quand le projet y a plus d'une carte.
   for (const id of ["r1", "r2", "r3", "v1", "v2", "t1", "t2"]) assert.ok(grip(p, id), id);
   for (const id of ["k", "b1", "b2", "d1", "d2"]) assert.equal(grip(p, id), undefined, id);
-  assert.deepEqual(actsOf(cardOf(p, "r2")), ["↑", "↓", "Reprendre"]);
+  assert.deepEqual(actsOf(cardOf(p, "r2")), ["Reprendre"]);
   // Le milieu de la carte décide. r3 (milieu à 250) montée de 250 : rang 1.
   layout(p, ["r1", "r2", "r3"]);
   await drag(p, "r3", -250);
@@ -3079,25 +3065,21 @@ test("backlog : l'échéance est atteinte au jour de Paris, pas au jour UTC", ()
   assert.equal(reached("2026-12-06T23:30:00Z"), "due reached");
 });
 
-test("backlog : ↑ et ↓ seulement sur une carte prête sans échéance ni attente, entre ces seules cartes", async () => {
+test("backlog : « Prêt » ne se range que par la poignée, sur les cartes sans échéance ni attente, entre elles", async () => {
   const p = backlogPage([
     item("r1", "ready", { rank: 1 }), item("d", "ready", { rank: 2, due: "2099-12-07" }), item("r2", "ready", { rank: 3 }),
     item("w", "ready", { rank: 4, waiting: "x" }), item("r3", "ready", { rank: 6 }),
   ], {}, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}' } });
-  assert.deepEqual(actsOf(cardOf(p, "d")), ["Reprendre"]);
-  assert.deepEqual(actsOf(cardOf(p, "w")), ["Reprendre"]);
-  assert.deepEqual(actsOf(cardOf(p, "r1")), ["↓", "Reprendre"]);
-  assert.deepEqual(actsOf(cardOf(p, "r2")), ["↑", "↓", "Reprendre"]);
-  assert.deepEqual(actsOf(cardOf(p, "r3")), ["↑", "Reprendre"]);
-  // La position envoyée est celle de la voisine visible dans toute la colonne, par rang.
-  await click(p, button(cardOf(p, "r1"), "↓"));
-  await click(p, button(cardOf(p, "r3"), "↑"));
-  await click(p, button(cardOf(p, "r2"), "↑"));
-  await click(p, button(cardOf(p, "r2"), "↓"));
-  assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [
-    ["/api/board/items/r1/rank", { rank: 3 }], ["/api/board/items/r3/rank", { rank: 3 }],
-    ["/api/board/items/r2/rank", { rank: 1 }], ["/api/board/items/r2/rank", { rank: 5 }],
-  ]);
+  for (const id of ["r1", "r2", "r3"]) assert.ok(grip(p, id), id);
+  for (const id of ["d", "w"]) assert.equal(grip(p, id), undefined, id);
+  for (const id of ["r1", "d", "r2", "w", "r3"]) assert.deepEqual(actsOf(cardOf(p, id)), ["Reprendre"], id);
+  // La position envoyée se lit dans toute la colonne, par rang : r1 déposée avant r3 prend le rang 4
+  // (r1 ôtée : d, r2, w, r3), r3 montée en tête prend celui de r1.
+  layout(p, ["r1", "r2", "r3"]);
+  await drag(p, "r1", 110);
+  layout(p, ["r1", "r2", "r3"]);
+  await drag(p, "r3", -250);
+  assert.deepEqual(rankPosts(p), [["/api/board/items/r1/rank", { rank: 4 }], ["/api/board/items/r3/rank", { rank: 1 }]]);
 });
 
 test("tableau : « Ensuite : » nomme la première carte prête à lancer, pas une carte en attente", () => {
