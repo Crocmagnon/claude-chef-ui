@@ -94,8 +94,18 @@ Rien ne se perd :
 | `x4pro-procedure` | `liseuses-x4pro-installation` Procédure d'installation X4 Pro | réception de la X4 Pro | — |
 | `nixos-2611-upgrade` | `srv-1-nixos-2611` Monter srv-1 en NixOS 26.11 | lundi 7/12 (relance de Gabriel) | 2026-12-07 (la montée du 11 au 20/12 reste dans le texte, par le `when`) |
 | `powerdevil-684` | `poste-maison-powerdevil-684` PowerDevil 6.8.4 : vérifier le correctif et retirer le debug | arrivée de powerdevil 6.8.4 | — |
-| `rtk-autres-machines` | `dotfiles-rtk-autres-machines` Retirer rtk des trois autres machines | prochaine session sur chacune des trois autres machines | — |
-| `dashboard-rm-autres-machines` | `dotfiles-dashboard-autres-machines` Appliquer le retrait de dashboard.html sur les 3 autres machines | prochain passage sur chacune des trois autres machines | — |
+| `rtk-autres-machines` | `dotfiles-rtk-autres-machines` Retirer rtk des trois autres machines | passage sur les autres machines (restent : 3) | — |
+| `dashboard-rm-autres-machines` | `dotfiles-dashboard-autres-machines` Appliquer le retrait de dashboard.html sur les 3 autres machines | passage sur les autres machines (restent : 3) | — |
+
+**rtk et dashboard.html, une carte chacune** : le travail se fait sur chacune des trois autres
+machines, rien depuis celle-ci. Une seule carte par sujet, dont l'attente compte les machines
+restantes (« passage sur les autres machines (restent : 2, <nom>, <nom>) ») : la session qui fait
+le travail sur une machine, ou le chef quand Gabriel le lui dit, réécrit l'attente
+(`item set <id> --waiting "…" --as …`). La dernière machine faite, l'attente est levée : il ne
+reste que la petite PR dotfiles du texte de l'entrée (retirer les lignes de `.chezmoiremove`),
+qui se lance alors de n'importe où, comme toute carte prête. Les noms des machines ne sont pas
+dans le board : la session les relève à la bascule (`chef-board list sessions`, ou Gabriel), sinon
+l'attente garde le seul compte.
 
 La table est relevée à nouveau le jour de la bascule : une entrée ajoutée d'ici là y entre selon
 la même règle (une idée en `validate`).
