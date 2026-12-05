@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.3 - 2026-12-05
 
 - La jauge de la semaine porte une légende : chaque cran est nommé par le jour qui contient le plus
   de ses heures travaillées (8 h à 18 h, heure de Paris ; à égalité, le jour où il finit), le cran
