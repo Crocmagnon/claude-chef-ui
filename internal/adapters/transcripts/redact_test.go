@@ -30,6 +30,8 @@ func TestRedact(t *testing.T) {
 		`VAULT_TOKEN=s.AbCdEfGhIjKlMnOpQrStUvWx`:            `VAULT_TOKEN=[masqué]`,
 		`vault login s.AbCdEfGhIjKlMnOpQrStUvWx`:            `vault login [masqué]`,
 		`consumer_key: 'Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z'`:  `consumer_key: '[masqué]'`,
+		`export PGPASSWORD=\!S3cr3tPass`:                    `export PGPASSWORD=[masqué]`,
+		`DB_PASSWORD=Hunter\!2x`:                            `DB_PASSWORD=[masqué]`,
 		// unchanged
 		`ssh -p 2222 host`:              `ssh -p 2222 host`,
 		`keyboard: azerty`:              `keyboard: azerty`,
