@@ -19,8 +19,8 @@ func someItems() []board.Item {
 	return []board.Item{
 		{ID: "vue-web-b", Project: "vue-web", Title: "Seconde", Text: "Plan : docs/plans/x.md\nsur deux lignes",
 			State: board.ItemBuild, Rank: 2, Assignee: "backlog-build", AssigneeID: "603deeb1",
-			PRs:       []string{"https://github.com/o/r/pull/9", "https://github.com/o/r/pull/2"},
-			Note:      "essaie sur la page Backlog",
+			PRs:  []string{"https://github.com/o/r/pull/9", "https://github.com/o/r/pull/2"},
+			Note: "essaie sur la page Backlog", Waiting: "un retour de Gabriel", Due: "2026-12-07",
 			CreatedAt: itemAt, StateAt: itemAt.Add(time.Minute), UpdatedAt: itemAt.Add(2 * time.Minute)},
 		{ID: "vue-web-a", Project: "vue-web", Title: "Première", State: board.ItemReady, Rank: 1,
 			CreatedAt: itemAt, StateAt: itemAt, UpdatedAt: itemAt},
@@ -180,6 +180,27 @@ func TestMigrateV5ToV6AddsItems(t *testing.T) {
 	got, err := s.Read(ctx)
 	if err != nil || got.Sessions[0].Item != "vue-web-b" || !reflect.DeepEqual(got.Items, []board.Item{it}) {
 		t.Errorf("relu : %+v, %v", got.Items, err)
+	}
+}
+
+// Une carte d'une base v7 passe la migration sans attente ni échéance.
+func TestMigrateV7KeepsItemsWithoutWaitingOrDue(t *testing.T) {
+	path := tempPath(t)
+	writeOldBase(t, path, 7, func(tx board.Tx) error {
+		_, err := tx.(txn).tx.Exec(`INSERT INTO items (id, project, title, text, state, rank, assignee, assignee_id,
+			note, created_at, state_at, updated_at) VALUES ('p-a', 'p', 'T', '', 'ready', 1, '', '', '', ?, ?, ?)`,
+			ts(itemAt), ts(itemAt), ts(itemAt))
+		return err
+	})
+	s := open(t, path)
+	snap, err := s.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []board.Item{{ID: "p-a", Project: "p", Title: "T", State: board.ItemReady, Rank: 1,
+		CreatedAt: itemAt, StateAt: itemAt, UpdatedAt: itemAt}}
+	if !reflect.DeepEqual(snap.Items, want) {
+		t.Errorf("relu : %+v", snap.Items)
 	}
 }
 

@@ -273,6 +273,10 @@ type Item struct {
 	PRs        []string // dans l'ordre d'ajout
 	// Note est le dernier mot posé avec --note : renvoi ou rejet de Gabriel, où essayer du chef.
 	Note Line
+	// Waiting est la condition attendue, à lire après « en attente de » : tant qu'elle n'est pas
+	// vide, la carte ne se lance pas. Due est l'échéance, qui ne bloque rien.
+	Waiting Line
+	Due     Due
 	// StateAt dit depuis quand l'état tient ; un changement de rang ou de texte ne le touche pas.
 	CreatedAt, StateAt, UpdatedAt time.Time
 }
