@@ -8,7 +8,8 @@
   cours ne porte de PR) et dès que le tableau change, et ne pousse que ce qui change, sur le flux
   du tableau (événement `contradictions`). La page ne les interroge plus ; la route
   `GET /api/board/contradictions` disparaît. Un échec de lecture du tableau est journalisé.
-
+- Kanban : les boutons ↑ ↓ de « Prêt » sont retirés ; la poignée ⠿ (glisser-déposer, souris et
+  doigt) range les cartes de « À valider », « Prêt » et « À tester ».
 - Kanban : une PR fermée sans fusion est abandonnée, la contradiction « fusionnée, à passer À
   tester » l'ignore. Une carte en relecture dont les PR restantes sont toutes fusionnées est
   signalée même si une autre PR a été fermée ; sans PR fusionnée, rien n'est signalé.
