@@ -2535,6 +2535,42 @@ test("backlog : une double Entrée n'envoie qu'une fois, sur la note comme sur l
   assert.deepEqual(plain(p.posts.map((x) => x.url)), ["/api/board/items/t/move", "/api/board/items"]);
 });
 
+test("backlog : Nouveau projet crée un projet et l'affiche quand le tableau l'apporte", async () => {
+  const p = backlogPage([item("v", "validate")]);
+  const form = () => descendants(p.byId["backlog-body"], "k-newproj")[0];
+  const field = (cls) => descendants(form(), cls)[0];
+  const type = (cls, v) => { field(cls).value = v; field(cls).listeners.input(); };
+  assert.equal(form(), undefined);
+  await click(p, p.byId["backlog-new-project"]);
+  assert.deepEqual(texts(descendants(form(), "k-act")), ["Créer", "Annuler"]);
+  // Sans identifiant ni titre, rien ne part.
+  await click(p, descendants(form(), "k-act")[0]);
+  assert.equal(p.posts.length, 0);
+  assert.deepEqual(texts(descendants(form(), "k-error")), ["Il faut un identifiant et un titre."]);
+  type("k-np-id", " liseuses ");
+  type("k-np-title", "Liseuses");
+  p.replies.push({ status: 409, body: JSON.stringify({ error: "projet liseuses : existe déjà" }) });
+  await click(p, descendants(form(), "k-act")[0]);
+  assert.deepEqual(plain([p.posts.at(-1).url, p.posts.at(-1).body]), ["/api/board/projects", { id: "liseuses", title: "Liseuses" }]);
+  assert.deepEqual(texts(descendants(form(), "k-error")), ["projet liseuses : existe déjà"]);
+  assert.equal(field("k-np-title").value, "Liseuses");
+  type("k-np-repo", "Crocmagnon/reader-hub");
+  field("k-np-title").listeners.keydown({ key: "Enter" });
+  await p.tick(); await p.tick();
+  assert.deepEqual(plain(p.posts.at(-1).body), { id: "liseuses", title: "Liseuses", repo: "Crocmagnon/reader-hub" });
+  assert.equal(form(), undefined);
+  // Le projet est choisi en haut dès que le tableau l'apporte.
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "liseuses", title: "Liseuses" }], items: [item("v", "validate")] }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(p.byId["backlog-project"].value, "liseuses");
+  // Annuler referme sans rien envoyer.
+  await click(p, p.byId["backlog-new-project"]);
+  type("k-np-id", "x");
+  await click(p, descendants(form(), "k-act")[1]);
+  assert.equal(form(), undefined);
+  assert.equal(p.posts.length, 2);
+});
+
 test("backlog : Nouvelle idée crée une carte à valider dans le projet choisi", async () => {
   const p = backlogPage([item("v", "validate")]);
   const idea = () => descendants(p.byId["backlog-body"], "k-idea")[0];

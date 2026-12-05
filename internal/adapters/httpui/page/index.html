@@ -569,8 +569,11 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 }
 .k-title { font-weight: 600; overflow-wrap: anywhere; }
 .k-steps { display: flex; gap: 3px; align-items: center; }
-.k-acts, .k-idea { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.k-acts, .k-idea, .k-newproj { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .k-idea { margin: 8px 0 0; }
+.k-newproj { margin: 1rem 1.6rem 0; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass-card); }
+.k-newproj .k-error { flex-basis: 100%; }
+#backlog-new-project { align-self: center; }
 .k-act {
   min-height: 2.25rem;
   padding: 0 12px;
@@ -585,7 +588,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 }
 .k-act:hover:not(:disabled) { border-color: var(--run); }
 .k-act:disabled { opacity: .55; cursor: default; }
-.k-note-input, .k-idea input, .k-idea select {
+.k-note-input, .k-idea input, .k-idea select, .k-newproj input {
   flex: 1 1 10rem;
   min-width: 0;
   min-height: 2.25rem;
@@ -838,7 +841,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   <section id="backlog-view" class="glass view" hidden>
     <div id="backlog">
       <header class="hero">
-        <div class="hero-top"><h1>Backlog</h1><select id="backlog-project" aria-label="Projet"></select></div>
+        <div class="hero-top"><h1>Backlog</h1><select id="backlog-project" aria-label="Projet"></select><button id="backlog-new-project" class="k-act" type="button">Nouveau projet</button></div>
         <div id="backlog-figs" class="figs"></div>
       </header>
       <div id="backlog-body"><p class="placeholder">Chargement du tableau…</p></div>
@@ -1804,6 +1807,11 @@ const kanbanOpen = new Map();
 const gestures = { pending: new Set(), errors: new Map(), forms: new Map() };
 const idea = { project: "", title: "" };
 const IDEA = "idea";
+// Le formulaire « Nouveau projet », et le projet créé à choisir en haut quand le tableau l'apporte
+// (le flux peut arriver après la réponse du serveur).
+const newProject = { open: false, id: "", title: "", repo: "" };
+const NEW_PROJECT = "+projet";
+let createdProject = "";
 // Position de chaque carte « Prêt » dans la colonne de son projet, pour ↑ et ↓.
 let readyRank = new Map();
 // Clé du dernier kanban construit : un rendu qui ne la change pas garde les nœuds, donc le champ
@@ -1949,6 +1957,50 @@ function ideaForm() {
   return box;
 }
 
+// Nouveau projet : identifiant et titre, dépôt facultatif. Le domaine refuse un identifiant pris.
+function projectForm() {
+  if (!newProject.open) return null;
+  const box = el("div", "k-newproj");
+  const close = () => {
+    Object.assign(newProject, { open: false, id: "", title: "", repo: "" });
+    gestures.errors.delete(NEW_PROJECT);
+  };
+  const create = () => {
+    const id = newProject.id.trim();
+    const title = newProject.title.trim();
+    if (!id || !title) {
+      gestures.errors.set(NEW_PROJECT, "Il faut un identifiant et un titre.");
+      renderBacklog();
+      return;
+    }
+    const repo = newProject.repo.trim();
+    gesture(NEW_PROJECT, "/api/board/projects", repo ? { id, title, repo } : { id, title }, () => {
+      close();
+      createdProject = id;
+    });
+  };
+  for (const [key, cls, label] of [
+    ["id", "k-np-id", "Identifiant (ex. liseuses)"],
+    ["title", "k-np-title", "Titre"],
+    ["repo", "k-np-repo", "Dépôt (facultatif, ex. Crocmagnon/reader-hub)"],
+  ]) {
+    const input = el("input", cls);
+    input.dataset.field = "new-project-" + key;
+    input.type = "text";
+    input.value = newProject[key];
+    input.setAttribute("aria-label", label);
+    input.setAttribute("placeholder", label);
+    input.addEventListener("input", () => { newProject[key] = input.value; });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") create(); });
+    box.append(input);
+  }
+  const busy = gestures.pending.has(NEW_PROJECT);
+  actButton(box, "Créer", busy, create);
+  actButton(box, "Annuler", busy, () => { close(); renderBacklog(); });
+  if (gestures.errors.has(NEW_PROJECT)) box.append(errorLine(gestures.errors.get(NEW_PROJECT)));
+  return box;
+}
+
 function errorLine(msg) {
   const e = el("div", "k-error", msg);
   e.setAttribute("role", "alert");
@@ -2058,6 +2110,10 @@ function renderBacklog() {
 
   const known = new Map(board.projects.map((p) => [p.id, p.title || p.id]));
   for (const it of all) if (!known.has(it.project)) known.set(it.project, it.project);
+  if (createdProject && known.has(createdProject)) {
+    backlogProject = createdProject;
+    createdProject = "";
+  }
   if (backlogProject && !known.has(backlogProject)) backlogProject = "";
   const sel = $("backlog-project");
   const options = [["", "Tous les projets"], ...known];
@@ -2090,6 +2146,7 @@ function renderBacklog() {
     items.map((it) => { const w = assigneeCard(it); return w && [w.role, w.state, w.now, w.nowAt]; }),
     items.map((it) => contradictions[it.id] || null),
     [...gestures.pending], [...gestures.errors], [...gestures.forms].map(([id, f]) => [id, f.kind]),
+    newProject.open,
   ]);
   if (key === backlogKey) return;
   backlogKey = key;
@@ -2110,8 +2167,9 @@ function renderBacklog() {
   const focused = document.activeElement;
   const field = focused && focused.dataset && focused.dataset.field;
   const caret = field && typeof focused.selectionStart === "number" && [focused.selectionStart, focused.selectionEnd];
-  $("backlog-body").replaceChildren(all.length ? body : el("p", "placeholder", "Aucune carte pour l'instant."));
-  if (field) refocus(body, field, caret);
+  const form = projectForm();
+  $("backlog-body").replaceChildren(...(form ? [form] : []), all.length ? body : el("p", "placeholder", "Aucune carte pour l'instant."));
+  if (field) refocus($("backlog-body"), field, caret);
 }
 
 // refocus rend le focus, et le curseur, au champ du kanban reconstruit qui remplace celui où
@@ -2123,6 +2181,12 @@ function refocus(root, field, caret) {
   target.focus();
   if (caret && target.setSelectionRange) target.setSelectionRange(caret[0], caret[1]);
 }
+
+$("backlog-new-project").addEventListener("click", () => {
+  newProject.open = !newProject.open;
+  gestures.errors.delete(NEW_PROJECT);
+  renderBacklog();
+});
 
 $("backlog-project").addEventListener("change", () => {
   backlogProject = $("backlog-project").value;

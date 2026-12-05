@@ -402,6 +402,23 @@ func (s *Service) SetProject(ctx context.Context, id ID, p ProjectPatch) error {
 	})
 }
 
+// AddProject crée un projet, et refuse un identifiant déjà pris : Gabriel le crée depuis la page,
+// où SetProject écraserait en silence le projet du même nom.
+func (s *Service) AddProject(ctx context.Context, p Project) error {
+	if err := validate(checkProject(p), checkLine("dépôt", Line(p.Repo))); err != nil {
+		return fmt.Errorf("projet %s : %w", p.ID, err)
+	}
+	return s.store.Update(ctx, func(tx Tx) error {
+		if _, found, err := tx.Project(p.ID); err != nil {
+			return err
+		} else if found {
+			return fmt.Errorf("projet %s : %w", p.ID, ErrExists)
+		}
+		p.UpdatedAt = s.nowUTC()
+		return tx.PutProject(p)
+	})
+}
+
 // RemoveProject retire le projet ; il refuse un projet qui a encore des cartes.
 func (s *Service) RemoveProject(ctx context.Context, id ID) error {
 	return s.store.Update(ctx, func(tx Tx) error {

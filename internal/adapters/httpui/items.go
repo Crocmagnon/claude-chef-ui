@@ -15,9 +15,11 @@ import (
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
 
-// ItemWriter : les gestes de Gabriel sur les cartes, que le domaine vérifie (transitions, acteur).
+// ItemWriter : les gestes de Gabriel sur le backlog (cartes, nouveau projet), que le domaine
+// vérifie (transitions, acteur, identifiant libre).
 type ItemWriter interface {
 	AddItem(ctx context.Context, as string, it board.Item) error
+	AddProject(ctx context.Context, p board.Project) error
 	MoveItem(ctx context.Context, id board.ID, to board.ItemState, as string, o board.MoveOpts) error
 	RankItem(ctx context.Context, id board.ID, as string, pos int) error
 }
@@ -79,11 +81,27 @@ func (s *server) itemAdd(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// projectAdd crée un projet : identifiant et titre, dépôt facultatif. Un identifiant pris est
+// refusé (409), pas écrasé.
+func (s *server) projectAdd(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+		Repo  string `json:"repo"`
+	}
+	var id board.ID
+	s.write(w, r, "nouveau projet", &id, &body, func(ctx context.Context) error {
+		id = board.ID(body.ID)
+		return s.items.AddProject(ctx, board.Project{ID: id, Title: board.Title(body.Title), Repo: body.Repo})
+	})
+}
+
 // write refuse ce qu'un navigateur n'enverrait pas depuis la page (guard a déjà refusé une autre
 // origine), lit le corps JSON dans body, écrit par fn, puis renvoie le tableau aux pages ouvertes
-// sans attendre la sonde. *id est relu après fn, qui le donne à une nouvelle idée.
+// sans attendre la sonde. *id est relu après fn, qui le donne à une nouvelle idée ou un nouveau
+// projet.
 func (s *server) write(w http.ResponseWriter, r *http.Request, what string, id *board.ID, body any, fn func(context.Context) error) {
-	log := slog.With("geste", what, "carte", string(*id))
+	log := slog.With("geste", what, "id", string(*id))
 	if r.Header.Get("Origin") == "" {
 		log.Warn("écriture refusée : sans en-tête Origin")
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "écriture refusée : origine absente"})
@@ -110,7 +128,7 @@ func (s *server) write(w http.ResponseWriter, r *http.Request, what string, id *
 		return
 	}
 	err = fn(r.Context())
-	log = slog.With("geste", what, "carte", string(*id))
+	log = slog.With("geste", what, "id", string(*id))
 	if err != nil {
 		code := writeStatus(err)
 		if code == http.StatusInternalServerError {

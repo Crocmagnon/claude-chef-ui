@@ -480,6 +480,40 @@ func TestSetProjectCreatesThenMerges(t *testing.T) {
 	}
 }
 
+func TestAddProject(t *testing.T) {
+	s, m, c := newService(t)
+	ctx := context.Background()
+	if err := s.AddProject(ctx, board.Project{ID: "liseuses", Title: "Liseuses", Repo: "Crocmagnon/reader-hub"}); err != nil {
+		t.Fatal(err)
+	}
+	want := board.Project{ID: "liseuses", Title: "Liseuses", Repo: "Crocmagnon/reader-hub", UpdatedAt: c.now}
+	if got := m.d.projects["liseuses"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("projet = %+v\nwant %+v", got, want)
+	}
+	if err := s.AddProject(ctx, board.Project{ID: "sans-depot", Title: "Sans dépôt"}); err != nil {
+		t.Errorf("dépôt facultatif : %v", err)
+	}
+	cases := map[string]struct {
+		p    board.Project
+		want error
+	}{
+		"id existant":    {board.Project{ID: "liseuses", Title: "Autre"}, board.ErrExists},
+		"sans titre":     {board.Project{ID: "x1"}, board.ErrInvalid},
+		"id vide":        {board.Project{Title: "T"}, board.ErrInvalid},
+		"id avec /":      {board.Project{ID: "a/b", Title: "T"}, board.ErrInvalid},
+		"dépôt 2 lignes": {board.Project{ID: "x2", Title: "T", Repo: "a\nb"}, board.ErrInvalid},
+		"phase 2 lignes": {board.Project{ID: "x3", Title: "T", Phase: "a\nb"}, board.ErrInvalid},
+	}
+	for name, tc := range cases {
+		if err := s.AddProject(ctx, tc.p); !errors.Is(err, tc.want) {
+			t.Errorf("%s : %v, want %v", name, err, tc.want)
+		}
+	}
+	if got := m.d.projects["liseuses"].Title; got != "Liseuses" {
+		t.Errorf("projet existant écrasé : titre %q", got)
+	}
+}
+
 func TestSetProjectRefusesMultilineLines(t *testing.T) {
 	s, m, _ := newService(t)
 	ctx := context.Background()

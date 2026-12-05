@@ -56,6 +56,10 @@ func (f *fakeItems) RankItem(_ context.Context, id board.ID, as string, pos int)
 	return f.record(fmt.Sprintf("rank %s %s %d", id, as, pos))
 }
 
+func (f *fakeItems) AddProject(_ context.Context, p board.Project) error {
+	return f.record(fmt.Sprintf("project %s %q %q", p.ID, p.Title, p.Repo))
+}
+
 func (f *fakeItems) got() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -96,6 +100,10 @@ func TestItemWritesAsGabriel(t *testing.T) {
 		{"ordonner", "/api/board/items/web-a/rank", `{"rank":3}`, []string{"rank web-a gabriel 3"}},
 		{"nouvelle idée", "/api/board/items", `{"project":"web","title":"Glisser-déposer les cartes !","text":"au téléphone aussi"}`,
 			[]string{`add gabriel web-glisser-deposer-les-cartes web "Glisser-déposer les cartes !" "au téléphone aussi"`}},
+		{"nouveau projet", "/api/board/projects", `{"id":"liseuses","title":"Liseuses","repo":"Crocmagnon/reader-hub"}`,
+			[]string{`project liseuses "Liseuses" "Crocmagnon/reader-hub"`}},
+		{"nouveau projet sans dépôt", "/api/board/projects", `{"id":"maison","title":"Maison"}`,
+			[]string{`project maison "Maison" ""`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -163,7 +171,7 @@ func TestNewIdeaLogsItsID(t *testing.T) {
 		t.Fatalf("statut %d (%s), want 204", rec.Code, rec.Body)
 	}
 	for line := range strings.Lines(logs.String()) {
-		if strings.Contains(line, "écriture depuis la page") && !strings.Contains(line, "carte=web-idee") {
+		if strings.Contains(line, "écriture depuis la page") && !strings.Contains(line, "id=web-idee") {
 			t.Errorf("journal sans l'id de la carte : %s", line)
 		}
 	}
@@ -239,6 +247,18 @@ func TestItemRoutesAbsentWithoutWriter(t *testing.T) {
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
 	if rec := post(t, h, "/api/board/items/web-a/move", `{"to":"ready"}`, nil); rec.Code != http.StatusNotFound {
 		t.Errorf("statut %d, want 404", rec.Code)
+	}
+	if rec := post(t, h, "/api/board/projects", `{"id":"p","title":"P"}`, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("nouveau projet : statut %d, want 404", rec.Code)
+	}
+}
+
+// Un projet existant n'est pas écrasé : le domaine refuse, la page le dit.
+func TestNewProjectTakenIsConflict(t *testing.T) {
+	items := &fakeItems{errs: []error{fmt.Errorf("projet p : %w", board.ErrExists)}}
+	rec := post(t, itemsHandler(t, items), "/api/board/projects", `{"id":"p","title":"P"}`, nil)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "existe déjà") {
+		t.Errorf("statut %d (%s), want 409 et le message du domaine", rec.Code, rec.Body)
 	}
 }
 
