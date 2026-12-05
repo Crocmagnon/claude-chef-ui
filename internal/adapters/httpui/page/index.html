@@ -284,9 +284,9 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
 .bar > span { position: relative; z-index: 1; display: block; height: 100%; border-radius: 3px; background: var(--run); }
 .bar.high > span { background: var(--you); }
 .bar.full > span { background: var(--err); }
-.week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-size: 10.5px; color: var(--faint); }
-.week-days > span { overflow: hidden; white-space: nowrap; }
-.week-days > .cur { font-weight: 600; color: var(--muted); }
+.week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-size: 10.5px; color: var(--muted); }
+.week-days > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week-days > .cur { font-weight: 600; color: var(--ink); }
 .quota-reset, #usage-age { font-size: 12px; color: var(--faint); }
 
 /* Zone principale */
