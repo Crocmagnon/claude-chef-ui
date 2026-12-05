@@ -2,7 +2,7 @@
 
 État : conception du 05/12 (session `flux-chef`, carte
 `chef-avec-le-board-la-conversation-avec-le-chef-devient-un-flux-i`), choix de Gabriel reçus dans
-la session. Pas d'implémentation dans ce document.
+la session ; **document approuvé par Gabriel le 05/12**. Pas d'implémentation dans ce document.
 
 ## Intention
 
