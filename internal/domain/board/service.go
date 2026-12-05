@@ -730,7 +730,19 @@ func mustGet[V any](get func(ID) (V, bool, error), what string, id ID) (V, error
 
 // Les valeurs typées peuvent aussi naître d'une conversion qui ne passe pas par Parse… : le
 // service les revalide avant d'écrire.
-func validate(errs ...error) error { return errors.Join(errs...) }
+// validate joint les refus des vérifications faites avant la base, marqués ErrInvalid sans changer
+// leur message.
+func validate(errs ...error) error {
+	if err := errors.Join(errs...); err != nil {
+		return invalidError{err}
+	}
+	return nil
+}
+
+type invalidError struct{ err error }
+
+func (e invalidError) Error() string   { return e.err.Error() }
+func (e invalidError) Unwrap() []error { return []error{e.err, ErrInvalid} }
 
 func checkID(s string) error {
 	_, err := ParseID(s)
