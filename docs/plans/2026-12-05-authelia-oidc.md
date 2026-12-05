@@ -610,9 +610,8 @@ obligatoire.
 ## Handoff
 
 Passation de la session `authelia-oidc` (id `be7b7c9b`, 05/12 au soir, contexte plein ; elle avait
-repris `e9411337`). Le code est livré et en service : ce qui reste est du suivi (vérification du
-06/12) et le bureau (à partir du 07/12). Le chef lance la session suivante quand l'une de ces deux
-choses arrive, dans le worktree `.claude/worktrees/authelia-oidc` (se mettre sur `origin/main`), en
+repris `e9411337`). Le code est livré, en service et validé par Gabriel : il ne reste que le
+bureau (à partir du 07/12, sur sa décision). Le chef lance la session suivante à ce moment-là, dans le worktree `.claude/worktrees/authelia-oidc` (se mettre sur `origin/main`), en
 gardant le nom `authelia-oidc`.
 
 **État (05/12, 18 h 30)** : la connexion par Authelia est en service sur desktop-gab.
@@ -625,7 +624,7 @@ gardant le nom `authelia-oidc`.
   ciblé sur ses trois fichiers : le mode auto a refusé un `chezmoi apply` complet). framework-gab
   la prendra à son prochain `chezmoi apply`. Le serveur local a depuis été redéployé par une autre
   session sur `main` (`0e0364e`, 17 h 41), OIDC toujours actif (l'unité porte les options).
-- **Essai (tâche 7)**, point `authelia-oidc-essai` :
+- **Essai (tâche 7)** : **validé par Gabriel le 05/12** (point `authelia-oidc-essai`, fermé) :
   - par le tailnet : `auth login ok`, `method=oidc`, depuis le laptop (framework-gab, 16 h 54),
     l'iPhone (16 h 55) et le desktop lui-même par son nom `ts.net` (18 h 21) ; `redirect_uri`
     `https://desktop-gab.taila7a600.ts.net/auth/callback` (le `Host` transmis par `tailscale serve`
@@ -635,7 +634,7 @@ gardant le nom `authelia-oidc`.
   - en local sur le desktop : la page marche, mais par la basic auth que le navigateur garde en
     cache (`auth=basic` dans le journal, accepté en local comme prévu) ; la voie Authelia en local
     n'est pas encore essayée par `localhost` ;
-  - reste, le 06/12 avec Gabriel : laptop et iPhone ne redemandent rien ; Authelia a-t-il
+  - non vérifié, laissé pour le bureau (décision de Gabriel, 05/12) : laptop et iPhone ne redemandent rien ; Authelia a-t-il
     demandé les deux facteurs et proposé « se souvenir de moi » ; la session (cookie et
     `localStorage`) survit-elle au redémarrage du navigateur sur `localhost` (exception de
     certificat), après une vraie connexion Authelia en local (effacer d'abord la basic auth en
@@ -657,8 +656,7 @@ gardant le nom `authelia-oidc`.
 
 **À faire** :
 
-1. Le 06/12 : vérification de l'essai (ci-dessus), point `authelia-oidc-essai`.
-2. **Le bureau** (tâche 2.9 du plan de la phase 2, à partir du 07/12, sur la décision de
+1. **Le bureau** (tâche 2.9 du plan de la phase 2, à partir du 07/12, sur la décision de
    Gabriel) : sur le serveur du travail, `v0.6.0` et l'unité de `docs/install.md` (cas 2) avec
    `-listen <adresse NATée>:21761 -listen 127.0.0.1:21761 -tls-name sdev.g4b.ovh` et
    `-oidc-issuer https://auth.srv-1.augendre.info -oidc-client-id claude-chef-ui-bureau
@@ -685,5 +683,5 @@ déploiement).
 Lancement (fish), après la fusion de #107, quand le chef le décide :
 
 ```fish
-cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/authelia-oidc; and git fetch -q; and git switch --detach origin/main; and claude -n authelia-oidc "Reprends la connexion OIDC de claude-chef-ui : lis le § Handoff de docs/plans/2026-12-05-authelia-oidc.md et fais la vérification du 06/12 avec Gabriel (point authelia-oidc-essai), ou le bureau s'il l'a décidé."
+cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/authelia-oidc; and git fetch -q; and git switch --detach origin/main; and claude -n authelia-oidc "Reprends la connexion OIDC de claude-chef-ui : lis le § Handoff de docs/plans/2026-12-05-authelia-oidc.md et fais le bureau quand Gabriel l'a décidé."
 ```
