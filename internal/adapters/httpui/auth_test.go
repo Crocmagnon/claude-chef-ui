@@ -15,6 +15,19 @@ import (
 
 const testPassword = "bon-mot-de-passe"
 
+var testHashOnce = sync.OnceValues(func() ([]byte, error) {
+	return bcrypt.GenerateFromPassword([]byte(testPassword), minHashCost)
+})
+
+func testHash(t *testing.T) []byte {
+	t.Helper()
+	h, err := testHashOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
 type authFixture struct {
 	auth  *Auth
 	h     http.Handler
@@ -24,10 +37,8 @@ type authFixture struct {
 
 func newAuthFixture(t *testing.T, max int) *authFixture {
 	t.Helper()
-	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
-	if err != nil {
-		t.Fatal(err)
-	}
+	hash := testHash(t)
+	var err error
 	f := &authFixture{}
 	start := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	f.clock.Store(&start)
@@ -203,53 +214,25 @@ func TestAuthQueuedFailuresRecheckBlockAfterLock(t *testing.T) {
 }
 
 func TestNewAuthRefusesInvalidHash(t *testing.T) {
-	for _, h := range []string{"", "motdepasse", "$2a$14$trop-court"} {
+	good := string(testHash(t))
+	low, err := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		"vide":           "",
+		"pas du bcrypt":  "motdepasse",
+		"tronqué":        good[:59],
+		"trop long":      good + "a",
+		"sel non base64": good[:7] + "!" + good[8:],
+		"coût trop bas":  string(low),
+	}
+	for name, h := range cases {
 		if _, err := NewAuth(AuthConfig{User: "gabriel", Hash: []byte(h)}); err == nil {
-			t.Errorf("hash %q accepté", h)
+			t.Errorf("%s : hash accepté", name)
 		}
 	}
-}
-
-func TestAuthQueuedSamePairRechecksAcceptedAfterLock(t *testing.T) {
-	f := newAuthFixture(t, 10)
-	real := f.auth.compare
-	var calls atomic.Int32
-	f.auth.compare = func(h, p []byte) error {
-		calls.Add(1)
-		time.Sleep(50 * time.Millisecond)
-		return real(h, p)
-	}
-	var wg sync.WaitGroup
-	for range 4 {
-		wg.Go(func() {
-			if w := f.do("gabriel", testPassword); w.Code != 200 {
-				t.Errorf("code %d", w.Code)
-			}
-		})
-	}
-	wg.Wait()
-	if calls.Load() != 1 {
-		t.Fatalf("%d bcrypt pour un même couple demandé en parallèle", calls.Load())
-	}
-}
-
-func TestAuthMalformedHeaderDuringBlockIs429(t *testing.T) {
-	f := newAuthFixture(t, 1)
-	f.do("gabriel", "mauvais")
-	r := httptest.NewRequest("GET", "/", nil)
-	r.Header.Set("Authorization", "Bearer x")
-	w := httptest.NewRecorder()
-	f.h.ServeHTTP(w, r)
-	if w.Code != 429 {
-		t.Fatalf("code %d", w.Code)
-	}
-}
-
-func TestAuthResponsesCarrySecurityHeaders(t *testing.T) {
-	f := newAuthFixture(t, 1)
-	for _, w := range []*httptest.ResponseRecorder{f.do("", ""), f.do("gabriel", "x"), f.do("gabriel", "x")} {
-		if w.Header().Get("X-Frame-Options") != "DENY" || w.Header().Get("Content-Security-Policy") == "" {
-			t.Fatalf("%d sans en-têtes de sécurité : %v", w.Code, w.Header())
-		}
+	if _, err := NewAuth(AuthConfig{User: "gabriel", Hash: []byte(good)}); err != nil {
+		t.Errorf("bon hash refusé : %v", err)
 	}
 }

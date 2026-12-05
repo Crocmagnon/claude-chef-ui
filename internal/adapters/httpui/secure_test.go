@@ -13,18 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/crypto/bcrypt"
-
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
 )
 
 func newTestAuth(t *testing.T) *Auth {
 	t.Helper()
-	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, err := NewAuth(AuthConfig{User: "gabriel", Hash: hash})
+	a, err := NewAuth(AuthConfig{User: "gabriel", Hash: testHash(t)})
 	if err != nil {
 		t.Fatal(err)
 	}

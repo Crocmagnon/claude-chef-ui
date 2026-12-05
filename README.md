@@ -15,13 +15,18 @@ CLAUDE_CHEF_UI_HASH='$2a$14$…' ./claude-chef-ui -listen 192.168.1.5:8743
 
 - `-listen` : adresse TCP (défaut `127.0.0.1:8743` ; au bureau, l'adresse du port NATé).
 - `CLAUDE_CHEF_UI_HASH` : hash bcrypt du mot de passe, obligatoire (le serveur refuse de démarrer
-  sans). L'utilisateur est `gabriel`. Un hash : `caddy hash-password` ou `htpasswd -nbBC 14 x
-  <mot de passe>` (la partie après `x:`).
+  sans). L'utilisateur est `gabriel`. Un hash, mot de passe demandé au clavier (jamais sur la ligne de commande) :
+  `htpasswd -nBC 14 x` ou `caddy hash-password` (la partie après `x:` pour `htpasswd`). Le serveur
+  refuse un hash de coût inférieur à 10 ou qui n'est pas un bcrypt complet de 60 caractères.
 - `-max-auth-failures` : mots de passe refusés par minute (global, défaut 10) avant de répondre
   429 avec `Retry-After`. Une requête sans en-tête `Authorization` ne compte pas ; le couple déjà
-  accepté passe même pendant un blocage (une page déjà ouverte continue) ; un appareil qui ne s'est
-  pas encore connecté attend la fin de la minute, quoi qu'il envoie : c'est le prix d'une limite
-  globale (derrière `tailscale serve`, tout arrive de 127.0.0.1).
+  accepté passe même pendant un blocage (une page déjà ouverte continue). Le cache porte sur le couple
+  utilisateur et mot de passe, pas sur l'appareil, et il est vide au démarrage : tant qu'aucun couple
+  n'a été accepté, quiconque atteint le port peut bloquer la première connexion pendant une minute.
+  C'est le prix d'une limite globale (derrière `tailscale serve`, tout arrive de 127.0.0.1).
+  Le compteur est en mémoire : pour lever un blocage à la main, `systemctl --user restart
+  claude-chef-ui`, puis se connecter tout de suite (un attaquant qui continue rebloque dans la
+  minute).
 - Certificat : créé au premier démarrage dans `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/tls/`
   (`cert.pem`, `key.pem`, dossier `0700`), noms `localhost`, `127.0.0.1`, `::1`, le nom de la
   machine et l'hôte de `-listen`. Réutilisé d'un démarrage à l'autre (l'exception acceptée dans le

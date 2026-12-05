@@ -114,3 +114,29 @@ func assertMode(t *testing.T, path string, want os.FileMode) {
 		t.Errorf("%s en %#o, %#o attendu", path, info.Mode().Perm(), want)
 	}
 }
+
+func TestCertReuseTightensPermissions(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "tls")
+	names := CertNames("127.0.0.1:8743", "")
+	first, err := NewCertStore(dir, names, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(dir, "key.pem"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	again, err := NewCertStore(dir, names, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := first.GetCertificate(nil)
+	b, _ := again.GetCertificate(nil)
+	if a.Leaf.SerialNumber.Cmp(b.Leaf.SerialNumber) != 0 {
+		t.Fatal("certificat régénéré au lieu d'être réutilisé")
+	}
+	assertMode(t, dir, 0o700)
+	assertMode(t, filepath.Join(dir, "key.pem"), 0o600)
+}

@@ -84,6 +84,13 @@ func (c *CertStore) Refresh() error {
 	certPath, keyPath := filepath.Join(c.dir, "cert.pem"), filepath.Join(c.dir, "key.pem")
 	pair, reason := c.load(certPath, keyPath)
 	if reason == "" {
+		// Un certificat réutilisé peut venir d'un dossier ou d'une clé créés plus ouverts.
+		if err := os.Chmod(c.dir, 0o700); err != nil {
+			return err
+		}
+		if err := os.Chmod(keyPath, 0o600); err != nil {
+			return err
+		}
 		c.cert.Store(pair)
 		return nil
 	}

@@ -56,7 +56,7 @@ func NewAuth(c AuthConfig) (*Auth, error) {
 	if c.User == "" {
 		return nil, errors.New("utilisateur vide")
 	}
-	if _, err := bcrypt.Cost(c.Hash); err != nil {
+	if err := checkHash(c.Hash); err != nil {
 		return nil, fmt.Errorf("hash bcrypt invalide : %w", err)
 	}
 	a := &Auth{
@@ -81,6 +81,28 @@ func NewAuth(c AuthConfig) (*Auth, error) {
 		return nil, err
 	}
 	return a, nil
+}
+
+// minHashCost : en dessous, un hash se devine trop vite (le coût 14 est le réglage voulu).
+const minHashCost = 10
+
+// checkHash refuse un hash qui ne pourrait jamais correspondre ou qui est trop faible : un hash
+// tronqué ou au sel illisible laisserait démarrer un serveur où plus personne ne se connecte.
+func checkHash(hash []byte) error {
+	if len(hash) != 60 {
+		return fmt.Errorf("%d caractères, 60 attendus", len(hash))
+	}
+	cost, err := bcrypt.Cost(hash)
+	if err != nil {
+		return err
+	}
+	if cost < minHashCost {
+		return fmt.Errorf("coût %d, au moins %d attendu", cost, minHashCost)
+	}
+	if err := bcrypt.CompareHashAndPassword(hash, []byte("x")); !errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+		return fmt.Errorf("hash inutilisable : %v", err)
+	}
+	return nil
 }
 
 // Wrap refuse toute requête sans le bon couple. Une requête sans en-tête Authorization (le

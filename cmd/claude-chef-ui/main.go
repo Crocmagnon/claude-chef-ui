@@ -102,6 +102,10 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		// Les `claude agents` lancés toutes les 2 s hériteraient du hash.
+		if err := os.Unsetenv(hashEnv); err != nil {
+			return err
+		}
 		auth, err := httpui.NewAuth(httpui.AuthConfig{User: authUser, Hash: hash, MaxFailures: *maxFailures})
 		if err != nil {
 			return fmt.Errorf("%s : %w", hashEnv, err)
