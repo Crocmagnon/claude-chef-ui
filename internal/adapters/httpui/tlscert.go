@@ -190,9 +190,10 @@ func (c *CertStore) generate(certPath, keyPath string) (*tls.Certificate, error)
 }
 
 // CertNames : les noms que le certificat couvre : localhost, les adresses de boucle, le nom de la
-// machine (vide ignoré) et l'hôte de l'adresse d'écoute quand ce n'est ni vide ni la
-// « toute adresse » (0.0.0.0, ::).
-func CertNames(listen, hostname string) []string {
+// machine (vide ignoré), l'hôte de l'adresse d'écoute quand ce n'est ni vide ni la « toute
+// adresse » (0.0.0.0, ::), et extra (les noms d'accès que l'adresse d'écoute ne donne pas, par
+// exemple le nom DNS d'un port NATé).
+func CertNames(listen, hostname string, extra ...string) []string {
 	names := []string{"localhost", "127.0.0.1", "::1"}
 	if hostname != "" {
 		names = append(names, hostname)
@@ -202,7 +203,29 @@ func CertNames(listen, hostname string) []string {
 			names = append(names, host)
 		}
 	}
-	return names
+	return append(names, extra...)
+}
+
+// ValidCertName n'accepte qu'une adresse IP ou un nom DNS en ASCII (étiquettes de 1 à 63 caractères
+// parmi a-z, 0-9, « - » et « _ », sans tiret en bordure, séparées par des points) : un port, un
+// chemin, un joker ou un caractère non ASCII ne ferait jamais correspondre le certificat, ou
+// ferait échouer sa création.
+func ValidCertName(name string) error {
+	if net.ParseIP(name) != nil {
+		return nil
+	}
+	if len(name) > 253 {
+		return errors.New("plus de 253 caractères")
+	}
+	for label := range strings.SplitSeq(strings.ToLower(name), ".") {
+		if label == "" || len(label) > 63 || strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") ||
+			strings.ContainsFunc(label, func(r rune) bool {
+				return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '_'
+			}) {
+			return errors.New("ni une adresse IP ni un nom DNS ASCII")
+		}
+	}
+	return nil
 }
 
 // writeFile écrit en 0600 par un fichier temporaire renommé : jamais un fichier à moitié écrit.
