@@ -16,7 +16,8 @@ relecture de cette PR) :
 - **Mot de passe seul en local seulement** (Gabriel, 05/12, avec le chef) : quand OIDC est
   configuré, la basic auth (`/auth/basic`, tout en-tête `Basic`, session `method=basic`) n'est
   acceptée qu'en local (§ « Le repli ») ; par le tailnet et au bureau, seule la voie Authelia est
-  ouverte.
+  ouverte. Conséquence acceptée : Authelia en panne, plus d'accès par le téléphone, le tailnet
+  ou le bureau ; seulement depuis la machine même ou par un tunnel SSH.
 - **Tunnel SSH vers le bureau** (Gabriel, 05/12, avec le chef) : `-listen` devient répétable,
   le serveur du bureau écoute aussi sur `127.0.0.1:21761`, et le tunnel
   `ssh -L 21761:127.0.0.1:21761` le vise (même port des deux côtés : 8743 est pris sur le poste
@@ -78,7 +79,8 @@ page (sans clé, ou 401) ── location = /auth/login?next=<chemin + fragment> 
 - **Découverte** : `/.well-known/openid-configuration` de l'issuer, lue au premier besoin puis
   gardée en mémoire ; son `issuer` doit égaler `-oidc-issuer` (OIDC Discovery § 4.3). Un échec
   n'empêche pas le serveur de démarrer (la basic auth doit marcher quand Authelia est
-  injoignable) ; il est journalisé, et retenté au plus une fois par minute (sinon chaque visite
+  injoignable, en local seulement : par le téléphone, le tailnet ou le bureau, il n'y a alors
+  plus d'accès, sauf par un tunnel SSH) ; il est journalisé, et retenté au plus une fois par minute (sinon chaque visite
   attendrait les 10 s du délai).
 - **`redirect_uri`** : `https://<Host de la requête>/auth/callback`, calculée à `/auth/login` et
   gardée dans le cookie de connexion pour l'échange de jeton (elle doit y être identique). Pas de
