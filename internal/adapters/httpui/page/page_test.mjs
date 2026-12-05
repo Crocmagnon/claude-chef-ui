@@ -2380,7 +2380,8 @@ const click = async (p, node) => { node.listeners.click(); await p.tick(); await
 test("backlog : les boutons de chaque carte suivent son état", () => {
   const p = backlogPage([
     item("v", "validate"), item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 }),
-    item("k", "ready", { project: "kobo" }), item("b", "build"), item("t", "trial"), item("d", "done"),
+    item("k", "ready", { project: "kobo" }), item("b", "build"), item("t", "trial", { assignee: "w" }), item("d", "done"),
+    item("m", "trial"),
   ]);
   assert.deepEqual(actsOf(cardOf(p, "v")), ["Valider", "Écarter"]);
   // Le rang se change dans le projet : le premier n'a pas ↑, le dernier pas ↓.
@@ -2389,6 +2390,8 @@ test("backlog : les boutons de chaque carte suivent son état", () => {
   assert.deepEqual(actsOf(cardOf(p, "r3")), ["↑"]);
   assert.deepEqual(actsOf(cardOf(p, "k")), []);
   assert.deepEqual(actsOf(cardOf(p, "t")), ["Vu", "Renvoyer"]);
+  // Sans assigné (une carte migrée), un renvoi n'aurait pas de session où revenir.
+  assert.deepEqual(actsOf(cardOf(p, "m")), ["Vu"]);
   assert.deepEqual(actsOf(cardOf(p, "b")), []);
   assert.deepEqual(actsOf(cardOf(p, "d")), []);
   assert.equal(button(cardOf(p, "r2"), "↑").attrs["aria-label"], "Monter Carte r2");
@@ -2405,7 +2408,7 @@ test("backlog : Valider envoie le déplacement en JSON et bloque la carte le tem
 });
 
 test("backlog : un geste refusé s'affiche sur la carte, qui reste où elle est ; le suivant l'efface", async () => {
-  const p = backlogPage([item("t", "trial")]);
+  const p = backlogPage([item("t", "trial", { assignee: "w" })]);
   p.replies.push({ status: 409, body: JSON.stringify({ error: "carte t : trial → done : transition impossible" }) });
   await click(p, button(cardOf(p, "t"), "Vu"));
   assert.deepEqual(texts(descendants(cardOf(p, "t"), "k-error")), ["carte t : trial → done : transition impossible"]);
@@ -2417,7 +2420,7 @@ test("backlog : un geste refusé s'affiche sur la carte, qui reste où elle est 
 });
 
 test("backlog : Renvoyer demande ce qui ne va pas ; sans note, rien ne part", async () => {
-  const p = backlogPage([item("t", "trial")]);
+  const p = backlogPage([item("t", "trial", { assignee: "w" })]);
   await click(p, button(cardOf(p, "t"), "Renvoyer"));
   const note = () => descendants(cardOf(p, "t"), "k-note-input")[0];
   assert.ok(note(), "champ de note absent");
@@ -2460,17 +2463,17 @@ test("backlog : ↑ et ↓ envoient la position voulue dans la colonne du projet
 });
 
 test("backlog : une note en cours de saisie survit à un nouveau tableau", async () => {
-  const p = backlogPage([item("t", "trial"), item("v", "validate")]);
+  const p = backlogPage([item("t", "trial", { assignee: "w" }), item("v", "validate")]);
   await click(p, button(cardOf(p, "t"), "Renvoyer"));
   const note = descendants(cardOf(p, "t"), "k-note-input")[0];
   note.value = "presque";
   note.listeners.input();
   // Le même tableau ne reconstruit pas la carte : le champ, et son focus, restent.
-  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "kobo", title: "Liseuse" }], items: [item("t", "trial"), item("v", "validate")], readAt: "2026-12-05T12:09:00Z" }) });
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "kobo", title: "Liseuse" }], items: [item("t", "trial", { assignee: "w" }), item("v", "validate")], readAt: "2026-12-05T12:09:00Z" }) });
   p.get("renderBoard")(NOW5);
   assert.equal(descendants(cardOf(p, "t"), "k-note-input")[0], note);
   // Un tableau qui change reconstruit la carte, avec le brouillon.
-  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("t", "trial"), item("v", "ready")], readAt: "2026-12-05T12:10:00Z" }) });
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("t", "trial", { assignee: "w" }), item("v", "ready")], readAt: "2026-12-05T12:10:00Z" }) });
   p.get("renderBoard")(NOW5);
   const again = descendants(cardOf(p, "t"), "k-note-input")[0];
   assert.notEqual(again, note);

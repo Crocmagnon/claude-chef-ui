@@ -302,7 +302,7 @@ func (s *Service) MoveItem(ctx context.Context, id ID, to ItemState, as string, 
 		}
 		switch {
 		case (to == ItemDesign || to == ItemBuild) && it.Assignee == "":
-			return fmt.Errorf("carte %s : assigne-la en la passant en %s : --assignee <session>", id, to)
+			return fmt.Errorf("carte %s : assigne-la en la passant en %s : --assignee <session> : %w", id, to, ErrTransition)
 		case to == ItemReady || to == ItemDone:
 			it.Assignee, it.AssigneeID = "", ""
 		}

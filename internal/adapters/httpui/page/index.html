@@ -1899,7 +1899,8 @@ function cardActions(it) {
     if (r && !r.last) btn("↓", rank(r.pos + 1), "Descendre " + it.title);
   } else if (it.state === "trial") {
     btn("Vu", () => move("done"));
-    btn("Renvoyer", openForm("send"));
+    // Un renvoi revient à l'assigné : sans lui (une carte migrée), le domaine le refuse.
+    if (it.assignee) btn("Renvoyer", openForm("send"));
   }
   return box.children.length ? box : null;
 }

@@ -242,10 +242,21 @@ func TestMoveItemAssignee(t *testing.T) {
 		f := newItems(t)
 		f.put("c", ready)
 		err := f.s.MoveItem(ctx, "c", design, chef, board.MoveOpts{})
-		if err == nil || !strings.Contains(err.Error(), "--assignee") {
+		if !errors.Is(err, board.ErrTransition) || !strings.Contains(err.Error(), "--assignee") {
 			t.Errorf("err = %v", err)
 		}
 		if f.item("c").State != ready {
+			t.Error("carte déplacée malgré le refus")
+		}
+	})
+	t.Run("renvoi d'une carte à tester sans assigné", func(t *testing.T) {
+		f := newItems(t)
+		f.put("c", trial, func(it *board.Item) { it.Assignee, it.AssigneeID = "", "" })
+		err := f.s.MoveItem(ctx, "c", build, gabriel, board.MoveOpts{Note: new("à reprendre")})
+		if !errors.Is(err, board.ErrTransition) {
+			t.Errorf("err = %v, want ErrTransition", err)
+		}
+		if f.item("c").State != trial {
 			t.Error("carte déplacée malgré le refus")
 		}
 	})
