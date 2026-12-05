@@ -1860,6 +1860,7 @@ function cardActions(it) {
   if (form) {
     const send = form.kind === "send";
     const input = el("input", "k-note-input");
+    input.dataset.field = "note:" + it.id;
     input.type = "text";
     input.value = form.text;
     input.setAttribute("aria-label", send ? "Ce qui ne va pas" : "Pourquoi l'écarter (facultatif)");
@@ -1912,6 +1913,7 @@ function ideaForm() {
   if (!projects.some(([id]) => id === idea.project)) idea.project = projects.length ? projects[0][0] : "";
   const project = () => backlogProject || idea.project;
   const title = el("input", "k-idea-title");
+  title.dataset.field = "idea-title";
   title.type = "text";
   title.value = idea.title;
   title.setAttribute("aria-label", "Nouvelle idée");
@@ -1926,6 +1928,7 @@ function ideaForm() {
   box.append(title);
   if (!backlogProject) {
     const sel = el("select", "k-idea-project");
+    sel.dataset.field = "idea-project";
     sel.setAttribute("aria-label", "Projet de l'idée");
     sel.append(...projects.map(([id, text]) => {
       const o = el("option", "", text);
@@ -2097,7 +2100,21 @@ function renderBacklog() {
     else cols.append(col);
   }
   body.append(cols, done);
+  const focused = document.activeElement;
+  const field = focused && focused.dataset && focused.dataset.field;
+  const caret = field && typeof focused.selectionStart === "number" && [focused.selectionStart, focused.selectionEnd];
   $("backlog-body").replaceChildren(all.length ? body : el("p", "placeholder", "Aucune carte pour l'instant."));
+  if (field) refocus(body, field, caret);
+}
+
+// refocus rend le focus, et le curseur, au champ du kanban reconstruit qui remplace celui où
+// Gabriel écrivait : la liste des sessions ou un geste reconstruisent le kanban sous ses doigts.
+function refocus(root, field, caret) {
+  const find = (n) => (n.dataset && n.dataset.field === field ? n : (n.children ? [...n.children].map(find).find(Boolean) : null));
+  const target = find(root);
+  if (!target) return;
+  target.focus();
+  if (caret && target.setSelectionRange) target.setSelectionRange(caret[0], caret[1]);
 }
 
 $("backlog-project").addEventListener("change", () => {

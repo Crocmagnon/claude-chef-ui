@@ -36,8 +36,11 @@ class Node {
   hasChildNodes() { return this.children.length > 0; }
   get lastChild() { return this.children.at(-1); }
   remove() { for (const n of all) n.children = n.children.filter((c) => c !== this); }
+  focus() { doc.activeElement = this; }
+  setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
 }
 let all;
+let doc;
 
 // page charge le script ; responses est la suite des réponses de /api/sessions (la dernière se répète),
 // usageResponse celle de /api/usage (204 par défaut).
@@ -66,14 +69,16 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   const posts = [];
   const replies = [];
   const make = (tag) => { const n = new Node(tag); all.push(n); return n; };
-  const ctx = {
-    document: {
-      getElementById: (id) => (byId[id] ??= Object.assign(make(), { hidden: id === "empty" })),
+  doc = {
+    activeElement: null,
+    getElementById: (id) => (byId[id] ??= Object.assign(make(), { hidden: id === "empty" })),
       createElement: make,
       createDocumentFragment: () => make("#fragment"),
       createTextNode: (t) => new Text(t),
       querySelectorAll: (sel) => all.filter((n) => sel.startsWith(".") && (n.className || "").split(" ").includes(sel.slice(1))),
-    },
+  };
+  const ctx = {
+    document: doc,
     location: { hash, pathname: opts.pathname ?? "/", search: opts.search ?? "", assign: (u) => { assigned.push(u); } },
     localStorage: store(storage),
     sessionStorage: store(session),
@@ -116,7 +121,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   vm.runInContext(script, ctx);
   const tick = () => new Promise((r) => setImmediate(r));
   return {
-    byId, sources, tick, copied, delayed, fetched, assigned, storage, session, posts, replies,
+    byId, sources, tick, copied, doc, delayed, fetched, assigned, storage, session, posts, replies,
     // Le flux du transcript ouvert en dernier ; celui du tableau s'ouvre aussi au chargement.
     get tx() { return sources.filter((x) => x.url.includes("/transcript")).at(-1); },
     get board() { return sources.find((x) => x.url.startsWith("/api/board/stream")); },
@@ -2478,6 +2483,36 @@ test("backlog : une note en cours de saisie survit à un nouveau tableau", async
   const again = descendants(cardOf(p, "t"), "k-note-input")[0];
   assert.notEqual(again, note);
   assert.equal(again.value, "presque");
+});
+
+test("backlog : le champ en cours de saisie garde le focus et le curseur quand le kanban est reconstruit", async () => {
+  const boardWith = (items) => JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items });
+  const p = backlogPage([item("t", "trial", { assignee: "w" }), item("v", "validate")]);
+  await click(p, button(cardOf(p, "t"), "Renvoyer"));
+  const note = descendants(cardOf(p, "t"), "k-note-input")[0];
+  note.value = "presque";
+  note.listeners.input();
+  note.focus();
+  note.setSelectionRange(3, 5);
+  p.board.on.board({ data: boardWith([item("t", "trial", { assignee: "w" }), item("v", "ready")]) });
+  p.get("renderBoard")(NOW5);
+  const again = descendants(cardOf(p, "t"), "k-note-input")[0];
+  assert.notEqual(again, note);
+  assert.equal(p.doc.activeElement, again);
+  assert.deepEqual([again.selectionStart, again.selectionEnd], [3, 5]);
+  // Entrée sur « Nouvelle idée » : le champ, vidé après l'envoi, garde le focus pour la suivante.
+  const title = () => descendants(descendants(p.byId["backlog-body"], "k-idea")[0], "k-idea-title")[0];
+  const field = title();
+  field.value = "Glisser";
+  field.listeners.input();
+  field.focus();
+  field.setSelectionRange(7, 7);
+  field.listeners.keydown({ key: "Enter" });
+  await p.tick();
+  await p.tick();
+  assert.notEqual(title(), field);
+  assert.equal(title().value, "");
+  assert.equal(p.doc.activeElement, title());
 });
 
 test("backlog : Nouvelle idée crée une carte à valider dans le projet choisi", async () => {
