@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.1 - 2026-12-05
 
 - Sur écran étroit, une erreur de chargement des sessions reste visible quand la liste est
   repliée.
