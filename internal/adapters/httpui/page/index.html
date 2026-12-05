@@ -530,11 +530,22 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   font-size: 14px;
 }
 .figs .you b { color: var(--you); }
-/* Pas de défilement horizontal : en fenêtre étroite (écran partagé), les colonnes passent à la
-   ligne ; « Fait », hors de la grille pour qu'auto-fit replie les pistes vides, prend toute la
-   largeur, en bas. */
+/* Pas de défilement horizontal. Grand écran : les quatre colonnes dans l'ordre du flux. Écran moyen :
+   deux par rangée, celles de Gabriel (À valider, À tester) en haut. Plus étroit : empilées, dans
+   l'ordre du DOM. « Fait », hors de la grille, prend toute la largeur, en bas. Les seuils gardent
+   une colonne vers 15rem, barre latérale comprise. */
 .kanban { display: grid; gap: 12px; padding: 1rem 1.6rem; }
-.kcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 12px; align-items: start; }
+.kcols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (min-width: 900px) {
+  .kcols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1400px) {
+  .kcols { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "validate ready doing trial"; }
+  .kcols > .validate { grid-area: validate; }
+  .kcols > .ready { grid-area: ready; }
+  .kcols > .doing { grid-area: doing; }
+  .kcols > .trial { grid-area: trial; }
+}
 /* Une longue colonne défile en elle-même : celles d'à côté et de la ligne suivante restent en vue. */
 .kcol .klist { max-height: 70vh; overflow-y: auto; }
 .kcol.done .klist { grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }
@@ -1768,8 +1779,8 @@ function frictionRow(f) {
 
 // Backlog : une colonne par état, les cartes d'un projet ou de tous (groupées par projet). Les trois
 // états que mène le chef partagent la colonne « En cours », l'étape de chaque carte dans sa frise.
-// Les deux colonnes de Gabriel viennent d'abord : quand les colonnes passent à la ligne, « À tester »
-// ne finit pas sous une longue colonne « Prêt ».
+// Les deux colonnes de Gabriel viennent d'abord : empilées ou sur deux rangées, elles restent en
+// haut ; sur grand écran, le CSS remet les quatre dans l'ordre du flux.
 const KANBAN_COLUMNS = [
   ["validate", "À valider"], ["trial", "À tester"], ["ready", "Prêt"], ["doing", "En cours"], ["done", "Fait"],
 ];
