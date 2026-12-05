@@ -241,6 +241,9 @@ func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
 	now := s.nowUTC()
 	it = Item{ID: it.ID, Project: it.Project, Title: it.Title, Text: it.Text, State: ItemValidate,
 		Waiting: it.Waiting, Due: it.Due, CreatedAt: now, StateAt: now, UpdatedAt: now}
+	if it.Waiting != "" {
+		it.WaitingAt = now.Truncate(time.Second)
+	}
 	return s.store.Update(ctx, func(tx Tx) error {
 		if _, err := mustGet(tx.Project, "projet", it.Project); err != nil {
 			return err

@@ -805,6 +805,9 @@ func TestItemWaitingAndDue(t *testing.T) {
 	if got := f.item("p-a"); got.Waiting != "la réception de la X4 Pro" || got.Due != "2026-12-07" {
 		t.Errorf("à la création : %+v", got)
 	}
+	if got := f.item("p-a"); !got.WaitingAt.Equal(t0) || !got.IsNew() {
+		t.Errorf("une carte née en attente date son attente et est nouvelle : %+v", got)
+	}
 	for name, it := range map[string]board.Item{
 		"attente sur deux lignes": {ID: "p-b", Project: "p", Title: "T", Waiting: "a\nb"},
 		"échéance invalide":       {ID: "p-c", Project: "p", Title: "T", Due: "7/12"},
