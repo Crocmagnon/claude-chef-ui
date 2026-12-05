@@ -432,8 +432,8 @@ que leur PR n'est pas fusionnée.
   déprécié, et ne se combine pas avec `-listen`.
 - TLS auto-signé, créé au premier démarrage dans
   `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/tls/` (`cert.pem`, `key.pem`, dossier `0700`).
-  Noms du certificat : `localhost`, `127.0.0.1`, `::1`, le nom de la machine et l'hôte de
-  `-listen`. Réutilisé d'un démarrage à l'autre, refait s'il manque, si les noms changent ou à
+  Noms du certificat : `localhost`, `127.0.0.1`, `::1`, le nom de la machine, l'hôte de
+  `-listen` et chaque `-tls-name` (répétable). Réutilisé d'un démarrage à l'autre, refait s'il manque, si les noms changent ou à
   30 jours de l'expiration (825 jours de validité) : le navigateur redemande alors une exception.
 - Mot de passe : variable d'environnement `CLAUDE_CHEF_UI_HASH`, hash bcrypt de 60 caractères et de
   coût au moins 10, obligatoire (le serveur refuse de démarrer sans), sauf avec `-socket` ; utilisateur `gabriel`. Pour
@@ -479,20 +479,17 @@ que leur PR n'est pas fusionnée.
    [Service]
    Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
    EnvironmentFile=%h/.config/claude-chef-ui/server.env
-   ExecStart=%h/.local/bin/claude-chef-ui -listen 127.0.0.1:8743 -db %S/claude-chef-ui/board.db
+   ExecStart=%h/.local/bin/claude-chef-ui -listen 127.0.0.1:8743 -tls-name sdev.g4b.ovh -db %S/claude-chef-ui/board.db
    Restart=on-failure
 
    [Install]
    WantedBy=default.target
    ```
 
-   Le certificat ne porte `sdev.g4b.ovh` que si cet hôte est celui de `-listen` : sur l'adresse
-   locale, le navigateur signalera donc aussi une erreur de nom en plus de l'exception, et cette
-   version n'a pas d'option pour ajouter un nom. Un certificat déposé à la main ne
-   marche pas : le serveur compare ses noms à la liste ci-dessus et le refait au démarrage s'ils
-   diffèrent. Il reste `-listen sdev.g4b.ovh:21761` si ce nom résout vers l'adresse locale (non
-   essayé), sinon attendre l'option `-tls-name`, en cours de développement. À trancher avant
-   d'ouvrir le port.
+   `-tls-name sdev.g4b.ovh` (depuis `v0.5.4`) ajoute le nom public au certificat : `-listen` prend
+   une adresse locale, qui ne le donne pas, et sans lui le navigateur signalerait une erreur de nom
+   en plus de l'exception. Un certificat déposé à la main ne marche pas : le serveur compare ses
+   noms à la liste ci-dessus et le refait au démarrage s'ils diffèrent.
 
    Le serveur lance `claude agents` : `claude` doit être dans le `PATH` de l'unité. La ligne
    `Environment=PATH` y met `~/.local/bin` ; si `claude` est ailleurs au travail (`command -v claude`),
