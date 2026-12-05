@@ -757,3 +757,23 @@ func TestSessionCookieNameFollowsPort(t *testing.T) {
 		t.Fatalf("cookie de l'autre port accepté : %d", w.Code)
 	}
 }
+
+func TestInvalidHostPortIs400WithoutCookie(t *testing.T) {
+	f := newGateFixture(t, gateOpts{})
+	for _, host := range []string{"x:abc", "x:a;b=c", "x:0", "x:70000", "x:", "localhost:+80", "localhost:-1", "localhost:0x50"} {
+		for _, p := range []string{"/", "/api/sessions", "/auth/basic"} {
+			w := f.do(p, withHost(host), withBasic("gabriel", testPassword))
+			if w.Code != 400 || w.Header().Get("Set-Cookie") != "" {
+				t.Errorf("%s sur %s : %d %v", host, p, w.Code, w.Header())
+			}
+		}
+	}
+	if f.calls.Load() != 0 {
+		t.Fatal("bcrypt calculé pour un hôte invalide")
+	}
+	for _, host := range []string{"x", "x:1", "x:65535", "[::1]"} {
+		if w := f.do("/", withHost(host)); w.Code != 200 {
+			t.Errorf("%s : %d", host, w.Code)
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -77,6 +78,10 @@ func (g *Gate) Protect(next http.Handler) http.Handler {
 		return g.basic.Wrap(next)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !validHostPort(r.Host) {
+			http.Error(w, "hôte invalide", http.StatusBadRequest)
+			return
+		}
 		switch {
 		case r.URL.Path == "/auth/basic":
 			g.basicLogin(w, r)
@@ -97,6 +102,17 @@ func sessionCookieName(r *http.Request) string {
 		port = p
 	}
 	return sessionCookie + "-" + port
+}
+
+// validHostPort refuse un hôte dont le port n'est pas un entier décimal de 1 à 65535 : le nom du
+// cookie en dépend, et un navigateur n'en envoie pas d'autre.
+func validHostPort(host string) bool {
+	_, port, err := net.SplitHostPort(host)
+	if err != nil {
+		return true // sans port
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && isDigits(port) && n >= 1 && n <= 65535
 }
 
 func isDigits(s string) bool {
