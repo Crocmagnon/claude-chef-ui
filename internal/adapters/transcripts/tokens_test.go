@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -31,7 +32,7 @@ func TestTokenSource(t *testing.T) {
 		`{"type":"assistant","timestamp":"2026-12-05T10:00:01Z","message":{"id":"msg_1","model":"claude-opus-5-5","usage":{"input_tokens":3,"output_tokens":200}}}
 `)
 
-	got, err := NewTokenSource(dir).Sessions(context.Background(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	got, _, err := NewTokenSource(dir).Sessions(context.Background(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +59,7 @@ func TestTokenSource(t *testing.T) {
 }
 
 func TestTokenSourceSkipsOldFilesAndMissingDir(t *testing.T) {
-	if got, err := NewTokenSource(filepath.Join(t.TempDir(), "absent")).Sessions(context.Background(), time.Time{}); err != nil || got != nil {
+	if got, _, err := NewTokenSource(filepath.Join(t.TempDir(), "absent")).Sessions(context.Background(), time.Time{}); err != nil || got != nil {
 		t.Errorf("dossier absent : %v, %v", got, err)
 	}
 	dir := t.TempDir()
@@ -68,8 +69,45 @@ func TestTokenSourceSkipsOldFilesAndMissingDir(t *testing.T) {
 	if err := os.Chtimes(path, old, old); err != nil {
 		t.Fatal(err)
 	}
-	got, err := NewTokenSource(dir).Sessions(context.Background(), old.Add(24*time.Hour))
+	got, _, err := NewTokenSource(dir).Sessions(context.Background(), old.Add(24*time.Hour))
 	if err != nil || len(got) != 0 {
 		t.Errorf("fichier ancien : %v, %v", got, err)
+	}
+}
+
+func TestTokenSourceSkipsUnreadableFileAndClampsNegatives(t *testing.T) {
+	old := maxLine
+	maxLine = 1 << 20
+	t.Cleanup(func() { maxLine = old })
+	dir := t.TempDir()
+	proj := filepath.Join(dir, "p")
+	writeFile(t, filepath.Join(proj, "good.jsonl"),
+		`{"type":"assistant","timestamp":"2026-12-05T10:00:00Z","message":{"id":"m1","model":"claude-opus-5-5","usage":{"input_tokens":-5,"output_tokens":-1000000,"cache_read_input_tokens":7}}}
+`)
+	// Ligne plus longue que ce que le lecteur accepte : le fichier est sauté en entier.
+	writeFile(t, filepath.Join(proj, "huge.jsonl"), `{"type":"assistant","x":"`+strings.Repeat("a", maxLine+10)+`"}`+"\n")
+	// Fichier devenu illisible entre la liste du dossier et l'ouverture.
+	locked := filepath.Join(proj, "locked.jsonl")
+	writeFile(t, locked, "{}\n")
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	got, skipped, err := NewTokenSource(dir).Sessions(context.Background(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != "good" {
+		t.Fatalf("sessions : %+v ; seule « good » est lisible", got)
+	}
+	if u := got[0].Main.Requests[0].Usage; u.Input != 0 || u.Output != 0 || u.CacheRead != 7 {
+		t.Errorf("compteurs négatifs non bornés : %+v", u)
+	}
+	want := 2
+	if os.Geteuid() == 0 {
+		want = 1 // root lit le fichier fermé
+	}
+	if len(skipped) != want || !strings.Contains(strings.Join(skipped, "\n"), "huge.jsonl") {
+		t.Errorf("fichiers sautés : %v, attendu %d dont huge.jsonl", skipped, want)
 	}
 }

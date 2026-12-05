@@ -24,50 +24,51 @@ func NewTokenSource(projectsDir string) TokenSource { return TokenSource{project
 
 var _ tokens.Source = TokenSource{}
 
+// maxLine : taille de ligne au-delà de laquelle un fichier est sauté ; variable pour les tests.
+var maxLine = 64 << 20
+
 // Sessions rend les sessions dont un fichier a été modifié depuis since, avec toutes les requêtes
-// de ces fichiers : tokens.Build garde celles d'après since.
-func (s TokenSource) Sessions(ctx context.Context, since time.Time) ([]tokens.Session, error) {
+// de ces fichiers : tokens.Build garde celles d'après since. Un fichier illisible (supprimé
+// pendant la lecture, ligne trop longue) est sauté et rendu dans skipped, avec la cause.
+func (s TokenSource) Sessions(ctx context.Context, since time.Time) (sessions []tokens.Session, skipped []string, err error) {
 	seen := map[string]bool{}
 	projects, err := os.ReadDir(s.projectsDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []tokens.Session
 	for _, p := range projects {
-		files, err := os.ReadDir(filepath.Join(s.projectsDir, p.Name()))
+		dir := filepath.Join(s.projectsDir, p.Name())
+		files, err := os.ReadDir(dir)
 		if err != nil {
 			continue
 		}
 		for _, f := range files {
 			if err := ctx.Err(); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			id, ok := strings.CutSuffix(f.Name(), ".jsonl")
 			if !ok || f.IsDir() {
 				continue
 			}
-			dir := filepath.Join(s.projectsDir, p.Name())
-			sess, ok, err := readSession(filepath.Join(dir, f.Name()), filepath.Join(dir, id, "subagents"), id, since, seen)
-			if err != nil {
-				return nil, err
-			}
-			if ok {
-				out = append(out, sess)
+			sess, active, skips := readSession(filepath.Join(dir, f.Name()), filepath.Join(dir, id, "subagents"), id, since, seen)
+			skipped = append(skipped, skips...)
+			if active {
+				sessions = append(sessions, sess)
 			}
 		}
 	}
-	return out, nil
+	return sessions, skipped, nil
 }
 
-func readSession(path, subDir, id string, since time.Time, seen map[string]bool) (tokens.Session, bool, error) {
-	sess := tokens.Session{ID: id}
-	var active bool
+// readSession lit la session et ses sous-agents ; un fichier illisible est sauté, les autres comptent.
+func readSession(path, subDir, id string, since time.Time, seen map[string]bool) (sess tokens.Session, active bool, skipped []string) {
+	sess = tokens.Session{ID: id}
 	name, reqs, err := readUsage(path, since, seen)
 	if err != nil {
-		return sess, false, err
+		skipped = append(skipped, path+" : "+err.Error())
 	}
 	sess.Name, sess.Main.Requests = name, reqs
 	active = len(reqs) > 0
@@ -76,9 +77,10 @@ func readSession(path, subDir, id string, since time.Time, seen map[string]bool)
 		if !strings.HasPrefix(e.Name(), "agent-") || !strings.HasSuffix(e.Name(), ".jsonl") {
 			continue
 		}
-		_, reqs, err := readUsage(filepath.Join(subDir, e.Name()), since, seen)
+		subPath := filepath.Join(subDir, e.Name())
+		_, reqs, err := readUsage(subPath, since, seen)
 		if err != nil {
-			return sess, false, err
+			skipped = append(skipped, subPath+" : "+err.Error())
 		}
 		if len(reqs) == 0 {
 			continue
@@ -89,7 +91,7 @@ func readSession(path, subDir, id string, since time.Time, seen map[string]bool)
 			Requests:    reqs,
 		})
 	}
-	return sess, active, nil
+	return sess, active, skipped
 }
 
 func subagentDescription(metaPath string) string {
@@ -144,7 +146,7 @@ func readUsage(path string, since time.Time, seen map[string]bool) (string, []to
 	index := map[string]int{}
 	var reqs []tokens.Request
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
+	sc.Buffer(make([]byte, 0, 1<<20), maxLine)
 	for sc.Scan() {
 		raw := sc.Bytes()
 		isAgent := bytes.Contains(raw, []byte(`"type":"agent-name"`))
@@ -163,10 +165,11 @@ func readUsage(path string, since time.Time, seen map[string]bool) (string, []to
 			continue
 		}
 		u := l.Message.Usage
-		usage := tokens.Usage{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead,
-			CacheWrite5m: u.Creation.W5m, CacheWrite1h: u.Creation.W1h}
+		// Un compteur négatif (JSON corrompu) fausserait les sommes : borné à 0.
+		usage := tokens.Usage{Input: max(u.Input, 0), Output: max(u.Output, 0), CacheRead: max(u.CacheRead, 0),
+			CacheWrite5m: max(u.Creation.W5m, 0), CacheWrite1h: max(u.Creation.W1h, 0)}
 		if usage.CacheWrite5m+usage.CacheWrite1h == 0 {
-			usage.CacheWrite5m = u.CacheCreation
+			usage.CacheWrite5m = max(u.CacheCreation, 0)
 		}
 		r := tokens.Request{Model: l.Message.Model, At: l.Timestamp, Usage: usage}
 		i, dup := index[l.Message.ID]
@@ -182,10 +185,13 @@ func readUsage(path string, since time.Time, seen map[string]bool) (string, []to
 		}
 		reqs[i].Usage = maxUsage(reqs[i].Usage, usage)
 	}
+	if err := sc.Err(); err != nil {
+		return "", nil, err // un relevé partiel du fichier tromperait : il est sauté en entier
+	}
 	for id := range index {
 		seen[id] = true
 	}
-	return name, reqs, sc.Err()
+	return name, reqs, nil
 }
 
 func maxUsage(a, b tokens.Usage) tokens.Usage {

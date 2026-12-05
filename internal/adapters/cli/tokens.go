@@ -81,6 +81,12 @@ func WriteTokens(w io.Writer, rep tokens.Report, asJSON bool, top int) error {
 	if len(rep.Unpriced) > 0 {
 		p.printf("\nSans prix (comptés en tokens, pas en $) : %v\n", rep.Unpriced)
 	}
+	if len(rep.Skipped) > 0 {
+		p.printf("\nFichiers illisibles, sautés (le relevé est incomplet) :\n")
+		for _, s := range rep.Skipped {
+			p.printf("  %s\n", s)
+		}
+	}
 	return p.err
 }
 

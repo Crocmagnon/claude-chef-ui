@@ -33,9 +33,11 @@ func runTokens(args []string, getenv func(string) string, now func() time.Time, 
 	}
 	since := now().AddDate(0, 0, -*days)
 	var src tokens.Source = transcripts.NewTokenSource(filepath.Join(home, ".claude", "projects"))
-	sessions, err := src.Sessions(context.Background(), since)
+	sessions, skipped, err := src.Sessions(context.Background(), since)
 	if err != nil {
 		return fmt.Errorf("lecture des transcripts : %w", err)
 	}
-	return cli.WriteTokens(stdout, tokens.Build(sessions, since), *asJSON, *top)
+	rep := tokens.Build(sessions, since)
+	rep.Skipped = skipped
+	return cli.WriteTokens(stdout, rep, *asJSON, *top)
 }

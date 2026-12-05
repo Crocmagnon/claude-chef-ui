@@ -52,9 +52,10 @@ type Session struct {
 	Subagents []Transcript
 }
 
-// Source lit les sessions dont une requête date d'après since.
+// Source lit les sessions dont une requête date d'après since. skipped décrit les fichiers
+// illisibles, sautés : le relevé est alors incomplet.
 type Source interface {
-	Sessions(ctx context.Context, since time.Time) ([]Session, error)
+	Sessions(ctx context.Context, since time.Time) (sessions []Session, skipped []string, err error)
 }
 
 // Rôles : le rôle se déduit du nom de la session et de la description du sous-agent.
@@ -144,6 +145,8 @@ type Report struct {
 	Total   Total            `json:"total"`
 	// Unpriced : modèles vus sans prix, comptés en tokens mais pas dans la pondération.
 	Unpriced []string `json:"unpriced_models,omitempty"`
+	// Skipped : fichiers illisibles, absents du relevé ; rempli par l'appelant d'après Source.
+	Skipped []string `json:"skipped_files,omitempty"`
 }
 
 // Build tire le relevé des sessions, sur les requêtes datées d'après since.
