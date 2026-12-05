@@ -1543,10 +1543,14 @@ function renderFigs(now = Date.now()) {
     s.append(el("b", "", String(n)), document.createTextNode(" " + (n === 1 ? one : many)));
     return s;
   };
+  // Avant la première liste, les lignes du tableau passeraient toutes pour des orphelines : pas de
+  // compte de sessions, comme le bouton des sessions.
   $("board-figs").replaceChildren(
-    fig("", c.sessions, "session", "sessions"),
-    fig("run", c.travaillent, "travaille", "travaillent"),
-    fig("hold", c.attendent, "attend", "attendent"),
+    ...(loaded ? [
+      fig("", c.sessions, "session", "sessions"),
+      fig("run", c.travaillent, "travaille", "travaillent"),
+      fig("hold", c.attendent, "attend", "attendent"),
+    ] : []),
     fig("done", c.faitsAujourdhui, "fait aujourd'hui", "faits aujourd'hui"),
   );
 }

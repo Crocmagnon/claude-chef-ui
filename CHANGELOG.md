@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Avant le premier chargement de la liste des sessions, l'en-tête du tableau n'affiche plus de
+  compte de sessions (il comptait toutes les lignes du tableau) : seulement les faits du jour.
+
 ## v0.5.1 - 2026-12-05
 
 - Sur écran étroit, une erreur de chargement des sessions reste visible quand la liste est
