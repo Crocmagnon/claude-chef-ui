@@ -1,0 +1,89 @@
+{
+  "items": [
+    {
+      "id": "liseuses-colour-crash",
+      "from": "colour-crash",
+      "fromUpdatedAt": "2026-12-04T17:51:41Z",
+      "data": {
+        "project": "liseuses",
+        "title": "Diagnostic du crash de la Colour",
+        "text": "Quand : À la prochaine occurrence\n\nCrash Colour du 2/12, cause non établie : lire dans info.log les lignes boot: / plato-supervisor: (une ligne starting sans exited avant = la liseuse a redémarré) et le dmesg du premier refus de veille (suspend.sh: the kernel refused to suspend). Diagnostic dans l'étude Colour de reader-kobo (#48, #49). Non testé : un second lancement de Plato dans le même démarrage ne doit écrire aucune ligne boot:.",
+        "state": "ready",
+        "waiting": "prochaine occurrence du crash",
+        "createdAt": "2026-12-02T12:00:00Z",
+        "stateAt": "2026-12-02T12:00:00Z"
+      }
+    },
+    {
+      "id": "liseuses-x4pro-installation",
+      "from": "x4pro-procedure",
+      "fromUpdatedAt": "2026-12-04T17:51:41Z",
+      "data": {
+        "project": "liseuses",
+        "title": "Procédure d'installation X4 Pro",
+        "text": "Quand : À réception de la X4 Pro\n\nProcédure d'installation du fork sur la X4 Pro : suite 1 de reader-hub/docs/plans/ecosystem.md (mise run backup-flash puis mise run flash, config.json avec l'URL publique et le jeton ~/.config/reader-hub/x4pro.token), et tout ce qu'il faut tester : suite 1, points « Not verified » et « Decisions for Gabriel » du Handoff de reader-xteink/docs/superpowers/plans/2026-12-02-sync-wifi.md. Journal SDD : worktree xteink-sync (.superpowers/sdd/2026-12-02-sync-wifi/), à supprimer ensuite.",
+        "state": "ready",
+        "waiting": "réception de la X4 Pro",
+        "createdAt": "2026-12-02T12:00:00Z",
+        "stateAt": "2026-12-02T12:00:00Z"
+      }
+    },
+    {
+      "id": "srv-1-nixos-2611",
+      "from": "nixos-2611-upgrade",
+      "fromUpdatedAt": "2026-12-04T17:51:41Z",
+      "data": {
+        "project": "srv-1",
+        "title": "Monter srv-1 en NixOS 26.11",
+        "text": "Quand : Relance lundi 7/12, montée 11-20/12\n\nPlan : docs/plans/2026-12-04-nixos-26.11.md sur main de nixos-config (#88, 337b882). Lundi 7/12 : relancer Gabriel, choisir un matin entre le 11 et le 20/12 (au plus tard le 31/12, fin de support 26.05), lui faire trancher Sonarr 5 pré-version (reco oui) et claude-code unstable ou 26.11, puis lancer une session depuis nixos-config pour les phases 1 à 5 (phase 3 revérifie les issues nixpkgs ; phase 4 = déploiement, accord direct de Gabriel). D'ici là, la PR hebdo flake.lock (26.05) se fusionne normalement ; la fermer au moment de la montée.",
+        "state": "ready",
+        "waiting": "lundi 7/12 (relance de Gabriel)",
+        "createdAt": "2026-12-04T10:00:00Z",
+        "stateAt": "2026-12-04T10:00:00Z",
+        "due": "2026-12-07"
+      }
+    },
+    {
+      "id": "poste-maison-powerdevil-684",
+      "from": "powerdevil-684",
+      "fromUpdatedAt": "2026-12-04T17:51:41Z",
+      "data": {
+        "project": "poste-maison",
+        "title": "PowerDevil 6.8.4 : vérifier le correctif et retirer le debug",
+        "text": "Quand : Quand powerdevil 6.8.4 arrive\n\nLogs debug de PowerDevil activés le 4/12 à 12 h 14 (surcharge ~/.config/systemd/user/plasma-powerdevil.service.d/debug-logging.conf). Quand powerdevil 6.8.4 arrive (bug KDE 513809) : systemctl --user revert plasma-powerdevil.service puis redémarrer le service, et vérifier que l'atténuation ne reste plus bloquée. D'ici là, si l'écran reste sombre : systemctl --user restart plasma-powerdevil.service. À creuser : l'OLED disparaît de KWin 57 fois depuis le 27/11, cause inconnue.",
+        "state": "ready",
+        "waiting": "arrivée de powerdevil 6.8.4",
+        "createdAt": "2026-12-04T11:14:00Z",
+        "stateAt": "2026-12-04T11:14:00Z"
+      }
+    },
+    {
+      "id": "dotfiles-rtk-autres-machines",
+      "from": "rtk-autres-machines",
+      "fromUpdatedAt": "2026-12-04T18:16:17Z",
+      "data": {
+        "project": "dotfiles",
+        "title": "Retirer rtk des autres machines",
+        "text": "Quand : À la prochaine session sur chaque machine\n\nSur chaque autre machine : chezmoi apply (settings.json et mise), puis mise uninstall aqua:rtk-ai/rtk et rm -r ~/.local/share/rtk. Une fois les quatre machines à jour : petite PR dotfiles relue par Gabriel, qui retire .local/bin/rtk de .chezmoiremove et la mention de rtk dans la règle de fusion / les exceptions du mode auto de settings.json.tmpl (signalée aussi par phase2-build le 4/12).",
+        "state": "ready",
+        "waiting": "passage sur les autres machines (restent : 3)",
+        "createdAt": "2026-12-04T14:35:00Z",
+        "stateAt": "2026-12-04T14:35:00Z"
+      }
+    },
+    {
+      "id": "dotfiles-dashboard-autres-machines",
+      "from": "dashboard-rm-autres-machines",
+      "fromUpdatedAt": "2026-12-04T21:13:24Z",
+      "data": {
+        "project": "dotfiles",
+        "title": "Appliquer le retrait de dashboard.html sur les autres machines",
+        "text": "Quand : Au prochain passage sur chaque machine\n\nfish : chezmoi git -- pull --ff-only; and chezmoi apply ~/.claude/chef/dashboard.html; and rmdir ~/.claude/chef. Puis retirer l'entrée de .chezmoiremove quand toutes l'ont appliqué.",
+        "state": "ready",
+        "waiting": "passage sur les autres machines (restent : 3)",
+        "createdAt": "2026-12-04T21:13:24Z",
+        "stateAt": "2026-12-04T21:13:24Z"
+      }
+    }
+  ]
+}
