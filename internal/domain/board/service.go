@@ -303,6 +303,9 @@ func (s *Service) AddDone(ctx context.Context, d DoneItem) error {
 	if d.At.IsZero() {
 		d.At = now
 	}
+	if d.At.After(now) {
+		return fmt.Errorf("fait %s à %s : %w", d.ID, d.At.UTC().Format(time.RFC3339), ErrFuture)
+	}
 	d.At, d.UpdatedAt = d.At.UTC(), now
 	return s.store.Update(ctx, func(tx Tx) error {
 		if _, found, err := tx.Done(d.ID); err != nil {
@@ -458,6 +461,9 @@ func (s *Service) AddFriction(ctx context.Context, f Friction) error {
 	now := s.nowUTC()
 	if f.At.IsZero() {
 		f.At = now
+	}
+	if f.At.After(now) {
+		return fmt.Errorf("friction %s à %s : %w", f.ID, f.At.UTC().Format(time.RFC3339), ErrFuture)
 	}
 	f.At, f.CreatedAt, f.UpdatedAt = f.At.UTC(), now, now
 	if err := checkFriction(f); err != nil {

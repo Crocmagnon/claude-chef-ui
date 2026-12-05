@@ -139,7 +139,7 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 		d := board.DoneItem{ID: id, Title: board.Title(c.Values["title"]), Text: c.Values["text"]}
 		if s := v("at"); s != nil {
 			// Une date sans heure vaut midi à Paris : le fait reste dans ce jour-là.
-			if d.At, err = parseDate(*s, 12); err != nil {
+			if d.At, err = parseAt(*s, svc.Now()); err != nil {
 				return fmt.Errorf("--at : %w", err)
 			}
 		}
@@ -165,7 +165,7 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 	case "friction add":
 		f := board.Friction{ID: id, Author: c.As, Text: c.Values["text"]}
 		if s := v("at"); s != nil {
-			if f.At, err = parseDate(*s, 12); err != nil {
+			if f.At, err = parseAt(*s, svc.Now()); err != nil {
 				return fmt.Errorf("--at : %w", err)
 			}
 		}

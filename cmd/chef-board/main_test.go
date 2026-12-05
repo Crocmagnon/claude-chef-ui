@@ -282,6 +282,20 @@ func TestProjectStepSet(t *testing.T) {
 	}
 }
 
+func TestAtRefusesTheFuture(t *testing.T) {
+	b := newBoard(t) // maintenant : 2026-12-04T09:00:00Z, 10 h à Paris
+	// L'heure de Paris suffixée Z : une heure dans le futur.
+	b.fails("date dans le futur", "friction", "add", "f1", "--as", "a", "--text", "T", "--at", "2026-12-04T10:00:00Z")
+	b.fails("date dans le futur", "done", "add", "d1", "--title", "T", "--at", "2026-12-04T10:00:00Z")
+	b.fails("date dans le futur", "done", "add", "d1", "--title", "T", "--at", "2026-12-05")
+	// Aujourd'hui sans heure vaut midi à Paris, après maintenant : il se ramène à maintenant.
+	b.ok("done", "add", "d2", "--title", "T", "--at", "2026-12-04")
+	if d := b.get("done", "d2"); d["at"] != "2026-12-04T09:00:00Z" {
+		t.Errorf("--at du jour sans heure : maintenant attendu, lu %v", d["at"])
+	}
+	b.ok("friction", "add", "f2", "--as", "a", "--text", "T", "--at", "2026-12-04T09:00:00Z")
+}
+
 func TestFrictionLifecycle(t *testing.T) {
 	b := newBoard(t)
 	b.fails("--as manquante", "friction", "add", "f1", "--text", "T")
@@ -439,7 +453,7 @@ func TestJSONFieldNames(t *testing.T) {
 	b.ok("later", "add", "l", "--kind", "commitment", "--title", "T", "--text", "X", "--when", "W",
 		"--due", "2026-12-24", "--project", "P")
 	b.ok("note", "set", "n", "--title", "T", "--text", "X")
-	b.ok("done", "add", "d", "--title", "T", "--text", "X", "--at", "2026-12-04")
+	b.ok("done", "add", "d", "--title", "T", "--text", "X", "--at", "2026-12-03")
 	b.ok("rule", "set", "r", "--title", "T", "--text", "X", "--given", "G")
 	b.ok("chef", "set", "--word", "Mot", "--checked", "--session-id", "0123abcd", "--reminders", "R")
 	b.ok("project", "set", "pj", "--title", "T", "--repo", "R", "--phase", "P", "--next", "N")
@@ -457,7 +471,7 @@ func TestJSONFieldNames(t *testing.T) {
 			}
 		}
 	}
-	if d := b.get("done", "d"); d["at"] != "2026-12-04T11:00:00Z" {
+	if d := b.get("done", "d"); d["at"] != "2026-12-03T11:00:00Z" {
 		t.Errorf("done --at AAAA-MM-JJ : midi de Paris attendu, lu %v", d["at"])
 	}
 }

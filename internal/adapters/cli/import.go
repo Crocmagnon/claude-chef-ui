@@ -247,6 +247,20 @@ func parseDate(s string, hour int) (time.Time, error) {
 	return d.Add(time.Duration(hour) * time.Hour).UTC(), nil
 }
 
+// parseAt lit un --at. Une date sans heure vaut midi à Paris, mais celle d'aujourd'hui, avant
+// midi, vaut maintenant : le service refuse une date après maintenant.
+func parseAt(s string, now time.Time) (time.Time, error) {
+	t, err := parseDate(s, 12)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if _, rfc := time.Parse(time.RFC3339Nano, s); rfc != nil && t.After(now) &&
+		t.In(paris()).Format(time.DateOnly) == now.In(paris()).Format(time.DateOnly) {
+		return now, nil
+	}
+	return t, nil
+}
+
 func (e *entry) boolean(name string, def bool) bool {
 	v, ok := e.raw(name)
 	if !ok {
