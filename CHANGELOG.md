@@ -4,6 +4,15 @@
 
 - Bouton « Reprendre » sur une carte prête du kanban : il la renvoie dans « À valider ». Seul
   Gabriel, depuis la page, peut faire ce retour (`ready → validate`).
+- Contradictions sur les cartes du backlog : une carte en cours dit, par une pastille et une
+  phrase, que sa session assignée est arrêtée, finie ou absente (« session arrêtée »), qu'une de
+  ses PR est fusionnée alors qu'elle est en conception ou en implémentation (« PR fusionnée »),
+  que toutes ses PR sont fusionnées alors qu'elle est en relecture (« fusionnée, à passer À
+  tester »), et toute carte, qu'une autre session que l'assignée y travaille (« travaillée par
+  … »). Rien n'est déplacé. L'état des PR vient de `gh pr view` (GitHub seulement, chaque PR lue
+  au plus toutes les 2 minutes, seulement pour les cartes en cours et vue Backlog ouverte) ; sans
+  `gh` dans le `PATH` du serveur, ou pour une autre forge, rien n'est signalé des PR. Nouvelle
+  route `GET /api/board/contradictions`.
 - Les étapes de projet (`chef-board project step …`) et `project set --next` sont retirés au profit
   des cartes du backlog (`chef-board item …`) : l'avancement d'un projet, « Ensuite : » et « En
   cours : » de la page viennent de ses cartes, et `/api/board` n'envoie plus `steps` ni `next`. La

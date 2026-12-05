@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/claudecli"
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/forge"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/httpui"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/sqlitestore"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/transcripts"
@@ -103,6 +104,11 @@ func run() error {
 		Board:       boardDB,
 		Items:       board.New(boardDB, time.Now),
 		Backlog:     300,
+	}
+	if gh, err := exec.LookPath("gh"); err == nil {
+		deps.Forge = forge.NewGitHub(gh, 2*time.Minute, 10*time.Second)
+	} else {
+		slog.Info("gh introuvable : état des PR inconnu, pas de contradiction tirée des PR", "err", err)
 	}
 	srv := &http.Server{
 		// Pas de WriteTimeout : il couperait les flux SSE.

@@ -588,6 +588,8 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   font-size: 13.5px;
 }
 .k-error { font-size: 12.5px; color: var(--err); overflow-wrap: anywhere; }
+.k-contra { display: flex; gap: 6px; align-items: baseline; font-size: 12.5px; font-weight: 600; color: var(--you); overflow-wrap: anywhere; }
+.k-contra::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--you); transform: translateY(-1px); }
 .k-step { width: 18px; height: 5px; border-radius: 3px; background: var(--track); }
 .k-step.past { background: color-mix(in srgb, var(--run) 60%, transparent); }
 .k-step.on { background: var(--run); }
@@ -865,6 +867,8 @@ const backlogOpen = () => location.hash.slice(1) === BACKLOG_VIEW;
 
 let sessions = [];
 let board = null;
+// Contradictions des cartes, par id de carte : [{ kind, text }], calculées par le serveur.
+let contradictions = {};
 let joined = { chef: null, live: [], ended: [] };
 let listText = null;
 let loaded = false;
@@ -1402,6 +1406,36 @@ async function refreshList() {
   }
 }
 
+// Les contradictions ne suivent pas le flux du tableau : la vue des sessions et la forge changent
+// sans lui. Demandées seulement vue Backlog ouverte, pour ne pas faire lire la forge pour rien ;
+// select() en redemande à l'ouverture. Une erreur garde les dernières reçues.
+const CONTRADICTIONS_MS = 10000;
+let contradictionsTimer = null;
+let contradictionsBusy = false;
+async function refreshContradictions() {
+  clearTimeout(contradictionsTimer);
+  if (contradictionsBusy) return;
+  contradictionsBusy = true;
+  try {
+    if (backlogOpen()) {
+      const r = await api("/api/board/contradictions");
+      const body = JSON.parse(await r.text());
+      if (r.ok && body && body.items && typeof body.items === "object") {
+        const next = body.items;
+        if (JSON.stringify(next) !== JSON.stringify(contradictions)) {
+          contradictions = next;
+          renderBacklog();
+        }
+      }
+    }
+  } catch (_) {
+    /* corps non JSON, réseau : le bandeau du tableau dit déjà si le serveur manque */
+  } finally {
+    contradictionsBusy = false;
+    contradictionsTimer = setTimeout(refreshContradictions, CONTRADICTIONS_MS);
+  }
+}
+
 function updateTitle() {
   if (!selected) return;
   const all = [joined.chef, ...joined.live, ...joined.ended];
@@ -1936,6 +1970,7 @@ function itemCard(it) {
   const li = el("li", "kcard");
   if (IN_PROGRESS.has(it.state)) li.append(stepsOf(it));
   li.append(el("div", "k-title", it.title));
+  for (const c of contradictions[it.id] || []) li.append(el("div", "k-contra", c.text));
   if (it.assignee) {
     const who = assigneeCard(it);
     const row = el("div", "k-who");
@@ -2042,6 +2077,7 @@ function renderBacklog() {
   const key = JSON.stringify([
     items, backlogProject, board.projects, narrow(),
     items.map((it) => { const w = assigneeCard(it); return w && [w.role, w.state, w.now, w.nowAt]; }),
+    items.map((it) => contradictions[it.id] || null),
     [...gestures.pending], [...gestures.errors], [...gestures.forms].map(([id, f]) => [id, f.kind]),
   ]);
   if (key === backlogKey) return;
@@ -2956,6 +2992,7 @@ function select() {
   $("session-view").hidden = !selected;
   $("nav-board").setAttribute("aria-current", String(!selected && !backlog));
   $("nav-backlog").setAttribute("aria-current", String(backlog));
+  if (backlog) refreshContradictions();
   renderList();
   if (selected && narrow()) fold(true);
   if (selected && !SESSION_ID.test(selected)) {
@@ -2971,6 +3008,7 @@ renderBoard();
 openBoard();
 refreshList();
 refreshUsage();
+refreshContradictions();
 select();
 </script>
 </body>
