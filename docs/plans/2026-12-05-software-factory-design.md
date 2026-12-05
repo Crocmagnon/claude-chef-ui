@@ -160,7 +160,7 @@ Permissions, état des sessions déduit, et c'est tout.
 |---|---|---|---|
 | Visibilité | **Existe** | La page claude-chef-ui ; la règle `vision-chef-ui` en fait le maître mot | Page ; l'améliorer (§ 3) |
 | Coordinateur global | **Existe** | L'agent chef | `chef.md` ; on l'allège (§ 4) |
-| QA / relecteur | **Oui, en premier** | Défauts réels trouvés sur #6, #7, #9, #22, #29, #38, #41 ; 14 briefs réécrits à la main | Rôle `reviewer` |
+| QA / relecteur | **Oui, en premier** | Défauts réels trouvés sur #6, #7, #9, #22, #29, #38, #41 ; 13 briefs réécrits à la main | Rôle `reviewer` |
 | Implémenteur / développeur | **Oui, comme socle** | C'est le worker d'aujourd'hui ; son brief répète à chaque fois les mêmes paragraphes (points, ligne, passation, accords, heures UTC) | Rôle `worker` |
 | Spécificateur / concepteur / architecte | **Phase, pas agent permanent** | La chaîne brainstorming → plan existe et marche ; ce qui change est l'effort et le fait qu'elle parle à Gabriel | Rôle `designer` léger, ou `worker` avec `--effort high` (question 2) |
 | Chef de projet / PO | **Pas maintenant** | Un seul projet a eu plusieurs workers en même temps (claude-chef-ui), le chef l'a tenu ; la vision vit mieux dans un document (§ 2) ; un PO poserait des questions de plus à Gabriel | Seuil de réévaluation (ci-dessous) |
@@ -294,11 +294,10 @@ surveiller.
 
 - « Workers / New task » : la commande de lancement et la table ci-dessus ; le paragraphe des
   points et de la ligne sort du brief (il est dans `worker.md`).
-- « Bothering the user » : rien ne change sur qui décide.
 - Une section « Reviews », après « Workers » : quand relire (toute PR avant fusion), session à
   part ou sous-agent (table ci-dessus), le rôle `reviewer`, le brief réduit. Elle remplace la
   note du board `chef-relectures-briefs`, retirée.
-- « Bothering the user » : chaque point mécanique (fusion refusée, accord redonné) porte « [méca] »
+- « Bothering the user » : rien ne change sur qui décide ; chaque point mécanique (fusion refusée, accord redonné) porte « [méca] »
   en tête de titre, pour la mesure des phases 3 et 6.
 
 **Ce qui change dans le board** : rien d'obligatoire. Option (question 4) : un champ `role` sur
@@ -314,7 +313,7 @@ v2 des projets).
 |---|---|---|
 | Rôle `reviewer` | 1 PR dotfiles ; probablement 1 accord pour l'essai jetable d'une session de fond (comme `phase2-build-essai-mode-auto`) | 0 directement ; relectures plus régulières |
 | Rôle `worker` | 1 PR dotfiles | 0 directement ; moins d'oublis (lignes, heures) |
-| Règle de redéploiement local | 1 PR dotfiles + son accord sur le texte de la règle | ~7 les jours de construction de la vue web |
+| Règle de redéploiement local | 1 PR dotfiles + son accord sur le texte de la règle | jusqu'à ~7 les jours de construction de la vue web, si le mode auto applique la règle |
 | État déduit de `claude agents` | 0 (code claude-chef-ui, fusionné par le chef sous `web-view-merge`) ; 1 essai sur la page | les fois où Gabriel repère une ligne périmée |
 | `docs/vision.md` | 1 lecture (artifact) ; 1 accord pour retirer du board la règle `vision-chef-ui` et les notes migrées | les questions d'ordre et de style redemandées par les sessions neuves |
 | Chef de projet (non retenu) | — | — ; en ajouterait (questions de vision, d'ordre) |
