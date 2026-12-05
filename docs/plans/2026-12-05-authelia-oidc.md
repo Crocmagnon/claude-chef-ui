@@ -62,7 +62,7 @@ Schéma illustratif : les adresses d'Authelia viennent de la découverte, pas de
 
 ```
 page (sans clé, ou 401) ── location = /auth/login?next=<chemin + fragment> ──► claude-chef-ui
-           ◄── 302 Authelia /authorize + cookie __Host-chef_login (10 min)
+           ◄── 302 Authelia /authorize + cookie __Host-chef_login-<port> (10 min)
            ── deux facteurs sur Authelia (ou rien : session Authelia déjà ouverte) ──►
            ◄── 302 https://<Host>/auth/callback?code=…&state=…&iss=… ──
            ── GET /auth/callback ────────────────►  vérifie cookie de connexion, state, iss ;
@@ -72,7 +72,7 @@ page (sans clé, ou 401) ── location = /auth/login?next=<chemin + fragment> 
                                                     contrôle id_token (iss, aud, azp, exp, nonce)
                                                     GET userinfo (preferred_username)
                                                     contrôle sub et utilisateur autorisé
-           ◄── 200 page de retour : cookie __Host-chef_session posé, cookie de connexion effacé ;
+           ◄── 200 page de retour : cookie __Host-chef_session-<port> posé, cookie de connexion effacé ;
                la page range la clé dans localStorage puis location.replace(next)
 ```
 
@@ -129,7 +129,7 @@ cookie. À la maison, `localhost` a le même défaut avec tout serveur de dével
 
 D'où :
 
-- **Le cookie** `__Host-chef_session` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, sans
+- **Le cookie** `__Host-chef_session-<port>` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, sans
   `Domain`, `Max-Age` égal à `exp − maintenant` à chaque émission : sans lui, le cookie
   disparaîtrait à la fermeture du navigateur) porte la session signée par le serveur.
 - **La clé de page** : 32 octets aléatoires tirés par le serveur à la connexion, rendus une seule
@@ -152,6 +152,16 @@ D'où :
 | Un service local de la machine perso (`localhost`, autre port) | le cookie | rien, comme le collègue. |
 | Un script injecté dans la page (par exemple par un transcript mal échappé ; la CSP autorise les scripts en ligne) | la clé, pas le cookie (`HttpOnly`) | agir comme Gabriel tant que la page est ouverte (avec le futur terminal, c'est un shell). Il peut aussi emporter la clé (une navigation `location = "https://…?k="` n'est pas bloquée par la CSP) : seule, elle ne sert à rien, mais combinée à un cookie capté sur un autre port, elle donne la session jusqu'à son terme. |
 | **Un collègue avec docker ou root sur l'hôte du bureau** | tout : clé de signature, mémoire du processus, transcripts sur le disque, hash bcrypt | tout. Aucune mesure web n'y peut rien ; c'est la limite acceptée de faire tourner la vue web sur un hôte partagé (les transcripts y sont déjà lisibles). |
+
+### Un nom de cookie par port
+
+Un cookie `__Host-` ne tient pas compte du port : sur le poste, la vue locale (`localhost:8743`)
+et celle du bureau par tunnel (`localhost:21761`) écraseraient mutuellement leurs cookies de
+session et de connexion, et les deux onglets se déconnecteraient en boucle. Chaque nom porte donc
+le port de l'hôte de la requête (`r.Host`, 443 s'il n'en a pas) : `__Host-chef_session-8743`,
+`__Host-chef_login-21761`. C'est le port de l'origine, donc la même frontière que le
+`localStorage` qui garde la clé ; deux noms d'hôte différents ont déjà des cookies distincts
+(décision du chef : un nom propre à chaque instance).
 
 ### Contenu, durée, renouvellement
 
@@ -191,7 +201,7 @@ D'où :
 
 ### Cookie de connexion
 
-`__Host-chef_login` (`Max-Age` 10 min, mêmes attributs) : `state`, `nonce`, `code_verifier`,
+`__Host-chef_login-<port>` (`Max-Age` 10 min, mêmes attributs) : `state`, `nonce`, `code_verifier`,
 `redirect_uri`, `next` et `exp` (émission + 10 min, vérifié par `/auth/callback` : `Max-Age`
 n'est appliqué que par le navigateur), **chiffrés** en AES-256-GCM (décision de Gabriel, 05/12, relayée par le
 chef ; nonce GCM aléatoire de 12 octets, clé dérivée « login », bibliothèque standard) : le cookie
@@ -416,7 +426,9 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
      les options `-oidc-*` et leurs refus de démarrer.
    - Tests d'abord :
      - attributs exacts du cookie de session (`__Host-`, `Secure`, `HttpOnly`, `SameSite=Lax`,
-       `Path=/`, sans `Domain`, `Max-Age`) ;
+       `Path=/`, sans `Domain`, `Max-Age`) ; nom suffixé du port de l'hôte (443 sans port) ; deux
+       sessions sur `localhost:8743` et `localhost:21761` coexistent dans un même jar de
+       cookies, chacune acceptée sur son port et ignorée sur l'autre ;
      - cookie sans clé, avec mauvaise clé, expiré, au-delà de 90 jours, mal signé refusés ; clé
        acceptée en en-tête et en paramètre `k` du SSE ; réémission après 24 h (`iat`) bornée à
        `login_at + 90 j`, et pas avant ; session `basic` revérifiée contre l'utilisateur basic,
