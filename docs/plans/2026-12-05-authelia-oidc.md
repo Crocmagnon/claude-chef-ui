@@ -138,7 +138,10 @@ D'où :
 ### Contenu, durée, renouvellement
 
 - **Cookie** : `base64url(JSON).base64url(HMAC-SHA-256)` avec `{v, user, sub, method, login_at,
-  iat, exp, key_hash}` (`method` : `oidc` ou `basic`) ; ni jeton ni secret.
+  iat, exp, key_hash}` (`method` : `oidc` ou `basic`), plus `pw` pour `method=basic` : 8 octets
+  de `HMAC(clé, hash bcrypt courant)`, revérifiés à chaque requête, pour qu'un changement de
+  `CLAUDE_CHEF_UI_HASH` coupe les sessions ouvertes par l'ancien mot de passe ; ni jeton ni
+  secret.
 - **Clé de signature** : 32 octets dans `$XDG_STATE_HOME/claude-chef-ui/session-signing.key`
   (créée en 0600 au premier démarrage puis réutilisée ; le serveur refuse de démarrer si elle est
   lisible par le groupe ou les autres) : la session survit aux redéploiements. Elle signe deux
@@ -357,7 +360,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        `Path=/`, sans `Domain`, `Max-Age`) ;
      - cookie sans clé, avec mauvaise clé, expiré, au-delà de 90 jours, mal signé refusés ; clé
        acceptée en en-tête et en paramètre `k` du SSE ; réémission après 24 h (`iat`) bornée à
-       `login_at + 90 j`, et pas avant ; session `basic` revérifiée contre l'utilisateur basic ;
+       `login_at + 90 j`, et pas avant ; session `basic` revérifiée contre l'utilisateur basic,
+       et refusée après un changement de hash ;
      - coquille publique, API et SSE en 401 avec `X-Chef-Login` et sans `WWW-Authenticate`, y
        compris avec un `Basic` faux (compté une fois dans la limite globale, même renvoyé en
        boucle ; 429 avec `X-Chef-Login` pendant un blocage) ; session valide prioritaire
