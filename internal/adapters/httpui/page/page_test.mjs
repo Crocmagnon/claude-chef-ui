@@ -11,10 +11,11 @@ const ID = "11111111-1111-4111-8111-111111111111";
 // l'horloge n'est pas un jour des fixtures fige un instant loin d'elles avec farFromFixtures,
 // sinon il échoue le jour où l'horloge réelle y tombe (le 5 décembre 2026).
 let frozen = null;
-function farFromFixtures(fn) {
-  frozen = Date.parse("2030-01-15T12:00:00Z");
+function frozenAt(iso, fn) {
+  frozen = Date.parse(iso);
   try { return fn(); } finally { frozen = null; }
 }
+const farFromFixtures = (fn) => frozenAt("2030-01-15T12:00:00Z", fn);
 
 class Text {
   constructor(data) { this.data = data; }
@@ -2738,6 +2739,14 @@ test("backlog : une voisine datée ou mise en attente pendant le glisser n'est p
   g.listeners.pointerup({ pointerId: 1, clientY: 500 - 110 });
   await p.tick(); await p.tick();
   assert.equal(p.posts.length, 0);
+});
+
+test("backlog : l'échéance est atteinte au jour de Paris, pas au jour UTC", () => {
+  const reached = (iso) => frozenAt(iso, () => descendants(cardOf(backlogPage([item("d", "ready", { due: "2026-12-07" })]), "d"), "due")[0].className);
+  // 22 h 30 UTC le 6 : 23 h 30 à Paris, encore le 6.
+  assert.equal(reached("2026-12-06T22:30:00Z"), "due");
+  // 23 h 30 UTC le 6 : 0 h 30 à Paris, déjà le 7.
+  assert.equal(reached("2026-12-06T23:30:00Z"), "due reached");
 });
 
 test("backlog : ↑ et ↓ seulement sur une carte prête sans échéance ni attente, entre ces seules cartes", async () => {
