@@ -1925,13 +1925,19 @@ test("quotas : la légende nomme le jour qui contient le plus d'heures travaill�
 test("quotas : la légende suit le passage à l'heure d'été (dimanche 29 mars 2026, 2 h → 3 h)", () => {
   const p = usageFns();
   const now = Date.parse("2026-03-27T10:00:00Z");
-  // Remise à zéro dimanche à 13 h (heure d'été, 11:00Z). Le cran qui contient le passage va de
-  // samedi 12 h (heure d'hiver) à dimanche 13 h : 6 h travaillées samedi, 5 h dimanche. Compté comme
-  // si Paris n'avait pas changé d'heure, ce serait une égalité, donc dimanche.
-  p.get("renderUsage")({ fiveHour: null, sevenDay: { usedPercent: 5, resetsAt: "2026-03-29T11:00:00Z" }, writtenAt: "2026-03-27T09:59:00Z" }, now);
-  const week = p.byId["usage-bars"].children[0];
-  const cells = week.children.find((c) => c.className === "week-days").children;
-  assert.deepEqual(cells.map((c) => c.textContent), ["dim. 22", "lun. 23", "mar. 24", "mer. 25", "jeu. 26", "ven. 27", "sam. 28"]);
+  const names = (resetsAt, at) => {
+    p.get("renderUsage")({ fiveHour: null, sevenDay: { usedPercent: 5, resetsAt }, writtenAt: new Date(at - 60000).toISOString() }, at);
+    const week = p.byId["usage-bars"].children[0];
+    return week.children.find((c) => c.className === "week-days").children.map((c) => c.textContent);
+  };
+  // Remise à zéro dimanche à 13 h (heure d'été, 11:00Z) : le cran qui contient le passage va de
+  // samedi 12 h (heure d'hiver) à dimanche 13 h. Ce cas vérifie que la légende traverse le
+  // changement d'heure sans décalage ; il ne distingue pas l'heure d'été de l'heure d'hiver.
+  assert.deepEqual(names("2026-03-29T11:00:00Z", now), ["dim. 22", "lun. 23", "mar. 24", "mer. 25", "jeu. 26", "ven. 27", "sam. 28"]);
+  // En été, 13 h est 11:00Z : le dernier cran (vendredi 13 h → samedi 13 h) compte 5 h travaillées
+  // chaque jour, égalité, donc samedi. Avec Paris figé en UTC+1 ce serait 12 h : 6 h contre 4 h, vendredi.
+  const summer = names("2027-07-10T11:00:00Z", Date.parse("2027-07-08T10:00:00Z"));
+  assert.equal(summer[6], "sam. 10");
 });
 
 test("quotas : un cran qui enjambe trois jours civils (nuit du changement d'heure, remise à zéro à 0 h 30) reçoit un nom", () => {
