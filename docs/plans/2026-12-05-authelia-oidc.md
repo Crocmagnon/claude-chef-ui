@@ -120,8 +120,9 @@ Les cookies ne sont pas isolés par port, et `SameSite` ne regarde pas le port n
 part vers **tous les ports du même nom d'hôte**. Le `localStorage` et l'`Origin`, eux, tiennent
 compte du port.
 
-Au bureau, le serveur de dev est partagé : chaque collègue y a sa plage de ports, celle de Gabriel
-lui est exclusive (personne ne peut se faire passer pour la vue web sur son port). Le nom
+Au bureau, la vue web tourne dans une VM où Gabriel est seul ; seule la passerelle vers le NAT est
+partagée : chaque collègue y a sa plage de ports, celle de Gabriel lui est exclusive (personne ne
+peut se faire passer pour la vue web sur son port). Le nom
 `sdev.g4b.ovh` n'est utilisé que par Gabriel, mais il pointe vers la même adresse, où les ports des
 collègues répondent aussi : si le navigateur de Gabriel va sur `https://sdev.g4b.ovh:<port d'un
 collègue>` (un lien, une redirection depuis une page que ce collègue contrôle), il lui envoie le
@@ -151,7 +152,7 @@ D'où :
 | Un collègue dont le service répond sur `sdev.g4b.ovh:<son port>`, si Gabriel y navigue | le cookie (et le cookie de connexion) | rien avec : sans la clé, le cookie est refusé ; le cookie de connexion est chiffré (il ne lit ni `state`, ni `nonce`, ni `code_verifier`, de toute façon inutiles sans le `code`, qui ne revient qu'au port de Gabriel). Il peut **écraser ou effacer** le cookie : Gabriel est déconnecté, et se reconnecte. Il ne peut pas en fabriquer un (HMAC). Il lui faut de toute façon du HTTPS pour `sdev.g4b.ovh` : la CAA de `g4b.ovh` l'empêche d'obtenir un certificat public pour ce nom, et un certificat autosigné fait apparaître un avertissement que Gabriel devrait accepter ; en HTTP, un `Set-Cookie` `Secure` est refusé. |
 | Un service local de la machine perso (`localhost`, autre port) | le cookie | rien, comme le collègue. |
 | Un script injecté dans la page (par exemple par un transcript mal échappé ; la CSP autorise les scripts en ligne) | la clé, pas le cookie (`HttpOnly`) | agir comme Gabriel tant que la page est ouverte (avec le futur terminal, c'est un shell). Il peut aussi emporter la clé (une navigation `location = "https://…?k="` n'est pas bloquée par la CSP) : seule, elle ne sert à rien, mais combinée à un cookie capté sur un autre port, elle donne la session jusqu'à son terme. |
-| **Un collègue avec docker ou root sur l'hôte du bureau** | tout : clé de signature, mémoire du processus, transcripts sur le disque, hash bcrypt | tout. Aucune mesure web n'y peut rien ; c'est la limite acceptée de faire tourner la vue web sur un hôte partagé (les transcripts y sont déjà lisibles). |
+| **Quiconque obtient un accès à la VM du bureau** (Gabriel y est seul) | tout : clé de signature, mémoire du processus, transcripts sur le disque, hash bcrypt | tout. Aucune mesure web n'y peut rien, comme sur toute machine compromise. Les collègues ne passent que par la passerelle et arrivent sur l'adresse NATée, jamais en bouclage. |
 
 ### Un nom de cookie par port
 
@@ -352,12 +353,10 @@ inchangée : la redirection vers Authelia est une navigation, pas une requête d
 - **Limite** : un autre proxy local qui ne pose pas `X-Forwarded-For` (nginx par défaut, socat,
   `ssh -R`, `tailscale serve --tcp`) rendrait ses clients « locaux ». Seul `tailscale serve` en
   `https+insecure://` est admis devant le serveur.
-- **Limite au bureau, à trancher** (point `chef-oidc-bureau-local`, question posée à Gabriel par
-  le chef) : sur l'hôte partagé, un simple compte d'un collègue joint `127.0.0.1:21761` avec un
-  `Host` local, sans `X-Forwarded-For` : il est « local ». Il atteint donc la voie du mot de
-  passe seul, dont bcrypt est le seul rempart, et peut épuiser la limite globale, ce qui bloque
-  aussi Gabriel en 429 sur cette voie (pas sur la voie Authelia). Options : garder cette limite,
-  ou pas de mot de passe seul au bureau.
+- **Au bureau** (Gabriel, 05/12, avec le chef) : le serveur tourne dans une VM où Gabriel est
+  seul ; seule la passerelle vers le NAT est partagée. Les collègues arrivent par elle sur
+  l'adresse NATée, jamais en bouclage : seul Gabriel, par son tunnel vers `127.0.0.1:21761`, est
+  « local ». Le mot de passe seul y reste donc accepté en local, comme partout.
 - Sans OIDC configuré, rien ne change : la basic auth de #86 est acceptée partout.
 - La limite globale d'essais et l'empreinte du couple accepté de #86 sont inchangées.
 - **Au bureau** : la forme sans Caddy y écoute sur l'adresse NATée (`-listen <adresse>:21761`).
@@ -410,7 +409,7 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
 - **Joignabilité** (Gabriel, 05/12, relayé par le chef) : depuis le serveur du bureau, la
   découverte répond 200 en 0,06 s ; aucune variable de proxy, la sortie est directe.
 - **Adresse** : `https://sdev.g4b.ovh:21761`. `sdev.g4b.ovh` est un enregistrement A vers l'adresse
-  publique du serveur de dev partagé (PR terraform-ovh #12, fusionnée et appliquée le 05/12). Le port est dans la plage de Gabriel. Le nom interne du serveur partagé
+  publique de la passerelle NAT partagée du bureau (PR terraform-ovh #12, fusionnée et appliquée le 05/12), qui mène à la VM de Gabriel. Le port est dans la plage de Gabriel. Le nom interne du serveur
   n'apparaît dans aucun dépôt.
 - Le navigateur du bureau doit aussi joindre `auth.srv-1.augendre.info` (public, en HTTPS).
 - La configuration de l'hôte du bureau (service, options) n'existe pas encore dans les dotfiles :
@@ -555,8 +554,8 @@ décision de la vision) sont lancés depuis ce worktree.
   le `CLAUDE.md` de nixos-config : avant la phase B, le tunnel du bureau vise `<adresse>:21761`.
 - `-tls-name` : fusionnée dans `main` (#89).
 - Session `install-doc` prévenue ; `docs/install.md` est mis à jour par la phase B.
-- Question ouverte : mot de passe seul au bureau (point `chef-oidc-bureau-local`, tenu par le
-  chef ; § « Le repli »).
+- Mot de passe seul au bureau : tranché par Gabriel (VM où il est seul, accepté en local comme
+  partout ; § « Le repli »).
 
 **À faire** : phase A (tâche 3), puis phase B (tâche 4), puis dotfiles (tâche 6), puis l'essai.
 Une PR en brouillon par phase, relecture indépendante, retouches en commits séparés, fusion par le
