@@ -13,6 +13,9 @@ relecture de cette PR) :
 - Au bureau, la vue web a son propre nom : `https://sdev.g4b.ovh:21761`.
 - **Session en deux moitiés** (cookie + clé de page), et le nom `sdev.g4b.ovh` est gardé (décidé
   par Gabriel dans la session `authelia-oidc`).
+- **Deux facteurs** : la politique `admins_seulement` est en `two_factor` (Gabriel, 05/12, avec le
+  chef). Une passkey seule ne compte que pour un facteur (doc webauthn d'Authelia) : Authelia
+  demande aussi le mot de passe.
 
 Ce travail arrive **par-dessus le serveur sans Caddy** (PR #86, tâche 2.12 du plan de la phase 2) :
 TLS autosigné, basic auth (`CLAUDE_CHEF_UI_HASH`), journal d'accès et `guard` restent. La basic auth
@@ -27,7 +30,7 @@ reste en secours.
   partent vers tous les ports d'un même nom d'hôte ; le `localStorage` est isolé par port.
 - 30 jours glissants, plafonnés à 90 jours depuis la connexion ; la session survit aux
   redémarrages du serveur et du navigateur.
-- Entrée : politique Authelia `group:admins`, puis liste d'utilisateurs côté serveur (`gaugendre`).
+- Entrée : politique Authelia `group:admins` en `two_factor`, puis liste d'utilisateurs côté serveur (`gaugendre`).
 - La coquille de la page (HTML, polices, icône) devient publique quand OIDC est configuré ; les
   données restent derrière la session ou la basic auth.
 - Sans configuration OIDC, le serveur se comporte comme dans #86 (basic auth seule), à un écart
@@ -37,8 +40,8 @@ reste en secours.
 ## Ce qu'OIDC apporte par rapport à la basic auth seule
 
 `/auth/basic` (§ « Le repli ») pose la même session longue après un mot de passe : à lui seul, il
-réglerait déjà la redemande sur le téléphone. OIDC ajoute la connexion par passkey (plus de mot de
-passe à taper sur le téléphone ni au bureau), une seule connexion Authelia pour toutes les machines,
+réglerait déjà la redemande sur le téléphone. OIDC ajoute un second facteur (passkey en plus du mot de
+passe Authelia), une seule connexion Authelia pour toutes les machines,
 et une révocation centrale à la reconnexion suivante (au plus 90 jours). En échange : du code en
 plus, une dépendance à Authelia (d'où le repli), et, au bureau, quiconque visite le port voit une
 redirection vers son domaine perso (`auth.srv-1.augendre.info`).
@@ -50,7 +53,7 @@ Schéma illustratif : les adresses d'Authelia viennent de la découverte, pas de
 ```
 page (sans clé, ou 401) ── location = /auth/login?next=<chemin + fragment> ──► claude-chef-ui
            ◄── 302 Authelia /authorize + cookie __Host-chef_login (10 min)
-           ── passkey sur Authelia (ou rien : session Authelia déjà ouverte) ──►
+           ── deux facteurs sur Authelia (ou rien : session Authelia déjà ouverte) ──►
            ◄── 302 https://<Host>/auth/callback?code=…&state=…&iss=… ──
            ── GET /auth/callback ────────────────►  vérifie cookie de connexion, state, iss ;
                                                     POST point de jeton (grant_type, code,
@@ -161,7 +164,7 @@ D'où :
   par mois, tous les 90 jours. Sur iPhone, Safari efface le stockage écrit par script d'un site non
   visité pendant 7 jours d'usage de Safari : la clé disparaît, la page repasse par Authelia.
   Authelia ne redemande rien tant que sa propre session est ouverte (`remember_me = 1M`, une durée
-  fixe et non glissante à ce qu'on en sait : à vérifier) ; sinon, un geste de passkey.
+  fixe et non glissante à ce qu'on en sait : à vérifier) ; sinon, mot de passe et passkey.
 - **À chaque requête**, `user` est revérifié : contre `-oidc-users` pour `method=oidc`, contre
   l'utilisateur basic (`gabriel`) pour `method=basic`. Retirer quelqu'un de la configuration coupe
   ses sessions au redémarrage suivant.
@@ -198,10 +201,10 @@ choisie vit dans `location.hash`).
 
 ## Qui a le droit d'entrer
 
-1. **Authelia** : nouvelle politique `admins_seulement` (`one_factor`, `group:admins`) sur les
+1. **Authelia** : nouvelle politique `admins_seulement` (`two_factor`, `group:admins`) sur les
    clients `claude-chef-ui-*`. Le groupe `famille` (Claire) n'y a pas accès, contrairement aux
-   clients Readeck/Miniflux. `one_factor` comme les autres clients : Gabriel se connecte par
-   passkey.
+   clients Readeck/Miniflux. `two_factor`, contrairement aux autres clients (`one_factor`) : la
+   vue web donne la main sur les sessions Claude Code.
 2. **Le serveur** : `preferred_username` doit être dans `-oidc-users`. Valeur : `gaugendre` (son
    nom Authelia, comme `login` dans reader-hub). Seconde barrière si une politique Authelia est un
    jour élargie.
@@ -427,7 +430,7 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
      bureau et nom dans le certificat (la session `install-doc` ne le fait pas).
    - Relecture indépendante, fusion par le chef, redéploiement local (`web-view-live-deploy`).
      Jusqu'à la PR dotfiles, le serveur local tourne sans `-oidc-issuer` : comportement inchangé.
-5. **nixos-config** (branche `claude-chef-ui-oidc`) : politique `admins_seulement` et les trois
+5. **nixos-config** (branche `claude-chef-ui-oidc`) : politique `admins_seulement` (`two_factor`) et les trois
    clients publics (§ « Le client Authelia ») ; commentaire d'en-tête et section SSO du
    `CLAUDE.md` mis à jour. Build à blanc de srv-1, relecture indépendante ; **Gabriel fusionne**
    (consigne de cette tâche : un écart voulu au `CLAUDE.md` de nixos-config, qui prévoit une
@@ -442,7 +445,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
    l'absence de nouvelle demande ; que la session (cookie **et** `localStorage`) survit au
    redémarrage du navigateur sur un site en exception de certificat (`localhost`, bureau : à
    vérifier, pas à supposer) ; la web app de l'iPhone si Gabriel l'utilise ; que la connexion par
-   passkey sur Authelia propose « se souvenir de moi » (la reconnexion sans saisie en dépend).
+   passkey sur Authelia propose « se souvenir de moi » (la reconnexion sans saisie en dépend) ;
+   qu'Authelia demande bien les deux facteurs.
 
 L'installation change ainsi : un client Authelia public par machine, trois options de plus, le nom
 du bureau dans le certificat, l'URL de secours `/auth/basic` ; la basic auth reste obligatoire.
