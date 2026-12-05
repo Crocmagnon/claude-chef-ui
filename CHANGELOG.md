@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.3 - 2026-12-05
 
 - `claude-chef-ui` n'a plus besoin de Caddy : il écoute sur un port TCP (`-listen`, défaut
   `127.0.0.1:8743`), sert en HTTPS avec un certificat auto-signé (créé dans
