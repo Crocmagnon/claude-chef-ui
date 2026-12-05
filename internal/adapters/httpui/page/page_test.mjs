@@ -2067,15 +2067,37 @@ test("backlog : le projet d'une carte inconnu du tableau entre dans le sélecteu
   assert.deepEqual(titlesIn(columns(p)[1]), ["Carte b"]);
 });
 
-test("backlog : un nouveau tableau garde le défilement du kanban et le détail ouvert d'une carte", () => {
+test("backlog : le kanban garde son défilement d'un tableau au suivant et après un aller-retour par la vue Tableau", () => {
   const p = backlogPage([item("a", "ready", { text: "le texte" })]);
-  descendants(p.byId["backlog-body"], "kanban")[0].scrollLeft = 340;
+  const kanban = () => descendants(p.byId["backlog-body"], "kanban")[0];
+  const go = (hash) => { p.get("location").hash = hash; p.get("select")(); };
+  kanban().scrollLeft = 340;
+  kanban().listeners.scroll();
+  // Caché, un kanban rend 0 et ignore l'écriture ; le navigateur ne le remet pas de lui-même.
+  go("#tableau");
+  kanban().scrollLeft = 0;
+  go("#backlog");
+  assert.equal(kanban().scrollLeft, 340);
+  // Un tableau reçu pendant que la vue est cachée : le nouveau kanban, caché, ignore l'écriture.
+  go("#tableau");
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("a", "ready", { text: "le texte" }), item("c", "validate")], readAt: "2026-12-05T12:02:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  kanban().scrollLeft = 0;
+  go("#backlog");
+  assert.equal(kanban().scrollLeft, 340);
+  // Et un tableau reçu vue visible ne ramène pas à gauche.
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("a", "ready", { text: "le texte" })], readAt: "2026-12-05T12:03:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(kanban().scrollLeft, 340);
+});
+
+test("backlog : le détail ouvert d'une carte se garde d'un tableau au suivant", () => {
+  const p = backlogPage([item("a", "ready", { text: "le texte" })]);
   const details = descendants(p.byId["backlog-body"], "kcard")[0].children.find((c) => c.tagName === "details");
   details.open = true;
   details.listeners.toggle();
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("a", "ready", { text: "le texte" }), item("b", "validate")], readAt: "2026-12-05T12:01:00Z" }) });
   p.get("renderBoard")(NOW5);
-  assert.equal(descendants(p.byId["backlog-body"], "kanban")[0].scrollLeft, 340);
   const again = descendants(columns(p)[1], "kcard")[0].children.find((c) => c.tagName === "details");
   assert.equal(again.open, true);
 });
@@ -2163,6 +2185,17 @@ test("tableau : « Fait aujourd'hui » liste les cartes à tester et faites du j
   assert.equal(named("Détail (1)").children[0].textContent, "Détail (1)");
   assert.deepEqual(texts(descendants(named("Détail"), "title")), ["PR fusionnée"]);
   assert.deepEqual(texts(descendants(named("Jours précédents"), "title")), ["Ancienne"]);
+});
+
+test("tableau : une ligne done rejoint Détail quand elle cite l'URL de la PR d'une carte, quelle que soit la ponctuation autour", () => {
+  const url = "https://example.test/web/pull/83";
+  const around = [["", ""], ["**", "**"], ["*", "*"], ["", "!"], ["", "…"], ["", "."], ["(", ")"], ["«", "»"]];
+  const lines = around.map(([a, b], i) => ({ id: "l" + i, title: "Ligne " + i, text: "PR fusionnée " + a + url + b, at: at5(8) }));
+  const p = backlogPage([item("a", "trial", { title: "La carte", prs: [url], stateAt: at5(14) })], { done: lines }, "");
+  const [sec] = descendants(p.byId["board-body"], "done-today");
+  assert.deepEqual(texts(descendants(sec, "title")), ["La carte"]);
+  const detail = descendants(p.byId["board-body"], "fold").find((f) => f.children[0].textContent.startsWith("Détail"));
+  assert.equal(detail.children[0].textContent, "Détail (" + lines.length + ")");
 });
 
 test("tableau : l'avancement d'un projet vient du domaine ; sans étape, la barre compte les cartes et la page nomme la suite", () => {
