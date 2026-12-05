@@ -852,16 +852,47 @@ const usageStale = (iso, now = Date.now()) => now - Date.parse(iso) > STALE_AFTE
 const WEEK_DAYS = 7;
 const DAY_MS = 24 * 3600 * 1000;
 
-// Légende des crans : le jour où chacun commence (« ven. 11 »), l'infobulle donne ses deux bornes.
-// Les crans vont de l'heure de remise à zéro à la même heure (21 h à Paris au moment de l'écriture),
-// pas de minuit à minuit : l'heure vient de resetsAt, pas d'une constante.
+// Heures travaillées (heure de Paris) qui décident du nom d'un cran.
+const WORK_START = 8;
+const WORK_END = 18;
+
+// L'instant (ms) où il est h heures à Paris le jour civil y-m-d (m de 1 à 12), heure d'été comprise.
+function parisInstant(y, m, d, h) {
+  const target = Date.UTC(y, m - 1, d, h);
+  let t = target;
+  for (let i = 0; i < 2; i++) {
+    const p = parisParts(t);
+    t += target - Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  }
+  return t;
+}
+
+// Le jour civil de Paris [année, mois, jour] qui contient le plus d'heures travaillées dans la
+// fenêtre [from, to[ ; à égalité, celui où elle finit.
+function workedDay(from, to) {
+  let best = null;
+  let bestMs = -1;
+  for (const t of [from, to - 1]) {
+    const p = parisParts(t);
+    const [y, m, d] = [+p.year, +p.month, +p.day];
+    const ms = Math.min(to, parisInstant(y, m, d, WORK_END)) - Math.max(from, parisInstant(y, m, d, WORK_START));
+    if (ms >= bestMs) [best, bestMs] = [[y, m, d], ms];
+  }
+  return best;
+}
+
+// Légende des crans : le jour qui contient le plus de leurs heures travaillées (8 h à 18 h, Paris),
+// donc, avec une remise à zéro à 21 h, le lendemain du jour où le cran commence. L'infobulle donne
+// ses deux bornes : les crans vont de l'heure de remise à zéro à la même heure, pas de minuit à
+// minuit, et cette heure vient de resetsAt, pas d'une constante.
 function weekLegend(resetsAt, days, current) {
   const end = Date.parse(resetsAt);
   const row = el("div", "week-days");
   for (let i = 0; i < days; i++) {
     const from = new Date(end - (days - i) * DAY_MS);
     const to = new Date(end - (days - i - 1) * DAY_MS);
-    const cell = el("span", i + 1 === current ? "cur" : "", PARIS_WEEKDAY.format(from));
+    const [y, m, d] = workedDay(+from, +to);
+    const cell = el("span", i + 1 === current ? "cur" : "", PARIS_WEEKDAY.format(parisInstant(y, m, d, 12)));
     cell.setAttribute("title", PARIS_WEEKDAY.format(from) + " " + PARIS_TIME.format(from) + " → " + PARIS_WEEKDAY.format(to) + " " + PARIS_TIME.format(to));
     row.append(cell);
   }

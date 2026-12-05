@@ -2,10 +2,12 @@
 
 ## Unreleased
 
-- La jauge de la semaine porte une légende : chaque cran est nommé par le jour où il commence
-  (« ven. 4 »), le cran courant en gras, et l'infobulle donne ses bornes (« ven. 4 21:00 → sam. 5
-  21:00 »). Les crans vont de l'heure de remise à zéro à la même heure, pas de minuit à minuit ;
-  cette heure est lue dans les données, pas fixée dans la page.
+- La jauge de la semaine porte une légende : chaque cran est nommé par le jour qui contient le plus
+  de ses heures travaillées (8 h à 18 h, heure de Paris ; à égalité, le jour où il finit), le cran
+  courant en gras, et l'infobulle donne ses bornes (« ven. 4 21:00 → sam. 5 21:00 »). Les crans
+  vont de l'heure de remise à zéro à la même heure, pas de minuit à minuit : avec une remise à zéro
+  à 21 h, le cran du vendredi 21 h au samedi 21 h s'appelle « sam. 5 ». Cette heure est lue dans
+  les données, pas fixée dans la page, et le calcul suit le changement d'heure.
 
 ## v0.5.2 - 2026-12-05
 
