@@ -48,7 +48,9 @@ Deux champs de plus sur `Item`, sans changer les états ni les transitions :
   est lu par un test Go du paquet `httpui` (`internal/adapters/httpui/column_order_test.go`, qui
   appelle `board.CompareItemsInColumn`) et par `page_test.mjs`, et fige les deux, départages
   compris (même échéance → rang → `createdAt` → id). `testdata/` n'est pas embarqué dans le
-  binaire (seuls `index.html`, le favicon et les polices le sont).
+  binaire (seuls `index.html`, le favicon et les polices le sont). Écart connu, laissé : le
+  dernier départage par id compare des octets en Go et des unités UTF-16 en JS (différent hors
+  BMP), et `createdAt` est servi à la seconde ; il ne joue qu'à rangs égaux, que `placeAt` évite.
 - `list items` : le texte montre `due` et `waiting` ; le JSON les porte. Nouveau filtre
   **`--due`** (`list items` seulement) : les cartes dont l'échéance est atteinte (`due` ≤
   aujourd'hui à Paris), ni `done` ni `dropped`. C'est ce que le chef relit pour ses rappels, à la
