@@ -600,7 +600,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
    vérifier, pas à supposer) ; la web app de l'iPhone si Gabriel l'utilise ; que la connexion
    Authelia (mot de passe et second facteur, une passkey) propose « se souvenir de moi » (la reconnexion sans saisie en dépend) ;
    qu'Authelia demande bien les deux facteurs ; les en-têtes que pose le `tailscale serve`
-   installé (`X-Forwarded-For` présent, `Tailscale-User-*`), mesurés, avec sa version notée.
+   installé (`X-Forwarded-For` présent, `Tailscale-User-*`), mesurés (acquis le 05/12 par le
+   journal, version non notée : voir le § Handoff).
 
 L'installation change ainsi : un client Authelia public par machine, trois options de plus, le nom
 du bureau dans le certificat, l'URL de secours `/auth/basic` (en local) ; la basic auth reste
@@ -633,12 +634,15 @@ gardant le nom `authelia-oidc`.
     refaire) ;
   - en local sur le desktop : la page marche, mais par la basic auth que le navigateur garde en
     cache (`auth=basic` dans le journal, accepté en local comme prévu) ; la voie Authelia en local
-    n'est pas encore passée jusqu'au retour ;
+    n'est pas encore essayée par `localhost` ;
   - reste, le 06/12 avec Gabriel : laptop et iPhone ne redemandent rien ; Authelia a-t-il
     demandé les deux facteurs et proposé « se souvenir de moi » ; la session (cookie et
     `localStorage`) survit-elle au redémarrage du navigateur sur `localhost` (exception de
     certificat), après une vraie connexion Authelia en local (effacer d'abord la basic auth en
-    cache) ; la web app de l'iPhone s'il l'utilise. Puis fermer le point.
+    cache : Firefox, Effacer l'historique récent, « Connexions actives » ; Chrome, fermer toutes
+    ses fenêtres. Une fenêtre privée n'a pas ce cache, mais la passkey Bitwarden n'y marche pas
+    bien (Gabriel, 05/12). Sinon, le vérifier au bureau, où le certificat autosigné compte le
+    plus) ; la web app de l'iPhone s'il l'utilise. Puis fermer le point.
   - Vérifié sur Authelia : `authorization_response_iss_parameter_supported` annoncé, JWKS d'une
     clé RSA `RS256`. La connexion réussie montre que l'`aud` contient le client ; le nombre
     d'`aud` et l'absence de claims d'identité dans l'`id_token` ne sont pas vérifiés (sans effet :
@@ -646,9 +650,10 @@ gardant le nom `authelia-oidc`.
   - Pas encore vu : la reconnexion automatique d'`EventSource` avec une clé `k` périmée.
 - **Page du plan** : supprimée sur le oui de Gabriel.
 - nixos-config#90 et #91, terraform-ovh#12 : fusionnées et appliquées.
-- Worktrees : celui-ci (`.claude/worktrees/authelia-oidc`), et dans dotfiles
-  `~/.local/share/chezmoi-wt/claude-chef-ui-oidc` (branche `claude-chef-ui-oidc`, fusionnée) :
-  à retirer en fin de session.
+- Worktrees : celui-ci (`.claude/worktrees/authelia-oidc`, sur la branche `authelia-oidc-handoff`
+  de #107) est gardé pour la session suivante. Celui de dotfiles
+  (`~/.local/share/chezmoi-wt/claude-chef-ui-oidc`) et sa branche `claude-chef-ui-oidc` sont
+  retirés.
 
 **À faire** :
 
@@ -677,7 +682,7 @@ sur `127.0.0.1:21761`).
 **Étapes qui demandent l'accord direct de Gabriel** : l'installation au bureau (accès, date,
 déploiement).
 
-Lancement (fish), quand le chef le décide :
+Lancement (fish), après la fusion de #107, quand le chef le décide :
 
 ```fish
 cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/authelia-oidc; and git fetch -q; and git switch --detach origin/main; and claude -n authelia-oidc "Reprends la connexion OIDC de claude-chef-ui : lis le § Handoff de docs/plans/2026-12-05-authelia-oidc.md et fais la vérification du 06/12 avec Gabriel (point authelia-oidc-essai), ou le bureau s'il l'a décidé."
