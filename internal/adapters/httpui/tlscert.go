@@ -206,14 +206,24 @@ func CertNames(listen, hostname string, extra ...string) []string {
 	return append(names, extra...)
 }
 
-// ValidCertName refuse ce qui n'est ni une adresse IP ni un nom DNS simple : un nom avec un port,
-// un chemin, un espace ou un joker ne ferait jamais correspondre le certificat.
+// ValidCertName n'accepte qu'une adresse IP ou un nom DNS en ASCII (étiquettes de 1 à 63 caractères
+// parmi a-z, 0-9, « - » et « _ », sans tiret en bordure, séparées par des points) : un port, un
+// chemin, un joker ou un caractère non ASCII ne ferait jamais correspondre le certificat, ou
+// ferait échouer sa création.
 func ValidCertName(name string) error {
 	if net.ParseIP(name) != nil {
 		return nil
 	}
-	if name == "" || len(name) > 253 || strings.ContainsAny(name, " \t:/*@[]") || strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") {
-		return fmt.Errorf("%q n'est ni une adresse IP ni un nom DNS", name)
+	if len(name) > 253 {
+		return errors.New("plus de 253 caractères")
+	}
+	for label := range strings.SplitSeq(strings.ToLower(name), ".") {
+		if label == "" || len(label) > 63 || strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") ||
+			strings.ContainsFunc(label, func(r rune) bool {
+				return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '_'
+			}) {
+			return errors.New("ni une adresse IP ni un nom DNS ASCII")
+		}
 	}
 	return nil
 }

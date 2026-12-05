@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -160,14 +161,44 @@ func TestCertNamesExtra(t *testing.T) {
 }
 
 func TestValidCertName(t *testing.T) {
-	for _, ok := range []string{"sdev.g4b.ovh", "localhost", "5.196.197.1", "::1", "desktop-gab"} {
+	for _, ok := range []string{"sdev.g4b.ovh", "SDEV.g4b.ovh", "localhost", "5.196.197.1", "::1", "desktop-gab", "a_b.fr"} {
 		if err := ValidCertName(ok); err != nil {
 			t.Errorf("%q refusé : %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"", "sdev.g4b.ovh:21761", "https://sdev.g4b.ovh", "*.g4b.ovh", "a b", ".g4b.ovh", "g4b.ovh.", "x/y"} {
+	long := strings.Repeat("a", 64)
+	for _, bad := range []string{"", "sdev.g4b.ovh:21761", "https://sdev.g4b.ovh", "*.g4b.ovh", "a b", ".g4b.ovh", "g4b.ovh.",
+		"x/y", "a..b", "-a.fr", "a-.fr", "café.fr", "fe80::1%eth0", "a\nb", "x?y", long + ".fr", strings.Repeat("a.", 130)} {
 		if err := ValidCertName(bad); err == nil {
 			t.Errorf("%q accepté", bad)
 		}
 	}
 }
+
+func TestCertRebuiltWhenExtraNameAddedOrRemovedButNotWhenRepeated(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "tls")
+	serial := func(names []string) string {
+		t.Helper()
+		c, err := NewCertStore(dir, names, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert, _ := c.GetCertificate(nil)
+		return cert.Leaf.SerialNumber.String()
+	}
+	base := serial(CertNames("0.0.0.0:21761", "h"))
+	if again := serial(CertNames("0.0.0.0:21761", "h", "LOCALHOST", "::ffff:127.0.0.1", "h")); again != base {
+		t.Fatal("noms déjà présents (casse, IPv4 mappée, doublon) : certificat refait")
+	}
+	withExtra := serial(CertNames("0.0.0.0:21761", "h", "sdev.g4b.ovh"))
+	if withExtra == base {
+		t.Fatal("nom ajouté : certificat conservé")
+	}
+	if again := serial(CertNames("0.0.0.0:21761", "h", "SDEV.G4B.OVH")); again != withExtra {
+		t.Fatal("même nom en majuscules : certificat refait")
+	}
+	if removed := serial(CertNames("0.0.0.0:21761", "h")); removed == withExtra {
+		t.Fatal("nom retiré : certificat conservé")
+	}
+}
+
