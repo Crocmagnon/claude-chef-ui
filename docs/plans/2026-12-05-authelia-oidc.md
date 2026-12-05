@@ -175,7 +175,8 @@ retour échoue sur `state` ; la page d'erreur propose « se reconnecter », sans
 
 ### `next`
 
-Refusé (remplacé par `/`) s'il contient un octet < 0x20, 0x7F ou `\`, si `url.Parse` y trouve un
+Refusé (remplacé par `/`) s'il dépasse 1 Kio (le cookie de connexion qui le porte dépasserait
+sinon les 4 Kio qu'un navigateur garde), s'il contient un octet < 0x20, 0x7F ou `\`, si `url.Parse` y trouve un
 schéma ou un hôte, ou s'il ne commence pas par `/` ou commence par `//`. Les navigateurs retirent
 tabulations et sauts de ligne d'une URL : `/<TAB>/evil.com` deviendrait `//evil.com`. Règle
 appliquée à `/auth/login` et `/auth/basic`, revérifiée au retour. Le fragment y est gardé (la vue
@@ -359,7 +360,7 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        boucle ; 429 avec `X-Chef-Login` pendant un blocage) ; session valide prioritaire
        sur un `Basic` périmé ; `Origin` étrangère refusée avant l'authentification ; basic auth
        toujours acceptée ; `/auth/basic` pose la session ; `next` hostiles (`//x`, `/\x`,
-       `/<TAB>/x`, `https://x`, octets de contrôle) ramenés à `/` ; `next` contenant `</script>`
+       `/<TAB>/x`, `https://x`, octets de contrôle, plus de 1 Kio) ramenés à `/` ; `next` contenant `</script>`
        et des guillemets sans effet dans la page de retour ;
      - clé de signature créée en 0600, réutilisée, refusée si trop ouverte ; mode session inactif :
        comportement de #86 ;
