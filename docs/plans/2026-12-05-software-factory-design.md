@@ -273,7 +273,8 @@ sans rien écrire.
 | Relecture d'une PR de doc, de plan, ou minuscule | `reviewer` en sous-agent du chef | Sonnet | review-44, review-46 |
 
 **Choix de Gabriel (05/12)** : concevoir avec Opus, implémenter avec un modèle moins cher
-(Sonnet), relire avec Opus ; il a déjà des problèmes de quota. À juger sur la mesure (§ 5) : une
+(Sonnet) ; il a déjà des problèmes de quota. Recommandation de la session : garder Opus pour les
+relectures de code, qui trouvent les défauts. À juger sur la mesure (§ 5) : une
 implémentation Sonnet qui demande trois tours de relecture Opus peut coûter plus qu'une
 implémentation Opus relue une fois. Si la mesure le montre, la construction repasse sur Opus.
 
@@ -339,28 +340,32 @@ backlog par projet (§ 7) change davantage le board.
 - Les relecteurs existent déjà : pas de session de plus. Sonnet pour la construction, les petites
   tâches et les relectures de doc réduit la dépense si le nombre de tours de relecture n'augmente
   pas ; le quota de la semaine était à ~80 % le 4/12.
+- Un rôle permanent (chef de projet, agent du board) coûterait une session vivante de plus par
+  projet et des messages à chaque changement d'état : non retenu.
 
 **Mesurer les tokens** (objectif de Gabriel : économie mesurable). Les transcripts que
 claude-chef-ui lit déjà portent, pour chaque réponse, le modèle et l'usage (tokens d'entrée, de
 sortie, de cache). La phase 0 en tire un relevé par session, ramené à ce qui compte :
 
-- **par fonctionnalité livrée** (élément du backlog, § 7) : somme des sessions qui y ont
-  travaillé, conception, construction et relectures comprises ;
-- **par rôle et par modèle** ;
-- **tours de relecture par PR** (relectures lancées avant la fusion).
+- **par session, rôle et modèle** (phase 0) ;
+- **tours de relecture par PR** : sessions `review-<n>` et sous-agents de relecture du chef
+  rattachés à la PR `<n>` (phase 0) ;
+- **par fonctionnalité livrée** : somme des sessions d'un élément du backlog, conception,
+  construction et relectures comprises ; arrive avec le backlog (§ 7).
 
 Une base est relevée avant tout changement, sur les transcripts des derniers jours ; chaque phase
 est comparée à elle. Les tokens bruts ne se comparent pas d'un modèle à l'autre : le relevé les
-pondère par le prix relatif des modèles, faute de mieux pour approcher le quota.
-- Un rôle permanent (chef de projet, agent du board) coûterait une session vivante de plus par
-  projet et des messages à chaque changement d'état : non retenu.
+pondère par les prix publics par modèle et par type de token (entrée, sortie, écriture et
+lecture de cache), faute de mieux pour approcher le quota ; les coefficients viennent de la page
+de prix d'Anthropic au moment de la phase 0 et sont écrits dans le code.
 
 ### 6. Phases
 
 Chaque phase est livrable seule et mesurable sur le board.
 
-0. **Mesure des tokens** (claude-chef-ui, petite). Relevé par session, rôle et modèle tiré des
-   transcripts, base des derniers jours, affiché sur la page ou par une commande. Vient avant
+0. **Mesure des tokens** (claude-chef-ui, petite). Relevé par session, rôle et modèle et tours de
+   relecture par PR, tirés des transcripts, base des derniers jours ; donné par une commande
+   (`chef-board tokens`, sortie texte et `--json`), la page viendra avec le backlog. Vient avant
    tout changement de modèle, pour avoir la base.
 
 1. **Relecteur** (petite). Essai jetable de `--append-system-prompt-file` avec `claude --bg` ;
@@ -440,6 +445,11 @@ le porte. Un élément a au plus une session à la fois.
 - **« disponible et pas encore vu »** : la colonne « À tester par Gabriel ». Elle remplace, pour
   lui, la liste « Fait » au niveau des PR : les PR restent en détail dans l'élément.
 
+**Face à l'anti-objectif « plus de points qui attendent Gabriel »** : valider un élément et le
+marquer vu sont des sollicitations nouvelles, mais elles se font sur la page, quand il veut, sans
+point du board ni message au chef ; elles remplacent les questions d'ordre qu'il pose aujourd'hui
+au chef. Le compromis est à confirmer avec le chef.
+
 **Ce que ça demande** :
 
 - la page écrit dans la base (valider, rejeter, ordonner, marquer vu) : c'est l'idée
@@ -464,17 +474,19 @@ Répondus dans la session factory-design (point `factory-design-choix`).
    déployer ce qui est fusionné sur `main` à la maison (redéploiement local de claude-chef-ui,
    `chezmoi apply` d'un fichier cible après fusion d'une PR dotfiles). **Au bureau, on passe par
    les pipelines de CI/CD : pas de déploiement manuel, sauf demande explicite.** La règle
-   `autoMode.allow` doit donc être limitée aux machines de la maison. Toujours en expérience
+   `autoMode.allow` doit donc être limitée aux machines de la maison (mécanisme laissé au
+   constructeur, par exemple une condition sur l'hôte dans le modèle chezmoi de `settings.json`). Toujours en expérience
    (§ 3).
 2. **Concepteur : A.** Pas de rôle à part ; un `worker` sur Opus, effort élevé, avec la skill de
    brainstorming ; réévalué en phase 6.
 3. **Modèle : B, et plus.** Sonnet pour l'implémentation, les petites tâches et les relectures de
-   doc ; Opus pour la conception et les relectures de code. Qualité et nombre de tours de
+   doc ; Opus pour la conception. (Opus pour les relectures de code : recommandation de la
+   session, pas un choix de Gabriel.) Qualité et nombre de tours de
    relecture réévalués sur la mesure (§ 5).
 4. **Rôle sur la carte : A.** Un champ `role` (phase 4).
 5. **Chef de projet / PO : pas maintenant**, avec le seuil de réévaluation.
 
-## Calls de la session (à vérifier par Gabriel en lisant)
+## Calls de la session (acceptés par Gabriel le 05/12)
 
 - Les 87 points et leurs catégories sont comptés sur les titres et issues des points ; un point
   peut relever de deux catégories, le compte est approché.
@@ -486,7 +498,6 @@ Répondus dans la session factory-design (point `factory-design-choix`).
 - Correspondance entre `claude agents` et la carte établie sur un seul relevé (§ 3).
 - La vision vit dans le dépôt, pas dans le board.
 - Ordre des phases : 1, 3, 2 en série ; 0, 4, 5 et la conception du backlog en parallèle.
-- Gabriel a accepté ces calls le 05/12.
 
 ## Laissé au constructeur
 
