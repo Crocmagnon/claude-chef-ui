@@ -27,7 +27,7 @@ func run(args []string, getenv func(string) string, now func() time.Time, stdin 
 	// Les messages de flag sont en anglais : on les tait et on écrit les nôtres.
 	fs.SetOutput(io.Discard)
 	db := fs.String("db", "", "")
-	usage := cli.Usage() + "\n-db <base> : chemin de la base (sinon $CHEF_BOARD_DB, sinon ${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/board.db)\n"
+	usage := cli.Usage() + "\n" + cli.TokensUsage + " : relevé des tokens des transcripts (sans la base)\n-db <base> : chemin de la base (sinon $CHEF_BOARD_DB, sinon ${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/board.db)\n"
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, _ = io.WriteString(stderr, usage)
@@ -44,6 +44,9 @@ func run(args []string, getenv func(string) string, now func() time.Time, stdin 
 }
 
 func execute(db string, args []string, getenv func(string) string, now func() time.Time, stdin io.Reader, stdout io.Writer) (err error) {
+	if len(args) > 0 && args[0] == "tokens" {
+		return runTokens(args[1:], getenv, now, stdout)
+	}
 	c, err := cli.Parse(args)
 	if err != nil {
 		return err
