@@ -1836,9 +1836,13 @@ function renderTable(head, aligns, rows) {
     aligns.forEach((a, k) => {
       const c = el(tag);
       if (a) c.style.textAlign = a;
-      // Les cellules en trop vont dans la dernière plutôt que d'être perdues (sauf les vides de fin).
-      const last = k === aligns.length - 1 && row.length > aligns.length;
-      inline(c, last ? trimEmptyTail(row.slice(k)).join(" | ") : row[k] || "");
+      // Les cellules en trop vont dans la dernière plutôt que d'être perdues (sauf les vides de fin),
+      // chacune rendue à part : un ** ouvert dans l'une ne se ferme pas dans la suivante.
+      const parts = k === aligns.length - 1 && row.length > aligns.length ? trimEmptyTail(row.slice(k)) : [row[k] || ""];
+      parts.forEach((part, j) => {
+        if (j > 0) c.append(document.createTextNode(" | "));
+        inline(c, part);
+      });
       tr.append(c);
     });
     parent.append(tr);

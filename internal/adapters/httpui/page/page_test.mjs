@@ -661,6 +661,8 @@ const tables = {
   "ligne courte : cellules vides": ["| a | b | c |\n|---|---|---|\n| 1 |", table(["a", "b", "c"], [["1", "", ""]])],
   "ligne longue : l'excédent va dans la dernière cellule": [
     "| a | b |\n|---|---|\n| 1 | 2 | 3 | 4 |", table(["a", "b"], [["1", "2 | 3 | 4"]])],
+  "ligne longue : les cellules en trop gardent chacune leur Markdown": [
+    "| a | b |\n|---|---|\n| 1 | **x | y** |", table(["a", "b"], [["1", "**x | y**"]])],
   "ligne longue : les cellules vides en trop ne laissent pas de | pendants": [
     "| a | b |\n|---|---|\n| 1 | 2 | | |", table(["a", "b"], [["1", "2"]])],
   "séparation au mauvais nombre de cellules": [
@@ -682,18 +684,19 @@ for (const [name, [input, want]] of Object.entries(tables)) {
 
 // Plafonds des tableaux (tableAt, renderMarkdown) : sans eux, 18 Kio de « | » donnaient des
 // millions de cellules vides.
-const MAX_COLS = page([ok("[]")]).get("MAX_TABLE_COLS");
-const MAX_CELLS = page([ok("[]")]).get("MAX_TABLE_CELLS");
+// Lus dans chaque test : une page sans ces constantes fait échouer ces tests seuls, pas tout le fichier.
+const maxCols = () => page([ok("[]")]).get("MAX_TABLE_COLS");
+const maxCells = () => page([ok("[]")]).get("MAX_TABLE_CELLS");
 const countTags = (out, tag) => (out.match(new RegExp("<" + tag + "[ >]", "g")) || []).length;
 
 test("tableau : plus de colonnes que le plafond reste du texte", () => {
-  const n = MAX_COLS + 1;
+  const n = maxCols() + 1;
   const input = "|" + " a |".repeat(n) + "\n|" + "---|".repeat(n) + "\n" + "|\n".repeat(3);
   const out = md(input);
   assert.equal(countTags(out, "table"), 0);
   assert.match(out, /^<p>\| a \|/);
   // Au plafond exact, c'est encore un tableau.
-  assert.equal(countTags(md("|" + " a |".repeat(MAX_COLS) + "\n|" + "---|".repeat(MAX_COLS) + "\n| 1 |"), "table"), 1);
+  assert.equal(countTags(md("|" + " a |".repeat(maxCols()) + "\n|" + "---|".repeat(maxCols()) + "\n| 1 |"), "table"), 1);
 });
 
 test("tableau : les lignes au-delà du plafond de cellules restent du texte, rien n'est perdu", () => {
@@ -702,8 +705,8 @@ test("tableau : les lignes au-delà du plafond de cellules restent du texte, rie
   const input = "|" + " h |".repeat(cols) + "\n|" + "---|".repeat(cols) + "\n" + Array.from({ length: rows }, (_, k) => "| r" + k + " |").join("\n");
   const out = md(input);
   const cellsShown = countTags(out, "th") + countTags(out, "td");
-  assert.ok(cellsShown <= MAX_CELLS, cellsShown + " cellules");
-  const kept = Math.floor(MAX_CELLS / cols) - 1;
+  assert.ok(cellsShown <= maxCells(), cellsShown + " cellules");
+  const kept = Math.floor(maxCells() / cols) - 1;
   assert.equal(countTags(out, "tr"), kept + 1);
   // La suite est un paragraphe : la première ligne non affichée en tableau y est, la dernière aussi.
   assert.match(out, new RegExp("</table></div><p>\\| r" + kept + " \\|"));
@@ -713,18 +716,18 @@ test("tableau : les lignes au-delà du plafond de cellules restent du texte, rie
 test("tableau : le plafond de cellules vaut pour tout le message, pas pour chaque tableau", () => {
   // Chaque bloc ferme un tableau au plafond de lignes ; sans budget par message, le bloc suivant en
   // ouvrirait un nouveau.
-  const block = "|" + " a |".repeat(MAX_COLS) + "\n|" + "-|".repeat(MAX_COLS) + "\n" + "|\n".repeat(80);
+  const block = "|" + " a |".repeat(maxCols()) + "\n|" + "-|".repeat(maxCols()) + "\n" + "|\n".repeat(80);
   const out = md(block.repeat(20));
-  assert.ok(countTags(out, "td") + countTags(out, "th") <= MAX_CELLS, countTags(out, "td") + " cellules");
+  assert.ok(countTags(out, "td") + countTags(out, "th") <= maxCells(), countTags(out, "td") + " cellules");
   // Rien n'est perdu : chaque « a » des 20 en-têtes est là, en cellule ou en texte.
-  assert.equal(out.replace(/<[^>]+>/g, " ").match(/\ba\b/g).length, 20 * MAX_COLS);
+  assert.equal(out.replace(/<[^>]+>/g, " ").match(/\ba\b/g).length, 20 * maxCols());
 });
 
 test("tableau : 18 Kio de | ne donnent pas des millions de cellules", () => {
   const n = 3000;
   const input = "|".repeat(n) + "\n" + "|-".repeat(n - 1) + "|\n" + "|\n".repeat(3000);
   const out = md(input);
-  assert.ok(countTags(out, "td") + countTags(out, "th") <= MAX_CELLS);
+  assert.ok(countTags(out, "td") + countTags(out, "th") <= maxCells());
 });
 
 test("tableau : le conteneur défile horizontalement", () => {
