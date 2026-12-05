@@ -45,6 +45,7 @@ type sessionLineJSON struct {
 	Label     string `json:"label,omitempty"`
 	Role      string `json:"role,omitempty"`
 	Now       string `json:"now,omitempty"`
+	Item      string `json:"item,omitempty"`
 	UpdatedAt string `json:"updatedAt,omitempty"`
 }
 
@@ -92,15 +93,39 @@ type ruleJSON struct {
 	UpdatedAt string `json:"updatedAt,omitempty"`
 }
 
-// projectJSON porte toujours ses étapes, dans l'ordre du rang, [] sans étape.
+// projectJSON porte toujours ses étapes, dans l'ordre du rang, [] sans étape, et son avancement
+// calculé par le domaine (étapes tant qu'il y en a, cartes ensuite).
 type projectJSON struct {
-	ID        string     `json:"id"`
-	Title     string     `json:"title,omitempty"`
-	Repo      string     `json:"repo,omitempty"`
-	Phase     string     `json:"phase,omitempty"`
-	Steps     []stepJSON `json:"steps"`
-	Next      string     `json:"next,omitempty"`
-	UpdatedAt string     `json:"updatedAt,omitempty"`
+	ID        string       `json:"id"`
+	Title     string       `json:"title,omitempty"`
+	Repo      string       `json:"repo,omitempty"`
+	Phase     string       `json:"phase,omitempty"`
+	Steps     []stepJSON   `json:"steps"`
+	Progress  progressJSON `json:"progress"`
+	Next      string       `json:"next,omitempty"`
+	UpdatedAt string       `json:"updatedAt,omitempty"`
+}
+
+type progressJSON struct {
+	Done  int `json:"done"`
+	Total int `json:"total"`
+}
+
+// itemJSON : une carte du backlog. Les cartes écartées ne sont pas envoyées.
+type itemJSON struct {
+	ID         string   `json:"id"`
+	Project    string   `json:"project"`
+	Title      string   `json:"title"`
+	Text       string   `json:"text,omitempty"`
+	State      string   `json:"state"`
+	Rank       int      `json:"rank"`
+	Assignee   string   `json:"assignee,omitempty"`
+	AssigneeID string   `json:"assigneeId,omitempty"`
+	PRs        []string `json:"prs"`
+	Note       string   `json:"note,omitempty"`
+	CreatedAt  string   `json:"createdAt,omitempty"`
+	StateAt    string   `json:"stateAt,omitempty"`
+	UpdatedAt  string   `json:"updatedAt,omitempty"`
 }
 
 type stepJSON struct {
@@ -137,6 +162,7 @@ type boardJSON struct {
 	Done      []doneJSON        `json:"done"`
 	Rules     []ruleJSON        `json:"rules"`
 	Projects  []projectJSON     `json:"projects"`
+	Items     []itemJSON        `json:"items"`
 	// Frictions : de la plus récente à la plus ancienne, l'ordre de la lecture.
 	Frictions []frictionJSON `json:"frictions"`
 	Chef      chefJSON       `json:"chef"`
@@ -161,6 +187,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		Done:      make([]doneJSON, 0, len(s.Done)),
 		Rules:     make([]ruleJSON, 0, len(s.Rules)),
 		Projects:  make([]projectJSON, 0, len(s.Projects)),
+		Items:     make([]itemJSON, 0, len(s.Items)),
 		Frictions: make([]frictionJSON, 0, len(s.Frictions)),
 		Chef: chefJSON{
 			Word: s.Chef.Word, WordAt: stamp(s.Chef.WordAt), CheckedAt: stamp(s.Chef.CheckedAt),
@@ -183,7 +210,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 	for _, x := range s.Sessions {
 		out.Sessions = append(out.Sessions, sessionLineJSON{
 			Name: string(x.Name), SessionID: string(x.SessionID), Repo: x.Repo, Worktree: x.Worktree,
-			PR: x.PR, State: string(x.State), Label: x.Label, Role: string(x.Role), Now: x.Now, UpdatedAt: stamp(x.UpdatedAt),
+			PR: x.PR, State: string(x.State), Label: x.Label, Role: string(x.Role), Now: x.Now, Item: string(x.Item), UpdatedAt: stamp(x.UpdatedAt),
 		})
 	}
 	for _, r := range s.Resources {
@@ -218,9 +245,25 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		for _, st := range p.Steps {
 			steps = append(steps, stepJSON{ID: string(st.ID), Title: string(st.Title), Done: st.Done})
 		}
+		done, total := s.Progress(p)
 		out.Projects = append(out.Projects, projectJSON{
 			ID: string(p.ID), Title: string(p.Title), Repo: p.Repo, Phase: string(p.Phase), Steps: steps,
-			Next: string(p.Next), UpdatedAt: stamp(p.UpdatedAt),
+			Progress: progressJSON{Done: done, Total: total}, Next: string(p.Next), UpdatedAt: stamp(p.UpdatedAt),
+		})
+	}
+	for _, it := range s.Items {
+		if it.State == board.ItemDropped {
+			continue
+		}
+		prs := it.PRs
+		if prs == nil {
+			prs = []string{}
+		}
+		out.Items = append(out.Items, itemJSON{
+			ID: string(it.ID), Project: string(it.Project), Title: string(it.Title), Text: it.Text,
+			State: string(it.State), Rank: it.Rank, Assignee: it.Assignee, AssigneeID: string(it.AssigneeID),
+			PRs: prs, Note: string(it.Note), CreatedAt: stamp(it.CreatedAt), StateAt: stamp(it.StateAt),
+			UpdatedAt: stamp(it.UpdatedAt),
 		})
 	}
 	for _, f := range s.Frictions {
