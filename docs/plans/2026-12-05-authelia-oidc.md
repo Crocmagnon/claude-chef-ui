@@ -23,7 +23,8 @@ relecture de cette PR) :
   par sa propre vue web). Les trois conditions du local restent strictes.
 - **Deux facteurs** : la politique `admins_seulement` est en `two_factor` (Gabriel, 05/12, avec le
   chef). Une passkey seule ne compte que pour un facteur (doc webauthn d'Authelia) : Authelia
-  demande aussi le mot de passe.
+  demande aussi le mot de passe. `experimental_enable_passkey_uv_two_factors` reste désactivé
+  (expérimental, non supporté) : mot de passe plus second facteur.
 
 Ce travail arrive **par-dessus le serveur sans Caddy** (PR #86, tâche 2.12 du plan de la phase 2) :
 TLS autosigné, basic auth (`CLAUDE_CHEF_UI_HASH`), journal d'accès et `guard` restent. La basic auth
