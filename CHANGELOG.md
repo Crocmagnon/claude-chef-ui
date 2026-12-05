@@ -17,7 +17,8 @@
   carte. Une base existante migre à la première ouverture par ce binaire (version 5) : les lignes
   gardent un rôle vide.
 - `chef-board done add` et `friction add` refusent une `--at` dans le futur (par exemple une heure de
-  Paris écrite avec un `Z`) ; une date sans heure d'aujourd'hui vaut maintenant au lieu de midi.
+  Paris écrite avec un `Z`) ; une date sans heure d'aujourd'hui vaut midi à Paris, ou maintenant
+  avant midi.
 - Les rappels du chef s'alignent sur la carte de son mot (texte et bord droit), et leur intitulé
   « Rappels du chef » est un vrai titre pour les lecteurs d'écran.
 - En thème sombre, la piste des jauges de quota est plus claire : les repères de jour de la jauge

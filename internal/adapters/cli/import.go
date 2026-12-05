@@ -254,8 +254,8 @@ func parseAt(s string, now time.Time) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	if _, rfc := time.Parse(time.RFC3339Nano, s); rfc != nil && t.After(now) &&
-		t.In(paris()).Format(time.DateOnly) == now.In(paris()).Format(time.DateOnly) {
+	_, dateOnly := time.ParseInLocation(time.DateOnly, s, paris())
+	if dateOnly == nil && t.After(now) && t.In(paris()).Format(time.DateOnly) == now.In(paris()).Format(time.DateOnly) {
 		return now, nil
 	}
 	return t, nil

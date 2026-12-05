@@ -20,7 +20,7 @@ var (
 	ErrClosed       = errors.New("point déjà fermé")
 	ErrNotEmpty     = errors.New("la base n'est pas vide : l'import ne se fait que sur une base neuve")
 	ErrSchemaTooNew = errors.New("base plus récente que ce binaire")
-	ErrFuture       = errors.New("date dans le futur : les heures sont en UTC (`date -u`), pas en heure de Paris suffixée Z")
+	ErrFuture       = errors.New("date dans le futur : vérifie l'heure avec `date -u` (UTC, pas l'heure de Paris suffixée Z)")
 
 	ErrFrictionsNotEmpty = errors.New("des frictions sont déjà dans la base : l'import ne se fait qu'une fois")
 )

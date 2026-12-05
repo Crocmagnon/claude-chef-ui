@@ -138,7 +138,8 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 	case "done add":
 		d := board.DoneItem{ID: id, Title: board.Title(c.Values["title"]), Text: c.Values["text"]}
 		if s := v("at"); s != nil {
-			// Une date sans heure vaut midi à Paris : le fait reste dans ce jour-là.
+			// Une date sans heure vaut midi à Paris (maintenant, si c'est aujourd'hui avant midi) : le fait
+			// reste dans ce jour-là.
 			if d.At, err = parseAt(*s, svc.Now()); err != nil {
 				return fmt.Errorf("--at : %w", err)
 			}
