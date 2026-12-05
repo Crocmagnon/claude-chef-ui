@@ -151,7 +151,7 @@ func LoadSigningKey(dir string) ([]byte, error) {
 	return got, nil
 }
 
-// createKeyFile écrit key dans un fichier temporaire puis le lie à path : le fichier n'apparaît
+// createKeyFile écrit key dans un fichier temporaire synchronisé puis le lie à path : le fichier n'apparaît
 // qu'entier, et jamais par-dessus un autre (fs.ErrExist). Un arrêt en cours d'écriture ne laisse
 // pas de clé vide qui bloquerait le démarrage suivant.
 func createKeyFile(path string, key []byte) error {
@@ -164,10 +164,30 @@ func createKeyFile(path string, key []byte) error {
 		_ = tmp.Close()
 		return err
 	}
+	// Sans sync, une coupure de courant peut laisser un lien vers un fichier de 0 octet.
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Link(tmp.Name(), path)
+	if err := os.Link(tmp.Name(), path); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(path))
+}
+
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	if err := d.Sync(); err != nil {
+		_ = d.Close()
+		return err
+	}
+	return d.Close()
 }
 
 // invalidLog journalise les sessions refusées : une ligne en Info quand la raison change pour une

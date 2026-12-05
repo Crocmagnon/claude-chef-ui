@@ -807,5 +807,3 @@ func TestInvalidHostPortIs400WithoutCookie(t *testing.T) {
 		}
 	}
 }
-
-// validHostPort refuse déjà ces hôtes en mode session ; isLocal les refuse aussi seule.
