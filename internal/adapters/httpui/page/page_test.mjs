@@ -2369,6 +2369,8 @@ test("connexion : après l'erreur anti-boucle, une requête réussie la masque e
   // Une nouvelle expiration est de nouveau traitée : le marqueur est encore récent, donc l'erreur revient.
   await p.refresh();
   assert.equal(p.byId["login-error"].hidden, false);
+});
+
 // Gestes de Gabriel sur les cartes (tâche 3).
 const cardOf = (p, id) => descendants(p.byId["backlog-body"], "kcard").find((c) => texts(descendants(c, "k-title"))[0] === "Carte " + id);
 const actsOf = (card) => texts(descendants(card, "k-act"));
@@ -2417,7 +2419,7 @@ test("backlog : un geste refusé s'affiche sur la carte, qui reste où elle est 
 test("backlog : Renvoyer demande ce qui ne va pas ; sans note, rien ne part", async () => {
   const p = backlogPage([item("t", "trial")]);
   await click(p, button(cardOf(p, "t"), "Renvoyer"));
-  const note = () => descendants(cardOf(p, "t"), "k-note")[0];
+  const note = () => descendants(cardOf(p, "t"), "k-note-input")[0];
   assert.ok(note(), "champ de note absent");
   assert.deepEqual(actsOf(cardOf(p, "t")), ["Renvoyer", "Annuler"]);
   await click(p, button(cardOf(p, "t"), "Renvoyer"));
@@ -2438,7 +2440,7 @@ test("backlog : Écarter prend une note facultative ; Annuler referme sans rien 
   await click(p, button(cardOf(p, "v"), "Écarter"));
   await click(p, button(cardOf(p, "v"), "Écarter"));
   await click(p, button(cardOf(p, "w"), "Écarter"));
-  const note = descendants(cardOf(p, "w"), "k-note")[0];
+  const note = descendants(cardOf(p, "w"), "k-note-input")[0];
   note.value = "doublon";
   note.listeners.input();
   await click(p, button(cardOf(p, "w"), "Écarter"));
@@ -2460,17 +2462,17 @@ test("backlog : ↑ et ↓ envoient la position voulue dans la colonne du projet
 test("backlog : une note en cours de saisie survit à un nouveau tableau", async () => {
   const p = backlogPage([item("t", "trial"), item("v", "validate")]);
   await click(p, button(cardOf(p, "t"), "Renvoyer"));
-  const note = descendants(cardOf(p, "t"), "k-note")[0];
+  const note = descendants(cardOf(p, "t"), "k-note-input")[0];
   note.value = "presque";
   note.listeners.input();
   // Le même tableau ne reconstruit pas la carte : le champ, et son focus, restent.
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "kobo", title: "Liseuse" }], items: [item("t", "trial"), item("v", "validate")], readAt: "2026-12-05T12:09:00Z" }) });
   p.get("renderBoard")(NOW5);
-  assert.equal(descendants(cardOf(p, "t"), "k-note")[0], note);
+  assert.equal(descendants(cardOf(p, "t"), "k-note-input")[0], note);
   // Un tableau qui change reconstruit la carte, avec le brouillon.
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("t", "trial"), item("v", "ready")], readAt: "2026-12-05T12:10:00Z" }) });
   p.get("renderBoard")(NOW5);
-  const again = descendants(cardOf(p, "t"), "k-note")[0];
+  const again = descendants(cardOf(p, "t"), "k-note-input")[0];
   assert.notEqual(again, note);
   assert.equal(again.value, "presque");
 });

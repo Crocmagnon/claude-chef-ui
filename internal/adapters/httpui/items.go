@@ -68,6 +68,9 @@ func (s *server) itemAdd(w http.ResponseWriter, r *http.Request) {
 			err = s.items.AddItem(ctx, board.Gabriel, board.Item{
 				ID: id, Project: board.ID(body.Project), Title: board.Title(body.Title), Text: body.Text,
 			})
+			if err == nil {
+				slog.Info("idée créée depuis la page", "carte", string(id))
+			}
 			if !errors.Is(err, board.ErrExists) {
 				return err
 			}

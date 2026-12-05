@@ -570,6 +570,36 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 }
 .k-title { font-weight: 600; overflow-wrap: anywhere; }
 .k-steps { display: flex; gap: 3px; align-items: center; }
+.k-acts, .k-idea { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.k-idea { margin: 8px 0 0; }
+.k-act {
+  min-height: 2.25rem;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--glass-card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.k-act:hover:not(:disabled) { border-color: var(--run); }
+.k-act:disabled { opacity: .55; cursor: default; }
+.k-note-input, .k-idea input, .k-idea select {
+  flex: 1 1 10rem;
+  min-width: 0;
+  min-height: 2.25rem;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--glass);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+}
+.k-error { font-size: 12.5px; color: var(--err); overflow-wrap: anywhere; }
 .k-step { width: 18px; height: 5px; border-radius: 3px; background: var(--track); }
 .k-step.past { background: color-mix(in srgb, var(--run) 60%, transparent); }
 .k-step.on { background: var(--run); }
@@ -1767,6 +1797,155 @@ const mineOf = (items) => ({
 let backlogProject = "";
 const kanbanOpen = new Map();
 
+// Gestes de Gabriel en cours, refusés, et notes en cours de saisie, par carte ; l'idée en cours de
+// saisie. Gardés d'un rendu au suivant : un nouveau tableau ne les efface pas.
+const gestures = { pending: new Set(), errors: new Map(), forms: new Map() };
+const idea = { project: "", title: "" };
+const IDEA = "idea";
+// Position de chaque carte « Prêt » dans la colonne de son projet, pour ↑ et ↓.
+let readyRank = new Map();
+// Clé du dernier kanban construit : un rendu qui ne la change pas garde les nœuds, donc le champ
+// en cours de saisie et son focus.
+let backlogKey = "";
+
+// postJSON écrit un geste, avec la clé de page et la redirection de connexion d'api().
+async function postJSON(url, body) {
+  const key = pageKey();
+  const headers = { "Content-Type": "application/json" };
+  if (key) headers["X-Chef-Key"] = key;
+  const r = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+  const login = r.status === 401 && r.headers && r.headers.get("X-Chef-Login");
+  if (login) loginRequired(login, key);
+  return r;
+}
+
+// gesture envoie un geste au nom de id (une carte, ou l'idée) ; refusé, son message reste affiché
+// jusqu'au geste suivant. La carte reste où le serveur la dit : le flux du tableau la déplace.
+async function gesture(id, url, body, onOk) {
+  gestures.pending.add(id);
+  gestures.errors.delete(id);
+  renderBacklog();
+  let error = "";
+  try {
+    const r = await postJSON(url, body);
+    if (!r.ok) error = (await r.json().then((j) => j.error, () => "")) || "Refusé (" + r.status + ")";
+  } catch (err) {
+    error = "Échec réseau : " + err.message;
+  }
+  gestures.pending.delete(id);
+  if (error) gestures.errors.set(id, error);
+  else if (onOk) onOk();
+  renderBacklog();
+}
+
+const itemURL = (id, what) => "/api/board/items/" + encodeURIComponent(id) + "/" + what;
+
+function actButton(box, label, busy, onClick, aria) {
+  const b = el("button", "k-act", label);
+  b.type = "button";
+  b.disabled = busy;
+  if (aria) b.setAttribute("aria-label", aria);
+  b.addEventListener("click", onClick);
+  box.append(b);
+}
+
+// Les boutons d'une carte : Valider et Écarter à valider, ↑ et ↓ prête, Vu et Renvoyer à tester.
+// Écarter (note facultative) et Renvoyer (note obligatoire) ouvrent d'abord un champ.
+function cardActions(it) {
+  const box = el("div", "k-acts");
+  const busy = gestures.pending.has(it.id);
+  const btn = (label, fn, aria) => actButton(box, label, busy, fn, aria);
+  const move = (to, note) => gesture(it.id, itemURL(it.id, "move"), note ? { to, note } : { to }, () => gestures.forms.delete(it.id));
+  const form = gestures.forms.get(it.id);
+  if (form) {
+    const send = form.kind === "send";
+    const input = el("input", "k-note-input");
+    input.type = "text";
+    input.value = form.text;
+    input.setAttribute("aria-label", send ? "Ce qui ne va pas" : "Pourquoi l'écarter (facultatif)");
+    input.setAttribute("placeholder", send ? "Ce qui ne va pas" : "Pourquoi (facultatif)");
+    const submit = () => {
+      const note = form.text.trim();
+      if (send && !note) {
+        gestures.errors.set(it.id, "Dis ce qui ne va pas.");
+        renderBacklog();
+        return;
+      }
+      move(send ? "build" : "dropped", note);
+    };
+    input.addEventListener("input", () => { form.text = input.value; });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+    box.append(input);
+    btn(send ? "Renvoyer" : "Écarter", submit);
+    btn("Annuler", () => {
+      gestures.forms.delete(it.id);
+      gestures.errors.delete(it.id);
+      renderBacklog();
+    });
+    return box;
+  }
+  const openForm = (kind) => () => {
+    gestures.forms.set(it.id, { kind, text: "" });
+    gestures.errors.delete(it.id);
+    renderBacklog();
+  };
+  const rank = (pos) => () => gesture(it.id, itemURL(it.id, "rank"), { rank: pos });
+  if (it.state === "validate") {
+    btn("Valider", () => move("ready"));
+    btn("Écarter", openForm("drop"));
+  } else if (it.state === "ready") {
+    const r = readyRank.get(it.id);
+    if (r && r.pos > 1) btn("↑", rank(r.pos - 1), "Monter " + it.title);
+    if (r && !r.last) btn("↓", rank(r.pos + 1), "Descendre " + it.title);
+  } else if (it.state === "trial") {
+    btn("Vu", () => move("done"));
+    btn("Renvoyer", openForm("send"));
+  }
+  return box.children.length ? box : null;
+}
+
+// Nouvelle idée : une carte à valider dans le projet affiché, ou celui choisi ici sous « Tous ».
+function ideaForm() {
+  const box = el("div", "k-idea");
+  const projects = board.projects.map((p) => [p.id, p.title || p.id]);
+  if (!projects.some(([id]) => id === idea.project)) idea.project = projects.length ? projects[0][0] : "";
+  const project = () => backlogProject || idea.project;
+  const title = el("input", "k-idea-title");
+  title.type = "text";
+  title.value = idea.title;
+  title.setAttribute("aria-label", "Nouvelle idée");
+  title.setAttribute("placeholder", "Nouvelle idée");
+  const add = () => {
+    const t = idea.title.trim();
+    if (!t || !project()) return;
+    gesture(IDEA, "/api/board/items", { project: project(), title: t }, () => { idea.title = ""; });
+  };
+  title.addEventListener("input", () => { idea.title = title.value; });
+  title.addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+  box.append(title);
+  if (!backlogProject) {
+    const sel = el("select", "k-idea-project");
+    sel.setAttribute("aria-label", "Projet de l'idée");
+    sel.append(...projects.map(([id, text]) => {
+      const o = el("option", "", text);
+      o.setAttribute("value", id);
+      return o;
+    }));
+    sel.value = idea.project;
+    sel.addEventListener("change", () => { idea.project = sel.value; });
+    box.append(sel);
+  }
+  actButton(box, "Ajouter", gestures.pending.has(IDEA), add);
+  if (gestures.errors.has(IDEA)) box.append(errorLine(gestures.errors.get(IDEA)));
+  return box;
+}
+
+function errorLine(msg) {
+  const e = el("div", "k-error", msg);
+  e.setAttribute("role", "alert");
+  return e;
+}
+
 // Session de l'assigné : sa ligne (ou sa session) porte l'id court copié à l'assignation, le nom
 // ne sert pas (une passation le réutilise).
 function assigneeCard(it) {
@@ -1829,6 +2008,9 @@ function itemCard(it) {
     d.append(el("summary", "", "Détail"), linkified("div", "k-text", it.text));
     li.append(d);
   }
+  const acts = cardActions(it);
+  if (acts) li.append(acts);
+  if (gestures.errors.has(it.id)) li.append(errorLine(gestures.errors.get(it.id)));
   return li;
 }
 
@@ -1839,6 +2021,7 @@ function kanbanColumn(state, label, list, grouped) {
   const head = el("summary", "", label);
   head.append(el("span", "grp-count", String(list.length)));
   col.append(head);
+  if (state === "validate" && board.projects.length) col.append(ideaForm());
   const ul = el("ul", "klist");
   if (!list.length) ul.append(el("li", "empty-note", "Rien."));
   else if (!grouped) ul.append(...list.map(itemCard));
@@ -1887,6 +2070,18 @@ function renderBacklog() {
     fig("you", m.trial, "à tester", "à tester"),
     fig("run", inProgress, "en cours", "en cours"),
   );
+  readyRank = new Map();
+  for (const id of new Set(items.map((it) => it.project))) {
+    const ready = items.filter((it) => it.project === id && it.state === "ready").sort(byRank);
+    ready.forEach((it, i) => readyRank.set(it.id, { pos: i + 1, last: i === ready.length - 1 }));
+  }
+  const key = JSON.stringify([
+    items, backlogProject, board.projects, narrow(),
+    items.map((it) => { const w = assigneeCard(it); return w && [w.role, w.state, w.now, w.nowAt]; }),
+    [...gestures.pending], [...gestures.errors], [...gestures.forms].map(([id, f]) => [id, f.kind]),
+  ]);
+  if (key === backlogKey) return;
+  backlogKey = key;
   const body = el("div", "kanban");
   const order = {
     done: (a, b) => cmp(timeOr(b.stateAt, 0), timeOr(a.stateAt, 0)),
