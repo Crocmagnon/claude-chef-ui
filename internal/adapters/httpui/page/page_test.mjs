@@ -866,6 +866,14 @@ test("carte : une ligne avec un id de session n'est pas rattachée par nom", () 
   assert.equal(join([fresh], [{ name: "w", state: "you" }], {}).live[0].line.name, "w");
 });
 
+test("carte : une session à l'état stopped ou failed est rangée parmi les terminées, même avec un status", () => {
+  const join = fns().get("joinSessions");
+  for (const state of ["stopped", "failed"]) {
+    const j = join([agent({ state, status: "idle", live: true, name: "w" })], [], {});
+    assert.deepEqual([j.live.length, j.ended.length, j.ended[0].state.key], [0, 1, "stopped"], state);
+  }
+});
+
 test("carte : une session interactive (sans id court) est rattachée à sa ligne, une seule carte", () => {
   const join = fns().get("joinSessions");
   const inter = agent({ ...READINGS.busy, name: "w", shortId: "" });
@@ -907,7 +915,7 @@ test("carte : le rôle et « sa ligne dit » sont affichés", () => {
     [{ name: "w", sessionId: "abcd1234", role: "reviewer", state: "you" }], {}).live[0];
   const text = p.get("sessionCard")(c).textContent;
   assert.match(text, /reviewer/);
-  assert.match(text, /sa ligne dit « t'attend »/);
+  assert.match(text, /sa ligne dit «\u00a0t.attend\u00a0»/);
 });
 
 test("état : sans ligne, waiting, busy et idle sont traduits", () => {

@@ -1041,7 +1041,7 @@ function joinSessions(agents, lines, chef, viewKnown = true) {
       if (!c.now && chef && chef.word) Object.assign(c, { now: chef.word, nowAt: chef.wordAt || "" });
       out.chef = c;
     } else {
-      (a.live && c.state.key !== "done" ? out.live : out.ended).push(c);
+      (a.live && c.state.key !== "done" && c.state.key !== "stopped" ? out.live : out.ended).push(c);
     }
   }
   for (const l of orphans) {
@@ -1101,7 +1101,7 @@ function sessionCard(c) {
   if (c.now && c.nowAt) parts.push(ageSpan(c.nowAt));
   if (c.pr) parts.push(el("span", "pr", prLabel(c.pr)));
   if (c.session && c.session.waitingFor) parts.push(el("span", "waiting-for", c.session.waitingFor));
-  if (c.lineSays) parts.push(el("span", "line-says", "sa ligne dit « " + STATES[c.lineSays] + " »"));
+  if (c.lineSays) parts.push(el("span", "line-says", "sa ligne dit «\u00a0" + STATES[c.lineSays] + "\u00a0»"));
   if (c.offView) parts.push(el("span", "off", "hors de la vue agents"));
   if (parts.length) {
     const now = el("span", "now");
