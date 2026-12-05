@@ -121,3 +121,26 @@ func TestSummarizeBashMasksCredentials(t *testing.T) {
 		t.Errorf("jeton visible ou détail non coupé : …%q", got.Detail[len(got.Detail)-30:])
 	}
 }
+
+func TestSummarizeMasksCredentialsInEveryTool(t *testing.T) {
+	tests := []struct{ name, input string }{
+		{"WebFetch", `{"url":"https://bob:S3cr3tPass@host/x","prompt":"envoie Authorization: Bearer S3cr3tS3cr3t"}`},
+		{"Write", `{"file_path":"/a.sh","content":"curl -H 'Authorization: Basic S3cr3tS3cr3t' x"}`},
+		{"Edit", `{"file_path":"/a.sh","old_string":"x","new_string":"export API_TOKEN=S3cr3tS3cr3t"}`},
+		{"mcp__demo__get", `{"headers":{"Authorization":"Bearer S3cr3tS3cr3t"}}`},
+		{"Agent", `{"description":"Authorization: Bearer S3cr3tS3cr3t","prompt":"x"}`},
+		{"Skill", `{"skill":"s","args":"password=S3cr3tS3cr3t"}`},
+	}
+	for _, tt := range tests {
+		got := summarize(tt.name, json.RawMessage(tt.input))
+		if strings.Contains(got.Detail+got.Summary, "S3cr3t") {
+			t.Errorf("%s : secret visible, détail %q, résumé %q", tt.name, got.Detail, got.Summary)
+		}
+	}
+
+	// Masqué avant la coupe, comme pour Bash.
+	in, _ := json.Marshal(map[string]string{"content": strings.Repeat("x ", 1000) + "Authorization: Bearer " + strings.Repeat("S3cr3t", 7)})
+	if got := summarize("Write", in); strings.Contains(got.Detail, "S3cr3t") {
+		t.Errorf("secret visible dans un détail Write")
+	}
+}

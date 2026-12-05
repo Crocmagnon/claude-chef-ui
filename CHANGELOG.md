@@ -2,8 +2,11 @@
 
 ## Unreleased
 
-- Le détail et le résumé d'un appel Bash d'un transcript masquent la valeur d'un en-tête
-  `Authorization` et tout jeton après `Bearer` (`***`).
+- Le détail et le résumé de tous les appels d'outils d'un transcript (Bash, WebFetch, Write, outils
+  MCP, etc.) masquent les identifiants : en-tête `Authorization`, jetons `Bearer`, `clé=valeur`
+  (password, secret, token, key), `-u user:pass`, identifiants dans une URL, `--password`, préfixes
+  connus (`ghp_`, `sk-`, AWS, Vault…) et longues suites hex ou base64 (`[masqué]`). Le masquage
+  vient de `Crocmagnon/memo` (`redact.go`).
 - Tableaux Markdown des messages : un tableau de plus de 64 colonnes, ou les tableaux d'un message
   au-delà de 5 000 cellules en tout, s'affichent en texte au lieu de bloquer la page (quelques Kio
   de « | » donnaient des millions de cellules) ; les cellules en trop d'une ligne vont dans sa

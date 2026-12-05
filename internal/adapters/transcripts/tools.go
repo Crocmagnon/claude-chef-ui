@@ -16,6 +16,7 @@ const (
 	detailMax   = 4096 // octets
 	cutMark     = "…"
 	detailMark  = "… (tronqué)"
+	redactMax   = 16 * detailMax // octets masqués avant la coupe : une entrée géante ne coûte pas plus
 )
 
 // field est un argument d'outil ; l'ordre de l'entrée JSON est gardé.
@@ -45,16 +46,16 @@ func summarize(name string, input json.RawMessage) sessions.ToolCall {
 		return head + sep + v + end
 	}
 
-	call := sessions.ToolCall{Name: name, Detail: indented(input)}
+	call := sessions.ToolCall{Name: name, Detail: maskedDetail(indented(input))}
 	var summary string
 	switch name {
 	case "Bash":
-		command := redact(str("command"))
+		command := str("command")
 		summary = firstLine(str("description"))
 		if summary == "" {
 			summary = command
 		}
-		call.Detail = cutBytes(command, detailMax, detailMark)
+		call.Detail = maskedDetail(command)
 	case "Read", "Write", "Edit", "NotebookEdit":
 		summary = str("file_path")
 		if summary == "" {
@@ -83,7 +84,7 @@ func summarize(name string, input json.RawMessage) sessions.ToolCall {
 			}
 		}
 	}
-	call.Summary = cutRunes(firstLine(summary), summaryMax)
+	call.Summary = cutRunes(firstLine(redact(cutBytes(summary, redactMax, ""))), summaryMax)
 	return call
 }
 
@@ -134,12 +135,19 @@ func scalarArgs(fields []field) string {
 	return strings.Join(parts, " ")
 }
 
+// maskedDetail masque les identifiants avant de couper à detailMax : un jeton à cheval sur la
+// coupe ne reste pas à moitié visible.
+func maskedDetail(s string) string {
+	return cutBytes(redact(cutBytes(s, redactMax, "")), detailMax, detailMark)
+}
+
+// indented rend l'entrée en JSON indenté, entière : la coupe vient après le masquage.
 func indented(input json.RawMessage) string {
 	var b bytes.Buffer
 	if len(input) == 0 || json.Indent(&b, input, "", "  ") != nil {
-		return cutBytes(string(input), detailMax, detailMark)
+		return string(input)
 	}
-	return cutBytes(b.String(), detailMax, detailMark)
+	return b.String()
 }
 
 // firstLine rend la première ligne non vide de s ; une fin de ligne est \r, \n, U+0085, U+2028
