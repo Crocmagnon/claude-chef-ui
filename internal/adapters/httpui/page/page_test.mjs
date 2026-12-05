@@ -3402,10 +3402,21 @@ test("rail : les sessions qui t'attendent ou bloquées passent en tête, après 
   assert.deepEqual(p.byId.rail.children.map((d) => d.textContent), ["chef", "y1", "b1", "y2", "w1", "w2"]);
 });
 
-test("rail : le bouton Réduire/Déplier reste collé en bas quand le rail défile", () => {
-  const wide = html.match(/@media \(min-width: 721px\) \{([\s\S]*?)\n\}\n/)[1];
-  const rule = wide.match(/\n  #rail-toggle \{([^}]*)\}/);
-  assert.ok(rule, "règle du bouton introuvable");
+// Le faux DOM n'a pas de mise en page : la structure et le CSS qui poussent le pied en bas sont
+// vérifiés dans le source. Quand les quotas et le bouton avaient chacun une marge auto, ils se
+// partageaient l'espace libre et les quotas flottaient au milieu de la colonne (mesuré dans un
+// vrai navigateur avec 3 sessions : 65 px entre les quotas et « Réduire », 8 px après).
+test("colonne : quotas et bouton Réduire/Déplier forment un pied collé en bas, seul à pousser", () => {
+  const foot = html.match(/<div id="side-foot">([\s\S]*?)<\/aside>/);
+  assert.ok(foot, "pied de colonne introuvable");
+  assert.match(foot[1], /id="usage"[\s\S]*id="rail-toggle"/);
+  const rule = html.match(/\n#side-foot \{([^}]*)\}/);
+  assert.ok(rule, "règle du pied introuvable");
   assert.match(rule[1], /position: sticky/);
-  assert.match(rule[1], /bottom: 0/);
+  assert.match(rule[1], /margin: auto /);
+  for (const id of ["usage", "rail-toggle"]) {
+    for (const m of html.matchAll(new RegExp("\\n\\s*#" + id + " \\{([^}]*)\\}", "g"))) {
+      assert.doesNotMatch(m[1], /margin(-top)?: auto/, "#" + id + " ne pousse pas lui-même");
+    }
+  }
 });
