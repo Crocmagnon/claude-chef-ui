@@ -1,7 +1,7 @@
 # Connexion par Authelia (OpenID Connect)
 
-Décisions de Gabriel (05/12 ; les quatre premières relayées par le chef, à confirmer par lui à la
-relecture de cette PR) :
+Décisions de Gabriel (05/12). Toutes sont les siennes, prises directement ou avec le chef ; aucune
+n'est à confirmer :
 
 - La vue web s'authentifie auprès de son Authelia (`https://auth.srv-1.augendre.info`) comme client
   OpenID Connect, directement dans le binaire. Pourquoi : sur son téléphone, la basic auth lui est
@@ -528,32 +528,29 @@ obligatoire.
 
 ## Handoff
 
-Passation de la session `authelia-oidc` (05/12, id `f99b9bf9`) vers une session neuve, lancée par
-le chef **dans le worktree `.claude/worktrees/authelia-oidc`** (branche `authelia-oidc`, partie de
-`origin/main` à `f6ac557`, propre, rien d'écrit). Elle garde le nom `authelia-oidc` et pose son
-nouvel id sur sa ligne du board.
+Session `authelia-oidc` (id `e9411337`), worktree `.claude/worktrees/authelia-oidc` (branche
+`authelia-oidc`, phase A, partie de `origin/main` à `abc027d`). Les implémenteurs (Sonnet,
+décision de la vision) sont lancés depuis ce worktree.
 
-**Pourquoi une session neuve** : contexte plein, et l'ancienne session a dû passer dans le worktree
-`authelia-oidc-plan` pour committer les retouches du plan ; depuis, ses sous-agents ne peuvent plus
-écrire dans `authelia-oidc`. Lancer les implémenteurs (Sonnet, décision de la vision) depuis une
-session dont le worktree est `authelia-oidc`.
+**État (05/12, `origin/main` à `08169d0`)** :
 
-**État au départ** :
-
-- Plan : PR #87 (branche `authelia-oidc-plan`, worktree `.claude/worktrees/authelia-oidc-plan`),
-  en brouillon ; retouches de la relecture du chef faites (une par commit), tête envoyée au chef,
-  qui la fait revérifier puis fusionne. Page : https://claude.ai/artifact/VAD5SFx6Qc36NoRWqZMqRx
-  (à republier avec md2page si le plan change ; à proposer à la suppression une fois le plan lu).
+- Plan : #87 fusionnée. Les décisions et retouches suivantes sont dans la PR #93 (branche
+  `authelia-oidc-plan-2fa`, worktree `.claude/worktrees/authelia-oidc-plan`), relue par le chef
+  qui la fusionne. La branche `authelia-oidc-plan` n'existe plus. Page :
+  https://claude.ai/artifact/VAD5SFx6Qc36NoRWqZMqRx (à republier avec md2page si le plan change ;
+  à proposer à la suppression une fois le plan lu).
 - DNS : terraform-ovh#12 fusionnée et appliquée ; `sdev.g4b.ovh` → `5.196.197.1` (adresse NAT
   confirmée par Gabriel).
 - nixos-config#90 (branche `claude-chef-ui-oidc`, worktree
-  `nixos-config/.claude/worktrees/claude-chef-ui-oidc`), en brouillon : politique
-  `admins_seulement` et les trois clients publics ; build à blanc et `authelia validate-config`
-  (4.39.28, secrets factices) passent. **Reste** : relecture indépendante, puis prête ; Gabriel
-  fusionne, le chef déploie `main` sur srv-1.
-- `-tls-name` : fusionnée dans `main` (#89) ; la branche `authelia-oidc` est partie de là.
+  `nixos-config/.claude/worktrees/claude-chef-ui-oidc`), prête sur `f06c5c9`, revérifiée
+  fusionnable : politique `admins_seulement` en `two_factor`, trois clients publics, dont le
+  bureau avec `https://localhost:21761/auth/callback`. **Gabriel fusionne** (point
+  `authelia-oidc-nixos90`), le chef déploie `main` sur srv-1. Ensuite, petite PR de suivi pour
+  le `CLAUDE.md` de nixos-config : avant la phase B, le tunnel du bureau vise `<adresse>:21761`.
+- `-tls-name` : fusionnée dans `main` (#89).
 - Session `install-doc` prévenue ; `docs/install.md` est mis à jour par la phase B.
-- Points du board : tous fermés (`authelia-oidc-bureau`, `-secret`, `-cookie`, `-dns`).
+- Question ouverte : mot de passe seul au bureau (point `chef-oidc-bureau-local`, tenu par le
+  chef ; § « Le repli »).
 
 **À faire** : phase A (tâche 3), puis phase B (tâche 4), puis dotfiles (tâche 6), puis l'essai.
 Une PR en brouillon par phase, relecture indépendante, retouches en commits séparés, fusion par le
@@ -585,5 +582,5 @@ déclarée pour le client du bureau (8743 est pris sur le poste).
 Lancement (fish), si le chef le demande :
 
 ```fish
-cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/authelia-oidc; and claude -n authelia-oidc "Reprends la connexion OIDC de claude-chef-ui : lis le § Handoff de docs/plans/2026-12-05-authelia-oidc.md (git show origin/authelia-oidc-plan:docs/plans/2026-12-05-authelia-oidc.md) et commence la phase A."
+cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/authelia-oidc; and claude -n authelia-oidc "Reprends la connexion OIDC de claude-chef-ui : lis le § Handoff de docs/plans/2026-12-05-authelia-oidc.md (sur origin/main, ou origin/authelia-oidc-plan-2fa tant que #93 n'est pas fusionnée) et continue la phase en cours."
 ```
