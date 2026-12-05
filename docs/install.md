@@ -28,7 +28,7 @@ Ce que fait chezmoi **selon le profil** (`work`, `headless` dans `~/.config/chez
 
 - l'agent `chef`, `reviewer.md`, la fonction fish `chef`, les hooks, `settings.json` et Herdr
   arrivent sur **toutes** les machines ;
-- le script `run_onchange_after_claude-chef-ui.sh.tmpl` (binaires, base, unités systemd) et les
+- le script `run_onchange_after_claude-chef-ui.sh.tmpl` (binaires, base, unités du serveur et de Caddy ; un script voisin, `…-tailscale`, active la publication sur le tailnet) et les
   fichiers Caddy et systemd de la vue ne sont posés que sur les **desktops perso Arch**
   (`work` faux, `headless` faux, Arch). Il ne fait **rien** sur une machine `work` : au
   travail, la vue s'installe à la main (cas 2) ;
@@ -57,7 +57,7 @@ board_dir=${1:-.}
 has() { command -v "$1" >/dev/null 2>&1; }
 say() { printf '%-22s %s\n' "$1" "$2"; }
 
-. /etc/os-release 2>/dev/null
+[ -r /etc/os-release ] && . /etc/os-release
 say "système" "${ID:-?} ${VERSION_ID:-?} ($(uname -m))"
 say "shell de connexion" "${SHELL:-?}"
 say "chassis" "$(hostnamectl chassis 2>/dev/null || echo '?')"
@@ -130,7 +130,8 @@ fi
 
 </details>
 
-Ce que dit sa sortie :
+Les versions des binaires ne s'affichent que si `go` est dans le `PATH` (au travail il vient de
+mise : `mise exec go@1.27 -- sh detect.sh …`). Ce que dit sa sortie :
 
 | Constat | Cas |
 |---|---|
@@ -167,7 +168,9 @@ chezmoi installe tout.
    `.secrets/encrypted_claude_chef_ui_hash`, rendu dans `~/.config/claude-chef-ui/caddy.env`) ;
    le mot de passe en clair n'y est pas, retrouve-le là où tu l'as rangé. Pour en changer :
    [Changer le mot de passe](#changer-le-mot-de-passe).
-3. **Se connecter à Claude Code** : `claude`, puis `/login`.
+3. **Se connecter à Claude Code** : `claude`, puis `/login`. Sur ce profil, `settings.json` pointe
+   `ANTHROPIC_BASE_URL` sur le proxy local `claude-proxy` (Caddy, port 13862, unité posée par
+   chezmoi) : vérifie qu'il tourne (`systemctl --user is-active claude-proxy`).
 4. **Créer le dépôt du board** (aucun remote : il ne contient que `BOARD.md`) :
 
    ```sh
@@ -223,13 +226,18 @@ L'ordre compte, car **le chef ne migre que sur une base vide** :
 5. démarrage du chef, qui migre `BOARD.md` ; 6. contrôle ; 7. **ensuite** les frictions.
 
 Importer les frictions avant l'étape 5 rend la base « non vide » : le chef sauterait la migration
-de `BOARD.md` (vérifié sur une base de test).
+de `BOARD.md`, d'après la condition de son étape 2 (`~/.claude/agents/chef.md`, non rejouée) ; que
+`chef-board import` refuse une base non vide, lui, est vérifié.
 
 ### 1. Sauvegardes (tous cas)
 
+`BOARD_DIR` est le dossier du board (voir [Détecter](#détecter-létat-de-la-machine)). Les copies
+vont **hors du dépôt**, pour qu'un `git add -A` ne les embarque pas :
+
 ```sh
-cp -a "$BOARD_DIR/BOARD.md" "$BOARD_DIR/BOARD.md.avant-migration"   # hors dépôt : supprime-le ensuite
-cp -a "$BOARD_DIR/FRICTIONS.md" ~/FRICTIONS.md.avant-import          # s'il existe
+BOARD_DIR=<dossier du board>
+cp -a "$BOARD_DIR/BOARD.md" ~/BOARD.md.avant-migration
+cp -a "$BOARD_DIR"/[Ff][Rr][Ii][Cc][Tt][Ii][Oo][Nn][Ss].md ~/ 2>/dev/null   # s'il existe (FRICTIONS.md ou frictions.md)
 ```
 
 Le chef commite aussi `BOARD.md` tel quel avant de le toucher. Si une base existe déjà (cas C),
@@ -240,8 +248,9 @@ connaît M »), le retour arrière est la restauration de cette copie.
 
 ### 2. Binaires
 
-Go 1.27 vient de mise (`mise exec go@1.27`) ; si mise n'est pas là, installe-le d'abord (il vient
-de dotfiles : `mise install`). `GOBIN` fixe, parce que le dossier `bin` de mise change avec la
+Go 1.27 vient de mise (`mise exec go@1.27`) ; mise lui-même n'est pas installé par dotfiles (sur
+Arch il vient de decman ; sur le serveur, vérifie `command -v mise` et installe-le d'abord s'il
+manque, par le moyen habituel de la machine). `GOBIN` fixe, parce que le dossier `bin` de mise change avec la
 version de Go :
 
 ```sh
@@ -258,7 +267,7 @@ qu'elle n'est pas à jour.
 
 ### 3. Agent et règles (dotfiles)
 
-Sur le serveur, `chezmoi` est déjà initialisé (`work` vrai, `headless` vrai). Dans le clone
+Sur le serveur, `chezmoi` est déjà initialisé (`work` vrai et `headless` vrai, très probablement : `detect.sh` le confirme). Dans le clone
 dotfiles : `git pull`, `chezmoi diff` pour relire, puis `chezmoi apply`. Contrôle :
 
 ```sh
@@ -266,9 +275,14 @@ grep -c chef-board ~/.claude/agents/chef.md   # > 0 : version base SQLite
 ls ~/.claude/roles/reviewer.md ~/.claude/hooks/herdr-agent-state.sh
 ```
 
+Le hook Herdr n'est posé que si herdr est déjà installé : sinon `ls` échoue sur lui. Lance
+`mise install`, puis **relance `chezmoi apply`** (le script du hook repasse, car le chemin de herdr
+entre dans son hash).
+
 `chezmoi apply` écrit aussi `~/.claude/settings.json`. Au travail, `settings.json` contient les
 variables d'environnement de l'entreprise (secrets git-crypt) : le clone doit être déverrouillé
-(`git-crypt status` ne montre aucun fichier `encrypted:`). **`fish` n'est pas forcément le shell du
+(un clone verrouillé a des fichiers qui commencent par `GITCRYPT` : `head -c 10 ~/.local/share/chezmoi/.secrets/encrypted_corp_email`
+ne doit pas le montrer ; `git-crypt status` liste les fichiers `encrypted:` même déverrouillé). **`fish` n'est pas forcément le shell du
 serveur** : la fonction `chef` n'existe que sous fish. Sous zsh ou bash, lance directement, depuis
 le dossier du board :
 
@@ -342,9 +356,9 @@ chef-board list frictions | head
 Chaque ligne doit être `- AAAA-MM-JJ : texte` ou `- AAAA-MM-JJ (précision) : texte` (titres `#`
 et lignes vides ignorés). Une autre ligne fait **tout refuser**, avec son numéro : corrige-la et
 recommence. L'import n'a lieu qu'une fois : sur `frictions` non vide il refuse. Gabriel pense les
-avoir déjà importées sur le desktop perso : c'est le cas (52 frictions dans sa base, 05/12) ;
-celles du serveur sont un autre fichier, à importer ici. Puis retire le fichier du dépôt du board
-(`git rm FRICTIONS.md`, commit) ; sa copie de l'étape 1 reste jusqu'à ce que tu aies relu la page.
+avoir déjà importées sur le desktop perso : c'est le cas (plus de 50 frictions dans sa base,
+05/12) ; celles du serveur sont un autre fichier, à importer ici. Puis retire le fichier du dépôt
+du board (`git rm` s'il est suivi, sinon `rm`, puis commit) ; sa copie de l'étape 1 reste jusqu'à ce que tu aies relu la page.
 
 ## Serveur et accès
 
@@ -390,9 +404,10 @@ D'après le message de la session `sans-caddy` du 05/12 (PR code en cours ; PR d
 
 **Serveur du travail, avec cette forme** (à adapter aux noms définitifs) :
 
-1. Hash : génère-le sans le laisser dans l'historique du shell, par exemple
-   `caddy hash-password` ou `htpasswd -nbBC 10 "" "$(read -rs p; echo $p)" | tr -d ':\n'` sur une
-   machine qui l'a ; ne l'écris que dans le fichier suivant.
+1. Hash : `caddy hash-password` (sur une machine qui a Caddy, par exemple le desktop) demande le
+   mot de passe sans l'afficher ni le mettre dans l'historique ; ne l'écris que dans le fichier
+   suivant. Le format attendu est un hash bcrypt (`$2a$…`) ; le coût, lui, n'est pas imposé par
+   cette doc : prends celui que la version installée annonce dans son README.
 2. Fichier d'environnement :
 
    ```sh
@@ -424,9 +439,12 @@ D'après le message de la session `sans-caddy` du 05/12 (PR code en cours ; PR d
 5. Mets l'adresse dans `## Vue` de `BOARD.md`.
 
 *Si la version sans Caddy n'est pas sortie quand tu installes le serveur*, tu n'as que la forme
-`v0.5.2` : sur le serveur, cela veut dire installer Caddy (mise ou apt) et recopier les deux
-unités et le Caddyfile ci-dessus en remplaçant le `bind` par l'adresse du port NATé. Ce montage
-n'a pas été essayé au travail ; l'essai est prévu avec Gabriel.
+`v0.5.2`, et **attends-la plutôt que d'improviser** : le montage Caddy n'est pas livré pour le
+serveur. Il faudrait au minimum : Caddy lui-même, `caddy.env` créé à la main (voir ci-dessus),
+le chemin du binaire de `ExecStart` corrigé (`/usr/bin/caddy` n'existe pas si Caddy vient de mise),
+le `bind` et l'adresse de site du Caddyfile changés pour l'hôte ou l'IP du port NATé (sans l'hôte
+de la requête dans l'adresse de site, Caddy répond un 200 vide, et `tls internal` n'émet de
+certificat que pour les noms de l'adresse de site). Ce montage n'a pas été essayé au travail.
 
 ### Changer le mot de passe
 
@@ -444,7 +462,7 @@ systemctl --user is-active claude-chef-ui  # active (si unité)
 curl -sk -o /dev/null -w '%{http_code}\n' https://localhost:8743/   # 401 : le mot de passe est exigé
 journalctl --user -u claude-chef-ui -n 20 --no-pager
 claude agents --json --all | jq 'map(select(.name == "chef"))'
-fish -c 'functions -q chef' ; echo $?      # 0 : fonction fish chef (si fish)
+fish -c 'functions -q chef'; and echo oui  # fonction fish chef (si fish ; ces blocs sont en sh, pas en fish)
 herdr agent list | head -c 300             # dans un panneau Herdr
 ```
 
@@ -461,7 +479,8 @@ vient de mise (`herdr = "latest"` dans la config mise de dotfiles), son hook Cla
 et `settings.json` l'appelle déjà. Hors d'un panneau Herdr le hook ne fait rien. Sans le binaire
 herdr, la ligne du hook dans `settings.json` pointe sur un fichier absent (erreur de hook, non
 bloquante à ma connaissance, non essayée), et la réconciliation du chef avec `herdr agent list`
-échoue. Installe-le avec `mise install` avant le premier chef.
+échoue. Installe-le avec `mise install` avant le premier chef, puis relance `chezmoi apply` : le script du
+hook ne repasse qu'ensuite.
 
 ## Mettre à jour
 
