@@ -51,8 +51,8 @@ func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader
 var done = map[string]string{
 	"point open": "ouvert", "point close": "fermé", "point priority": "priorité posée", "point edit": "corrigé",
 	"session set": "à jour", "session rm": "supprimée", "resource set": "à jour", "resource rm": "supprimée",
-	"later add": "ajouté", "later edit": "corrigé", "later rm": "supprimé", "note set": "à jour",
-	"note rm": "supprimée", "done add": "ajouté", "rule set": "à jour", "rule rm": "supprimée",
+	"note set": "à jour",
+	"note rm":  "supprimée", "done add": "ajouté", "rule set": "à jour", "rule rm": "supprimée",
 	"project set": "à jour", "project rm": "supprimé", "friction add": "ajoutée", "friction rm": "supprimée",
 	"item add": "ajoutée à valider", "item set": "à jour", "item move": "déplacée", "item pr add": "PR ajoutée",
 	"item rank": "rangée", "item rm": "retirée", "chef set": "à jour",
@@ -125,23 +125,6 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 			Queue: c.Queue, Note: v("note")})
 	case "resource rm":
 		return svc.RemoveResource(ctx, id)
-	case "later add":
-		return svc.AddLater(ctx, board.LaterItem{ID: id, Kind: board.LaterKind(c.Values["kind"]),
-			Title: board.Title(c.Values["title"]), Text: c.Values["text"], When: c.Values["when"],
-			Due: board.Due(c.Values["due"]), Project: c.Values["project"]})
-	case "later edit":
-		p := board.LaterPatch{Title: title(), Text: v("text"), When: v("when"), Project: v("project")}
-		if s := v("kind"); s != nil {
-			k := board.LaterKind(*s)
-			p.Kind = &k
-		}
-		if s := v("due"); s != nil {
-			d := board.Due(*s)
-			p.Due = &d
-		}
-		return svc.EditLater(ctx, id, p)
-	case "later rm":
-		return svc.RemoveLater(ctx, id)
 	case "note set":
 		return svc.SetNote(ctx, id, board.NotePatch{Title: title(), Text: v("text")})
 	case "note rm":
@@ -269,12 +252,6 @@ func entries(snap board.Snapshot, coll string) []fields {
 			out = append(out, fields{{"id", string(r.ID)}, {"name", r.Name}, {"holder", r.Holder},
 				{"queue", r.Queue}, {"note", r.Note}, {"updatedAt", r.UpdatedAt}})
 		}
-	case "later":
-		for _, l := range snap.Later {
-			out = append(out, fields{{"id", string(l.ID)}, {"kind", string(l.Kind)}, {"title", string(l.Title)},
-				{"text", l.Text}, {"when", l.When}, {"due", string(l.Due)}, {"project", l.Project},
-				{"createdAt", l.CreatedAt}, {"updatedAt", l.UpdatedAt}})
-		}
 	case "notes":
 		for _, n := range snap.Notes {
 			out = append(out, fields{{"id", string(n.ID)}, {"title", string(n.Title)}, {"text", n.Text},
@@ -337,7 +314,6 @@ var summary = map[string][]string{
 	"points":    {"id", "open", "kind", "priority", "title", "session", "createdAt"},
 	"sessions":  {"name", "state", "role", "item", "label", "now", "pr", "updatedAt"},
 	"resources": {"id", "name", "holder", "queue", "note"},
-	"later":     {"id", "kind", "due", "title", "when", "project"},
 	"notes":     {"id", "title"},
 	"done":      {"id", "at", "title"},
 	"rules":     {"id", "title", "given"},
@@ -546,7 +522,7 @@ func importExport(ctx context.Context, file string, svc *board.Service, stdin io
 	}
 	return printReport(w, rep, map[string]int{
 		"points": len(written.Points), "sessions": len(written.Sessions), "resources": len(written.Resources),
-		"later": len(written.Later), "notes": len(written.Notes), "done": len(written.Done),
+		"notes": len(written.Notes), "done": len(written.Done),
 		"rules": len(written.Rules), "projects": len(written.Projects), "items": len(written.Items), "meta": chef,
 	})
 }

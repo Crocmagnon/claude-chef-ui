@@ -26,7 +26,6 @@ type memData struct {
 	points    map[board.ID]board.Point
 	sessions  map[board.ID]board.SessionLine
 	resources map[board.ID]board.Resource
-	later     map[board.ID]board.LaterItem
 	notes     map[board.ID]board.Note
 	done      map[board.ID]board.DoneItem
 	rules     map[board.ID]board.Rule
@@ -39,8 +38,8 @@ type memData struct {
 func newMem() *memStore {
 	return &memStore{d: memData{
 		points: map[board.ID]board.Point{}, sessions: map[board.ID]board.SessionLine{},
-		resources: map[board.ID]board.Resource{}, later: map[board.ID]board.LaterItem{},
-		notes: map[board.ID]board.Note{}, done: map[board.ID]board.DoneItem{},
+		resources: map[board.ID]board.Resource{},
+		notes:     map[board.ID]board.Note{}, done: map[board.ID]board.DoneItem{},
 		rules: map[board.ID]board.Rule{}, projects: map[board.ID]board.Project{},
 		frictions: map[board.ID]board.Friction{}, items: map[board.ID]board.Item{},
 	}}
@@ -49,7 +48,7 @@ func newMem() *memStore {
 func (m *memStore) Read(context.Context) (board.Snapshot, error) {
 	s := board.Snapshot{
 		Points: values(m.d.points), Sessions: values(m.d.sessions),
-		Resources: values(m.d.resources), Later: values(m.d.later), Notes: values(m.d.notes),
+		Resources: values(m.d.resources), Notes: values(m.d.notes),
 		Done: values(m.d.done), Rules: values(m.d.rules), Projects: values(m.d.projects),
 		Frictions: values(m.d.frictions), Items: sortedItems(m.d.items, ""),
 	}
@@ -86,8 +85,8 @@ func sortedItems(m map[board.ID]board.Item, project board.ID) []board.Item {
 func (m *memStore) Update(_ context.Context, fn func(board.Tx) error) error {
 	c := memData{
 		points: maps.Clone(m.d.points), sessions: maps.Clone(m.d.sessions),
-		resources: maps.Clone(m.d.resources), later: maps.Clone(m.d.later),
-		notes: maps.Clone(m.d.notes), done: maps.Clone(m.d.done), rules: maps.Clone(m.d.rules),
+		resources: maps.Clone(m.d.resources),
+		notes:     maps.Clone(m.d.notes), done: maps.Clone(m.d.done), rules: maps.Clone(m.d.rules),
 		projects: maps.Clone(m.d.projects), frictions: maps.Clone(m.d.frictions), items: maps.Clone(m.d.items), chef: m.d.chef,
 	}
 	if err := fn(&memTx{&c}); err != nil {
@@ -120,13 +119,8 @@ func (x *memTx) DeleteSession(id board.ID) (bool, error) { return del(x.d.sessio
 func (x *memTx) Resource(id board.ID) (board.Resource, bool, error) {
 	return get(x.d.resources, id)
 }
-func (x *memTx) PutResource(v board.Resource) error       { x.d.resources[v.ID] = v; return nil }
-func (x *memTx) DeleteResource(id board.ID) (bool, error) { return del(x.d.resources, id) }
-func (x *memTx) Later(id board.ID) (board.LaterItem, bool, error) {
-	return get(x.d.later, id)
-}
-func (x *memTx) PutLater(v board.LaterItem) error               { x.d.later[v.ID] = v; return nil }
-func (x *memTx) DeleteLater(id board.ID) (bool, error)          { return del(x.d.later, id) }
+func (x *memTx) PutResource(v board.Resource) error             { x.d.resources[v.ID] = v; return nil }
+func (x *memTx) DeleteResource(id board.ID) (bool, error)       { return del(x.d.resources, id) }
 func (x *memTx) Note(id board.ID) (board.Note, bool, error)     { return get(x.d.notes, id) }
 func (x *memTx) PutNote(v board.Note) error                     { x.d.notes[v.ID] = v; return nil }
 func (x *memTx) DeleteNote(id board.ID) (bool, error)           { return del(x.d.notes, id) }
@@ -160,7 +154,7 @@ func (x *memTx) Chef() (board.ChefMeta, error) {
 	return *x.d.chef, nil
 }
 func (x *memTx) Empty() (bool, error) {
-	return len(x.d.points)+len(x.d.sessions)+len(x.d.resources)+len(x.d.later)+
+	return len(x.d.points)+len(x.d.sessions)+len(x.d.resources)+
 		len(x.d.notes)+len(x.d.done)+len(x.d.rules)+len(x.d.projects)+len(x.d.frictions)+len(x.d.items) == 0 && x.d.chef == nil, nil
 }
 
@@ -417,8 +411,6 @@ func TestImportValidatesEntries(t *testing.T) {
 		"state":             {Sessions: []board.SessionLine{{Name: "w", State: "busy"}}},
 		"sessionId":         {Sessions: []board.SessionLine{{Name: "w", SessionID: "PAS-HEXA"}}},
 		"id de ressource":   {Resources: []board.Resource{{ID: ""}}},
-		"kind de plus tard": {Later: []board.LaterItem{{ID: "l", Kind: "envie", Title: "T"}}},
-		"due":               {Later: []board.LaterItem{{ID: "l", Kind: "idea", Title: "T", Due: "12/04"}}},
 		"titre de fait":     {Done: []board.DoneItem{{ID: "d", At: t0}}},
 		"fait sans date":    {Done: []board.DoneItem{{ID: "d", Title: "T"}}},
 		"titre de consigne": {Rules: []board.Rule{{ID: "r", Title: "a\rb"}}},

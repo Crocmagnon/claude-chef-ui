@@ -58,18 +58,6 @@ type resourceJSON struct {
 	UpdatedAt string   `json:"updatedAt,omitempty"`
 }
 
-type laterJSON struct {
-	ID        string `json:"id"`
-	Kind      string `json:"kind,omitempty"`
-	Title     string `json:"title,omitempty"`
-	Text      string `json:"text,omitempty"`
-	When      string `json:"when,omitempty"`
-	Due       string `json:"due,omitempty"`
-	Project   string `json:"project,omitempty"`
-	CreatedAt string `json:"createdAt,omitempty"`
-	UpdatedAt string `json:"updatedAt,omitempty"`
-}
-
 type noteJSON struct {
 	ID        string `json:"id"`
 	Title     string `json:"title,omitempty"`
@@ -150,7 +138,6 @@ type boardJSON struct {
 	Points    []pointJSON       `json:"points"`
 	Sessions  []sessionLineJSON `json:"sessions"`
 	Resources []resourceJSON    `json:"resources"`
-	Later     []laterJSON       `json:"later"`
 	Notes     []noteJSON        `json:"notes"`
 	Done      []doneJSON        `json:"done"`
 	Rules     []ruleJSON        `json:"rules"`
@@ -175,7 +162,6 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		Points:    []pointJSON{},
 		Sessions:  make([]sessionLineJSON, 0, len(s.Sessions)),
 		Resources: make([]resourceJSON, 0, len(s.Resources)),
-		Later:     make([]laterJSON, 0, len(s.Later)),
 		Notes:     make([]noteJSON, 0, len(s.Notes)),
 		Done:      make([]doneJSON, 0, len(s.Done)),
 		Rules:     make([]ruleJSON, 0, len(s.Rules)),
@@ -210,12 +196,6 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		out.Resources = append(out.Resources, resourceJSON{
 			ID: string(r.ID), Name: r.Name, Holder: r.Holder, Queue: r.Queue, Note: r.Note,
 			UpdatedAt: stamp(r.UpdatedAt),
-		})
-	}
-	for _, l := range s.Later {
-		out.Later = append(out.Later, laterJSON{
-			ID: string(l.ID), Kind: string(l.Kind), Title: string(l.Title), Text: l.Text, When: l.When,
-			Due: string(l.Due), Project: l.Project, CreatedAt: stamp(l.CreatedAt), UpdatedAt: stamp(l.UpdatedAt),
 		})
 	}
 	for _, n := range s.Notes {

@@ -134,12 +134,13 @@ func TestRejectsBadValues(t *testing.T) {
 	b.fails("demande", "point", "open", "q", "--as", "w", "--kind", "demande", "--title", "T", "--context", "C")
 	b.fails("1 à 3", "point", "priority", "p", "4")
 	b.fails("plusieurs lignes", "point", "open", "r", "--as", "w", "--kind", "question", "--title", "a\nb", "--context", "C")
-	b.fails("AAAA-MM-JJ", "later", "add", "l", "--kind", "idea", "--title", "T", "--due", "12/04")
+	b.ok("project", "set", "pj", "--title", "Projet")
+	b.fails("AAAA-MM-JJ", "item", "add", "i", "--project", "pj", "--title", "T", "--due", "12/04", "--as", "w")
 	if l := b.list("points"); len(l) != 1 || l[0]["priority"] != nil {
 		t.Errorf("points : %v", l)
 	}
-	if l := b.list("later"); len(l) != 0 {
-		t.Errorf("plus tard : %v", l)
+	if l := b.list("items"); len(l) != 0 {
+		t.Errorf("cartes : %v", l)
 	}
 }
 
@@ -374,7 +375,7 @@ func TestDbFlagAndEnv(t *testing.T) {
 var fieldNames = []string{
 	"id", "author", "session", "sessionId", "kind", "title", "context", "where", "priority", "open",
 	"createdAt", "closedAt", "outcome", "name", "repo", "worktree", "pr", "state", "label", "now",
-	"updatedAt", "holder", "queue", "note", "text", "when", "due", "project", "at", "given", "word",
+	"updatedAt", "holder", "queue", "note", "text", "due", "project", "at", "given", "word",
 	"wordAt", "checkedAt", "chefSessionId", "reminders", "phase", "role",
 }
 
@@ -386,15 +387,13 @@ func TestJSONFieldNames(t *testing.T) {
 	b.ok("session", "set", "s", "--state", "you", "--role", "worker", "--label", "L", "--now", "N", "--pr", "https://example.org/pr/1",
 		"--repo", "r", "--worktree", "wt", "--session-id", "0123abcd")
 	b.ok("resource", "set", "res", "--name", "Port", "--holder", "s", "--queue", "a,b", "--note", "N")
-	b.ok("later", "add", "l", "--kind", "commitment", "--title", "T", "--text", "X", "--when", "W",
-		"--due", "2026-12-24", "--project", "P")
 	b.ok("note", "set", "n", "--title", "T", "--text", "X")
 	b.ok("done", "add", "d", "--title", "T", "--text", "X", "--at", "2026-12-03")
 	b.ok("rule", "set", "r", "--title", "T", "--text", "X", "--given", "G")
 	b.ok("chef", "set", "--word", "Mot", "--checked", "--session-id", "0123abcd", "--reminders", "R")
 	b.ok("project", "set", "pj", "--title", "T", "--repo", "R", "--phase", "P")
 	b.ok("friction", "add", "fr", "--as", "s", "--text", "X")
-	for coll, id := range map[string]string{"points": "p", "sessions": "s", "resources": "res", "later": "l",
+	for coll, id := range map[string]string{"points": "p", "sessions": "s", "resources": "res",
 		"notes": "n", "done": "d", "rules": "r", "projects": "pj", "frictions": "fr", "chef": ""} {
 		m := b.get(coll, id)
 		if len(m) < 3 {
@@ -424,10 +423,10 @@ func TestImportIsAllOrNothing(t *testing.T) {
 	b := newBoard(t)
 	f := writeExport(t, `{
 		"notes": [{"id": "bonne", "data": {"title": "Valide"}}],
-		"later": [{"id": "mauvaise", "data": {"kind": "idea", "due": "demain"}}]
+		"points": [{"id": "mauvaise", "data": {"kind": "demande", "title": "T"}}]
 	}`)
 	r := b.run("import", f)
-	if r.code != 1 || !strings.Contains(r.errOut, "later/mauvaise") {
+	if r.code != 1 || !strings.Contains(r.errOut, "points/mauvaise") {
 		t.Errorf("import : code %d, stderr %q", r.code, r.errOut)
 	}
 	if l := b.list("notes"); len(l) != 0 {

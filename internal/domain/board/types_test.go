@@ -81,18 +81,10 @@ func TestParseClosedValues(t *testing.T) {
 			t.Errorf("state %q : %v", in, err)
 		}
 	}
-	for _, in := range []string{"commitment", "idea"} {
-		if _, err := board.ParseLaterKind(in); err != nil {
-			t.Errorf("later kind %q : %v", in, err)
-		}
-	}
 	if _, err := board.ParsePointKind("idea"); err == nil {
 		t.Error("kind idea devrait être refusé pour un point")
 	}
 	if _, err := board.ParseSessionState("busy"); err == nil {
 		t.Error("state busy devrait être refusé")
-	}
-	if _, err := board.ParseLaterKind(""); err == nil {
-		t.Error("later kind vide devrait être refusé")
 	}
 }

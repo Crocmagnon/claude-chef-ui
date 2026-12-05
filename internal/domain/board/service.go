@@ -41,13 +41,6 @@ type (
 		Queue        *[]string
 		Note         *string
 	}
-	LaterPatch struct {
-		Kind       *LaterKind
-		Title      *Title
-		Text, When *string
-		Due        *Due
-		Project    *string
-	}
 	NotePatch struct {
 		Title *Title
 		Text  *string
@@ -236,56 +229,6 @@ func (s *Service) SetResource(ctx context.Context, id ID, p ResourcePatch) error
 
 func (s *Service) RemoveResource(ctx context.Context, id ID) error {
 	return s.remove(ctx, "ressource", id, Tx.DeleteResource)
-}
-
-func (s *Service) AddLater(ctx context.Context, l LaterItem) error {
-	if err := validate(checkID(string(l.ID)), checkLaterKind(l.Kind), checkTitle(l.Title), checkDue(l.Due)); err != nil {
-		return err
-	}
-	now := s.nowUTC()
-	l.CreatedAt, l.UpdatedAt = now, now
-	return s.store.Update(ctx, func(tx Tx) error {
-		if _, found, err := tx.Later(l.ID); err != nil {
-			return err
-		} else if found {
-			return fmt.Errorf("plus tard %s : %w", l.ID, ErrExists)
-		}
-		return tx.PutLater(l)
-	})
-}
-
-func (s *Service) EditLater(ctx context.Context, id ID, p LaterPatch) error {
-	var errs []error
-	if p.Kind != nil {
-		errs = append(errs, checkLaterKind(*p.Kind))
-	}
-	if p.Title != nil {
-		errs = append(errs, checkTitle(*p.Title))
-	}
-	if p.Due != nil {
-		errs = append(errs, checkDue(*p.Due))
-	}
-	if err := validate(errs...); err != nil {
-		return err
-	}
-	return s.store.Update(ctx, func(tx Tx) error {
-		l, err := mustGet(tx.Later, "plus tard", id)
-		if err != nil {
-			return err
-		}
-		set(&l.Kind, p.Kind)
-		set(&l.Title, p.Title)
-		set(&l.Text, p.Text)
-		set(&l.When, p.When)
-		set(&l.Due, p.Due)
-		set(&l.Project, p.Project)
-		l.UpdatedAt = s.nowUTC()
-		return tx.PutLater(l)
-	})
-}
-
-func (s *Service) RemoveLater(ctx context.Context, id ID) error {
-	return s.remove(ctx, "plus tard", id, Tx.DeleteLater)
 }
 
 // SetNote crée ou fusionne la note ; la création exige un titre.
@@ -532,7 +475,7 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 // onlyItems : snap n'a que des cartes, au moins une. Un tel import se verse dans une base qui a
 // déjà ses projets et ses lignes de session, et refuse seulement un id de carte qui existe.
 func (s Snapshot) onlyItems() bool {
-	return len(s.Items) > 0 && len(s.Points)+len(s.Sessions)+len(s.Resources)+len(s.Later)+len(s.Notes)+
+	return len(s.Items) > 0 && len(s.Points)+len(s.Sessions)+len(s.Resources)+len(s.Notes)+
 		len(s.Done)+len(s.Rules)+len(s.Projects)+len(s.Frictions) == 0 && s.Chef == (ChefMeta{})
 }
 
@@ -558,7 +501,6 @@ func (s *Service) Import(ctx context.Context, snap Snapshot) error {
 			putAll(snap.Points, tx.PutPoint),
 			putAll(snap.Sessions, tx.PutSession),
 			putAll(snap.Resources, tx.PutResource),
-			putAll(snap.Later, tx.PutLater),
 			putAll(snap.Notes, tx.PutNote),
 			putAll(snap.Done, tx.PutDone),
 			putAll(snap.Rules, tx.PutRule),
@@ -592,10 +534,6 @@ func (s *Service) validateSnapshot(snap Snapshot) error {
 	}
 	for _, r := range snap.Resources {
 		entry("ressource", r.ID, checkID(string(r.ID)))
-	}
-	for _, l := range snap.Later {
-		entry("plus tard", l.ID, validate(checkID(string(l.ID)), checkLaterKind(l.Kind), checkTitle(l.Title),
-			checkDue(l.Due)))
 	}
 	for _, n := range snap.Notes {
 		entry("note", n.ID, validate(checkID(string(n.ID)), checkTitle(n.Title)))
@@ -684,11 +622,6 @@ func checkID(s string) error {
 
 func checkKind(k PointKind) error {
 	_, err := ParsePointKind(string(k))
-	return err
-}
-
-func checkLaterKind(k LaterKind) error {
-	_, err := ParseLaterKind(string(k))
 	return err
 }
 

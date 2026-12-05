@@ -181,9 +181,6 @@ func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
 		if snap.Resources, err = all(ctx, tx, resourcesT); err != nil {
 			return err
 		}
-		if snap.Later, err = all(ctx, tx, laterT); err != nil {
-			return err
-		}
 		if snap.Notes, err = all(ctx, tx, notesT); err != nil {
 			return err
 		}
@@ -266,13 +263,8 @@ func (x txn) DeleteSession(id board.ID) (bool, error) { return del(x.ctx, x.tx, 
 func (x txn) Resource(id board.ID) (board.Resource, bool, error) {
 	return get(x.ctx, x.tx, resourcesT, id)
 }
-func (x txn) PutResource(v board.Resource) error       { return put(x.ctx, x.tx, resourcesT, v) }
-func (x txn) DeleteResource(id board.ID) (bool, error) { return del(x.ctx, x.tx, resourcesT, id) }
-func (x txn) Later(id board.ID) (board.LaterItem, bool, error) {
-	return get(x.ctx, x.tx, laterT, id)
-}
-func (x txn) PutLater(v board.LaterItem) error               { return put(x.ctx, x.tx, laterT, v) }
-func (x txn) DeleteLater(id board.ID) (bool, error)          { return del(x.ctx, x.tx, laterT, id) }
+func (x txn) PutResource(v board.Resource) error             { return put(x.ctx, x.tx, resourcesT, v) }
+func (x txn) DeleteResource(id board.ID) (bool, error)       { return del(x.ctx, x.tx, resourcesT, id) }
 func (x txn) Note(id board.ID) (board.Note, bool, error)     { return get(x.ctx, x.tx, notesT, id) }
 func (x txn) PutNote(v board.Note) error                     { return put(x.ctx, x.tx, notesT, v) }
 func (x txn) DeleteNote(id board.ID) (bool, error)           { return del(x.ctx, x.tx, notesT, id) }

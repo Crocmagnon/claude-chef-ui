@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- « Plus tard » est retiré : ses entrées sont des cartes du backlog, en attente ou datées. La page
+  n'a plus le bloc « Plus tard » ; `/api/board` ne porte plus `later` ; `chef-board later
+  add|edit|rm`, `list later` et `get later` répondent par un message qui renvoie à `item add|set
+  --waiting … --due …` et `list items --due`, et l'import refuse une clé `later` non vide.
+  Migration de schéma 9 (suppression de la table `later`), refusée sans rien toucher tant qu'il
+  reste une entrée : passer d'abord `docs/plans/2026-12-05-cartes-attente-migration.sh`. Serveur
+  et `chef-board` se déploient ensemble.
 - Glisser-déposer dans le kanban : la poignée ⠿ d'une carte la range parmi celles de son projet
   dans « À valider », « Prêt » et « À tester », à la souris comme au doigt. Les boutons ↑ ↓ de
   « Prêt » restent.

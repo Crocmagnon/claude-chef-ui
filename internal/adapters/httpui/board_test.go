@@ -60,7 +60,6 @@ func TestBoardJSON(t *testing.T) {
 		},
 		Sessions:  []board.SessionLine{{Name: "essai", SessionID: "abcd1234", Repo: "depot", Worktree: "/tmp/arbre", PR: "https://example.test/pr/1", State: "run", Role: "worker", Label: "travaille", Now: "écrit les tests", Item: "debut-carte", UpdatedAt: t0}},
 		Resources: []board.Resource{{ID: "banc", Name: "banc d'essai", Holder: "essai", Queue: []string{"autre", "troisième"}, Note: "libre à midi", UpdatedAt: t0}},
-		Later:     []board.LaterItem{{ID: "plus-tard", Kind: "commitment", Title: "Relire", Text: "le plan", When: "avant vendredi", Due: "2026-12-11", Project: "maison", CreatedAt: t0, UpdatedAt: t0}},
 		Notes:     []board.Note{{ID: "note", Title: "Montage", Text: "/mnt/x", UpdatedAt: t0}},
 		Done:      []board.DoneItem{{ID: "fait", Title: "Livré", Text: "v0.1", At: t0, UpdatedAt: t0}},
 		Rules:     []board.Rule{{ID: "regle", Title: "Squash", Text: "toujours", Given: "le 01/12", UpdatedAt: t0}},
@@ -103,7 +102,6 @@ func TestBoardJSON(t *testing.T) {
 		},
 		"sessions":  []any{map[string]any{"name": "essai", "sessionId": "abcd1234", "repo": "depot", "worktree": "/tmp/arbre", "pr": "https://example.test/pr/1", "state": "run", "role": "worker", "label": "travaille", "now": "écrit les tests", "item": "debut-carte", "updatedAt": at}},
 		"resources": []any{map[string]any{"id": "banc", "name": "banc d'essai", "holder": "essai", "queue": []any{"autre", "troisième"}, "note": "libre à midi", "updatedAt": at}},
-		"later":     []any{map[string]any{"id": "plus-tard", "kind": "commitment", "title": "Relire", "text": "le plan", "when": "avant vendredi", "due": "2026-12-11", "project": "maison", "createdAt": at, "updatedAt": at}},
 		"notes":     []any{map[string]any{"id": "note", "title": "Montage", "text": "/mnt/x", "updatedAt": at}},
 		"done":      []any{map[string]any{"id": "fait", "title": "Livré", "text": "v0.1", "at": at, "updatedAt": at}},
 		"rules":     []any{map[string]any{"id": "regle", "title": "Squash", "text": "toujours", "given": "le 01/12", "updatedAt": at}},
@@ -140,7 +138,7 @@ func TestBoardJSONEmptyCollections(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects", "items", "frictions"} {
+	for _, k := range []string{"points", "sessions", "resources", "notes", "done", "rules", "projects", "items", "frictions"} {
 		if l, ok := got[k].([]any); !ok || len(l) != 0 {
 			t.Errorf("%s = %#v, attendu une liste vide", k, got[k])
 		}
