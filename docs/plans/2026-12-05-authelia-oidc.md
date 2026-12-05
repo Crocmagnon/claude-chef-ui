@@ -336,6 +336,9 @@ inchangée : la redirection vers Authelia est une navigation, pas une requête d
   `Host` (condition 2), lui, vient du client : il n'arrête qu'une erreur, pas un tiers. Hors local : un `Basic` même juste reçoit 401 sans
   `WWW-Authenticate`, avec `X-Chef-Login` ; `/auth/basic` répond 403 ; un cookie
   `method=basic` est refusé (`basic_not_local`).
+- **Limite** : un autre proxy local qui ne pose pas `X-Forwarded-For` (nginx par défaut, socat,
+  `ssh -R`, `tailscale serve --tcp`) rendrait ses clients « locaux ». Seul `tailscale serve` en
+  `https+insecure://` est admis devant le serveur.
 - Sans OIDC configuré, rien ne change : la basic auth de #86 est acceptée partout.
 - La limite globale d'essais et l'empreinte du couple accepté de #86 sont inchangées.
 - **Au bureau** : la forme sans Caddy y écoute sur l'adresse NATée (`-listen <adresse>:21761`).
