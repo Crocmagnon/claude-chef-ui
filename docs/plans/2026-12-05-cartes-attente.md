@@ -192,6 +192,11 @@ le remettre à celui d'avant, sans quoi un `chezmoi apply` réinstalle le binair
 redémarrer. Les écritures faites entre-temps sont perdues : à relever avant (`chef-board list …
 --json`).
 
+**Tâche 4a, avant l'étape 2** : avec l'ancien binaire, `chef-board list later` doit être vide.
+Sinon, une entrée ajoutée depuis la bascule, l'ajouter au script selon la même règle et le
+relancer d'abord : le nouveau binaire refuserait la migration (garde de la table non vide), donc
+tout appel de `chef-board`, et `later rm`, retiré, ne pourrait plus vider la table.
+
 **Les autres sessions** : un binaire construit d'une branche sans la migration (une session qui
 déploie sa branche en local, comme `kanban-gestes`) est refusé par la base migrée. Avant de
 déployer, elles rebasent sur `main`. La session qui déploie le leur dit au chef.
