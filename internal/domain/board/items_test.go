@@ -221,10 +221,22 @@ func TestAddItemGoesOnTopAndLeavesOtherColumnsAlone(t *testing.T) {
 			t.Errorf("%s : rang %d, want %d", id, got, want)
 		}
 	}
-	for _, id := range []string{"r1", "q1"} {
-		if got := f.item(id).UpdatedAt; !got.Equal(t0) {
-			t.Errorf("%s hors de la colonne touchée : UpdatedAt %v", id, got)
+	t1 := t0.Add(time.Hour)
+	for id, want := range map[string]time.Time{"r1": t0, "q1": t0, "v1": t1, "v2": t1, "neuve": t1} {
+		if got := f.item(id).UpdatedAt; !got.Equal(want) {
+			t.Errorf("%s : UpdatedAt %v, want %v", id, got, want)
 		}
+	}
+	if n := f.item("neuve"); !n.CreatedAt.Equal(t1) || !n.StateAt.Equal(t1) {
+		t.Errorf("dates de la carte créée : %+v", n)
+	}
+	for _, refused := range []board.Item{{ID: "neuve", Project: "p", Title: "T"}, {ID: "x", Project: "nope", Title: "T"}} {
+		if err := f.s.AddItem(ctx, gabriel, refused); err == nil {
+			t.Fatalf("%s accepté", refused.ID)
+		}
+	}
+	if a, b := f.item("neuve").Rank, f.item("v1").Rank; a != 1 || b != 2 {
+		t.Errorf("colonne changée par un ajout refusé : rangs %d et %d", a, b)
 	}
 }
 

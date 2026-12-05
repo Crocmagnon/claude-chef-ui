@@ -150,7 +150,7 @@ var specs = map[string]spec{
 		required: []string{"as"},
 	},
 	"item add": {
-		usage:    "item add <id> --project <projet> --title … [--text …] [--state validate] --as <session> (naît à valider)",
+		usage:    "item add <id> --project <projet> --title … [--text …] [--state validate] --as <session> (naît à valider, en haut de la colonne)",
 		args:     []string{"id"},
 		values:   []string{"project", "title", "text", "state", "as"},
 		required: []string{"project", "title", "as"},

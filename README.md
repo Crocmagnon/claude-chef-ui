@@ -124,8 +124,9 @@ Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|pr
   tête du texte, la date vaut midi à Paris, l'identifiant est `fm-<jour>-<rang dans le jour>`.
   Une autre ligne fait tout refuser, avec son numéro.
 - Le backlog (`docs/plans/2026-12-05-backlog.md`) tient une carte par fonctionnalité d'un projet.
-  `item add <id> --project <projet> --title … --as <session>` la crée à valider, en haut de la colonne ; `item move <id>
-  <état> --as <session> [--assignee <session>] [--note …]` la déplace selon la table des
+  `item add <id> --project <projet> --title … --as <session>` la crée à valider, en haut de la
+  colonne ; `item move <id> <état> --as <session> [--assignee <session>] [--note …]` la déplace
+  selon la table des
   transitions du plan, qui dit qui a le droit de chacune (le chef lance, la session assignée passe
   de conception à implémentation puis relecture, le chef passe à tester) ; `item set` change titre,
   texte, ou assigné (chef seul) ; `item pr add <id> <url>` ajoute une PR ; `item rank <id> <rang>`
