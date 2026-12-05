@@ -30,7 +30,11 @@ class Node {
   set textContent(v) { this.children = v === "" ? [] : [new Text(v)]; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   // Comme le vrai DOM, ajouter un fragment ajoute ses enfants, et une chaîne devient du texte.
-  append(...n) { this.children.push(...n.map((c) => (typeof c === "string" ? new Text(c) : c)).flatMap((c) => (c.tagName === "#fragment" ? c.children : [c]))); }
+  append(...n) {
+    const added = n.map((c) => (typeof c === "string" ? new Text(c) : c)).flatMap((c) => (c.tagName === "#fragment" ? c.children : [c]));
+    for (const c of added) c.parentNode = this;
+    this.children.push(...added);
+  }
   replaceChildren(...n) { this.children = []; this.append(...n); }
   addEventListener(type, fn) { this.listeners[type] = fn; }
   hasChildNodes() { return this.children.length > 0; }
@@ -39,6 +43,9 @@ class Node {
   // Comme un navigateur, un élément désactivé ne prend pas le focus.
   focus() { if (!this.disabled) doc.activeElement = this; }
   setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
+  // Position à l'écran : rect, posé par le test (le faux DOM n'a pas de mise en page).
+  getBoundingClientRect() { return this.rect ?? { top: 0, bottom: 0, height: 0 }; }
+  setPointerCapture(id) { this.captured = id; }
 }
 let all;
 let doc;
@@ -2467,6 +2474,168 @@ test("backlog : ↑ et ↓ envoient la position voulue dans la colonne du projet
   assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [
     ["/api/board/items/r1/rank", { rank: 2 }], ["/api/board/items/r2/rank", { rank: 1 }],
   ]);
+});
+
+// layout pose les cartes les unes sous les autres, 100 px chacune, dans l'ordre donné.
+const layout = (p, ids) => ids.forEach((id, i) => { cardOf(p, id).rect = { top: i * 100, bottom: i * 100 + 100, height: 100 }; });
+const grip = (p, id) => descendants(cardOf(p, id), "k-grip")[0];
+const press = (g, pointerId = 1, button = 0) => g.listeners.pointerdown({ button, pointerId, clientY: 500, preventDefault() {} });
+// drag glisse la carte de dy pixels et la lâche.
+const drag = async (p, id, dy) => {
+  const g = grip(p, id);
+  press(g);
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 + dy });
+  g.listeners.pointerup({ pointerId: 1, clientY: 500 + dy });
+  await p.tick(); await p.tick();
+};
+const rankPosts = (p) => plain(p.posts.map((x) => [x.url, x.body]));
+
+test("backlog : glisser-déposer une carte envoie sa nouvelle position dans la colonne du projet", async () => {
+  const p = backlogPage([
+    item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 }),
+    item("k", "ready", { project: "kobo", rank: 1 }), item("v1", "validate", { rank: 1 }), item("v2", "validate", { rank: 2 }),
+    item("t1", "trial", { rank: 1, assignee: "w" }), item("t2", "trial", { rank: 2, assignee: "w" }),
+    item("b1", "build"), item("b2", "build"), item("d1", "done"), item("d2", "done"),
+  ]);
+  // Une poignée dans les colonnes rangées par Gabriel, quand le projet y a plus d'une carte ; les
+  // boutons ↑ ↓ restent.
+  for (const id of ["r1", "r2", "r3", "v1", "v2", "t1", "t2"]) assert.ok(grip(p, id), id);
+  for (const id of ["k", "b1", "b2", "d1", "d2"]) assert.equal(grip(p, id), undefined, id);
+  assert.deepEqual(actsOf(cardOf(p, "r2")), ["↑", "↓", "Reprendre"]);
+  // Le milieu de la carte décide. r3 (milieu à 250) montée de 250 : rang 1.
+  layout(p, ["r1", "r2", "r3"]);
+  await drag(p, "r3", -250);
+  // r1 (milieu à 50) descendue de 110, sous le milieu de r2 : rang 2, parmi les autres.
+  layout(p, ["r1", "r2", "r3"]);
+  await drag(p, "r1", 110);
+  // Dans « À valider » et « À tester » aussi.
+  layout(p, ["v1", "v2"]);
+  await drag(p, "v1", 110);
+  layout(p, ["t1", "t2"]);
+  await drag(p, "t2", -110);
+  assert.deepEqual(rankPosts(p), [
+    ["/api/board/items/r3/rank", { rank: 1 }], ["/api/board/items/r1/rank", { rank: 2 }],
+    ["/api/board/items/v1/rank", { rank: 2 }], ["/api/board/items/t2/rank", { rank: 1 }],
+  ]);
+  // Lâchée à sa place, ou d'un clic sans bouger : rien ne part.
+  layout(p, ["r1", "r2", "r3"]);
+  await drag(p, "r2", 30);
+  await drag(p, "r2", 0);
+  assert.equal(p.posts.length, 4);
+});
+
+test("backlog : sous « Tous les projets », la carte se range parmi celles de son projet seulement", async () => {
+  const p = backlogPage([
+    item("k1", "ready", { project: "kobo", rank: 1 }), item("k2", "ready", { project: "kobo", rank: 2 }),
+    item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }),
+  ]);
+  // Ordre affiché : web d'abord (ordre des projets), puis kobo.
+  layout(p, ["r1", "r2", "k1", "k2"]);
+  // r1 lâchée tout en bas, sous les cartes de kobo : dernière de web, rang 2.
+  await drag(p, "r1", 330);
+  // k2 lâchée tout en haut, au-dessus des cartes de web : première de kobo.
+  layout(p, ["r1", "r2", "k1", "k2"]);
+  const g = grip(p, "k2");
+  press(g);
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 - 350 });
+  assert.ok(cardOf(p, "k1").classes.has("drop-before"));
+  assert.ok(!cardOf(p, "r1").classes.has("drop-before"));
+  g.listeners.pointerup({ pointerId: 1, clientY: 500 - 350 });
+  await p.tick(); await p.tick();
+  assert.deepEqual(rankPosts(p), [["/api/board/items/r1/rank", { rank: 2 }], ["/api/board/items/k2/rank", { rank: 1 }]]);
+});
+
+test("backlog : la barre de dépôt passe sous la dernière carte", () => {
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 })]);
+  layout(p, ["r1", "r2", "r3"]);
+  const g = grip(p, "r1");
+  press(g);
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 + 250 });
+  assert.ok(cardOf(p, "r3").classes.has("drop-after"));
+  assert.ok(!cardOf(p, "r2").classes.has("drop-before"));
+});
+
+test("backlog : pendant un glisser, un nouveau tableau attend le dépôt ; annulé, rien ne part", async () => {
+  const boardWith = (items) => JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items });
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 })]);
+  layout(p, ["r1", "r2"]);
+  const g = grip(p, "r2");
+  const card = cardOf(p, "r2");
+  press(g, 7);
+  assert.equal(g.captured, 7);
+  assert.ok(card.classes.has("dragging"));
+  g.listeners.pointermove({ pointerId: 7, clientY: 500 - 130 });
+  assert.ok(cardOf(p, "r1").classes.has("drop-before"));
+  p.board.on.board({ data: boardWith([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 })]) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(cardOf(p, "r2"), card, "carte reconstruite sous le doigt");
+  // Un autre doigt qui se lève ne lâche pas la carte.
+  g.listeners.pointerup({ pointerId: 9, clientY: 0 });
+  assert.ok(card.classes.has("dragging"));
+  g.listeners.pointercancel({ pointerId: 7 });
+  await p.tick();
+  assert.equal(p.posts.length, 0);
+  // Le tableau en attente s'affiche après.
+  assert.ok(cardOf(p, "r3"));
+  assert.ok(!cardOf(p, "r2").classes.has("dragging"));
+  // La capture perdue annule aussi.
+  layout(p, ["r1", "r2", "r3"]);
+  press(grip(p, "r2"), 3);
+  grip(p, "r2").listeners.lostpointercapture({ pointerId: 3 });
+  assert.ok(!cardOf(p, "r2").classes.has("dragging"));
+  // Un bouton autre que le principal ne lance rien.
+  press(grip(p, "r2"), 8, 2);
+  assert.ok(!cardOf(p, "r2").classes.has("dragging"));
+});
+
+test("backlog : une carte passée dans une autre colonne pendant le glisser n'est pas rangée", async () => {
+  const boardWith = (items) => JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items });
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 })]);
+  layout(p, ["r1", "r2"]);
+  const g = grip(p, "r2");
+  press(g);
+  p.board.on.board({ data: boardWith([item("r1", "ready", { rank: 1 }), item("r2", "build", { assignee: "w" })]) });
+  p.get("renderBoard")(NOW5);
+  g.listeners.pointerup({ pointerId: 1, clientY: 500 - 150 });
+  await p.tick(); await p.tick();
+  assert.equal(p.posts.length, 0);
+  assert.equal(grip(p, "r1"), undefined, "le tableau reçu est affiché");
+});
+
+test("backlog : une carte arrivée pendant le glisser ne décale pas le dépôt", async () => {
+  const boardWith = (items) => JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items });
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 })]);
+  layout(p, ["r1", "r2", "r3"]);
+  // r3 lâchée juste au-dessus de r2 (barre sur r2)…
+  const g = grip(p, "r3");
+  press(g);
+  g.listeners.pointermove({ pointerId: 1, clientY: 500 - 110 });
+  assert.ok(cardOf(p, "r2").classes.has("drop-before"));
+  // … pendant qu'une carte arrive en tête de la colonne : r2 est maintenant 3e, r3 doit être 3e.
+  p.board.on.board({ data: boardWith([item("n", "ready", { rank: 1 }), item("r1", "ready", { rank: 2 }), item("r2", "ready", { rank: 3 }), item("r3", "ready", { rank: 4 })]) });
+  p.get("renderBoard")(NOW5);
+  g.listeners.pointerup({ pointerId: 1, clientY: 500 - 110 });
+  await p.tick(); await p.tick();
+  // Lâchée sous la dernière : après elle, dans le nouvel ordre aussi.
+  layout(p, ["n", "r1", "r2", "r3"]);
+  const g2 = grip(p, "n");
+  press(g2);
+  g2.listeners.pointermove({ pointerId: 1, clientY: 500 + 400 });
+  assert.ok(cardOf(p, "r3").classes.has("drop-after"));
+  p.board.on.board({ data: boardWith([item("n", "ready", { rank: 1 }), item("r1", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 }), item("r2", "ready", { rank: 4 })]) });
+  p.get("renderBoard")(NOW5);
+  g2.listeners.pointerup({ pointerId: 1, clientY: 500 + 400 });
+  await p.tick(); await p.tick();
+  assert.deepEqual(rankPosts(p), [["/api/board/items/r3/rank", { rank: 3 }], ["/api/board/items/n/rank", { rank: 3 }]]);
+});
+
+test("backlog : pas de glisser pendant un geste en attente sur la carte", async () => {
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 })]);
+  button(cardOf(p, "r2"), "Reprendre").listeners.click();
+  assert.equal(p.get("gestures").pending.has("r2"), true);
+  press(grip(p, "r2"));
+  assert.ok(!cardOf(p, "r2").classes.has("dragging"));
+  await p.tick(); await p.tick();
 });
 
 test("backlog : une note en cours de saisie survit à un nouveau tableau", async () => {
