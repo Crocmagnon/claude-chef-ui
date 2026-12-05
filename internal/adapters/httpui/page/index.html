@@ -1808,7 +1808,7 @@ function actButton(box, label, busy, onClick, aria) {
   box.append(b);
 }
 
-// Les boutons d'une carte : Valider et Écarter à valider, ↑ et ↓ prête, Vu et Renvoyer à tester.
+// Les boutons d'une carte : Valider et Écarter à valider, ↑, ↓ et Reprendre prête, Vu et Renvoyer à tester.
 // Écarter (note facultative) et Renvoyer (note obligatoire) ouvrent d'abord un champ.
 function cardActions(it) {
   const box = el("div", "k-acts");
@@ -1857,6 +1857,7 @@ function cardActions(it) {
     const r = readyRank.get(it.id);
     if (r && r.pos > 1) btn("↑", rank(r.pos - 1), "Monter " + it.title);
     if (r && !r.last) btn("↓", rank(r.pos + 1), "Descendre " + it.title);
+    btn("Reprendre", () => move("validate"));
   } else if (it.state === "trial") {
     btn("Vu", () => move("done"));
     // Un renvoi revient à l'assigné : sans lui (une carte migrée), le domaine le refuse.
