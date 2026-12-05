@@ -978,6 +978,13 @@ function joinSessions(agents, lines, chef) {
   return out;
 }
 
+// Cartes des sessions non terminées : les vivantes et le chef s'il n'est ni fini ni arrêté. Le
+// bouton des sessions et « N sessions » de l'en-tête comptent les mêmes.
+function unfinished({ chef, live }) {
+  const chefRuns = chef && chef.state.key !== "done" && chef.state.key !== "stopped";
+  return chefRuns ? [chef, ...live] : live;
+}
+
 const chip = (state) => el("span", "chip " + state.key, state.label);
 
 function ageSpan(iso) {
@@ -1064,10 +1071,8 @@ function renderList() {
   $("done-summary").textContent = "Terminées (" + ended.length + ")";
   $("done-group").hidden = ended.length === 0;
   $("empty").hidden = !loaded || live.length + ended.length > 0 || chef !== null;
-  // Le bouton qui déplie les sessions sur écran étroit compte celles qui ne sont pas terminées.
-  const running = live.length + (chef && chef.state.key !== "done" && chef.state.key !== "stopped" ? 1 : 0);
   // Avant la première liste, un compte serait faux (lignes du tableau prises pour orphelines).
-  $("side-toggle").textContent = loaded ? "Sessions (" + running + ")" : "Sessions";
+  $("side-toggle").textContent = loaded ? "Sessions (" + unfinished(joined).length + ")" : "Sessions";
   updateTitle();
 }
 
@@ -1166,7 +1171,7 @@ function headline(openCount) {
   return openCount + " points t'attendent";
 }
 
-// Compteurs de l'en-tête ; cards : les cartes des sessions vivantes, chef compris.
+// Compteurs de l'en-tête ; cards : les cartes des sessions non terminées (unfinished).
 function counters(cards, done, now) {
   const inState = (key) => cards.filter((c) => c.state.key === key).length;
   return {
@@ -1491,7 +1496,7 @@ function renderFigs(now = Date.now()) {
     $("board-figs").replaceChildren();
     return;
   }
-  const c = counters([joined.chef, ...joined.live].filter(Boolean), board.done, now);
+  const c = counters(unfinished(joined), board.done, now);
   const fig = (cls, n, one, many) => {
     const s = el("span", cls);
     s.append(el("b", "", String(n)), document.createTextNode(" " + (n === 1 ? one : many)));

@@ -1622,3 +1622,17 @@ test("écran étroit : une erreur de la liste reste visible quand les sessions s
   assert.ok(rule, "règle du repli introuvable");
   assert.match(rule[1], /:not\(#list-error\)/);
 });
+
+test("en-tête : « N sessions » compte les non terminées, comme le bouton des sessions", async () => {
+  // Un chef arrêté n'est reconnu que par chefSessionId.
+  const chefStopped = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000001", shortId: "aaaaaaaa", name: "chef", status: "", live: false });
+  const p = page([ok(JSON.stringify([chefStopped]))]);
+  const b = sampleBoard();
+  b.sessions = [];
+  b.chef = { ...b.chef, chefSessionId: "aaaaaaaa" };
+  p.board.on.board({ data: JSON.stringify(b) });
+  await p.tick();
+  assert.equal(p.get("joined").chef.state.key, "stopped");
+  assert.match(p.byId["board-figs"].textContent, /^0 sessions/);
+  assert.equal(p.byId["side-toggle"].textContent, "Sessions (0)");
+});

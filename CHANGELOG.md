@@ -10,6 +10,8 @@
   liens cliquables ; rien quand il n'y en a pas.
 - Les heures du transcript (messages, appels d'outils, messages entre sessions) sont en heure
   de Paris, quel que soit le fuseau du navigateur, comme le reste de la page.
+- Le chiffre « N sessions » en tête du tableau compte les sessions non terminées, comme le bouton
+  des sessions sur mobile : un chef arrêté n'y est plus compté.
 
 ## v0.5.0 - 2026-12-04
 
