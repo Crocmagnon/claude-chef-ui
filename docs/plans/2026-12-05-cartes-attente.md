@@ -44,7 +44,10 @@ Deux champs de plus sur `Item`, sans changer les états ni les transitions :
   carte de `list items --state ready` est la première à lancer, comme sur la page. L'ordre
   s'écrit deux fois, en Go et dans le JS de la page (`inColumn`, qui trie aussi la vue d'un seul
   projet) : un jeu d'essai commun, `internal/adapters/httpui/page/testdata/column-order.json`,
-  est lu par un test Go (`column_order_test.go`) et par `page_test.mjs`, et fige les deux.
+  est lu par un test Go du paquet `httpui` (`internal/adapters/httpui/column_order_test.go`, qui
+  appelle `board.CompareItemsInColumn`) et par `page_test.mjs`, et fige les deux, départages
+  compris (même échéance → rang → `createdAt` → id). `testdata/` n'est pas embarqué dans le
+  binaire (seuls `index.html`, le favicon et les polices le sont).
 - `list items` : le texte montre `due` et `waiting` ; le JSON les porte. Nouveau filtre
   **`--due`** (`list items` seulement) : les cartes dont l'échéance est atteinte (`due` ≤
   aujourd'hui à Paris), ni `done` ni `dropped`. C'est ce que le chef relit pour ses rappels, à la
@@ -80,7 +83,8 @@ un engagement devient une carte `ready` ; son déclencheur passe dans `Waiting`,
 
 Rien ne se perd :
 
-- **Titre** : celui de l'entrée, tel quel.
+- **Titre** : celui de l'entrée, tel quel, sauf le nombre de machines de rtk et dashboard.html,
+  que l'attente porte (ci-dessous).
 - **`when`** : recopié entier en tête du texte de la carte (« Quand : … »), même quand l'attente en
   reprend une part ; la montée de srv-1 du 11 au 20/12 y reste ainsi.
 - **Texte** : à la suite, tel quel.
@@ -94,14 +98,15 @@ Rien ne se perd :
 | `x4pro-procedure` | `liseuses-x4pro-installation` Procédure d'installation X4 Pro | réception de la X4 Pro | — |
 | `nixos-2611-upgrade` | `srv-1-nixos-2611` Monter srv-1 en NixOS 26.11 | lundi 7/12 (relance de Gabriel) | 2026-12-07 (la montée du 11 au 20/12 reste dans le texte, par le `when`) |
 | `powerdevil-684` | `poste-maison-powerdevil-684` PowerDevil 6.8.4 : vérifier le correctif et retirer le debug | arrivée de powerdevil 6.8.4 | — |
-| `rtk-autres-machines` | `dotfiles-rtk-autres-machines` Retirer rtk des trois autres machines | passage sur les autres machines (restent : 3) | — |
-| `dashboard-rm-autres-machines` | `dotfiles-dashboard-autres-machines` Appliquer le retrait de dashboard.html sur les 3 autres machines | passage sur les autres machines (restent : 3) | — |
+| `rtk-autres-machines` | `dotfiles-rtk-autres-machines` Retirer rtk des autres machines | passage sur les autres machines (restent : 3) | — |
+| `dashboard-rm-autres-machines` | `dotfiles-dashboard-autres-machines` Appliquer le retrait de dashboard.html sur les autres machines | passage sur les autres machines (restent : 3) | — |
 
 **rtk et dashboard.html, une carte chacune** : le travail se fait sur chacune des trois autres
 machines, rien depuis celle-ci. Une seule carte par sujet, dont l'attente compte les machines
-restantes (« passage sur les autres machines (restent : 2, <nom>, <nom>) ») : la session qui fait
-le travail sur une machine, ou le chef quand Gabriel le lui dit, réécrit l'attente
-(`item set <id> --waiting "…" --as …`). La dernière machine faite, l'attente est levée : il ne
+restantes (« passage sur les autres machines (restent : 2, <nom>, <nom>) ») : quand une machine
+est faite, le chef, ou une session de cette machine-ci, réécrit l'attente (`item set <id>
+--waiting "…" --as …`) ; les autres machines n'ont pas de base remplie, la session qui y travaille
+le dit au chef. La dernière machine faite, l'attente est levée : il ne
 reste que la petite PR dotfiles du texte de l'entrée (retirer les lignes de `.chezmoiremove`),
 qui se lance alors de n'importe où, comme toute carte prête. Les noms des machines ne sont pas
 dans le board : la session les relève à la bascule (`chef-board list sessions`, ou Gabriel), sinon
@@ -111,10 +116,10 @@ La table est relevée à nouveau le jour de la bascule : une entrée ajoutée d'
 la même règle (une idée en `validate`).
 
 **La bascule** (script `docs/plans/2026-12-05-cartes-attente-migration.sh`, sur le modèle de
-`2026-12-05-backlog-migration.sh`), **sur l'accord de Gabriel dans cette session** : sauvegarde
-de la base à côté d'elle (`sqlite3 .backup`, en 600), import des cartes, contrôle du compte
-(cartes après = avant + importées, sinon arrêt avant tout retrait), puis retrait des entrées
-migrées. Rejouée d'abord sur une copie de la vraie base. Elle passe après le déploiement des
+`2026-12-05-backlog-migration.sh`), **sur l'accord de Gabriel dans cette session** : vérifier
+que `later` existe (`chef-board list later` accepté, sinon arrêt, voir la reprise), sauvegarde de
+la base à côté d'elle (`sqlite3 .backup`, en 600), import des cartes, contrôle (chacune des cartes
+de la table existe, sinon arrêt avant tout retrait), puis retrait des entrées migrées. Rejouée d'abord sur une copie de la vraie base. Elle passe après le déploiement des
 tâches 1 et 2 : l'import doit connaître les champs, et la page doit montrer l'attente, sans quoi
 les six cartes prêtes, toutes en attente, s'y afficheraient comme du travail à lancer.
 
@@ -123,7 +128,7 @@ rien) est sauté si les six cartes existent déjà ; s'il n'en existe qu'une par
 rien retirer (état imprévu, à regarder). Le contrôle du compte se fait sur les cartes de la table,
 et chaque retrait d'une entrée déjà retirée est passé. Chaque relance prend une nouvelle
 sauvegarde. Le script ne se rejoue pas après la tâche 4a : `later` n'existe plus, il le constate
-(`chef-board list later` refusé) et s'arrête avant tout changement.
+(`chef-board list later` refusé) et s'arrête avant la sauvegarde et tout changement.
 
 ## Retrait de « Plus tard »
 
@@ -160,9 +165,10 @@ changement :
 
 ## Déploiement
 
-Le serveur et `chef-board` refusent une base d'une autre version que la leur (`OpenExisting`,
-`sqlitestore/lazy.go`) ; le premier appel d'un `chef-board` neuf migre la base, et un ancien
-binaire ne rouvre plus une base plus récente. D'où, pour chaque tâche qui migre le schéma
+Le serveur refuse une base d'une autre version que la sienne, plus ancienne ou plus récente
+(`OpenExisting`, `sqlitestore/lazy.go`) ; `chef-board` migre une base plus ancienne à son premier
+appel et ne refuse qu'une base plus récente. Un ancien binaire ne rouvre donc plus une base
+migrée. D'où, pour chaque tâche qui migre le schéma
 (1 : version 8, colonnes ; 4a : suppression de `later`) :
 
 1. **Sauvegarde d'abord** : `sqlite3 ~/.local/state/claude-chef-ui/board.db ".backup
@@ -217,18 +223,18 @@ la base passerait en v8 sous les binaires des autres branches.
 Chaque tâche : une branche, une PR en brouillon, tests d'abord, relecture indépendante, fusion par
 le chef, redéploiement local.
 
-1. **Domaine, base, CLI, API** : champs, migration SQL (colonnes), garde `ready` → lancement,
-   ordre commun, `item add|set --waiting|--due`, `list items --due`, import, `/api/board`,
-   CHANGELOG. **#113**.
-2. **Page** : pastilles, ordre commun, intertitre « En attente » dans « Prêt », ↑↓, bloc
-   Projets, clé de rendu datée ; `page_test.mjs` et captures 390 et 1280 px, clair et sombre ;
-   CHANGELOG. Diff étroit (la session `kanban-gestes` change la même vue en parallèle : rebase).
-3. **Bascule** des 6 entrées (script, accord de Gabriel). Après le déploiement de 1 et 2.
-4. **Retrait de `later`** (4a) : CLI, domaine, migration SQL, `/api/board`, bloc « Plus tard » de
-   la page ; CHANGELOG. N'attend pas la réponse de Gabriel. Déployé après 3.
-5. **Remplaçant du bloc « Plus tard »** (4b) sur le tableau, selon la réponse de Gabriel au point
-   `cartes-attente-tableau` ; CHANGELOG. Après 4a, ou avec elle si la réponse arrive avant.
-6. **`chef.md`** (dotfiles), après la PR de `role-worker`.
+- **1. Domaine, base, CLI, API** : champs, migration SQL (colonnes), garde `ready` → lancement,
+  ordre commun, `item add|set --waiting|--due`, `list items --due`, import, `/api/board`,
+  CHANGELOG. **#113**.
+- **2. Page** : pastilles, ordre commun, intertitre « En attente » dans « Prêt », ↑↓, bloc
+  Projets, clé de rendu datée ; `page_test.mjs` et captures 390 et 1280 px, clair et sombre ;
+  CHANGELOG. Diff étroit (la session `kanban-gestes` change la même vue en parallèle : rebase).
+- **3. Bascule** des 6 entrées (script, accord de Gabriel). Après le déploiement de 1 et 2.
+- **4a. Retrait de `later`** : CLI, domaine, migration SQL, `/api/board`, bloc « Plus tard » de
+  la page ; CHANGELOG. N'attend pas la réponse de Gabriel. Déployé après 3.
+- **4b. Remplaçant du bloc « Plus tard »** sur le tableau, selon la réponse de Gabriel au point
+  `cartes-attente-tableau` ; CHANGELOG. Après 4a, ou avec elle si la réponse arrive avant.
+- **5. `chef.md`** (dotfiles), après la PR de `role-worker`.
 
 ## Accords de Gabriel à donner dans cette session
 
@@ -278,7 +284,7 @@ par `git worktree remove` une fois #111 fusionnée.
 - **Suite** : 3 (script de bascule `docs/plans/2026-12-05-cartes-attente-migration.sh` à écrire
   sur le modèle de `2026-12-05-backlog-migration.sh`, rejoué sur une copie, puis **point
   `approval` à Gabriel dans la session** : la suppression des 6 entrées l'exige) après le
-  déploiement de 1 et 2 ; 4a ; 4b ; 6 (décrire le changement de `chef.md` au chef ou PR dotfiles
+  déploiement de 1 et 2 ; 4a ; 4b ; 5 (décrire le changement de `chef.md` au chef ou PR dotfiles
   sur celle de `role-worker`).
 - **Captures** (recette qui marche) : `sqlite3 -readonly <base> ".backup <dossier 700>/copie.db"`,
   `chmod 600`, `chef-board -db <copie> import <cartes.json>` (cartes d'essai :
