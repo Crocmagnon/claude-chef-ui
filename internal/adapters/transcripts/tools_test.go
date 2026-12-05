@@ -102,6 +102,13 @@ func TestSummarizeBashMasksCredentials(t *testing.T) {
 		{`curl -H "Authorization: AWS4-HMAC-SHA256 Credential=a, Signature=b" https://x`, `curl -H "Authorization: ***" https://x`},
 		{`curl -H"Authorization:Bearer abc" https://x`, `curl -H"Authorization:***" https://x`},
 		{`wget --header=Authorization:\ Bearer\ abc https://x`, `wget --header=Authorization:*** https://x`},
+		{`http example.org Authorization:"Basic S3cr3t"`, `http example.org Authorization:"***"`},
+		{`http example.org Authorization:'Token S3cr3t'`, `http example.org Authorization:'***'`},
+		{`curl -H "Proxy-Authorization: Basic S3cr3t" https://x`, `curl -H "Proxy-Authorization: *** ***" https://x`},
+		{`printf 'a\r\nAuthorization: Basic S3cr3t\r\n'`, `printf 'a\r\nAuthorization: *** ***'`},
+		{`curl -d '{"Authorization": "Basic S3cr3t"}' https://x`, `curl -d '{"Authorization": "***"}' https://x`},
+		{`curl -H 'Authorization: Bearer "S3cr3t"' https://x`, `curl -H 'Authorization: ***' https://x`},
+		{`echo Bearer "S3cr3t"`, `echo Bearer "***"`},
 		{`echo Bearer`, `echo Bearer`},
 		{`go test ./...`, `go test ./...`},
 	}
@@ -114,7 +121,7 @@ func TestSummarizeBashMasksCredentials(t *testing.T) {
 	}
 
 	// Le secret est masqué avant la coupe : un jeton à cheval sur la limite ne reste pas à moitié.
-	cmd := strings.Repeat("x", detailMax-10) + " Bearer " + strings.Repeat("s", 40)
+	cmd := strings.Repeat("x", detailMax-20) + " Bearer " + strings.Repeat("s", 40)
 	in, _ := json.Marshal(map[string]string{"command": cmd})
 	if got := summarize("Bash", in); strings.Contains(got.Detail, "sss") {
 		t.Errorf("jeton visible après la coupe : …%q", got.Detail[len(got.Detail)-30:])
