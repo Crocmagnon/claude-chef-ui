@@ -619,7 +619,13 @@ session `be7b7c9b` le 05/12.
 - **Phase A : #94 fusionnée** dans `main` le 05/12 à 14 h 49 (heure de Paris). Sans
   `-oidc-issuer`, pas de mode session : rien de visible pour Gabriel.
 - **Plan remanié pour go-oidc + `x/oauth2`** (décision de Gabriel, en-tête) et suites de la
-  relecture de #94 reportées dans la tâche 4 : PR de doc `authelia-oidc-plan-lib`.
+  relecture de #94 reportées dans la tâche 4 : #98, fusionnée.
+- **Phase B : PR #101** (branche `authelia-oidc-b`) : relecture indépendante, retouches en
+  commits séparés, contre-relecture « fusionnable » ; lint et `go test -race` verts. À fusionner
+  par le chef, puis redéploiement local (sans `-oidc-issuer`, rien ne change). Vérifié le 05/12
+  sur la découverte d'Authelia : `authorization_response_iss_parameter_supported` annoncé, JWKS
+  d'une seule clé RSA `RS256`. Non vérifié, pour l'essai : un seul `aud` dans l'`id_token`, et
+  pas de claims d'identité dans l'`id_token` (Authelia 4.39).
 - Plan : #87 et #93 fusionnées ; la passkey comme second facteur est écrite dans #94. Page :
   https://claude.ai/artifact/VAD5SFx6Qc36NoRWqZMqRx, à republier avec md2page quand le plan
   change, et à proposer à la suppression : à proposer à Gabriel une fois la PR de doc
@@ -635,8 +641,7 @@ session `be7b7c9b` le 05/12.
   `git worktree remove` une fois la session finie ; signalés au chef, qui s'en charge.
 - Points du board de cette session : tous fermés.
 
-**À faire** : phase B (tâche 4, branche `authelia-oidc-b` partie de `origin/main` après la fusion
-de #94), puis dotfiles (tâche 6), puis l'essai (tâche 7). Une PR en brouillon par phase,
+**À faire** : fusion de #101 (phase B), puis dotfiles (tâche 6), puis l'essai (tâche 7). Une PR en brouillon par phase,
 relecture indépendante, retouches en commits séparés, fusion par le chef.
 
 **Pour la phase B, en plus de la tâche 4** :
