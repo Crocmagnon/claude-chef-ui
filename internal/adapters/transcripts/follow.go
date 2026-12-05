@@ -3,6 +3,7 @@ package transcripts
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -73,6 +75,9 @@ func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.
 	if err := t.backlog(ctx, opt.Backlog, emit); err != nil {
 		return cancelledIsNil(ctx, err)
 	}
+	if err := t.emitModel(emit); err != nil {
+		return err
+	}
 	poll := s.poll
 	if poll <= 0 {
 		poll = defaultPoll
@@ -106,10 +111,16 @@ func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.
 				if err := t.backlog(ctx, opt.Backlog, emit); err != nil {
 					return cancelledIsNil(ctx, err)
 				}
+				if err := t.emitModel(emit); err != nil {
+					return err
+				}
 				continue
 			}
 			if err := t.lines(ctx, emit); err != nil {
 				return cancelledIsNil(ctx, err)
+			}
+			if err := t.emitModel(emit); err != nil {
+				return err
 			}
 		}
 	}
@@ -163,6 +174,44 @@ type tail struct {
 	partial []byte // début de la ligne en cours d'écriture
 	warned  bool
 	id      sessions.SessionID
+
+	// Modèle et effort de la dernière réponse lue, et ce qui en a déjà été émis.
+	current, sent modelState
+}
+
+type modelState struct{ model, effort string }
+
+// emitModel émet le modèle actuel s'il a changé depuis le dernier envoi. Le backlog ne garde que
+// les derniers événements : le modèle d'une réponse plus ancienne n'y serait plus. Une reprise à
+// From > 0 ne relit pas le début : rien n'est émis avant la prochaine réponse, le client garde
+// le modèle qu'il a déjà.
+func (t *tail) emitModel(emit func(sessions.Event) error) error {
+	if t.current == t.sent || t.current.model == "" {
+		return nil
+	}
+	t.sent = t.current
+	return emit(sessions.Event{Kind: sessions.KindModel, Model: t.current.model, Effort: t.current.effort})
+}
+
+// observeModel retient le modèle et l'effort d'une ligne de réponse ; les réponses synthétiques
+// de Claude Code (« <synthetic> ») ne comptent pas.
+func (t *tail) observeModel(line []byte) {
+	if !bytes.Contains(line, []byte(`"type":"assistant"`)) {
+		return
+	}
+	var l struct {
+		Type          string `json:"type"`
+		Effort        string `json:"effort"`
+		PerTurnEffort string `json:"perTurnEffort"`
+		Message       struct {
+			Model string `json:"model"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(line, &l) != nil || l.Type != "assistant" || l.Message.Model == "" || strings.HasPrefix(l.Message.Model, "<") {
+		return
+	}
+	// Certaines lignes n'ont que perTurnEffort.
+	t.current = modelState{model: l.Message.Model, effort: cmp.Or(l.Effort, l.PerTurnEffort)}
 }
 
 // lines appelle fn pour chaque ligne complète disponible, jusqu'à la fin du fichier.
@@ -182,6 +231,7 @@ func (t *tail) lines(ctx context.Context, fn func(ev sessions.Event) error) erro
 		line := t.partial
 		t.partial = nil
 		t.pos += int64(len(line))
+		t.observeModel(line)
 		for _, ev := range parseLine(bytes.TrimRight(line, "\r\n"), t.pos) {
 			if ev.Kind == sessions.KindUnknown {
 				t.warnUnknown(line)

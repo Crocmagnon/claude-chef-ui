@@ -2,11 +2,18 @@
 
 ## Unreleased
 
+- La vue d'une session affiche son modèle actuel et son effort de raisonnement dans l'en-tête
+  (« opus-5-5 · xhigh »), lus sur la dernière réponse du transcript ; ils changent quand la session
+  change de modèle. L'effort manque aux transcripts qui ne l'enregistrent pas : seul le modèle
 - Le détail et le résumé de tous les appels d'outils d'un transcript (Bash, WebFetch, Write, outils
   MCP, etc.) masquent les identifiants : en-tête `Authorization`, jetons `Bearer`, `clé=valeur`
   (password, secret, token, key), `-u user:pass`, identifiants dans une URL, `--password`, préfixes
   connus (`ghp_`, `sk-`, AWS, Vault…) et longues suites hex ou base64 (`[masqué]`). Le masquage
   vient de `Crocmagnon/memo` (`redact.go`).
+  s'affiche alors.
+
+## v0.5.2 - 2026-12-05
+
 - Tableaux Markdown des messages : un tableau de plus de 64 colonnes, ou les tableaux d'un message
   au-delà de 5 000 cellules en tout, s'affichent en texte au lieu de bloquer la page (quelques Kio
   de « | » donnaient des millions de cellules) ; les cellules en trop d'une ligne vont dans sa
