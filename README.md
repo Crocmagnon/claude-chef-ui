@@ -5,6 +5,9 @@ affiche leur transcript en direct, ainsi que le tableau de bord de la session ch
 locale écrite par `chef-board`). Il n'écoute que sur un socket Unix (mode `0600`) ; un reverse
 proxy (Caddy) porte TLS et authentification.
 
+Installer l'ensemble (binaires, base, accès, dotfiles, board, Herdr), sur une machine neuve ou
+une machine qui a déjà un chef : [docs/install.md](docs/install.md).
+
 ## Construire et lancer
 
 ```sh
