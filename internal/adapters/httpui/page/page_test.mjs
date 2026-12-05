@@ -62,6 +62,9 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   const delayed = [];
   const sources = [];
   const copied = [];
+  // Écritures de la page : chacune notée, réponses prises dans replies (204 par défaut).
+  const posts = [];
+  const replies = [];
   const make = (tag) => { const n = new Node(tag); all.push(n); return n; };
   const ctx = {
     document: {
@@ -78,6 +81,12 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     window: { addEventListener() {}, matchMedia: () => ({ matches: narrow }) },
     fetch: async (url, init) => {
       fetched.push({ url, key: init?.headers?.["X-Chef-Key"] });
+      if (init?.method === "POST") {
+        posts.push({ url, body: JSON.parse(init.body), headers: init.headers });
+        const r = replies.length ? replies.shift() : { status: 204, body: "" };
+        if (r.throws) throw new Error(r.throws);
+        return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => JSON.parse(r.body) };
+      }
       if (url === "/api/usage") {
         const u = usageResponse;
         return { ok: u.status === 200, status: u.status, headers: headers(u), json: async () => JSON.parse(u.body) };
@@ -107,7 +116,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   vm.runInContext(script, ctx);
   const tick = () => new Promise((r) => setImmediate(r));
   return {
-    byId, sources, tick, copied, delayed, fetched, assigned, storage, session,
+    byId, sources, tick, copied, delayed, fetched, assigned, storage, session, posts, replies,
     // Le flux du transcript ouvert en dernier ; celui du tableau s'ouvre aussi au chargement.
     get tx() { return sources.filter((x) => x.url.includes("/transcript")).at(-1); },
     get board() { return sources.find((x) => x.url.startsWith("/api/board/stream")); },
@@ -2360,4 +2369,134 @@ test("connexion : après l'erreur anti-boucle, une requête réussie la masque e
   // Une nouvelle expiration est de nouveau traitée : le marqueur est encore récent, donc l'erreur revient.
   await p.refresh();
   assert.equal(p.byId["login-error"].hidden, false);
+// Gestes de Gabriel sur les cartes (tâche 3).
+const cardOf = (p, id) => descendants(p.byId["backlog-body"], "kcard").find((c) => texts(descendants(c, "k-title"))[0] === "Carte " + id);
+const actsOf = (card) => texts(descendants(card, "k-act"));
+const button = (card, label) => descendants(card, "k-act").find((b) => b.textContent === label);
+const click = async (p, node) => { node.listeners.click(); await p.tick(); await p.tick(); };
+
+test("backlog : les boutons de chaque carte suivent son état", () => {
+  const p = backlogPage([
+    item("v", "validate"), item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 }),
+    item("k", "ready", { project: "kobo" }), item("b", "build"), item("t", "trial"), item("d", "done"),
+  ]);
+  assert.deepEqual(actsOf(cardOf(p, "v")), ["Valider", "Écarter"]);
+  // Le rang se change dans le projet : le premier n'a pas ↑, le dernier pas ↓.
+  assert.deepEqual(actsOf(cardOf(p, "r1")), ["↓"]);
+  assert.deepEqual(actsOf(cardOf(p, "r2")), ["↑", "↓"]);
+  assert.deepEqual(actsOf(cardOf(p, "r3")), ["↑"]);
+  assert.deepEqual(actsOf(cardOf(p, "k")), []);
+  assert.deepEqual(actsOf(cardOf(p, "t")), ["Vu", "Renvoyer"]);
+  assert.deepEqual(actsOf(cardOf(p, "b")), []);
+  assert.deepEqual(actsOf(cardOf(p, "d")), []);
+  assert.equal(button(cardOf(p, "r2"), "↑").attrs["aria-label"], "Monter Carte r2");
+});
+
+test("backlog : Valider envoie le déplacement en JSON et bloque la carte le temps de la réponse", async () => {
+  const p = backlogPage([item("v", "validate")]);
+  button(cardOf(p, "v"), "Valider").listeners.click();
+  assert.equal(button(cardOf(p, "v"), "Valider").disabled, true);
+  await p.tick();
+  await p.tick();
+  assert.deepEqual(plain(p.posts), [{ url: "/api/board/items/v/move", body: { to: "ready" }, headers: { "Content-Type": "application/json" } }]);
+  assert.equal(button(cardOf(p, "v"), "Valider").disabled, false);
+});
+
+test("backlog : un geste refusé s'affiche sur la carte, qui reste où elle est ; le suivant l'efface", async () => {
+  const p = backlogPage([item("t", "trial")]);
+  p.replies.push({ status: 409, body: JSON.stringify({ error: "carte t : trial → done : transition impossible" }) });
+  await click(p, button(cardOf(p, "t"), "Vu"));
+  assert.deepEqual(texts(descendants(cardOf(p, "t"), "k-error")), ["carte t : trial → done : transition impossible"]);
+  p.replies.push({ throws: "Failed to fetch" });
+  await click(p, button(cardOf(p, "t"), "Vu"));
+  assert.deepEqual(texts(descendants(cardOf(p, "t"), "k-error")), ["Échec réseau : Failed to fetch"]);
+  await click(p, button(cardOf(p, "t"), "Vu"));
+  assert.deepEqual(descendants(cardOf(p, "t"), "k-error"), []);
+});
+
+test("backlog : Renvoyer demande ce qui ne va pas ; sans note, rien ne part", async () => {
+  const p = backlogPage([item("t", "trial")]);
+  await click(p, button(cardOf(p, "t"), "Renvoyer"));
+  const note = () => descendants(cardOf(p, "t"), "k-note")[0];
+  assert.ok(note(), "champ de note absent");
+  assert.deepEqual(actsOf(cardOf(p, "t")), ["Renvoyer", "Annuler"]);
+  await click(p, button(cardOf(p, "t"), "Renvoyer"));
+  assert.equal(p.posts.length, 0);
+  assert.deepEqual(texts(descendants(cardOf(p, "t"), "k-error")), ["Dis ce qui ne va pas."]);
+  note().value = "le bouton ne marche pas";
+  note().listeners.input();
+  await click(p, button(cardOf(p, "t"), "Renvoyer"));
+  assert.deepEqual(plain(p.posts.map((x) => x.body)), [{ to: "build", note: "le bouton ne marche pas" }]);
+  assert.deepEqual(actsOf(cardOf(p, "t")), ["Vu", "Renvoyer"]);
+});
+
+test("backlog : Écarter prend une note facultative ; Annuler referme sans rien envoyer", async () => {
+  const p = backlogPage([item("v", "validate"), item("w", "validate", { rank: 2 })]);
+  await click(p, button(cardOf(p, "v"), "Écarter"));
+  await click(p, button(cardOf(p, "v"), "Annuler"));
+  assert.deepEqual(actsOf(cardOf(p, "v")), ["Valider", "Écarter"]);
+  await click(p, button(cardOf(p, "v"), "Écarter"));
+  await click(p, button(cardOf(p, "v"), "Écarter"));
+  await click(p, button(cardOf(p, "w"), "Écarter"));
+  const note = descendants(cardOf(p, "w"), "k-note")[0];
+  note.value = "doublon";
+  note.listeners.input();
+  await click(p, button(cardOf(p, "w"), "Écarter"));
+  assert.deepEqual(plain(p.posts), [
+    { url: "/api/board/items/v/move", body: { to: "dropped" }, headers: { "Content-Type": "application/json" } },
+    { url: "/api/board/items/w/move", body: { to: "dropped", note: "doublon" }, headers: { "Content-Type": "application/json" } },
+  ]);
+});
+
+test("backlog : ↑ et ↓ envoient la position voulue dans la colonne du projet", async () => {
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("k", "ready", { project: "kobo", rank: 2 }), item("r2", "ready", { rank: 5 })]);
+  await click(p, button(cardOf(p, "r1"), "↓"));
+  await click(p, button(cardOf(p, "r2"), "↑"));
+  assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [
+    ["/api/board/items/r1/rank", { rank: 2 }], ["/api/board/items/r2/rank", { rank: 1 }],
+  ]);
+});
+
+test("backlog : une note en cours de saisie survit à un nouveau tableau", async () => {
+  const p = backlogPage([item("t", "trial"), item("v", "validate")]);
+  await click(p, button(cardOf(p, "t"), "Renvoyer"));
+  const note = descendants(cardOf(p, "t"), "k-note")[0];
+  note.value = "presque";
+  note.listeners.input();
+  // Le même tableau ne reconstruit pas la carte : le champ, et son focus, restent.
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "kobo", title: "Liseuse" }], items: [item("t", "trial"), item("v", "validate")], readAt: "2026-12-05T12:09:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(descendants(cardOf(p, "t"), "k-note")[0], note);
+  // Un tableau qui change reconstruit la carte, avec le brouillon.
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("t", "trial"), item("v", "ready")], readAt: "2026-12-05T12:10:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  const again = descendants(cardOf(p, "t"), "k-note")[0];
+  assert.notEqual(again, note);
+  assert.equal(again.value, "presque");
+});
+
+test("backlog : Nouvelle idée crée une carte à valider dans le projet choisi", async () => {
+  const p = backlogPage([item("v", "validate")]);
+  const idea = () => descendants(p.byId["backlog-body"], "k-idea")[0];
+  const field = (cls) => descendants(idea(), cls)[0];
+  // « Tous les projets » : il faut choisir le projet.
+  assert.deepEqual(texts(field("k-idea-project").children), ["Vue web", "Liseuse"]);
+  field("k-idea-title").value = "Glisser-déposer";
+  field("k-idea-title").listeners.input();
+  field("k-idea-project").value = "kobo";
+  field("k-idea-project").listeners.change();
+  await click(p, descendants(idea(), "k-act")[0]);
+  assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [["/api/board/items", { project: "kobo", title: "Glisser-déposer" }]]);
+  assert.equal(field("k-idea-title").value, "");
+  // Un projet choisi en haut : pas de second choix.
+  p.byId["backlog-project"].value = "web";
+  p.byId["backlog-project"].listeners.change();
+  assert.equal(field("k-idea-project"), undefined);
+  field("k-idea-title").value = "Autre";
+  field("k-idea-title").listeners.input();
+  p.replies.push({ status: 409, body: JSON.stringify({ error: "carte web-autre : existe déjà" }) });
+  await click(p, descendants(idea(), "k-act")[0]);
+  assert.deepEqual(plain(p.posts.at(-1).body), { project: "web", title: "Autre" });
+  assert.deepEqual(texts(descendants(idea(), "k-error")), ["carte web-autre : existe déjà"]);
+  assert.equal(field("k-idea-title").value, "Autre");
 });
