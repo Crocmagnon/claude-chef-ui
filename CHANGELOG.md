@@ -8,7 +8,8 @@
   valider. Un geste refusé s'affiche sur la carte. Routes `POST /api/board/items`,
   `/api/board/items/{id}/move` et `/api/board/items/{id}/rank`, acteur `gabriel`, qui exigent un
   en-tête `Origin` de la même origine et un corps JSON ; les pages ouvertes reçoivent le tableau
-  aussitôt. Une écriture qui suit le remplacement de la base va dans la nouvelle.
+  aussitôt. Une écriture qui suit le remplacement de la base va dans la nouvelle. En mode `-socket`
+  (déprécié, sans mot de passe), ces routes n'existent pas.
 - La page montre le backlog : un bouton « Backlog » dans la barre latérale ouvre une vue kanban,
   cinq colonnes (à valider, à tester, prêt, en cours, et fait repliée sur toute la largeur), qui
   passent à la ligne quand la fenêtre est étroite (écran partagé) au lieu de défiler à l'horizontale ;

@@ -103,6 +103,8 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		// Sans mot de passe, la page n'écrit pas : l'acteur gabriel serait à quiconque atteint le socket.
+		deps.Items = nil
 		srv.Handler = httpui.New(boardCtx, deps)
 		slog.Warn("-socket est déprécié : ni TLS ni mot de passe, un proxy doit les porter ; passer à -listen", "socket", *socket)
 		slog.Info("démarrage", "version", version(), "socket", *socket, "claude", claude, "base", dbPath)
