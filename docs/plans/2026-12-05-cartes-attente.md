@@ -235,3 +235,49 @@ Que montre le tableau à la place du bloc « Plus tard » ?
 - B. Rien sur le tableau : l'en-tête compte les échéances atteintes (« N échues ») à côté de « N à
   valider · N à tester », le détail est dans le backlog.
 - C. Rien du tout : les échéances ne se voient que dans le backlog.
+
+## Handoff
+
+Session `cartes-attente` (id court `72751e35`), 05/12 vers 20 h 30 (Paris). Relève demandée pour
+la taille du contexte, pas pour un blocage. Worktree
+`~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/cartes-attente`, sur la branche
+`cartes-attente-page`. Un second worktree, `~/.claude/jobs/72751e35/tmp/plan`, porte
+`cartes-attente-plan` (créé par `git wt-add` pour éditer le plan pendant une relecture) : à retirer
+par `git worktree remove` une fois #111 fusionnée.
+
+- **But** : la carte `chef-cartes-attente-echeance` (en `build`, assignée à `cartes-attente`, PR
+  #111, #113 ajoutées ; ajouter #116). Mandat du chef dans le message de lancement : ce plan, la
+  migration de la vraie base sur l'accord de Gabriel **dans la session**, le retrait de `later`.
+  `chef.md` (dotfiles) vient après la PR de `role-worker` (dotfiles #35, à Gabriel au 05/12).
+- **PR** :
+  - #111 (ce plan) : relu deux fois ; 7 retouches du chef faites, tête `1fe3e6e`. Le chef le fait
+    relire à nouveau, puis fusionne.
+  - #113 (tâche 1, `cartes-attente-champs`) : relue, retouches en commits séparés (`f4a48ec`,
+    `a09e09f`), prête. Le chef fusionne quand le plan dit l'ordre de déploiement (fait).
+    **À la fusion : déployer selon « Déploiement »** (sauvegarde, deux binaires `@<sha>`,
+    redémarrage, `chef-board list chef`), puis prévenir `kanban-gestes` (rebaser avant son
+    prochain déploiement) et le chef. **Ne pas déployer avant** : la base passerait en v8 sous
+    les binaires des autres branches.
+  - #116 (tâche 2, `cartes-attente-page`, base `cartes-attente-champs`) : brouillon, tests verts.
+    **Reste** : relecture indépendante (sous-agent, briefé avec le diff et le but, pas mes
+    conclusions), captures Firefox, 390 px, sombre ; rebaser sur `main` après la fusion de #113 et
+    changer la base de la PR (`gh pr edit 116 --base main`). Diff étroit : `kanban-gestes` touche
+    la même vue (#114, glisser-déposer ensuite, qui touchera ↑↓ et `readyRank`).
+- **Point ouvert à Gabriel** : `cartes-attente-tableau` (question A/B/C ci-dessus, reco A). À
+  fermer soi-même une fois répondu ; décide la tâche 4b.
+- **Suite** : 3 (script de bascule `docs/plans/2026-12-05-cartes-attente-migration.sh` à écrire
+  sur le modèle de `2026-12-05-backlog-migration.sh`, rejoué sur une copie, puis **point
+  `approval` à Gabriel dans la session** : la suppression des 6 entrées l'exige) après le
+  déploiement de 1 et 2 ; 4a ; 4b ; 6 (décrire le changement de `chef.md` au chef ou PR dotfiles
+  sur celle de `role-worker`).
+- **Captures** (recette qui marche) : `sqlite3 -readonly <base> ".backup <dossier 700>/copie.db"`,
+  `chmod 600`, `chef-board -db <copie> import <cartes.json>` (cartes d'essai :
+  `~/.claude/jobs/72751e35/tmp/cap/items.json`), binaires construits de la branche,
+  `XDG_STATE_HOME=<dossier> claude-chef-ui -db <copie> -socket <dossier 700>/s` en arrière-plan,
+  `socat TCP-LISTEN:18761,bind=127.0.0.1,fork,reuseaddr UNIX-CONNECT:<socket>`, puis
+  `chromium --headless=new --timeout=6000 --window-size=1280,3400 --screenshot=… "http://127.0.0.1:18761/#backlog"`.
+  Arrêter ensuite par `pgrep`/`kill` seuls (un `pkill` dans une commande sort en 144).
+- **Pièges** : un sous-agent relit le worktree courant : ne pas changer de branche pendant une
+  relecture. Les commandes Bash qui mêlent heredoc, `python3 -` et chemins hors du worktree sont
+  refusées : écrire le script dans `~/.claude/jobs/72751e35/tmp/` puis le lancer.
+- **Ne pas refaire** : relevé des 6 entrées (dans la table) ; relectures de #111 et #113.
