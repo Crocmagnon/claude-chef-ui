@@ -246,7 +246,7 @@ bureau ne touche pas la maison) :
 |---|---|
 | `claude-chef-ui-desktop-gab` | `https://localhost:8743/auth/callback`, `https://desktop-gab.taila7a600.ts.net/auth/callback` |
 | `claude-chef-ui-framework-gab` | `https://localhost:8743/auth/callback`, `https://framework-gab.taila7a600.ts.net/auth/callback` |
-| `claude-chef-ui-bureau` | `https://sdev.g4b.ovh:21761/auth/callback` |
+| `claude-chef-ui-bureau` | `https://sdev.g4b.ovh:21761/auth/callback`, `https://localhost:8743/auth/callback` (tunnel SSH `ssh -L 8743:…` vers le serveur du bureau, Gabriel 05/12) |
 
 Authelia n'a pas besoin de joindre ces adresses : c'est le navigateur qui y revient. Le certificat
 autosigné ne le gêne donc pas. Grâce au nom `sdev.g4b.ovh`, aucun nom d'hôte du travail n'entre dans
