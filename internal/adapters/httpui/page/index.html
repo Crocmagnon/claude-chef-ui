@@ -2072,11 +2072,19 @@ function showDrop(d, y) {
   // lisent à leur position de départ, défilement compris : décalées, elles ne changent pas la place.
   const rects = d.rects.map((r) => ({ top: r.top - scroll, height: r.height }));
   const at = dropIndex(d.startMid + y - d.startY, rects);
-  // Les voisines entre la place de départ et celle d'arrivée glissent d'un cran pour ouvrir le vide.
-  others.forEach((n, i) => {
-    translate(n, i < d.startAt ? (i >= at ? d.step : 0) : (i < at ? -d.step : 0));
-    n.classList.toggle("drop-before", i === at);
-    n.classList.toggle("drop-after", at === others.length && i === others.length - 1);
+  // k : où la carte s'insère parmi les autres éléments de la liste. Tout ce qui est entre sa place
+  // de départ et k, cartes datées comprises (« À tester » ne les met pas à part), glisse d'un cran
+  // pour ouvrir le vide.
+  const rest = [...d.ul.children].filter((n) => n !== d.li);
+  const s = [...d.ul.children].indexOf(d.li);
+  const k = at === d.startAt ? s : at < others.length ? rest.indexOf(others[at]) : rest.indexOf(others.at(-1)) + 1;
+  // La place se dessine au-dessus de la carte qui la suit, sinon sous celle qui la précède.
+  const isCard = (n) => n && /\bkcard\b/.test(n.className);
+  const below = isCard(rest[k]) ? rest[k] : null;
+  rest.forEach((n, j) => {
+    translate(n, j < s ? (j >= k ? d.step : 0) : (j < k ? -d.step : 0));
+    n.classList.toggle("drop-before", n === below);
+    n.classList.toggle("drop-after", !below && j === k - 1);
   });
   return at;
 }
@@ -2084,7 +2092,7 @@ function showDrop(d, y) {
 function endDrag() {
   const d = drag;
   drag = null;
-  for (const n of [d.li, ...dragSiblings(d)]) {
+  for (const n of d.ul.children) {
     n.classList.toggle("dragging", false);
     n.classList.toggle("drop-before", false);
     n.classList.toggle("drop-after", false);
@@ -2121,13 +2129,13 @@ function grip(it, li) {
     drag.startScroll = scrolled(drag);
     // Sa place de départ parmi les voisines : lâchée là, elle n'a pas bougé. dropPos ne peut pas le
     // dire, une carte datée ou en attente pouvant la séparer par rang de sa voisine libre.
-    const free = [...drag.ul.children].filter((n) => n === li || dragSiblings(drag).includes(n));
-    drag.startAt = free.indexOf(li);
+    drag.startAt = [...drag.ul.children].filter((n) => n === li || dragSiblings(drag).includes(n)).indexOf(li);
     drag.rects = dragSiblings(drag).map((n) => n.getBoundingClientRect());
-    // Le cran dont s'écartent les voisines : la carte et l'écart qui la suit (ou la précède, en
-    // dernière), mesurés plutôt que lus dans le CSS.
-    const next = free[drag.startAt + 1], prev = free[drag.startAt - 1];
-    drag.step = next ? next.getBoundingClientRect().top - r.top : r.bottom - prev.getBoundingClientRect().bottom;
+    // Le cran dont s'écartent les voisines : la carte et l'écart avec la carte d'à côté (une voisine
+    // de son projet, au moins d'un côté), mesurés plutôt que lus dans le CSS.
+    const next = li.nextElementSibling, prev = li.previousElementSibling;
+    drag.step = r.height + (next && /\bkcard\b/.test(next.className)
+      ? next.getBoundingClientRect().top - r.bottom : r.top - prev.getBoundingClientRect().bottom);
     drag.ul.style.setProperty("--slot", r.height + "px");
     drag.ul.style.setProperty("--slot-gap", drag.step - r.height + "px");
     li.classList.toggle("dragging", true);
