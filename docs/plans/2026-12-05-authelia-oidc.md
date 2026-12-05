@@ -143,7 +143,7 @@ D'où :
 
 - **Cookie** : `base64url(JSON).base64url(HMAC-SHA-256)` avec `{v, user, sub, method, login_at,
   iat, exp, key_hash}` (`method` : `oidc` ou `basic`), plus `pw` pour `method=basic` : 8 octets
-  de `HMAC(clé, hash bcrypt courant)`, revérifiés à chaque requête, pour qu'un changement de
+  de `HMAC(HMAC(clé, "basic-pw"), hash bcrypt courant)`, revérifiés à chaque requête, pour qu'un changement de
   `CLAUDE_CHEF_UI_HASH` coupe les sessions ouvertes par l'ancien mot de passe ; ni jeton ni
   secret.
 - **Clé de signature** : 32 octets dans `$XDG_STATE_HOME/claude-chef-ui/session-signing.key`
@@ -488,7 +488,7 @@ chef, redéploiement local (`web-view-live-deploy`).
 - Le dédoublonnage du couple refusé vit dans `Auth`, pour les deux modes : trois tests de
   `auth_test.go` qui réutilisent un même mauvais mot de passe prennent des mots de passe
   distincts (écart à dire dans la PR, avec le 401 → 403 de l'`Origin`).
-- Session basic : champ `pw` (8 octets de HMAC du hash bcrypt).
+- Session basic : champ `pw` (8 octets de HMAC du hash bcrypt, clé dérivée « basic-pw »).
 - Phase B : `-oidc-client-id` ou `-oidc-users` sans `-oidc-issuer` → refus de démarrer
   (réponse de la session `authelia-oidc` à la question de l'implémenteur).
 
