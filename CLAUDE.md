@@ -19,7 +19,8 @@ quand elle est vraiment pertinente (`docs/vision.md`). Dépendances hors bibliot
   des adaptateurs.
 - `internal/domain/` : types et ports (interfaces), n'importe aucun adaptateur.
 - `internal/adapters/` : tout ce qui parle au monde extérieur (`claudecli`, `transcripts`,
-  `httpui`, `usagefile`, `sqlitestore` pour la base du tableau, `cli` pour la CLI `chef-board`).
+  `httpui`, `usagefile`, `sqlitestore` pour la base du tableau, `cli` pour la CLI `chef-board`,
+  `forge` pour l'état des PR par `gh`).
   Les adaptateurs ne s'importent pas entre eux.
 - Les ports ne prennent et ne rendent que des types du domaine ou des valeurs simples.
 
