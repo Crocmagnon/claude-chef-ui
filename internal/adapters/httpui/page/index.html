@@ -850,6 +850,7 @@ const KEY_STORAGE = "chef_key";
 const LOGIN_MARK = "chef_login_at";
 const LOGIN_RETRY_MS = 60000;
 let redirecting = false;
+let loginFailed = false; // l'erreur anti-boucle est affichée
 
 const pageKey = () => localStorage.getItem(KEY_STORAGE) || "";
 
@@ -865,6 +866,11 @@ async function api(url) {
   const r = await fetch(url, key ? { headers: { "X-Chef-Key": key } } : undefined);
   const login = r.status === 401 && r.headers.get("X-Chef-Login");
   if (login) loginRequired(login, key);
+  // Un autre onglet s'est reconnecté : l'erreur n'a plus lieu d'être, la page reprend la main.
+  if (r.ok && loginFailed) {
+    loginFailed = redirecting = false;
+    $("login-error").hidden = true;
+  }
   return r;
 }
 
@@ -888,6 +894,7 @@ function loginRequired(loginPath, sentKey) {
     a.textContent = "/auth/basic";
     $("login-error").replaceChildren("La connexion ne tient pas : essaie avec le mot de passe, ", a, ".");
     $("login-error").hidden = false;
+    loginFailed = true;
     return;
   }
   sessionStorage.setItem(LOGIN_MARK, String(Date.now()));

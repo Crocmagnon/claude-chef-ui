@@ -2341,3 +2341,16 @@ test("tableau : un serveur sans items reste lisible ; items qui n'est pas une li
   assert.match(shape({ ...b, items: {} }), /items n'est pas une liste/);
   assert.match(shape({ ...b, items: [1] }), /items contient autre chose/);
 });
+
+test("connexion : après l'erreur anti-boucle, une requête réussie la masque et rend la main", async () => {
+  const session = { chef_login_at: String(Date.now()) };
+  const p = page([unauthorized(), ok("[]"), unauthorized()], "", undefined, false, { session });
+  await p.tick();
+  assert.equal(p.byId["login-error"].hidden, false);
+  await p.refresh();
+  assert.equal(p.byId["login-error"].hidden, true);
+  assert.equal(p.assigned.length, 0);
+  // Une nouvelle expiration est de nouveau traitée : le marqueur est encore récent, donc l'erreur revient.
+  await p.refresh();
+  assert.equal(p.byId["login-error"].hidden, false);
+});
