@@ -22,6 +22,7 @@ type ItemWriter interface {
 	AddProject(ctx context.Context, p board.Project) error
 	MoveItem(ctx context.Context, id board.ID, to board.ItemState, as string, o board.MoveOpts) error
 	RankItem(ctx context.Context, id board.ID, as string, pos int) error
+	SetItem(ctx context.Context, id board.ID, as string, p board.ItemPatch) error
 }
 
 const maxWriteBody = 16 << 10
@@ -47,6 +48,25 @@ func (s *server) itemRank(w http.ResponseWriter, r *http.Request) {
 	id := board.ID(r.PathValue("id"))
 	s.write(w, r, "rang", &id, &body, func(ctx context.Context) error {
 		return s.items.RankItem(ctx, id, board.Gabriel, body.Rank)
+	})
+}
+
+// itemEdit change le titre et le texte d'une carte : la page envoie les deux, tels que Gabriel les
+// a laissés dans le formulaire.
+func (s *server) itemEdit(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Title *string `json:"title"`
+		Text  *string `json:"text"`
+	}
+	id := board.ID(r.PathValue("id"))
+	s.write(w, r, "modification", &id, &body, func(ctx context.Context) error {
+		if body.Title == nil || body.Text == nil {
+			return fmt.Errorf("carte %s : titre et texte attendus : %w", id, board.ErrInvalid)
+		}
+		if strings.TrimSpace(*body.Title) == "" {
+			return fmt.Errorf("carte %s : titre vide : %w", id, board.ErrInvalid)
+		}
+		return s.items.SetItem(ctx, id, board.Gabriel, board.ItemPatch{Title: new(board.Title(*body.Title)), Text: body.Text})
 	})
 }
 
@@ -124,7 +144,11 @@ func (s *server) write(w http.ResponseWriter, r *http.Request, what string, id *
 			code = http.StatusRequestEntityTooLarge
 		}
 		log.Warn("écriture refusée : corps illisible", "statut", code, "err", err)
-		writeJSON(w, code, map[string]string{"error": "corps illisible : " + err.Error()})
+		msg := "corps illisible : " + err.Error()
+		if code == http.StatusRequestEntityTooLarge {
+			msg = fmt.Sprintf("trop long : %d Kio au plus", maxWriteBody>>10)
+		}
+		writeJSON(w, code, map[string]string{"error": msg})
 		return
 	}
 	err = fn(r.Context())

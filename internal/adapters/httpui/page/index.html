@@ -626,6 +626,33 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   font: inherit;
   font-size: 13.5px;
 }
+.k-edit-title, .k-edit-text {
+  flex: 1 1 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--glass);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+}
+.k-edit-title { min-height: 2.25rem; padding: 0 10px; font-weight: 600; }
+.k-edit-text { min-height: 7rem; padding: 8px 10px; resize: vertical; line-height: 1.45; }
+.k-edit {
+  display: block;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--run);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.k-edit:hover:not(:disabled) { text-decoration: underline; }
+.k-edit:disabled { opacity: .55; cursor: default; }
 .k-error { font-size: 12.5px; color: var(--err); overflow-wrap: anywhere; }
 .k-contra { display: flex; gap: 6px; align-items: baseline; font-size: 12.5px; font-weight: 600; color: var(--you); overflow-wrap: anywhere; }
 .k-contra::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--you); transform: translateY(-1px); }
@@ -1906,6 +1933,63 @@ function cardActions(it) {
   return box.children.length ? box : null;
 }
 
+// openEdit ouvre « Modifier » sur la carte, rempli de son titre et de son texte, le titre au focus.
+function openEdit(it) {
+  if (gestures.forms.has(it.id)) return;
+  gestures.forms.set(it.id, { kind: "edit", title: it.title || "", text: it.text || "" });
+  gestures.errors.delete(it.id);
+  renderBacklog();
+  refocus($("backlog-body"), "edit-title:" + it.id);
+}
+
+// editForm : le titre et le texte de la carte. Enregistrer envoie les deux ; sans changement, le
+// formulaire se referme sans rien envoyer. Entrée dans le titre ou Ctrl+Entrée dans le texte
+// enregistrent, Échap annule.
+function editForm(it, form) {
+  const box = el("div", "k-acts k-editing");
+  const busy = gestures.pending.has(it.id);
+  const close = () => {
+    gestures.forms.delete(it.id);
+    gestures.errors.delete(it.id);
+    renderBacklog();
+  };
+  const save = () => {
+    const title = form.title.trim(), text = form.text.trim();
+    if (!title) {
+      gestures.errors.set(it.id, "Il faut un titre.");
+      renderBacklog();
+      return;
+    }
+    if (title === it.title && text === (it.text || "").trim()) return close();
+    gesture(it.id, itemURL(it.id, "edit"), { title, text }, () => gestures.forms.delete(it.id));
+  };
+  const keys = (submit) => (e) => {
+    if (submit(e)) save();
+    else if (e.key === "Escape" && !gestures.pending.has(it.id)) close();
+  };
+  const title = el("input", "k-edit-title");
+  title.dataset.field = "edit-title:" + it.id;
+  title.type = "text";
+  title.value = form.title;
+  // Pendant l'envoi, une saisie serait perdue : le formulaire se ferme au 204.
+  title.readOnly = busy;
+  title.setAttribute("aria-label", "Titre de la carte");
+  title.addEventListener("input", () => { form.title = title.value; });
+  title.addEventListener("keydown", keys((e) => e.key === "Enter"));
+  const text = el("textarea", "k-edit-text");
+  text.dataset.field = "edit-text:" + it.id;
+  text.value = form.text;
+  text.readOnly = busy;
+  text.setAttribute("aria-label", "Détail de la carte");
+  text.setAttribute("placeholder", "Détails, questions…");
+  text.addEventListener("input", () => { form.text = text.value; });
+  text.addEventListener("keydown", keys((e) => e.key === "Enter" && (e.ctrlKey || e.metaKey)));
+  box.append(title, text);
+  actButton(box, "Enregistrer", busy, save);
+  actButton(box, "Annuler", busy, close);
+  return box;
+}
+
 // Nouvelle idée : une carte à valider dans le projet affiché, ou celui choisi ici sous « Tous ».
 function ideaForm() {
   const box = el("div", "k-idea");
@@ -2216,13 +2300,23 @@ function itemCard(it) {
     since.append(ageSpan(it.stateAt));
     li.append(since);
   }
-  if (it.text) {
-    const d = remembered(el("details"), "item:" + it.id);
-    d.append(el("summary", "", "Détail"), linkified("div", "k-text", it.text));
+  const form = gestures.forms.get(it.id);
+  if (form && form.kind === "edit") {
+    li.append(editForm(it, form));
+  } else {
+    const d = remembered(el("details", "k-detail"), "item:" + it.id);
+    d.append(el("summary", "", "Détail"));
+    if (it.text) d.append(linkified("div", "k-text", it.text));
+    const b = el("button", "k-edit", "Modifier");
+    b.type = "button";
+    // Une note d'Écarter ou de Renvoyer ouverte serait perdue.
+    b.disabled = gestures.pending.has(it.id) || !!form;
+    b.addEventListener("click", () => openEdit(it));
+    d.append(b);
     li.append(d);
+    const acts = cardActions(it);
+    if (acts) li.append(acts);
   }
-  const acts = cardActions(it);
-  if (acts) li.append(acts);
   if (gestures.errors.has(it.id)) li.append(errorLine(gestures.errors.get(it.id)));
   return li;
 }
@@ -2342,6 +2436,9 @@ function renderBacklog() {
   const focused = document.activeElement;
   const field = focused && focused.dataset && focused.dataset.field;
   const caret = field && typeof focused.selectionStart === "number" && [focused.selectionStart, focused.selectionEnd];
+  // Le texte de Modifier défile et s'agrandit à la main : reconstruit, il repartirait en haut et à
+  // sa hauteur d'origine.
+  const fieldView = field && { scrollTop: focused.scrollTop, height: focused.style.height };
   const form = projectForm();
   // Un projet sans carte montre le kanban vide : « Nouvelle idée » y crée la première.
   const empty = !all.length && !board.projects.length;
@@ -2356,7 +2453,7 @@ function renderBacklog() {
   drawnProject = backlogProject;
   if (view.scrollTop !== viewTop) view.scrollTop = viewTop;
   if (window.scrollY !== pageTop && window.scrollTo) window.scrollTo(window.scrollX, pageTop);
-  if (field) refocus($("backlog-body"), field, caret);
+  if (field) refocus($("backlog-body"), field, caret, fieldView);
 }
 
 // byClass rend les descendants de root qui portent la classe cls, dans l'ordre du document.
@@ -2366,12 +2463,14 @@ const byClass = (root, cls) => [...(root.children || [])].flatMap((n) => [
 
 // refocus rend le focus, et le curseur, au champ du kanban reconstruit qui remplace celui où
 // Gabriel écrivait : la liste des sessions ou un geste reconstruisent le kanban sous ses doigts.
-function refocus(root, field, caret) {
+function refocus(root, field, caret, view) {
   const find = (n) => (n.dataset && n.dataset.field === field ? n : (n.children ? [...n.children].map(find).find(Boolean) : null));
   const target = find(root);
   if (!target) return;
+  if (view && view.height) target.style.height = view.height;
   target.focus();
   if (caret && target.setSelectionRange) target.setSelectionRange(caret[0], caret[1]);
+  if (view) target.scrollTop = view.scrollTop;
 }
 
 $("backlog-new-project").addEventListener("click", () => {

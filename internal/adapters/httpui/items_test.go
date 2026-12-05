@@ -56,6 +56,21 @@ func (f *fakeItems) RankItem(_ context.Context, id board.ID, as string, pos int)
 	return f.record(fmt.Sprintf("rank %s %s %d", id, as, pos))
 }
 
+func (f *fakeItems) SetItem(_ context.Context, id board.ID, as string, p board.ItemPatch) error {
+	field := func(v *string) string {
+		if v == nil {
+			return "<nil>"
+		}
+		return fmt.Sprintf("%q", *v)
+	}
+	var title *string
+	if p.Title != nil {
+		title = new(string(*p.Title))
+	}
+	return f.record(fmt.Sprintf("set %s %s title=%s text=%s other=%t", id, as, field(title), field(p.Text),
+		p.Assignee != nil || p.Waiting != nil || p.Due != nil))
+}
+
 func (f *fakeItems) AddProject(_ context.Context, p board.Project) error {
 	return f.record(fmt.Sprintf("project %s %q %q", p.ID, p.Title, p.Repo))
 }
@@ -97,6 +112,10 @@ func TestItemWritesAsGabriel(t *testing.T) {
 		{"valider", "/api/board/items/web-a/move", `{"to":"ready"}`, []string{`move web-a ready gabriel assignee="" note=<nil>`}},
 		{"renvoyer avec une note", "/api/board/items/web-a/move", `{"to":"build","note":"le bouton ne marche pas"}`,
 			[]string{`move web-a build gabriel assignee="" note="le bouton ne marche pas"`}},
+		{"modifier", "/api/board/items/web-a/edit", `{"title":"Nouveau titre","text":"détail\nune question ?"}`,
+			[]string{`set web-a gabriel title="Nouveau titre" text="détail\nune question ?" other=false`}},
+		{"modifier en vidant le texte", "/api/board/items/web-a/edit", `{"title":"T","text":""}`,
+			[]string{`set web-a gabriel title="T" text="" other=false`}},
 		{"ordonner", "/api/board/items/web-a/rank", `{"rank":3}`, []string{"rank web-a gabriel 3"}},
 		{"nouvelle idée", "/api/board/items", `{"project":"web","title":"Glisser-déposer les cartes !","text":"au téléphone aussi"}`,
 			[]string{`add gabriel web-glisser-deposer-les-cartes web "Glisser-déposer les cartes !" "au téléphone aussi"`}},
@@ -206,6 +225,32 @@ func TestItemWriteRefused(t *testing.T) {
 				t.Errorf("écriture faite malgré le refus : %q", got)
 			}
 		})
+	}
+}
+
+// Modifier envoie toujours le titre et le texte : un champ absent effacerait ou garderait sans que
+// la page l'ait voulu.
+func TestItemEditNeedsTitleAndText(t *testing.T) {
+	for _, body := range []string{`{"title":"T"}`, `{"text":"x"}`, `{}`, `{"title":"T","text":"x","waiting":"w"}`, `{"title":"  \t","text":"x"}`} {
+		t.Run(body, func(t *testing.T) {
+			items := &fakeItems{}
+			rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/edit", body, nil)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("statut %d (%s), want 400", rec.Code, rec.Body)
+			}
+			if got := items.got(); len(got) != 0 {
+				t.Errorf("écriture faite malgré le refus : %q", got)
+			}
+		})
+	}
+}
+
+// Un texte trop long est dit en clair, avec la limite.
+func TestItemWriteTooLargeSaysTheLimit(t *testing.T) {
+	rec := post(t, itemsHandler(t, &fakeItems{}), "/api/board/items/web-a/edit",
+		`{"title":"T","text":"`+strings.Repeat("a", maxWriteBody)+`"}`, nil)
+	if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "16 Kio") {
+		t.Errorf("statut %d (%s), want 413 et la limite de 16 Kio", rec.Code, rec.Body)
 	}
 }
 
