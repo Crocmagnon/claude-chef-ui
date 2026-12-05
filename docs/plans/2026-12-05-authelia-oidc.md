@@ -332,59 +332,73 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
 ## Tâches
 
 1. **Ce plan** (PR de plan, relecture indépendante, fusion par le chef).
-2. **DNS** (terraform-ovh #12) : `sdev.g4b.ovh` A ; **Gabriel fusionne** (la CI applique).
-3. **Code** (`claude-chef-ui`, branche `authelia-oidc`), après la fusion de #86 :
-   - `internal/adapters/httpui/oidc.go` (découverte, `/auth/login`, `/auth/callback`,
-     `/auth/basic`, page de retour) et `session.go` (cookie signé, clé de page, clé de signature,
-     réémission) ; chaîne réordonnée (`guard` avant l'authentification) ; câblage dans
-     `cmd/claude-chef-ui/main.go` (options, refus de démarrer) ; la page envoie la clé et gère le
-     401 comme décrit. `-tls-name` vient de la PR de `sans-caddy`, pas d'ici.
+2. **DNS** (terraform-ovh #12) : `sdev.g4b.ovh` A ; fusionnée et appliquée le 05/12, le nom résout en `5.196.197.1` (adresse NAT à confirmer par Gabriel).
+3. **Code, phase A : la session** (`claude-chef-ui`, branche `authelia-oidc`, une PR), après la
+   fusion de #86. Pas d'OIDC.
+   - `internal/adapters/httpui/session.go` (cookie signé, clé de page, clé de signature,
+     réémission) ; chaîne réordonnée (`AccessLog` → `guard` → authentification → routes) ;
+     `/auth/basic` (qui pose la session et rend la page de retour) ; la page envoie la clé et gère
+     le 401 comme décrit ; les journaux de session. Le mode session est activé par une option
+     interne de `httpui`, que la phase B branche sur `-oidc-issuer` : sans elle, comportement de
+     #86 (hors l'ordre de la chaîne, § « Requêtes »).
+   - Laisse en attente : la découverte, `/auth/login`, `/auth/callback`, le cookie de connexion,
+     les options `-oidc-*` et leurs refus de démarrer.
+   - Tests d'abord :
+     - attributs exacts du cookie de session (`__Host-`, `Secure`, `HttpOnly`, `SameSite=Lax`,
+       `Path=/`, sans `Domain`, `Max-Age`) ;
+     - cookie sans clé, avec mauvaise clé, expiré, au-delà de 90 jours, mal signé refusés ; clé
+       acceptée en en-tête et en paramètre `k` du SSE ; réémission après 24 h (`iat`) bornée à
+       `login_at + 90 j`, et pas avant ; session `basic` revérifiée contre l'utilisateur basic ;
+     - coquille publique, API et SSE en 401 avec `X-Chef-Login` et sans `WWW-Authenticate`, y
+       compris avec un `Basic` faux (compté dans la limite globale) ; session valide prioritaire
+       sur un `Basic` périmé ; `Origin` étrangère refusée avant l'authentification ; basic auth
+       toujours acceptée ; `/auth/basic` pose la session ; `next` hostiles (`//x`, `/\x`,
+       `/<TAB>/x`, `https://x`, octets de contrôle) ramenés à `/` ; `next` contenant `</script>`
+       et des guillemets sans effet dans la page de retour ;
+     - clé de signature créée en 0600, réutilisée, refusée si trop ouverte ; mode session inactif :
+       comportement de #86 ;
+     - aucune clé ni secret dans les journaux ;
+     - test node de la page : sans `X-Chef-Login`, aucune redirection ; redirection sur 401 avec
+       `X-Chef-Login`, `next` avec fragment ; clé relue à chaque requête et effacée seulement si
+       c'est celle envoyée ; marqueur anti-boucle (une seule boucle, puis l'erreur).
+   - CHANGELOG, README (lien de secours `/auth/basic`).
+   - Relecture indépendante, fusion par le chef, redéploiement local (`web-view-live-deploy`) :
+     sans mode session, rien ne change pour Gabriel.
+4. **Code, phase B : OIDC** (branche `authelia-oidc-b`, une PR), après la phase A.
+   - `internal/adapters/httpui/oidc.go` (découverte, `/auth/login`, `/auth/callback`, cookie de
+     connexion) ; câblage dans `cmd/claude-chef-ui/main.go` (options `-oidc-*`, refus de
+     démarrer). `-tls-name` vient de la PR de `sans-caddy`, pas d'ici.
+   - Laisse en attente : la déclaration des clients (nixos-config) et les options sur chaque
+     machine (dotfiles).
    - Tests d'abord, avec un faux Authelia `httptest` :
      - flux complet ; le faux Authelia exige `client_id`, `code_verifier` et la même
        `redirect_uri` qu'à l'autorisation ; réponse non 200 du point de jeton, échec de
        `userinfo` ;
      - `state`, `nonce`, `aud` (chaîne et tableau), `azp`, `iss` (jeton, retour, retour absent
        quand annoncé), `exp`, `sub` faux refusés ; `issuer` de découverte différent refusé ;
-       utilisateur non autorisé refusé ;
-     - cookie de connexion absent, expiré, et effacé après le retour ;
-     - `next` hostiles (`//x`, `/\x`, `/<TAB>/x`, `https://x`, octets de contrôle) ramenés à `/` ;
-       `next` contenant `</script>` et des guillemets sans effet dans la page de retour ;
-     - attributs exacts des cookies (`__Host-`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`,
-       sans `Domain`, `Max-Age`) ;
-     - cookie sans clé, avec mauvaise clé, expiré, au-delà de 90 jours, mal signé refusés ; clé
-       acceptée en en-tête et en paramètre `k` du SSE ; réémission après 24 h (`iat`) bornée à
-       `login_at + 90 j`, et pas avant ; utilisateur retiré de `-oidc-users` refusé, et session
-       `basic` revérifiée contre l'utilisateur basic ;
-     - coquille publique, API et SSE en 401 avec `X-Chef-Login` et sans `WWW-Authenticate`, y
-       compris avec un `Basic` faux (compté dans la limite globale) ; session valide prioritaire
-       sur un `Basic` périmé ; `Origin` étrangère refusée avant l'authentification ; basic auth
-       toujours acceptée ; `/auth/basic` pose la session ;
+       utilisateur non autorisé refusé, et retiré de `-oidc-users` après la connexion ;
+     - cookie de connexion absent, expiré, et effacé après le retour ; attributs exacts ;
      - Authelia injoignable → serveur démarré, page d'erreur avec repli, découverte retentée au
        plus une fois par minute ;
-     - refus de démarrer : issuer sans client, sans utilisateurs, ou avec `-socket` ; clé de
-       signature créée en 0600, réutilisée, refusée si trop ouverte ; sans issuer, comportement
-       de #86 ;
-     - aucun `code`, clé ni secret dans les journaux ;
-     - test node de la page : sans issuer, aucune redirection ; redirection sur 401 avec
-       `X-Chef-Login` seulement, `next` avec fragment ; clé relue à chaque requête et effacée
-       seulement si c'est celle envoyée ; marqueur anti-boucle (une seule boucle, puis l'erreur).
-   - CHANGELOG, README (options, lien de secours `/auth/basic`), `CLAUDE.md` si besoin, et
-     `docs/install.md`, sous-section « Forme sans Caddy » de « Serveur et accès » : options
-     `-oidc-*`, basic auth de secours sur `/auth/basic`, `redirect_uri` à déclarer, clé de
-     signature dans le dossier d'état, URL du bureau et nom dans le certificat (la session
-     `install-doc` ne le fait pas).
+     - refus de démarrer : issuer sans client, sans utilisateurs, ou avec `-socket` ; sans
+       issuer, comportement de la phase A sans mode session ;
+     - aucun `code` ni jeton dans les journaux.
+   - CHANGELOG, README (options), `CLAUDE.md` si besoin, et `docs/install.md`, sous-section
+     « Forme sans Caddy » de « Serveur et accès » : options `-oidc-*`, basic auth de secours sur
+     `/auth/basic`, `redirect_uri` à déclarer, clé de signature dans le dossier d'état, URL du
+     bureau et nom dans le certificat (la session `install-doc` ne le fait pas).
    - Relecture indépendante, fusion par le chef, redéploiement local (`web-view-live-deploy`).
      Jusqu'à la PR dotfiles, le serveur local tourne sans `-oidc-issuer` : comportement inchangé.
-4. **nixos-config** (branche `claude-chef-ui-oidc`) : politique `admins_seulement` et les trois
+5. **nixos-config** (branche `claude-chef-ui-oidc`) : politique `admins_seulement` et les trois
    clients publics (§ « Le client Authelia ») ; commentaire d'en-tête et section SSO du
    `CLAUDE.md` mis à jour. Build à blanc de srv-1, relecture indépendante ; **Gabriel fusionne**
    (consigne de cette tâche : un écart voulu au `CLAUDE.md` de nixos-config, qui prévoit une
    fusion immédiate, parce que la PR touche son IdP), le chef déploie `main` sur srv-1
    (`nixos-deploy-main`).
-5. **dotfiles** (branche `claude-chef-ui-oidc`) : options `-oidc-*` dans `claude-chef-ui.service`
+6. **dotfiles** (branche `claude-chef-ui-oidc`) : options `-oidc-*` dans `claude-chef-ui.service`
    des desktops ; **Gabriel fusionne**, puis `chezmoi apply` et redémarrage (accord permanent du
    04/12). Le bureau suit avec la tâche 2.9.
-6. **Essai** avec Gabriel : son téléphone par `tailscale serve`, le desktop en local, puis le
+7. **Essai** avec Gabriel : son téléphone par `tailscale serve`, le desktop en local, puis le
    bureau une fois son service en place. Vérifier : `auth login ok` dans le journal, et le
    `redirect_uri` de `auth login start` (le `Host` transmis par `tailscale serve`) ; le lendemain,
    l'absence de nouvelle demande ; que la session (cookie **et** `localStorage`) survit au
