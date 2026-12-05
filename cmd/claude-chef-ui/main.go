@@ -1,8 +1,10 @@
-// Command claude-chef-ui sert la vue web des sessions Claude Code sur un socket Unix.
+// Command claude-chef-ui sert la vue web des sessions Claude Code en HTTPS (certificat auto-signé)
+// derrière une basic auth, sur un port TCP.
 package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,6 +17,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -35,22 +38,23 @@ func main() {
 }
 
 func run() error {
-	socket := flag.String("socket", "", "chemin du socket Unix (obligatoire ; dossier parent en 0700)")
+	listenFlag := flag.String("listen", "", "adresse TCP d'écoute, servie en HTTPS avec mot de passe (défaut "+defaultListen+")")
+	socket := flag.String("socket", "", "DÉPRÉCIÉ : socket Unix sans TLS ni mot de passe, derrière un proxy (dossier parent en 0700)")
+	maxFailures := flag.Int("max-auth-failures", 10, "mots de passe refusés par minute avant de répondre 429 (global)")
 	db := flag.String("db", "", "chemin de la base du tableau (défaut : $CHEF_BOARD_DB, sinon $XDG_STATE_HOME/claude-chef-ui/board.db)")
 	flag.Parse()
-	if *socket == "" {
-		return errors.New("-socket est obligatoire")
+	addr, err := resolveListen(*listenFlag, *socket)
+	if err != nil {
+		return err
+	}
+	if *maxFailures < 1 {
+		return errors.New("-max-auth-failures doit valoir au moins 1")
 	}
 	claude, err := exec.LookPath("claude")
 	if err != nil {
 		return fmt.Errorf("claude introuvable dans PATH : %w", err)
 	}
 	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-
-	ln, err := listen(*socket)
 	if err != nil {
 		return err
 	}
@@ -68,24 +72,62 @@ func run() error {
 	defer stopBoard()
 	purging.Go(func() { purgeEvery(boardCtx, boardDB, time.Hour) })
 	files := transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond, 15*time.Minute)
+	handler := httpui.New(boardCtx, httpui.Deps{
+		Lister:      claudecli.New(claude, 2*time.Second, 10*time.Second),
+		Transcripts: files,
+		Subagents:   files,
+		Usage:       usagefile.New(usagePath(home)),
+		Board:       boardDB,
+		Backlog:     300,
+	})
 	srv := &http.Server{
-		Handler: httpui.New(boardCtx, httpui.Deps{
-			Lister:      claudecli.New(claude, 2*time.Second, 10*time.Second),
-			Transcripts: files,
-			Subagents:   files,
-			Usage:       usagefile.New(usagePath(home)),
-			Board:       boardDB,
-			Backlog:     300,
-		}),
+		Handler: handler,
 		// Pas de WriteTimeout : il couperait les flux SSE.
 		ReadHeaderTimeout: 10 * time.Second,
 		// Annulé au signal : les flux SSE se ferment au lieu de bloquer Shutdown.
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 
-	slog.Info("démarrage", "version", version(), "socket", *socket, "claude", claude, "base", dbPath)
+	var serve func() error
+	if *socket != "" {
+		ln, err := listen(*socket)
+		if err != nil {
+			return err
+		}
+		slog.Warn("-socket est déprécié : ni TLS ni mot de passe, un proxy doit les porter ; passer à -listen", "socket", *socket)
+		slog.Info("démarrage", "version", version(), "socket", *socket, "claude", claude, "base", dbPath)
+		serve = func() error { return srv.Serve(ln) }
+	} else {
+		hash, err := hashFromEnv(os.Getenv)
+		if err != nil {
+			return err
+		}
+		// Les `claude agents` lancés toutes les 2 s hériteraient du hash.
+		if err := os.Unsetenv(hashEnv); err != nil {
+			return err
+		}
+		auth, err := httpui.NewAuth(httpui.AuthConfig{User: authUser, Hash: hash, MaxFailures: *maxFailures})
+		if err != nil {
+			return fmt.Errorf("%s : %w", hashEnv, err)
+		}
+		host, _ := os.Hostname()
+		dir := tlsDir(home, os.Getenv)
+		certs, err := httpui.NewCertStore(dir, httpui.CertNames(addr, host), nil)
+		if err != nil {
+			return fmt.Errorf("certificat TLS (%s) : %w", dir, err)
+		}
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			return err
+		}
+		srv.Handler = httpui.AccessLog(auth.Wrap(handler))
+		srv.TLSConfig = &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12}
+		purging.Go(func() { certs.Run(boardCtx, 24*time.Hour) })
+		slog.Info("démarrage", "version", version(), "ecoute", ln.Addr().String(), "tls", dir, "echecs_max_par_minute", *maxFailures, "claude", claude, "base", dbPath)
+		serve = func() error { return srv.ServeTLS(ln, "", "") }
+	}
 	served := make(chan error, 1)
-	go func() { served <- srv.Serve(ln) }()
+	go func() { served <- serve() }()
 	select {
 	case err := <-served:
 		return err
@@ -102,6 +144,44 @@ func run() error {
 	}
 	slog.Info("arrêté")
 	return nil
+}
+
+const (
+	defaultListen = "127.0.0.1:8743"
+	authUser      = "gabriel"
+	hashEnv       = "CLAUDE_CHEF_UI_HASH"
+)
+
+// resolveListen choisit l'adresse TCP ; -listen et -socket ensemble sont refusés. Avec -socket
+// seul, l'adresse rendue est vide.
+func resolveListen(listen, socket string) (string, error) {
+	switch {
+	case listen != "" && socket != "":
+		return "", errors.New("-listen et -socket s'excluent")
+	case socket != "":
+		return "", nil
+	case listen == "":
+		return defaultListen, nil
+	}
+	return listen, nil
+}
+
+// hashFromEnv lit le hash bcrypt du mot de passe ; sans lui le serveur ne démarre pas.
+func hashFromEnv(getenv func(string) string) ([]byte, error) {
+	h := strings.TrimSpace(getenv(hashEnv))
+	if h == "" {
+		return nil, fmt.Errorf("%s est vide : un hash bcrypt du mot de passe est obligatoire", hashEnv)
+	}
+	return []byte(h), nil
+}
+
+// tlsDir : le dossier du certificat auto-signé, sous XDG_STATE_HOME ou ~/.local/state.
+func tlsDir(home string, getenv func(string) string) string {
+	state := getenv("XDG_STATE_HOME")
+	if state == "" {
+		state = filepath.Join(home, ".local", "state")
+	}
+	return filepath.Join(state, "claude-chef-ui", "tls")
 }
 
 // boardRetention : un point fermé, un fait ou une carte écartée plus anciens sortent du tableau.

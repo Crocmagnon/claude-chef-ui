@@ -1414,10 +1414,12 @@ dans une URL et un morceau fait d'une espace insécable donne une étape invisib
 la vraie base, la migration ne resservira pas. Du 05/12 : un code en ligne à cheval sur deux
 cellules en trop d'un tableau n'est plus du code (cohérent avec GFM, #73).
 
-**Captures** (à mettre à jour avec le serveur sans Caddy, Tâche 2.12) : chromium headless ne
-finit pas avec `--virtual-time-budget` (flux SSE) ; utiliser `--timeout=5000`, un serveur de test
-(`claude-chef-ui -socket <dossier 0700>/ui.sock -db <base>`) relié en TCP par `socat`, une base
-remplie par `chef-board -db` (dossier de la base en 0700), et
+**Captures** : chromium headless ne finit pas avec `--virtual-time-budget` (flux SSE) ; utiliser
+`--timeout=5000` et `--ignore-certificate-errors` (certificat auto-signé), un serveur de test
+(`XDG_STATE_HOME=<dossier>/state CLAUDE_CHEF_UI_HASH=<hash bcrypt de test> claude-chef-ui -listen
+127.0.0.1:<port libre> -db <base>`, ouvert sur `https://<utilisateur>:<mot de passe de test>@127.0.0.1:<port>/`
+ou avec un hash de `caddy hash-password`), une base remplie par `chef-board -db` (dossier de la
+base en 0700), et
 `--blink-settings=preferredColorScheme=0` pour le sombre. Quotas : `XDG_STATE_HOME=<dossier>/state`
 avec `<dossier>/state/claude-usage/rate-limits.json` (`written_at`, `rate_limits.five_hour` et
 `seven_day` avec `used_percentage` et `resets_at` en secondes epoch). Le serveur relit la base en
