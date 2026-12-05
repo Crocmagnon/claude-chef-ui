@@ -12,7 +12,7 @@
 - Grand écran : le bouton « Réduire », en bas de la colonne de gauche, la réduit en rail de 4,5 rem
   pour laisser la place au kanban. Le rail garde Tableau et Backlog (icône, badge sur son coin) et
   une tuile par session non terminée, chef compris : point d'état, nom écrit à la verticale ; la
-  tuile qui t'attend est cerclée et auréolée. Nom et état en infobulle, un clic ouvre la session ;
+  tuile qui t'attend est cerclée et auréolée, et celles qui t'attendent ou sont bloquées passent en tête (le rail défile, le bouton Déplier reste collé en bas). Nom et état en infobulle, un clic ouvre la session ;
   une erreur de la liste y devient un « ! ». Le choix est gardé dans le navigateur ; sur
   téléphone, rien ne change.
 - Kanban : « Modifier », dans le détail de chaque carte, change son titre et son texte (ajouter un

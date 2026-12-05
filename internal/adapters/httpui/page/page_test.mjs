@@ -3347,3 +3347,26 @@ test("rail : l'erreur de la liste est aussi en infobulle, et disparaît avec ell
   await p.refresh();
   assert.equal(p.byId["list-error"].title, "");
 });
+
+test("rail : les sessions qui t'attendent ou bloquées passent en tête, après le chef, l'ordre gardé sinon", async () => {
+  const id = (n) => "aaaaaaaa-0000-4000-8000-00000000001" + n;
+  const list = [
+    agent({ sessionId: id(1), name: "w1", status: "busy" }),
+    agent({ sessionId: id(2), name: "chef", status: "idle" }),
+    agent({ sessionId: id(3), name: "y1", status: "waiting" }),
+    agent({ sessionId: id(4), name: "w2", status: "busy" }),
+    agent({ sessionId: id(5), name: "b1", status: "waiting", waitingFor: "permission prompt" }),
+    agent({ sessionId: id(6), name: "y2", status: "waiting" }),
+  ];
+  const p = page([ok(JSON.stringify(list))]);
+  await p.tick();
+  assert.deepEqual(p.byId.rail.children.map((d) => d.textContent), ["chef", "y1", "b1", "y2", "w1", "w2"]);
+});
+
+test("rail : le bouton Réduire/Déplier reste collé en bas quand le rail défile", () => {
+  const wide = html.match(/@media \(min-width: 721px\) \{([\s\S]*?)\n\}\n/)[1];
+  const rule = wide.match(/\n  #rail-toggle \{([^}]*)\}/);
+  assert.ok(rule, "règle du bouton introuvable");
+  assert.match(rule[1], /position: sticky/);
+  assert.match(rule[1], /bottom: 0/);
+});
