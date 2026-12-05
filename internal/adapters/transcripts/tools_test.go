@@ -88,3 +88,31 @@ func TestSummarizeDetailTruncated(t *testing.T) {
 		t.Fatalf("détail JSON de %d octets", len(got.Detail))
 	}
 }
+
+func TestSummarizeBashMasksCredentials(t *testing.T) {
+	tests := []struct{ command, want string }{
+		{`curl -H "Authorization: Bearer abc.def-123" https://x`, `curl -H "Authorization: ***" https://x`},
+		{`curl -H 'authorization: Basic dXNlcjpwdw==' https://x`, `curl -H 'authorization: ***' https://x`},
+		{`curl -H "Authorization: Token s3cr3t" https://x`, `curl -H "Authorization: ***" https://x`},
+		{`curl -H Authorization:abc https://x`, `curl -H Authorization:*** https://x`},
+		{`curl -H "X-Auth: Bearer abc123" https://x`, `curl -H "X-Auth: Bearer ***" https://x`},
+		{`export TOKEN="Bearer abc123"`, `export TOKEN="Bearer ***"`},
+		{`echo bearer abc123 | wc`, `echo bearer *** | wc`},
+		{`echo Bearer`, `echo Bearer`},
+		{`go test ./...`, `go test ./...`},
+	}
+	for _, tt := range tests {
+		in, _ := json.Marshal(map[string]string{"command": tt.command})
+		got := summarize("Bash", in)
+		if got.Detail != tt.want || got.Summary != tt.want {
+			t.Errorf("%q : détail %q, résumé %q ; attendu %q", tt.command, got.Detail, got.Summary, tt.want)
+		}
+	}
+
+	// Le secret est masqué avant la coupe : un jeton à cheval sur la limite ne reste pas à moitié.
+	cmd := strings.Repeat("x", detailMax-10) + " Bearer " + strings.Repeat("s", 40)
+	in, _ := json.Marshal(map[string]string{"command": cmd})
+	if got := summarize("Bash", in); strings.Contains(got.Detail, "sss") {
+		t.Errorf("jeton visible après la coupe : …%q", got.Detail[len(got.Detail)-30:])
+	}
+}

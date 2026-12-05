@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Le détail et le résumé d'un appel Bash d'un transcript masquent la valeur d'un en-tête
+  `Authorization` et tout jeton après `Bearer` (`***`).
 - Tableaux Markdown des messages : un tableau de plus de 64 colonnes, ou les tableaux d'un message
   au-delà de 5 000 cellules en tout, s'affichent en texte au lieu de bloquer la page (quelques Kio
   de « | » donnaient des millions de cellules) ; les cellules en trop d'une ligne vont dans sa

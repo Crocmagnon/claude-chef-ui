@@ -3,6 +3,7 @@ package transcripts
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -17,6 +18,18 @@ const (
 	cutMark     = "…"
 	detailMark  = "… (tronqué)"
 )
+
+var (
+	authHeader  = regexp.MustCompile(`(?i)(\bauthorization\s*[:=]\s*)(?:(?:bearer|basic|token|digest)\s+)?[^\s'"]+`)
+	bearerToken = regexp.MustCompile(`(?i)(\bbearer\s+)[^\s'"]+`)
+)
+
+// maskCredentials cache la valeur d'un en-tête Authorization et tout jeton après « Bearer » dans
+// une commande, que la page affiche à qui ouvre le transcript.
+func maskCredentials(command string) string {
+	command = authHeader.ReplaceAllString(command, "${1}***")
+	return bearerToken.ReplaceAllString(command, "${1}***")
+}
 
 // field est un argument d'outil ; l'ordre de l'entrée JSON est gardé.
 type field struct {
@@ -49,11 +62,12 @@ func summarize(name string, input json.RawMessage) sessions.ToolCall {
 	var summary string
 	switch name {
 	case "Bash":
+		command := maskCredentials(str("command"))
 		summary = firstLine(str("description"))
 		if summary == "" {
-			summary = str("command")
+			summary = command
 		}
-		call.Detail = cutBytes(str("command"), detailMax, detailMark)
+		call.Detail = cutBytes(command, detailMax, detailMark)
 	case "Read", "Write", "Edit", "NotebookEdit":
 		summary = str("file_path")
 		if summary == "" {
