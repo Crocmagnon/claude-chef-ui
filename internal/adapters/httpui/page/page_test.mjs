@@ -2939,6 +2939,16 @@ test("backlog : le groupe du bas de « Tous les projets » range les datées d'a
   assert.deepEqual(titlesIn(columns(p)[1]), ["Carte kw", "Carte ad", "Carte aw", "Carte aw2", "Carte kw2"]);
 });
 
+test("backlog : l'en-tête d'un projet compte à part ses cartes parties dans le groupe du bas ; l'échéance atteinte et « Fait » comptent comme visibles", () => {
+  const p = backlogPage([
+    item("a", "ready"), item("aw", "ready", { rank: 2, waiting: "x" }), item("ar", "ready", { rank: 3, waiting: "x", due: "2026-01-02" }),
+    item("f", "done", { waiting: "x" }),
+  ]);
+  const cols = columns(p);
+  assert.deepEqual(texts(descendants(cols[1], "kproj")), ["Vue web (2 + 1 en attente) ▾"]);
+  assert.deepEqual(texts(descendants(cols.at(-1), "kproj")), ["Vue web (1) ▾"]);
+});
+
 test("backlog : sous « Tous les projets », un projet replié ne compte pas ses cartes en attente dans le groupe du bas", () => {
   const items = [
     item("a", "ready"), item("aw", "ready", { rank: 2, waiting: "x" }),
@@ -2950,7 +2960,7 @@ test("backlog : sous « Tous les projets », un projet replié ne compte pas ses
   assert.deepEqual(titlesIn(ready), ["Carte a", "Carte aw"]);
   // Un projet sans carte libre garde son en-tête : c'est là qu'on le replie.
   const only = backlogPage([item("a", "ready"), item("kw", "ready", { project: "kobo", waiting: "y" })]);
-  assert.deepEqual(texts(descendants(columns(only)[1], "kproj")), ["Vue web (1) ▾", "Liseuse (1) ▾"]);
+  assert.deepEqual(texts(descendants(columns(only)[1], "kproj")), ["Vue web (1) ▾", "Liseuse (0 + 1 en attente) ▾"]);
   assert.deepEqual(subsIn(columns(only)[1]), ["En attente (1) ▸"]);
 });
 
@@ -2966,7 +2976,8 @@ test("backlog : replier un projet masque ses cartes dans toutes les colonnes, le
   assert.equal(pfold(columns(p)[1]).attrs["aria-expanded"], "true");
   pfold(columns(p)[1]).listeners.click();
   const [v2, r2] = columns(p);
-  assert.deepEqual(texts(descendants(r2, "kproj")), ["Vue web (2) ▸", "Liseuse (1) ▾"]);
+  // Replié, l'en-tête dit encore ce qu'il cache.
+  assert.deepEqual(texts(descendants(r2, "kproj")), ["Vue web (1 + 1 en attente) ▸", "Liseuse (1) ▾"]);
   assert.deepEqual(titlesIn(r2), ["Carte b"]);
   assert.deepEqual(titlesIn(v2), ["Carte d"]);
   assert.deepEqual(subsIn(r2), []);

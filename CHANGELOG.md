@@ -7,7 +7,8 @@
   signalée même si une autre PR a été fermée ; sans PR fusionnée, rien n'est signalé.
 - Kanban, « Tous les projets » : un seul sous-groupe « En attente (N) » en bas de chaque colonne,
   après tous les projets, au lieu d'un par projet ; déplié, chaque carte rappelle son projet. Un
-  projet replié n'y met pas ses cartes.
+  projet replié n'y met pas ses cartes. L'en-tête d'un projet compte à part celles parties en bas :
+  « Dotfiles (1 + 2 en attente) ».
 - Kanban : une carte en relecture montre sa session de revue (rôle `reviewer`) par « relue par
   review-<n> », sans alerte, au lieu de « travaillée par » en orange. Une autre session qui travaille
   la carte sans en être l'assignée reste une alerte.

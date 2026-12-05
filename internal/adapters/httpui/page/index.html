@@ -2486,8 +2486,10 @@ function waitingGroup(state, waiting, withProject) {
 }
 
 // L'en-tête d'un projet sous « Tous les projets » : un clic replie ses cartes dans toutes les
-// colonnes, les autres projets restent visibles.
-function projectHead(state, id, title, count, closed) {
+// colonnes, les autres projets restent visibles. Son compte met à part les cartes parties dans le
+// groupe « En attente » du bas ; replié, il dit encore ce qu'il cache.
+function projectHead(state, id, title, shown, waiting, closed) {
+  const count = waiting ? shown + " + " + waiting + " en attente" : String(shown);
   const btn = el("button", "k-pfold", title + " (" + count + ") " + (closed ? "▸" : "▾"));
   btn.setAttribute("type", "button");
   btn.setAttribute("aria-expanded", String(!closed));
@@ -2524,9 +2526,9 @@ function kanbanColumn(state, label, list, grouped) {
       if (!mine.length) continue;
       const pr = board.projects.find((p) => p.id === id);
       const closed = !!projectFold.load()[id];
-      ul.append(projectHead(state, id, (pr && pr.title) || id, mine.length, closed));
-      if (closed) continue;
       const { shown, waiting } = splitWaiting(state, mine);
+      ul.append(projectHead(state, id, (pr && pr.title) || id, shown.length, waiting.length, closed));
+      if (closed) continue;
       ul.append(...shown.map((it) => itemCard(it)));
       waitingAll.push(...waiting);
     }
