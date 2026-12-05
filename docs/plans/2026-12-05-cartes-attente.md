@@ -98,6 +98,13 @@ migrées. Rejouée d'abord sur une copie de la vraie base. Elle passe après le 
 tâches 1 et 2 : l'import doit connaître les champs, et la page doit montrer l'attente, sans quoi
 les six cartes prêtes, toutes en attente, s'y afficheraient comme du travail à lancer.
 
+**Reprise après un échec** : relancé, le script reprend où il s'est arrêté. L'import (tout ou
+rien) est sauté si les six cartes existent déjà ; s'il n'en existe qu'une partie, il s'arrête sans
+rien retirer (état imprévu, à regarder). Le contrôle du compte se fait sur les cartes de la table,
+et chaque retrait d'une entrée déjà retirée est passé. Chaque relance prend une nouvelle
+sauvegarde. Le script ne se rejoue pas après la tâche 4a : `later` n'existe plus, il le constate
+(`chef-board list later` refusé) et s'arrête avant tout changement.
+
 ## Retrait de « Plus tard »
 
 - CLI : `later add|edit|rm` répondent par un message qui renvoie à `item` ; `list later` et
