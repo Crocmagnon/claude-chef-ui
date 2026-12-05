@@ -146,29 +146,34 @@ aside {
 }
 #side-toggle::after { content: " ▴"; }
 #side-toggle[aria-expanded="false"]::after { content: " ▾"; }
-#rail-toggle::after { content: "«"; }
-#rail-toggle[aria-expanded="false"]::after { content: "»"; }
+#rail-toggle .ico { width: 18px; height: 18px; }
+#rail-toggle[aria-expanded="true"] .i-unfold, #rail-toggle[aria-expanded="false"] .i-fold { display: none; }
+.ico { display: none; width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* Colonne réduite (grand écran seulement) : une pastille par session non terminée. */
 #rail { display: none; }
+/* Tuile d'une session : point d'état, nom écrit à la verticale (lu de bas en haut). */
 .dot {
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   flex: none;
-  width: 2.1rem;
-  height: 2.1rem;
-  padding: 0;
-  border: 2px solid var(--st);
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--st) 16%, transparent);
+  width: 44px;
+  padding: 8px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--glass-card);
   color: var(--ink);
   font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  text-transform: uppercase;
   cursor: pointer;
 }
-.dot.you, .dot.blocked { background: var(--st); color: var(--badge-ink); }
-.dot[aria-current="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+div.dot { cursor: default; }
+.dot .pt { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--st); }
+.dot .nm { writing-mode: vertical-rl; transform: rotate(180deg); max-height: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; }
+.dot.you, .dot.blocked { border-color: var(--st); background: color-mix(in srgb, var(--st) 14%, var(--glass-card)); }
+.dot.you .pt, .dot.blocked .pt { box-shadow: 0 0 0 4px color-mix(in srgb, var(--st) 30%, transparent); }
+/* Session ouverte : un anneau en ombre, pour laisser l'anneau de focus au contour. */
+.dot[aria-current="true"] { box-shadow: 0 0 0 2px var(--ink); }
 .error {
   padding: .55rem .7rem;
   border-radius: 10px;
@@ -859,20 +864,22 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 
 /* Grand écran : la colonne de gauche se réduit en rail de 4,5 rem ; les états restent visibles. */
 @media (min-width: 721px) {
-  #rail-toggle { display: block; align-self: center; }
+  .nav .ico, #rail-toggle .ico { display: block; }
+  #rail-toggle { display: flex; align-items: center; gap: 8px; margin-top: auto; }
   body:has(#side.rail) { grid-template-columns: 4.5rem minmax(0, 1fr); }
   #side.rail { align-items: center; padding-left: 6px; padding-right: 6px; }
-  #side.rail > :not(.side-head):not(.rail-bar):not(#rail):not(#list-error):not(#login-error) { display: none; }
-  #side.rail .side-head { width: 100%; }
-  #side.rail .nav { flex-direction: column; gap: 2px; padding: 6px 2px; justify-content: center; font-size: 12px; }
-  #side.rail #nav-board::before { content: "▦"; font-size: 18px; }
-  #side.rail #nav-backlog::before { content: "☰"; font-size: 18px; }
+  #side.rail > :not(.side-head):not(#rail-toggle):not(#rail):not(#list-error):not(#login-error) { display: none; }
+  #side.rail .side-head { width: auto; }
+  #side.rail .nav { position: relative; flex: none; justify-content: center; width: 44px; height: 44px; padding: 0; }
   #side.rail .nav .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  #side.rail .badge { margin-left: 0; padding: 0 6px; }
+  /* Le badge sur le coin de l'icône : la tuile reste carrée. */
+  #side.rail .badge { position: absolute; top: -5px; right: -6px; margin: 0; min-width: 18px; padding: 0 5px; font-size: 11px; line-height: 18px; text-align: center; }
   #side.rail #rail { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  /* Une erreur de la liste ne se lit pas dans 4,5 rem : un point d'exclamation, texte pour les lecteurs d'écran. */
-  #side.rail #list-error:not(:empty), #side.rail #login-error:not([hidden]) { padding: 2px 0; font-size: 0; text-align: center; }
-  #side.rail #list-error:not(:empty)::before, #side.rail #login-error:not([hidden])::before { content: "!"; font-size: 18px; font-weight: 700; }
+  #side.rail #rail-toggle { justify-content: center; width: 44px; padding: 6px 0; }
+  #side.rail #rail-toggle .lbl { display: none; }
+  /* Une erreur de la liste ne se lit pas dans 4,5 rem : un « ! » (le texte est en infobulle et pour les lecteurs d'écran). */
+  #side.rail #list-error:not(:empty), #side.rail #login-error:not([hidden]) { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; font-size: 0; }
+  #side.rail #list-error:not(:empty)::before, #side.rail #login-error:not([hidden])::before { content: "!"; font-size: 24px; font-weight: 700; }
 }
 
 /* Écran étroit : la barre latérale passe au-dessus, repliable ; la page défile en entier. */
@@ -899,14 +906,19 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></symbol>
+  <symbol id="i-cols" viewBox="0 0 24 24"><rect x="3.5" y="4" width="4.5" height="16" rx="1.2"/><rect x="9.8" y="4" width="4.5" height="10" rx="1.2"/><rect x="16" y="4" width="4.5" height="13" rx="1.2"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M13 6l-6 6 6 6M19 6l-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M11 6l6 6-6 6M5 6l6 6-6 6"/></symbol>
+</svg>
 <aside id="side" class="glass">
-  <div class="rail-bar"><button id="rail-toggle" type="button" aria-expanded="true" aria-controls="side" aria-label="Réduire la colonne" title="Réduire la colonne"></button></div>
   <div class="side-head">
-    <a id="nav-board" class="nav" href="#tableau" title="Tableau"><span class="lbl">Tableau</span><span id="board-badge" class="badge" hidden></span></a>
+    <a id="nav-board" class="nav" href="#tableau" title="Tableau"><svg class="ico" aria-hidden="true"><use href="#i-pulse"/></svg><span class="lbl">Tableau</span><span id="board-badge" class="badge" hidden></span></a>
     <button id="side-toggle" type="button" aria-expanded="true" aria-controls="side">Sessions</button>
   </div>
   <div class="side-head">
-    <a id="nav-backlog" class="nav" href="#backlog" title="Backlog"><span class="lbl">Backlog</span><span id="backlog-badge" class="badge" hidden></span></a>
+    <a id="nav-backlog" class="nav" href="#backlog" title="Backlog"><svg class="ico" aria-hidden="true"><use href="#i-cols"/></svg><span class="lbl">Backlog</span><span id="backlog-badge" class="badge" hidden></span></a>
   </div>
   <div id="list-error" class="error"></div>
   <div id="login-error" class="error" role="alert" hidden></div>
@@ -923,6 +935,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
     <div id="usage-bars"></div>
     <div id="usage-age"></div>
   </div>
+  <button id="rail-toggle" type="button" aria-expanded="true" aria-controls="side" aria-label="Réduire la colonne" title="Réduire la colonne"><svg class="ico i-fold" aria-hidden="true"><use href="#i-left"/></svg><svg class="ico i-unfold" aria-hidden="true"><use href="#i-right"/></svg><span class="lbl">Réduire</span></button>
 </aside>
 <main>
   <section id="board-view" class="glass view">
@@ -1457,16 +1470,22 @@ function sessionCard(c) {
   return b;
 }
 
-// Pastille de la colonne réduite : initiale du nom, couleur de l'état ; nom et état en infobulle.
+// Tuile de la colonne réduite : point d'état et nom ; nom et état en infobulle. Comme la carte,
+// une ligne sans session n'est pas cliquable.
 function railDot(c) {
   const id = c.session && c.session.sessionId;
   const label = c.name + " · " + c.state.label;
-  const b = el("button", "dot " + c.state.key, c.name.charAt(0));
-  b.type = "button";
+  const b = el(id ? "button" : "div", "dot " + c.state.key);
+  b.append(el("span", "pt"), el("span", "nm", c.name));
   b.setAttribute("title", label);
   b.setAttribute("aria-label", label);
-  b.setAttribute("aria-current", String(id === selected));
-  if (id) b.addEventListener("click", () => { location.hash = id; });
+  if (id) {
+    b.type = "button";
+    b.setAttribute("aria-current", String(id === selected));
+    b.addEventListener("click", () => { location.hash = id; });
+  } else {
+    b.setAttribute("role", "img");
+  }
   return b;
 }
 
@@ -1517,6 +1536,7 @@ async function refreshList() {
     if (!r.ok) throw new Error((body && body.error) || "HTTP " + r.status);
     if (!Array.isArray(body)) throw new Error("réponse inattendue");
     $("list-error").textContent = "";
+    $("list-error").title = "";
     if (text !== listText) {
       sessions = body;
       loaded = true;
@@ -1525,6 +1545,7 @@ async function refreshList() {
     }
   } catch (e) {
     $("list-error").textContent = "Liste indisponible : " + e.message;
+    $("list-error").title = $("list-error").textContent;
   } finally {
     // La liste sert d'horloge aux âges, ceux du tableau compris, même serveur injoignable.
     updateAges();

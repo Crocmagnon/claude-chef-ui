@@ -3301,7 +3301,8 @@ test("rail : une pastille par session non terminée, chef compris, avec son éta
   assert.deepEqual(dots.map((d) => d.className), ["dot you", "dot run"]);
   assert.deepEqual(dots.map((d) => d.attrs.title), ["chef · t'attend", "worker · travaille"]);
   assert.deepEqual(dots.map((d) => d.attrs["aria-label"]), ["chef · t'attend", "worker · travaille"]);
-  assert.deepEqual(dots.map((d) => d.textContent), ["c", "w"]);
+  assert.deepEqual(dots.map((d) => d.textContent), ["chef", "worker"]);
+  assert.deepEqual(dots.map((d) => d.tagName), ["button", "button"]);
   dots[1].listeners.click();
   assert.equal(p.get("location.hash"), A2);
 });
@@ -3321,6 +3322,28 @@ test("rail : les règles ne valent que sur grand écran, et la liste garde son e
   const wide = html.match(/@media \(min-width: 721px\) \{([\s\S]*?)\n\}\n/);
   assert.ok(wide, "bloc grand écran introuvable");
   for (const sel of ["#side.rail", "body:has(#side.rail)", "#rail-toggle"]) assert.ok(wide[1].includes(sel), sel);
-  assert.match(wide[1], /#side\.rail #list-error:not\(:empty\)/);
+  // Dans l'en-tête d'une règle : le « ::before » du même sélecteur ne compte pas.
+  assert.match(wide[1], /#side\.rail #list-error:not\(:empty\)\s*[,{]/);
   assert.doesNotMatch(html.replace(wide[0], ""), /#side\.rail/);
+});
+
+test("rail : une ligne sans session n'est pas un bouton, un emoji dans le nom reste entier", async () => {
+  const w = agent({ sessionId: A2, name: "🌿 jardin", status: "busy" });
+  const p = page([ok(JSON.stringify([w]))]);
+  const b = sampleBoard();
+  b.sessions = [{ name: "fantome", state: "hold", now: "x", updatedAt: "2026-12-05T09:00:00Z" }];
+  p.board.on.board({ data: JSON.stringify(b) });
+  await p.tick();
+  const dots = p.byId.rail.children;
+  assert.deepEqual(dots.map((d) => d.textContent), ["🌿 jardin", "fantome"]);
+  assert.deepEqual(dots.map((d) => d.tagName), ["button", "div"]);
+  assert.equal(dots[1].listeners.click, undefined);
+});
+
+test("rail : l'erreur de la liste est aussi en infobulle, et disparaît avec elle", async () => {
+  const p = page([{ status: 502, body: "Bad Gateway" }, ok("[]")]);
+  await p.tick();
+  assert.match(p.byId["list-error"].title, /502/);
+  await p.refresh();
+  assert.equal(p.byId["list-error"].title, "");
 });
