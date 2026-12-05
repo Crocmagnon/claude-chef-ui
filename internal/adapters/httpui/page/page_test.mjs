@@ -217,9 +217,15 @@ const cases = {
   "une liste interrompt un paragraphe": ["Étapes :\n- a", "<p>Étapes :</p><ul><li>a</li></ul>"],
   "un titre interrompt un paragraphe": ["a\n### T **x**\nb", "<p>a</p><h4>T <strong>x</strong></h4><p>b</p>"],
   "# sans espace est du texte": ["#a", "<p>#a</p>"],
-  "bloc de code, information ignorée, rien d'interprété": [
-    "a\n```go\nx **y** <b>\n\nz\n```\nfin", "<p>a</p><pre>x **y** &lt;b>\n\nz</pre><p>fin</p>"],
+  "bloc de code, rien d'interprété": [
+    "a\n```go\nx **y** <b>\n\nz\n```\nfin", '<p>a</p><pre data-lang="go">x **y** &lt;b>\n\nz</pre><p>fin</p>'],
   "bloc de code non fermé": ["```\na\n\n- b", "<pre>a\n\n- b</pre>"],
+  "le langage d'un bloc de code est affiché": ["```go\nx\n```", '<pre data-lang="go">x</pre>'],
+  "un texte collé après les ``` devient la première ligne du bloc": [
+    "```echo salut le monde\nsuite\n```", "<pre>echo salut le monde\nsuite</pre>"],
+  "un bloc de code tient sur une ligne": ["```a b```\nfin", "<pre>a b</pre><p>fin</p>"],
+  "un bloc d'une ligne ne cherche pas sa clôture plus bas": ["```x```\n- a\n```\ny", "<pre>x</pre><ul><li>a</li></ul><pre>y</pre>"],
+  "a_http reste du texte, comme xhttp": ["a_https://x.org 1_http://b", "<p>a_https://x.org 1_http://b</p>"],
   "~~~ est du texte": ["~~~\na\n~~~", "<p>~~~<br>a<br>~~~</p>"],
   "listes non ordonnées": ["- a\n* b\n+ c", "<ul><li>a</li><li>b</li><li>c</li></ul>"],
   "un élément indenté forme une liste imbriquée": [
@@ -254,7 +260,7 @@ const cases = {
     "*a [`](u) *b* `x`", "<p><em>a ` (u) *b</em> <code>x</code></p>"],
   "un bloc de code indenté dans une liste": [
     "1. étape\n   ```bash\n   ls *.go _x_\n     suite\n   ```\n2. fin",
-    "<ol start=\"1\"><li>étape</li></ol><pre>ls *.go _x_\n  suite</pre><ol start=\"2\"><li>fin</li></ol>"],
+    "<ol start=\"1\"><li>étape</li></ol><pre data-lang=\"bash\">ls *.go _x_\n  suite</pre><ol start=\"2\"><li>fin</li></ol>"],
   "un bloc indenté de 4 espaces en tête est du code": [
     "    go test ./...\n    ok  pkg 1.2s\n\nCe bloc…", "<pre>go test ./...\nok  pkg 1.2s</pre><p>Ce bloc…</p>"],
   "un bloc indenté garde ses lignes vides internes et son indentation en plus": [
