@@ -7,6 +7,14 @@ import vm from "node:vm";
 const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
 const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
 const ID = "11111111-1111-4111-8111-111111111111";
+// Instant figé pour la page chargée par page() ; null : l'horloge réelle. Un test qui suppose que
+// l'horloge n'est pas un jour des fixtures fige un instant loin d'elles avec farFromFixtures,
+// sinon il échoue le jour où l'horloge réelle y tombe (le 5 décembre 2026).
+let frozen = null;
+function farFromFixtures(fn) {
+  frozen = Date.parse("2030-01-15T12:00:00Z");
+  try { return fn(); } finally { frozen = null; }
+}
 
 class Text {
   constructor(data) { this.data = data; }
@@ -71,6 +79,14 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     setTimeout: (f, delay) => { if (delay === 3000) timers.push(f); else if (delay !== 60000) delayed.push({ f, delay }); },
     clearTimeout() {},
   };
+  // Horloge de la page : la réelle, sauf si le test en fige une (frozen).
+  if (frozen !== null) {
+    const at = frozen;
+    ctx.Date = class extends Date {
+      constructor(...a) { super(...(a.length ? a : [at])); }
+      static now() { return at; }
+    };
+  }
   vm.createContext(ctx);
   vm.runInContext(script, ctx);
   const tick = () => new Promise((r) => setImmediate(r));
@@ -1356,7 +1372,7 @@ test("tableau : consignes, notes et jours précédents repliés en bas", () => {
 });
 
 test("tableau : les frictions, repliées entre Notes et Jours précédents, la plus récente d'abord", () => {
-  const p = page([ok("[]")]);
+  const p = farFromFixtures(() => page([ok("[]")]));
   const b = sampleBoard();
   // Le serveur les envoie de la plus récente à la plus ancienne ; la page garde cet ordre.
   b.frictions = [
@@ -1475,8 +1491,8 @@ test("tableau : les compteurs suivent même quand renderList ne reconstruit pas 
 });
 
 test("tableau : un changement de jour de Paris recalcule Fait aujourd'hui sans nouvel envoi", () => {
-  // Rendu au 5 décembre ; l'horloge réelle n'est pas ce jour-là : la boucle des âges le voit.
-  const p = boardPage();
+  // Rendu au 5 décembre ; l'horloge de la page est loin de ce jour : la boucle des âges le voit.
+  const p = farFromFixtures(boardPage);
   assert.match(p.byId["board-figs"].textContent, /7 faits aujourd'hui/);
   p.get("updateAges")();
   assert.match(p.byId["board-figs"].textContent, /0 faits aujourd'hui/);
