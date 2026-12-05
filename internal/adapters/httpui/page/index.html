@@ -266,12 +266,13 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
 .quota-head { display: flex; justify-content: space-between; gap: .5rem; font-size: 12.5px; color: var(--muted); }
 .quota-head .pct { font-weight: 600; font-variant-numeric: tabular-nums; }
 .bar { position: relative; height: 6px; margin: .25rem 0; border-radius: 3px; background: var(--line); overflow: hidden; }
-/* Semaine : un repère par jour, et un trait cerné pour la part de la semaine déjà écoulée. */
-.bar > i { position: absolute; top: 0; bottom: 0; width: 1px; }
-.bar > .tick { background: var(--glass-cover); }
-/* Cerné de la couleur du bloc pour se détacher du remplissage, clair ou sombre. */
-.bar > .pace { width: 3px; background: var(--ink); box-shadow: 0 0 0 1px var(--glass-cover); }
-.bar > span { display: block; height: 100%; border-radius: 3px; background: var(--run); }
+/* Semaine : la part déjà écoulée en zone claire derrière le remplissage, un repère par jour
+   par-dessus ; en avance sur cette part, le remplissage passe à l'orange. */
+.bar > i { position: absolute; top: 0; bottom: 0; left: 0; }
+.bar > .allowed { z-index: 0; background: color-mix(in srgb, var(--run) 28%, transparent); }
+.bar > .tick { z-index: 2; width: 1px; background: var(--glass-cover); }
+.bar > span { position: relative; z-index: 1; display: block; height: 100%; border-radius: 3px; background: var(--run); }
+.bar.ahead > span { background: var(--you); }
 .bar.high > span { background: var(--you); }
 .bar.full > span { background: var(--err); }
 .quota-reset, #usage-age { font-size: 12px; color: var(--faint); }
@@ -857,11 +858,13 @@ function quota(label, w, now, days = 0) {
     for (let d = 1; d < days; d++) bar.append(mark("tick", d / days));
     const left = (Date.parse(w.resetsAt) - now) / (days * DAY_MS);
     const elapsed = Math.min(1, Math.max(0, 1 - left));
-    // Le trait reste entier dans la jauge, même à 0 % ou à 100 % (overflow: hidden le couperait).
-    const pace = el("i", "pace");
-    pace.dataset.part = String(elapsed);
-    pace.style.left = "clamp(0px, calc(" + elapsed * 100 + "% - 1.5px), calc(100% - 3px))";
-    bar.append(pace);
+    // Part « permise » à ce jour : une zone claire derrière le remplissage. Un trait au bout se
+    // lisait comme une limite déjà franchie ; l'avance ne se signale que si elle est réelle.
+    const allowed = el("i", "allowed");
+    allowed.dataset.part = String(elapsed);
+    allowed.style.width = elapsed * 100 + "%";
+    bar.append(allowed);
+    if (shown < 80 && shown > Math.round(elapsed * 100)) bar.className += " ahead";
     reset += " · jour " + Math.min(days, Math.floor(elapsed * days) + 1) + "/" + days;
   }
   q.append(head, bar, el("div", "quota-reset", reset));

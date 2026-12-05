@@ -1647,9 +1647,13 @@ test("quotas : la semaine est découpée en 7 jours, avec la part déjà écoul�
   assert.equal(marks(five).length, 0);
   const ticks = marks(week).filter((c) => c.className === "tick");
   assert.deepEqual(ticks.map((t) => t.style.left), [1, 2, 3, 4, 5, 6].map((i) => (i / 7) * 100 + "%"));
-  const [pace] = marks(week).filter((c) => c.className === "pace");
-  assert.equal(Number(pace.dataset.part).toFixed(6), (3 / 7).toFixed(6));
-  assert.match(pace.style.left, /^clamp\(0px, calc\([\d.]+% - 1\.5px\), calc\(100% - 3px\)\)$/);
+  // La part écoulée est une zone claire derrière le remplissage, pas un trait.
+  assert.equal(marks(week).filter((c) => c.className === "pace").length, 0);
+  const [allowed] = marks(week).filter((c) => c.className === "allowed");
+  assert.equal(Number(allowed.dataset.part).toFixed(6), (3 / 7).toFixed(6));
+  assert.equal(parseFloat(allowed.style.width).toFixed(6), ((3 / 7) * 100).toFixed(6));
+  // 50 % consommés pour 43 % de semaine écoulée : en avance.
+  assert.equal(week.children[1].className, "bar ahead");
   assert.match(week.children[2].textContent, /jour 4\/7$/);
   assert.doesNotMatch(five.children[2].textContent, /jour/);
 });
@@ -1659,9 +1663,23 @@ test("quotas : bornes de la semaine, jour 1/7 au-delà de 7 jours, jour 7/7 just
   const week = (resetsAt) => {
     p.get("renderUsage")({ fiveHour: null, sevenDay: { usedPercent: 5, resetsAt }, writtenAt: iso(-1) }, NOW);
     const q = p.byId["usage-bars"].children[0];
-    const pace = q.children[1].children.find((c) => c.className === "pace");
-    return [pace.dataset.part, q.children[2].textContent.match(/jour \d\/7$/)[0]];
+    const allowed = q.children[1].children.find((c) => c.className === "allowed");
+    return [allowed.dataset.part, q.children[2].textContent.match(/jour \d\/7$/)[0]];
   };
   assert.deepEqual(week(iso(8 * 24 * 60)), ["0", "jour 1/7"]);
   assert.deepEqual(week(iso(1)), [String(1 - 1 / (7 * 24 * 60)), "jour 7/7"]);
+});
+
+test("quotas : la semaine n'est pas « en avance » tant que la consommation reste dans la part écoulée", () => {
+  const p = usageFns();
+  const day = 24 * 60;
+  const barFor = (usedPercent, daysLeft) => {
+    p.get("renderUsage")({ fiveHour: null, sevenDay: { usedPercent, resetsAt: iso(daysLeft * day) }, writtenAt: iso(-1) }, NOW);
+    return p.byId["usage-bars"].children[0].children[1].className;
+  };
+  // Le cas vu par Gabriel : 10 % au jour 1 (moins d'un jour écoulé, 14 % permis) n'est pas en avance.
+  assert.equal(barFor(10, 6.2), "bar");
+  assert.equal(barFor(43, 4), "bar");
+  assert.equal(barFor(44, 4), "bar ahead");
+  assert.equal(barFor(85, 1), "bar high");
 });
