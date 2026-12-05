@@ -183,9 +183,14 @@ Fenêtre de panne acceptée : entre l'étape 2 et l'étape 4, quelques secondes 
 migration) dit la base indisponible ; la page le montre et se rétablit seule. Les écritures des
 autres sessions par `chef-board` ne se perdent pas : elles migrent ou attendent.
 
-**Retour arrière** : arrêter le serveur, remettre la sauvegarde à la place de la base,
-`go install` des deux binaires à la version d'avant (`@<sha>`), redémarrer. Les écritures faites
-entre-temps sont perdues : à relever avant (`chef-board list … --json`).
+**Retour arrière** : arrêter le serveur ; supprimer `board.db-wal` et `board.db-shm` s'ils
+existent, sans quoi SQLite peut rejouer sur la copie remise les trames de la base migrée
+(`docs/install.md`, sauvegarde avant migration) ; remettre la sauvegarde à la place de la base
+(une copie `.backup` n'a pas de WAL) ; `go install` des deux binaires à la version d'avant
+(`@<sha>`) ; si le tag épinglé de `.chezmoidata/claude-chef-ui.yaml` (dotfiles) a été monté depuis,
+le remettre à celui d'avant, sans quoi un `chezmoi apply` réinstalle le binaire qui migre ;
+redémarrer. Les écritures faites entre-temps sont perdues : à relever avant (`chef-board list …
+--json`).
 
 **Les autres sessions** : un binaire construit d'une branche sans la migration (une session qui
 déploie sa branche en local, comme `kanban-gestes`) est refusé par la base migrée. Avant de
