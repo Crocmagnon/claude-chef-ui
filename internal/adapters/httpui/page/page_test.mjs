@@ -2106,7 +2106,7 @@ test("connexion : le marqueur anti-boucle expire au bout d'une minute", async ()
   const p = page([unauthorized()], "", undefined, false, { session });
   await p.tick();
   assert.equal(p.assigned.length, 1);
-||||||| abc027d
+});
 
 // Backlog
 const item = (id, state, extra = {}) => ({
