@@ -600,7 +600,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
    vérifier, pas à supposer) ; la web app de l'iPhone si Gabriel l'utilise ; que la connexion
    Authelia (mot de passe et second facteur, une passkey) propose « se souvenir de moi » (la reconnexion sans saisie en dépend) ;
    qu'Authelia demande bien les deux facteurs ; les en-têtes que pose le `tailscale serve`
-   installé (`X-Forwarded-For` présent, `Tailscale-User-*`), mesurés, avec sa version notée.
+   installé (`X-Forwarded-For` présent, `Tailscale-User-*`), mesurés (acquis le 05/12 par le
+   journal, version non notée : voir le § Handoff).
 
 L'installation change ainsi : un client Authelia public par machine, trois options de plus, le nom
 du bureau dans le certificat, l'URL de secours `/auth/basic` (en local) ; la basic auth reste
@@ -608,54 +609,60 @@ obligatoire.
 
 ## Handoff
 
-Passation de la session `authelia-oidc` (05/12, id `e9411337`, contexte plein) vers une session
-neuve, lancée par le chef dans le worktree `.claude/worktrees/authelia-oidc` (branche
-`authelia-oidc`). Elle garde le nom `authelia-oidc` et pose son nouvel id sur sa ligne du board.
-Les implémenteurs (Sonnet, décision de la vision) sont lancés depuis ce worktree. Reprise par la
-session `be7b7c9b` le 05/12.
+Passation de la session `authelia-oidc` (id `be7b7c9b`, 05/12 au soir, contexte plein ; elle avait
+repris `e9411337`). Le code est livré, en service et validé par Gabriel : il ne reste que le
+bureau (à partir du 07/12, sur sa décision). Le chef lance la session suivante à ce moment-là, dans le worktree `.claude/worktrees/authelia-oidc` (se mettre sur `origin/main`), en
+gardant le nom `authelia-oidc`.
 
-**État (05/12)** :
+**État (05/12, 18 h 30)** : la connexion par Authelia est en service sur desktop-gab.
 
-- **Phase A : #94 fusionnée** dans `main` le 05/12 à 14 h 49 (heure de Paris). Sans
-  `-oidc-issuer`, pas de mode session : rien de visible pour Gabriel.
-- **Plan remanié pour go-oidc + `x/oauth2`** (décision de Gabriel, en-tête) et suites de la
-  relecture de #94 reportées dans la tâche 4 : #98, fusionnée.
-- **Phase B : PR #101** (branche `authelia-oidc-b`) : relecture indépendante, retouches en
-  commits séparés, contre-relecture « fusionnable » ; lint et `go test -race` verts. À fusionner
-  par le chef, puis redéploiement local (sans `-oidc-issuer`, rien ne change). Vérifié le 05/12
-  sur la découverte d'Authelia : `authorization_response_iss_parameter_supported` annoncé, JWKS
-  d'une seule clé RSA `RS256`. Non vérifié, pour l'essai : un seul `aud` dans l'`id_token`, et
-  pas de claims d'identité dans l'`id_token` (Authelia 4.39).
-- Plan : #87 et #93 fusionnées ; la passkey comme second facteur est écrite dans #94. Page :
-  https://claude.ai/artifact/VAD5SFx6Qc36NoRWqZMqRx, à republier avec md2page quand le plan
-  change, et à proposer à la suppression : à proposer à Gabriel une fois la PR de doc
-  `authelia-oidc-plan-lib` fusionnée, suppression sur son seul oui.
-- nixos-config#90 (politique `admins_seulement` en `two_factor`, trois clients publics, dont le
-  bureau avec `https://localhost:21761/auth/callback`) fusionnée et déployée sur srv-1
-  (`4eb78c3`) ; nixos-config#91 (`CLAUDE.md`, tunnel du bureau avant la phase B) fusionnée.
-  Clients et politique pas encore essayés par une vraie connexion.
-- DNS : terraform-ovh#12 fusionnée et appliquée ; `sdev.g4b.ovh` → `5.196.197.1`.
-- Worktrees à nettoyer : `.claude/worktrees/authelia-oidc-plan` (branche
-  `authelia-oidc-plan-2fa`, fusionnée) et, dans nixos-config,
-  `.claude/worktrees/claude-chef-ui-oidc` (branche `claude-chef-ui-oidc-tunnel`, fusionnée) :
-  `git worktree remove` une fois la session finie ; signalés au chef, qui s'en charge.
-- Points du board de cette session : tous fermés.
+- **Code** : phase A (#94) et phase B (#101) fusionnées, livrées en `v0.6.0` (#103, tag posé
+  par le chef sur `4c27b92`). Plan remanié pour go-oidc + `x/oauth2` : #98. `install.md` à jour
+  pour `-tls-name` : #102.
+- **dotfiles#32** (fusionnée par Gabriel) : `v0.6.0` et options `-oidc-*` sur les desktops perso
+  (client `claude-chef-ui-<hostname>`), appliquée sur desktop-gab à 16 h 54 (`chezmoi apply`
+  ciblé sur ses trois fichiers : le mode auto a refusé un `chezmoi apply` complet). framework-gab
+  la prendra à son prochain `chezmoi apply`. Le serveur local a depuis été redéployé par une autre
+  session sur `main` (`0e0364e`, 17 h 41), OIDC toujours actif (l'unité porte les options).
+- **Essai (tâche 7)** : **validé par Gabriel le 05/12** (point `authelia-oidc-essai`, fermé) :
+  - par le tailnet : `auth login ok`, `method=oidc`, depuis le laptop (framework-gab, 16 h 54),
+    l'iPhone (16 h 55) et le desktop lui-même par son nom `ts.net` (18 h 21) ; `redirect_uri`
+    `https://desktop-gab.taila7a600.ts.net/auth/callback` (le `Host` transmis par `tailscale serve`
+    est le bon) ; le journal montre `adresse="127.0.0.1 via 100.x"` : `X-Forwarded-For` est posé
+    et lu, la mesure des en-têtes de `tailscale serve` est acquise (version non notée, pas à
+    refaire) ;
+  - en local sur le desktop : la page marche, mais par la basic auth que le navigateur garde en
+    cache (`auth=basic` dans le journal, accepté en local comme prévu) ; la voie Authelia en local
+    n'est pas encore essayée par `localhost` ;
+  - non vérifié, laissé pour le bureau (décision de Gabriel, 05/12) : laptop et iPhone ne redemandent rien ; Authelia a-t-il
+    demandé les deux facteurs et proposé « se souvenir de moi » ; la session (cookie et
+    `localStorage`) survit-elle au redémarrage du navigateur sur `localhost` (exception de
+    certificat), après une vraie connexion Authelia en local (effacer d'abord la basic auth en
+    cache : Firefox, Effacer l'historique récent, « Connexions actives » ; Chrome, fermer toutes
+    ses fenêtres. Une fenêtre privée n'a pas ce cache, mais la passkey Bitwarden n'y marche pas
+    bien (Gabriel, 05/12). Sinon, le vérifier au bureau, où le certificat autosigné compte le
+    plus) ; la web app de l'iPhone s'il l'utilise. Puis fermer le point.
+  - Vérifié sur Authelia : `authorization_response_iss_parameter_supported` annoncé, JWKS d'une
+    clé RSA `RS256`. La connexion réussie montre que l'`aud` contient le client ; le nombre
+    d'`aud` et l'absence de claims d'identité dans l'`id_token` ne sont pas vérifiés (sans effet :
+    `azp` n'est pas contrôlé, l'identité vient de `userinfo`).
+  - Pas encore vu : la reconnexion automatique d'`EventSource` avec une clé `k` périmée.
+- **Page du plan** : supprimée sur le oui de Gabriel.
+- nixos-config#90 et #91, terraform-ovh#12 : fusionnées et appliquées.
+- Worktrees : celui-ci (`.claude/worktrees/authelia-oidc`, sur la branche `authelia-oidc-handoff`
+  de #107) est gardé pour la session suivante. Celui de dotfiles
+  (`~/.local/share/chezmoi-wt/claude-chef-ui-oidc`) et sa branche `claude-chef-ui-oidc` sont
+  retirés.
 
-**À faire** : fusion de #101 (phase B), puis dotfiles (tâche 6), puis l'essai (tâche 7). Une PR en brouillon par phase,
-relecture indépendante, retouches en commits séparés, fusion par le chef.
+**À faire** :
 
-**Pour la phase B, en plus de la tâche 4** :
-
-- `-listen` répétable, et les noms du certificat pris sur toutes les adresses `-listen`
-  (`CertNames` et `main.go` n'en prennent qu'une).
-- Observabilité (remarque de la relecture de #94) : derrière `tailscale serve`, l'adresse
-  distante est toujours 127.0.0.1, donc les lignes `auth session invalid` sont dédoublonnées
-  pour tous les clients du tailnet ensemble ; y ajouter `X-Forwarded-For` (ou `tailscale`).
-- `EventSource` rouvre le flux du tableau avec l'ancienne clé `k` lors d'une reconnexion
-  automatique (signalé par l'implémenteur de la phase A ; la relecture dit la clé relue à chaque
-  réouverture par la page : à vérifier à l'essai).
-- Le mode session est branché sur `-oidc-issuer` ; `LoginPath` devient `/auth/login`.
-- Les retouches de la relecture de #94 (tâche 4).
+1. **Le bureau** (tâche 2.9 du plan de la phase 2, à partir du 07/12, sur la décision de
+   Gabriel) : sur le serveur du travail, `v0.6.0` et l'unité de `docs/install.md` (cas 2) avec
+   `-listen <adresse NATée>:21761 -listen 127.0.0.1:21761 -tls-name sdev.g4b.ovh` et
+   `-oidc-issuer https://auth.srv-1.augendre.info -oidc-client-id claude-chef-ui-bureau
+   -oidc-users gaugendre` ; le client `claude-chef-ui-bureau` est déjà déclaré (nixos-config#90).
+   Rien n'est faisable depuis la maison : le serveur du travail n'est joint que par Gabriel (SSH),
+   et au bureau on ne déploie pas à la main sans sa demande explicite (vision, 05/12).
 
 **Choix de la phase A (dans le code de #94)** : `session.go` (codec signé, clés dérivées
 « session » et « basic-pw », fichier de clé 0600, `LoadSigningKey(dir)` exportée mais pas encore
@@ -670,11 +677,11 @@ mesure de `X-Forwarded-For`, les questions à Gabriel tranchées (en-tête du pl
 avec passkey, mot de passe seul en local seulement, VM du bureau où il est seul, tunnel du bureau
 sur `127.0.0.1:21761`).
 
-**Étapes qui demandent l'accord direct de Gabriel** : la fusion de la PR dotfiles (tâche 6),
-l'essai (tâche 7).
+**Étapes qui demandent l'accord direct de Gabriel** : l'installation au bureau (accès, date,
+déploiement).
 
-Lancement (fish), si le chef le demande :
+Lancement (fish), après la fusion de #107, quand le chef le décide :
 
 ```fish
-cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/authelia-oidc; and claude -n authelia-oidc "Reprends la connexion OIDC de claude-chef-ui : lis le § Handoff de docs/plans/2026-12-05-authelia-oidc.md (origin/main une fois #94 fusionnée, sinon origin/authelia-oidc) et commence la phase B."
+cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/authelia-oidc; and git fetch -q; and git switch --detach origin/main; and claude -n authelia-oidc "Reprends la connexion OIDC de claude-chef-ui : lis le § Handoff de docs/plans/2026-12-05-authelia-oidc.md et fais le bureau quand Gabriel l'a décidé."
 ```

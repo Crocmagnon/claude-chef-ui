@@ -8,7 +8,7 @@ règles (dotfiles), le dépôt du board et Herdr. Deux cas :
 2. [une machine qui a déjà un chef](#cas-2--machine-qui-a-déjà-un-chef-le-serveur-du-travail) :
    le serveur du travail, avec un ancien `BOARD.md` et un fichier de frictions à migrer.
 
-Il décrit l'état du 05/12/2026 (binaires jusqu'à `v0.5.4`). Les commandes ont été essayées en lecture
+Il décrit l'état du 05/12/2026 (binaires jusqu'à `v0.6.0`). Les commandes ont été essayées en lecture
 seule sur le desktop perso ; ce qui n'a pas pu l'être est dit dans
 [Ce qui n'a pas été vérifié](#ce-qui-na-pas-été-vérifié).
 
@@ -537,7 +537,8 @@ Optionnelle ; sans `-oidc-issuer`, la forme ci-dessus ne change pas (plan
   passe, depuis la machine du serveur seulement. Pas depuis le téléphone ni par `ts.net`.
 - Journal : `auth login start` (hôte, `redirect_uri`), `auth login ok`, `auth login refused` avec
   sa raison, `auth session invalid` avec sa raison (`journalctl --user -u claude-chef-ui`).
-  Rien de cela n'a été essayé contre le vrai Authelia.
+  Essayé le 05/12 sur desktop-gab par le tailnet (laptop, iPhone, desktop) ; pas encore essayé par
+  `localhost`, ni au bureau.
 
 ### Changer le mot de passe
 
