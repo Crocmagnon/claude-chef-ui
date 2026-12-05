@@ -2512,7 +2512,8 @@ function refocus(root, field, caret, view) {
   const target = find(root);
   if (!target) return;
   if (view && view.height) target.style.height = view.height;
-  target.focus();
+  // Sans défiler : un tableau reçu redessine pendant que Gabriel lit ailleurs dans la page.
+  target.focus({ preventScroll: true });
   if (caret && target.setSelectionRange) target.setSelectionRange(caret[0], caret[1]);
   if (view) target.scrollTop = view.scrollTop;
 }

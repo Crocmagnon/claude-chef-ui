@@ -44,7 +44,8 @@ class Node {
   get previousElementSibling() { const c = this.parentNode.children; return c[c.indexOf(this) - 1] ?? null; }
   remove() { for (const n of all) n.children = n.children.filter((c) => c !== this); }
   // Comme un navigateur, un élément désactivé ne prend pas le focus.
-  focus() { if (!this.disabled) doc.activeElement = this; }
+  // focusOptions : les options du dernier focus(), que le navigateur suivrait (preventScroll).
+  focus(o) { if (!this.disabled) { doc.activeElement = this; this.focusOptions = o; } }
   setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
   // Position à l'écran : rect, posé par le test (le faux DOM n'a pas de mise en page).
   getBoundingClientRect() { return this.rect ?? { top: 0, bottom: 0, height: 0 }; }
@@ -2871,6 +2872,9 @@ test("backlog : après un clic sur « En attente », le focus reste sur le bouto
   const again = fold(columns(p)[1]);
   assert.notEqual(again, b);
   assert.equal(p.doc.activeElement, again);
+  // Rendu au bouton sans faire défiler la page vers lui : Gabriel a pu défiler ailleurs avant qu'un
+  // tableau reçu redessine le kanban.
+  assert.deepEqual(plain(again.focusOptions ?? null), { preventScroll: true });
 });
 
 test("backlog : une carte en attente à l'échéance atteinte n'est pas repliée, elle reste en tête avec son alerte", () => {
