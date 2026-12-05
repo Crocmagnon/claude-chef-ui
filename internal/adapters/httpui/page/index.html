@@ -1564,36 +1564,6 @@ async function refreshList() {
   }
 }
 
-// Les contradictions ne suivent pas le flux du tableau : la vue des sessions et la forge changent
-// sans lui. Demandées seulement vue Backlog ouverte, pour ne pas faire lire la forge pour rien ;
-// select() en redemande à l'ouverture. Une erreur garde les dernières reçues.
-const CONTRADICTIONS_MS = 10000;
-let contradictionsTimer = null;
-let contradictionsBusy = false;
-async function refreshContradictions() {
-  clearTimeout(contradictionsTimer);
-  if (contradictionsBusy) return;
-  contradictionsBusy = true;
-  try {
-    if (backlogOpen()) {
-      const r = await api("/api/board/contradictions");
-      const body = JSON.parse(await r.text());
-      if (r.ok && body && body.items && typeof body.items === "object") {
-        const next = body.items;
-        if (JSON.stringify(next) !== JSON.stringify(contradictions)) {
-          contradictions = next;
-          renderBacklog();
-        }
-      }
-    }
-  } catch (_) {
-    /* corps non JSON, réseau : le bandeau du tableau dit déjà si le serveur manque */
-  } finally {
-    contradictionsBusy = false;
-    contradictionsTimer = setTimeout(refreshContradictions, CONTRADICTIONS_MS);
-  }
-}
-
 function updateTitle() {
   if (!selected) return;
   const all = [joined.chef, ...joined.live, ...joined.ended];
@@ -2842,6 +2812,12 @@ function renderBoardProblem() {
   $("board").classList.toggle("stale", Boolean(boardProblem && board));
 }
 
+// Chaque carte porte une liste d'objets (ou de chaînes) non nuls : le rendu lit kind et text.
+function contradictionsShapeOk(body) {
+  if (!body || !body.items || typeof body.items !== "object" || Array.isArray(body.items)) return false;
+  return Object.values(body.items).every((cs) => Array.isArray(cs) && cs.every((c) => c !== null && (typeof c === "object" || typeof c === "string")));
+}
+
 function openBoard() {
   const es = new EventSource(withKey("/api/board/stream"));
   boardSource = es;
@@ -2884,6 +2860,18 @@ function openBoard() {
       }
     }
     renderBoardProblem();
+  });
+  // Les contradictions des cartes (session arrêtée, PR fusionnée…) viennent du serveur, qui les
+  // relit lui-même et ne pousse que ce qui change ; un flux rouvert reçoit les dernières. Un corps
+  // hors contrat garde les précédentes.
+  es.addEventListener("contradictions", (e) => {
+    if (boardSource !== es) return;
+    let body;
+    try { body = JSON.parse(e.data); } catch (_) { return; }
+    if (!contradictionsShapeOk(body)) return;
+    if (JSON.stringify(body.items) === JSON.stringify(contradictions)) return;
+    contradictions = body.items;
+    renderBacklog();
   });
   // Le serveur envoie « event: error » avec un message ; une coupure déclenche aussi « error », sans
   // données : le flux est alors rouvert, comme celui du transcript.
@@ -3567,7 +3555,6 @@ function select() {
   $("session-view").hidden = !selected;
   $("nav-board").setAttribute("aria-current", String(!selected && !backlog));
   $("nav-backlog").setAttribute("aria-current", String(backlog));
-  if (backlog) refreshContradictions();
   renderList();
   if (selected && narrow()) fold(true);
   if (selected && !SESSION_ID.test(selected)) {
@@ -3583,7 +3570,6 @@ renderBoard();
 openBoard();
 refreshList();
 refreshUsage();
-refreshContradictions();
 select();
 </script>
 </body>

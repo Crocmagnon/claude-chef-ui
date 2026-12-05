@@ -336,6 +336,11 @@ func TestItemWriteRefreshesStream(t *testing.T) {
 				t.Fatalf("flux coupé : %v (reçu %q)", err, block)
 			}
 			if line == "\n" {
+				// Les contradictions ont leur propre test : ce bloc-ci ne les suit pas.
+				if strings.HasPrefix(block, "event: contradictions\n") {
+					block = ""
+					continue
+				}
 				return block
 			}
 			block += line

@@ -81,8 +81,6 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   // Écritures de la page : chacune notée, réponses prises dans replies (204 par défaut).
   const posts = [];
   const replies = [];
-  // Réponses de /api/board/contradictions, la dernière se répète.
-  const contradictions = opts.contradictions ?? [{ status: 200, body: '{"items":{}}' }];
   const make = (tag) => { const n = new Node(tag); all.push(n); return n; };
   doc = {
     activeElement: null,
@@ -106,10 +104,6 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
         const r = replies.length ? replies.shift() : { status: 204, body: "" };
         if (r.throws) throw new Error(r.throws);
         return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => JSON.parse(r.body) };
-      }
-      if (url === "/api/board/contradictions") {
-        const c = contradictions.length > 1 ? contradictions.shift() : contradictions[0];
-        return { ok: c.status === 200, status: c.status, headers: headers(c), text: async () => c.body };
       }
       if (url === "/api/usage") {
         const u = usageResponse;
@@ -2150,61 +2144,50 @@ test("backlog : la carte montre l'assigné par son id de session : rôle, état,
   assert.match(b.textContent, /worker-a/);
 });
 
-const contraPage = (items, replies, hash = "#backlog") => {
-  const p = page([ok("[]")], hash, undefined, false, { contradictions: replies });
+const contraPage = (items, hash = "#backlog") => {
+  const p = page([ok("[]")], hash);
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items }) });
   return p;
 };
-const contraBody = (items) => ({ status: 200, body: JSON.stringify({ items }) });
-const contraPoll = (p) => p.delayed.filter((t) => t.delay === 10000);
+const pushContra = (p, items) => p.board.on.contradictions({ data: JSON.stringify({ items }) });
 
-test("backlog : la carte montre ses contradictions, une pastille et une phrase chacune, et les perd quand elles cessent", async () => {
-  const p = contraPage([item("a", "build"), item("b", "build", { rank: 2 })], [
-    contraBody({ a: [{ kind: "session-ended", text: "session arrêtée" }, { kind: "pr-merged", text: "PR fusionnée" }] }),
-    contraBody({}),
-  ]);
-  await p.tick();
-  await p.tick();
+test("backlog : la carte montre ses contradictions poussées, une pastille et une phrase chacune, et les perd quand elles cessent", () => {
+  const p = contraPage([item("a", "build"), item("b", "build", { rank: 2 })]);
+  pushContra(p, { a: [{ kind: "session-ended", text: "session arrêtée" }, { kind: "pr-merged", text: "PR fusionnée" }] });
   const [a, b] = descendants(p.byId["backlog-body"], "kcard");
   assert.deepEqual(texts(descendants(a, "k-contra")), ["session arrêtée", "PR fusionnée"]);
   assert.equal(descendants(b, "k-contra").length, 0);
-  assert.equal(contraPoll(p).length, 1);
-  contraPoll(p).at(-1).f();
-  await p.tick();
-  await p.tick();
+  pushContra(p, {});
   assert.equal(descendants(p.byId["backlog-body"], "k-contra").length, 0);
 });
 
-test("backlog : « relue par » s'affiche sans alerte, « travaillée par » reste en alerte", async () => {
-  const p = contraPage([item("a", "review"), item("b", "build", { rank: 2 })], [
-    contraBody({ a: [{ kind: "reviewed-by", text: "relue par review-125" }], b: [{ kind: "worked-by", text: "travaillée par autre" }] }),
-  ]);
-  await p.tick();
-  await p.tick();
+test("backlog : « relue par » s'affiche sans alerte, « travaillée par » reste en alerte", () => {
+  const p = contraPage([item("a", "review"), item("b", "build", { rank: 2 })]);
+  pushContra(p, { a: [{ kind: "reviewed-by", text: "relue par review-125" }], b: [{ kind: "worked-by", text: "travaillée par autre" }] });
   const [a, b] = ["a", "b"].map((id) => descendants(p.byId["backlog-body"], "kcard").find((c) => texts(descendants(c, "k-title"))[0] === "Carte " + id));
   assert.deepEqual(texts(descendants(a, "k-reviewed")), ["relue par review-125"]);
   assert.equal(descendants(a, "k-contra").length, 0);
   assert.deepEqual(texts(descendants(b, "k-contra")), ["travaillée par autre"]);
 });
 
-test("backlog : hors de la vue Backlog, la page ne demande pas les contradictions (la forge n'est pas appelée pour rien)", async () => {
-  const p = contraPage([item("a", "build")], [contraBody({ a: [{ kind: "pr-merged", text: "PR fusionnée" }] })], "");
+test("backlog : la page n'interroge plus les contradictions, le serveur les pousse", async () => {
+  const p = contraPage([item("a", "build")]);
   await p.tick();
   await p.tick();
-  assert.equal(p.fetched.some((f) => f.url === "/api/board/contradictions"), false);
-  assert.equal(contraPoll(p).length, 1);
+  assert.equal(p.fetched.some((f) => f.url.includes("contradictions")), false);
+  assert.equal(p.delayed.some((t) => t.delay === 10000), false);
 });
 
-test("backlog : une erreur de la route garde les contradictions déjà reçues", async () => {
-  const p = contraPage([item("a", "build")], [
-    contraBody({ a: [{ kind: "pr-merged", text: "PR fusionnée" }] }),
-    { status: 502, body: '{"error":"base absente"}' },
-  ]);
-  await p.tick();
-  await p.tick();
-  contraPoll(p).at(-1).f();
-  await p.tick();
-  await p.tick();
+test("backlog : un événement hors contrat garde les contradictions déjà reçues", () => {
+  const p = contraPage([item("a", "build")]);
+  pushContra(p, { a: [{ kind: "pr-merged", text: "PR fusionnée" }] });
+  p.board.on.contradictions({ data: "pas du json" });
+  p.board.on.contradictions({ data: '{"items":null}' });
+  p.board.on.contradictions({ data: '{"error":"x"}' });
+  p.board.on.contradictions({ data: '{"items":{"a":null}}' });
+  p.board.on.contradictions({ data: '{"items":{"a":[null]}}' });
+  p.board.on.contradictions({ data: '{"items":{"a":"texte"}}' });
+  p.board.on.contradictions({ data: '{"items":[]}' });
   assert.deepEqual(texts(descendants(p.byId["backlog-body"], "k-contra")), ["PR fusionnée"]);
 });
 
