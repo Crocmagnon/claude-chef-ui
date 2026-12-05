@@ -13,6 +13,10 @@ relecture de cette PR) :
 - Au bureau, la vue web a son propre nom : `https://sdev.g4b.ovh:21761`.
 - **Session en deux moitiés** (cookie + clé de page), et le nom `sdev.g4b.ovh` est gardé (décidé
   par Gabriel dans la session `authelia-oidc`).
+- **Mot de passe seul en local seulement** (Gabriel, 05/12, avec le chef) : quand OIDC est
+  configuré, la basic auth (`/auth/basic`, tout en-tête `Basic`, session `method=basic`) n'est
+  acceptée qu'en local (§ « Le repli ») ; par le tailnet et au bureau, seule la voie Authelia est
+  ouverte.
 - **Deux facteurs** : la politique `admins_seulement` est en `two_factor` (Gabriel, 05/12, avec le
   chef). Une passkey seule ne compte que pour un facteur (doc webauthn d'Authelia) : Authelia
   demande aussi le mot de passe.
@@ -32,15 +36,15 @@ reste en secours.
   redémarrages du serveur et du navigateur.
 - Entrée : politique Authelia `group:admins` en `two_factor`, puis liste d'utilisateurs côté serveur (`gaugendre`).
 - La coquille de la page (HTML, polices, icône) devient publique quand OIDC est configuré ; les
-  données restent derrière la session ou la basic auth.
+  données restent derrière la session, ou la basic auth en local seulement.
 - Sans configuration OIDC, le serveur se comporte comme dans #86 (basic auth seule), à un écart
   près : la chaîne réordonnée refuse une `Origin` étrangère non authentifiée en 403 au lieu de 401
   (§ « Requêtes »).
 
 ## Ce qu'OIDC apporte par rapport à la basic auth seule
 
-`/auth/basic` (§ « Le repli ») pose la même session longue après un mot de passe : à lui seul, il
-réglerait déjà la redemande sur le téléphone. OIDC ajoute un second facteur (passkey en plus du mot de
+`/auth/basic` (§ « Le repli ») pose la même session longue après un mot de passe, mais en local
+seulement : il ne règle pas la redemande sur le téléphone. OIDC ajoute un second facteur (passkey en plus du mot de
 passe Authelia), une seule connexion Authelia pour toutes les machines,
 et une révocation centrale à la reconnexion suivante (au plus 90 jours). En échange : du code en
 plus, une dépendance à Authelia (d'où le repli), et, au bureau, quiconque visite le port voit une
@@ -176,7 +180,7 @@ D'où :
   un essai.
 - **Une page installée en web app** sur l'écran d'accueil de l'iPhone a son propre stockage ; la
   navigation vers Authelia en sort vers une vue Safari au stockage distinct : à vérifier à
-  l'essai, avec `/auth/basic` comme voie normale si le retour ne revient pas dans l'app.
+  l'essai ; `/auth/basic` n'y est pas un recours (le téléphone n'est jamais local).
 
 ### Cookie de connexion
 
@@ -262,11 +266,13 @@ L'authentification, quand OIDC est configuré :
 
 - **Publics** : la coquille de la page (`GET /`, polices, icône : du code public, qui n'embarque
   jamais de donnée, sans rendu côté serveur), `/auth/login`, `/auth/callback`.
-- **`/auth/basic`** : basic auth (§ « Le repli »).
+- **`/auth/basic`** : basic auth, en local seulement (§ « Le repli »).
 - **Le reste** (`/api/*`, les flux SSE), dans cet ordre :
   1. cookie de session valide **et** clé correcte → passe (l'emporte sur des identifiants basic
      périmés que le navigateur garderait en cache) ;
-  2. `Authorization: Basic` valide → passe (`curl -u`, scripts) ;
+  2. `Authorization: Basic` valide **et** requête locale → passe (`curl -u`, scripts) ; hors
+     local, un `Basic` même juste est traité comme au point 3, sans bcrypt ni compte dans la
+     limite ;
   3. `Authorization` présent mais faux → refus de #86 (401, ou 429 pendant un blocage), mais
      **sans `WWW-Authenticate`** (qui ferait surgir la fenêtre de basic auth) et avec
      `X-Chef-Login: /auth/login`, pour que la page aille se connecter. Un même couple refusé ne
@@ -287,7 +293,7 @@ Côté page :
   `/api/sessions` toutes les 3 s : son 401 déclenche la redirection. Pas de sonde de plus.
 - **Une seule fois** : un marqueur dans `sessionStorage` (qui survit au rechargement) empêche une
   seconde redirection en moins d'une minute ; la page affiche alors une erreur avec le lien
-  `/auth/basic`. Sans lui, un cookie que le navigateur refuse de garder (cookie `Secure` d'un site
+  `/auth/basic` (utile en local seulement). Sans lui, un cookie que le navigateur refuse de garder (cookie `Secure` d'un site
   en exception de certificat, par exemple) ferait boucler Authelia. La coquille étant publique, la
   page se charge à chaque tour et le marqueur s'applique.
 
@@ -306,19 +312,34 @@ inchangée : la redirection vers Authelia est une navigation, pas une requête d
 
 ## Le repli sur la basic auth
 
-- Toujours actif (le hash `CLAUDE_CHEF_UI_HASH` reste obligatoire), y compris au bureau : sans
-  lui, Authelia en panne ou injoignable fermerait la porte. La limite globale d'essais et
-  l'empreinte du couple accepté de #86 sont inchangées.
+- **En local seulement** quand OIDC est configuré (le hash `CLAUDE_CHEF_UI_HASH` reste
+  obligatoire) : depuis la machine même, ou par tunnel SSH. Par le tailnet et au bureau
+  (`sdev.g4b.ovh`), seule la voie Authelia est ouverte. Une requête est locale si les trois
+  conditions sont réunies :
+  1. l'adresse distante est une adresse de bouclage (127.0.0.0/8, `::1`) ;
+  2. l'hôte de la requête, sans le port, est `localhost`, `127.0.0.1` ou `[::1]` (jamais
+     `*.ts.net` ni `sdev.g4b.ovh`) ;
+  3. aucun en-tête posé par `tailscale serve` : ni `Tailscale-User-*`, ni `X-Forwarded-For`.
+  L'adresse seule ne suffit pas : `tailscale serve` se connecte depuis 127.0.0.1
+  (`https+insecure://localhost:8743`). Hors local : un `Basic` même juste reçoit 401 sans
+  `WWW-Authenticate`, avec `X-Chef-Login` ; `/auth/basic` répond 403 ; un cookie
+  `method=basic` est refusé (`basic_not_local`).
+- Sans OIDC configuré, rien ne change : la basic auth de #86 est acceptée partout.
+- La limite globale d'essais et l'empreinte du couple accepté de #86 sont inchangées.
+- **Au bureau, à trancher** : la forme sans Caddy y écoute sur l'adresse NATée
+  (`-listen <adresse>:21761`), pas sur le bouclage. Un tunnel `ssh -L 8743:<adresse>:21761`
+  arrive alors depuis l'adresse du serveur lui-même, pas depuis 127.0.0.1 : le repli ne marche
+  pas par tunnel tant que le serveur n'écoute pas aussi sur `127.0.0.1` (la connexion Authelia par
+  tunnel, elle, marche : l'hôte est `localhost:8743`, déclaré pour le client du bureau).
 - **`/auth/basic`** : demande la basic auth (401 + `WWW-Authenticate`, seule route qui l'envoie
   quand OIDC est configuré) ; une fois passée, rend la même page de retour que `/auth/callback`
   (cookie `method=basic` et clé), puis `next`.
 - La page d'erreur de connexion du serveur (Authelia injoignable depuis le serveur, refus, `state`
-  périmé) propose ce lien. Quand c'est **le navigateur** qui ne joint pas Authelia (Authelia en
+  périmé) propose ce lien, utile en local seulement. Quand c'est **le navigateur** qui ne joint pas Authelia (Authelia en
   panne alors que la découverte est en cache, réseau du bureau), il reste sur sa propre page
-  d'erreur, sans lien : `/auth/basic` est donc une URL à connaître (README, marque-page sur le
-  téléphone).
-- Le risque noté pour le port du bureau (tâche 2.9) change : un tiers qui épuise la limite globale
-  ne bloque plus que le repli, pas une session déjà ouverte.
+  d'erreur, sans lien : `/auth/basic` est donc une URL à connaître (README), en local.
+- Le risque noté pour le port du bureau (tâche 2.9) disparaît : hors local, un `Basic` ne compte
+  pas dans la limite globale, donc un tiers ne peut plus bloquer le repli depuis le port.
 
 ## Observabilité
 
@@ -335,7 +356,7 @@ sont dans des requêtes d'URL) :
   `id_token` (champ en cause), `userinfo`, `sub_mismatch`, `user_not_allowed` avec le nom refusé).
 - `auth session renewed` (`user`, âge depuis `login_at`, nouvelle fin).
 - `auth session invalid` (`reason` : `expired`, `max_age`, `bad_signature`, `malformed`,
-  `key_missing`, `key_mismatch`, `user_not_allowed`), avec l'adresse et l'âge de la session quand
+  `key_missing`, `key_mismatch`, `user_not_allowed`, `basic_not_local`), avec l'adresse et l'âge de la session quand
   il est lisible : une ligne quand la raison change pour une même adresse, les répétitions en
   Debug (les relances de la page et les cookies bidon sur le port du bureau noieraient le journal).
 - Le journal d'accès de #86 gagne `user` et `auth` (`session`, `basic` ou vide) : `AccessLog`,
@@ -383,9 +404,14 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        compris avec un `Basic` faux (compté une fois dans la limite globale, même renvoyé en
        boucle, y compris deux couples faux qui alternent ; 429 avec `X-Chef-Login` pendant un blocage) ; session valide prioritaire
        sur un `Basic` périmé ; `Origin` étrangère refusée avant l'authentification ; basic auth
-       toujours acceptée ; `/auth/basic` pose la session ; `next` hostiles (`//x`, `/\x`,
+       acceptée en local ; `/auth/basic` pose la session ; `next` hostiles (`//x`, `/\x`,
        `/<TAB>/x`, `https://x`, octets de contrôle, plus de 1 Kio) ramenés à `/` ; `next` contenant `</script>`
        et des guillemets sans effet dans la page de retour ;
+     - requête locale : en mode session, pour un `Basic` juste sur l'API, pour `/auth/basic` et
+       pour un cookie `method=basic`, accepté depuis le bouclage avec l'hôte `localhost` (le cas
+       du tunnel SSH), refusé depuis le bouclage avec l'hôte `x.ts.net`, avec `Tailscale-User-Login`,
+       avec `X-Forwarded-For`, et depuis une adresse non locale avec l'hôte `localhost` ; hors
+       mode session, un `Basic` du tailnet passe toujours ;
      - clé de signature créée en 0600, réutilisée, refusée si trop ouverte ; mode session inactif :
        comportement de #86 ;
      - aucune clé ni secret dans les journaux ; `user` et `auth` présents dans la ligne d'accès ;
@@ -449,7 +475,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
    qu'Authelia demande bien les deux facteurs.
 
 L'installation change ainsi : un client Authelia public par machine, trois options de plus, le nom
-du bureau dans le certificat, l'URL de secours `/auth/basic` ; la basic auth reste obligatoire.
+du bureau dans le certificat, l'URL de secours `/auth/basic` (en local) ; la basic auth reste
+obligatoire.
 
 ## Handoff
 
