@@ -1777,6 +1777,9 @@ const mineOf = (items) => ({
 // Projet affiché ("" : tous) et colonnes dépliées ou repliées par l'utilisateur, gardés d'un
 // tableau reçu au suivant.
 let backlogProject = "";
+// Le projet affiché au dernier dessin du kanban : ses colonnes ne reprennent leur défilement que
+// pour ce même projet.
+let drawnProject = "";
 const kanbanOpen = new Map();
 
 // Gestes de Gabriel en cours, refusés, et notes en cours de saisie, par carte ; l'idée en cours de
@@ -2349,7 +2352,8 @@ function renderBacklog() {
   const view = $("backlog"), viewTop = view.scrollTop, pageTop = window.scrollY;
   $("backlog-body").replaceChildren(...(form ? [form] : []), empty ? el("p", "placeholder", "Aucune carte pour l'instant.") : body);
   const now = lists(body);
-  for (const [k, top] of tops) if (top && now.get(k)) now.get(k).scrollTop = top;
+  if (backlogProject === drawnProject) for (const [k, top] of tops) if (top && now.get(k)) now.get(k).scrollTop = top;
+  drawnProject = backlogProject;
   if (view.scrollTop !== viewTop) view.scrollTop = viewTop;
   if (window.scrollY !== pageTop && window.scrollTo) window.scrollTo(window.scrollX, pageTop);
   if (field) refocus($("backlog-body"), field, caret);
@@ -2357,7 +2361,7 @@ function renderBacklog() {
 
 // byClass rend les descendants de root qui portent la classe cls, dans l'ordre du document.
 const byClass = (root, cls) => [...(root.children || [])].flatMap((n) => [
-  ...((n.className || "").split(" ").includes(cls) ? [n] : []), ...byClass(n, cls),
+  ...(typeof n.className === "string" && n.className.split(" ").includes(cls) ? [n] : []), ...byClass(n, cls),
 ]);
 
 // refocus rend le focus, et le curseur, au champ du kanban reconstruit qui remplace celui où
