@@ -184,11 +184,11 @@ func tlsDir(home string, getenv func(string) string) string {
 	return filepath.Join(state, "claude-chef-ui", "tls")
 }
 
-// boardRetention : un point fermé ou un fait plus ancien sort du tableau.
+// boardRetention : un point fermé, un fait ou une carte écartée plus anciens sortent du tableau.
 const boardRetention = 30 * 24 * time.Hour
 
 type purger interface {
-	Purge(ctx context.Context, before time.Time) (points, done int, err error)
+	Purge(ctx context.Context, before time.Time) (points, done, items int, err error)
 }
 
 // purgeEvery purge le tableau tout de suite puis à chaque période, jusqu'à la fin de ctx. Une
@@ -197,13 +197,13 @@ func purgeEvery(ctx context.Context, p purger, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		points, done, err := p.Purge(ctx, time.Now().Add(-boardRetention))
+		points, done, items, err := p.Purge(ctx, time.Now().Add(-boardRetention))
 		switch {
 		case errors.Is(err, fs.ErrNotExist) || ctx.Err() != nil:
 		case err != nil:
 			slog.Warn("purge du tableau impossible", "erreur", err)
 		default:
-			slog.Info("purge du tableau", "points", points, "faits", done)
+			slog.Info("purge du tableau", "points", points, "faits", done, "cartes", items)
 		}
 		select {
 		case <-ctx.Done():

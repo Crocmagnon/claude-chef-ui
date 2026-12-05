@@ -24,10 +24,19 @@ var (
 	ErrFuture       = errors.New("date dans le futur : vérifie l'heure avec `date -u` (UTC, pas l'heure de Paris suffixée Z)")
 
 	ErrFrictionsNotEmpty = errors.New("des frictions sont déjà dans la base : l'import ne se fait qu'une fois")
+
+	ErrHasItems   = errors.New("projet qui a encore des cartes")
+	ErrTransition = errors.New("transition impossible")
+	ErrForbidden  = errors.New("acteur non autorisé")
 )
 
 // Chef est le nom de session du chef : il peut traiter les points des autres sessions.
 const Chef = "chef"
+
+// Gabriel est l'acteur des gestes faits depuis la page : valider, marquer vu, renvoyer, écarter. La
+// CLI ne le connaît pas ; c'est une garde contre l'oubli, pas contre un agent qui écrirait dans la
+// base.
+const Gabriel = "gabriel"
 
 const maxIDBytes = 128
 
@@ -167,7 +176,10 @@ type SessionLine struct {
 	State              SessionState
 	Label, Now         string
 	Role               Role
-	UpdatedAt          time.Time // depuis quand l'état tient
+	// Item : la carte du backlog sur laquelle la session travaille, vide sinon. La session la pose
+	// et la vide elle-même.
+	Item      ID
+	UpdatedAt time.Time // depuis quand l'état tient
 }
 
 type Resource struct {
@@ -230,14 +242,68 @@ type ProjectStep struct {
 	Rank  int
 }
 
-// Progress rend le nombre d'étapes faites et le nombre d'étapes ; 0/0 : pas d'étape.
-func (p Project) Progress() (done, total int) {
-	for _, s := range p.Steps {
-		if s.Done {
+// ItemState est l'état d'une carte du backlog.
+type ItemState string
+
+const (
+	ItemValidate ItemState = "validate" // à valider
+	ItemReady    ItemState = "ready"    // prêt pour un agent
+	ItemDesign   ItemState = "design"   // conception
+	ItemBuild    ItemState = "build"    // implémentation
+	ItemReview   ItemState = "review"   // relecture
+	ItemTrial    ItemState = "trial"    // à tester par Gabriel
+	ItemDone     ItemState = "done"     // fait
+	ItemDropped  ItemState = "dropped"  // écarté : caché, purgé 30 jours après StateAt
+)
+
+var itemStates = []string{"validate", "ready", "design", "build", "review", "trial", "done", "dropped"}
+
+func ParseItemState(s string) (ItemState, error) {
+	v, err := parseClosed("état", s, itemStates)
+	return ItemState(v), err
+}
+
+// Item est une carte du backlog : une fonctionnalité d'un projet. ID est unique dans toute la base.
+type Item struct {
+	ID      ID
+	Project ID
+	Title   Title
+	Text    string
+	State   ItemState
+	// Rank ordonne la carte dans sa colonne (projet et état) ; RankItem le garde dense, 1 à n.
+	Rank int
+	// Assignee est la session qui porte la carte, AssigneeID l'id court de sa ligne au moment de
+	// l'assignation : un nom réutilisé par une passation ne trompe pas le croisement.
+	Assignee   string
+	AssigneeID sessions.ShortID
+	PRs        []string // dans l'ordre d'ajout
+	// Note est le dernier mot posé avec --note : renvoi ou rejet de Gabriel, où essayer du chef.
+	Note Line
+	// StateAt dit depuis quand l'état tient ; un changement de rang ou de texte ne le touche pas.
+	CreatedAt, StateAt, UpdatedAt time.Time
+}
+
+// Progress rend le nombre de faits et le total : les étapes du projet tant qu'il en a, ses cartes
+// ensuite (faites sur total, écartées exclues) ; 0/0 : ni étape ni carte.
+func (s Snapshot) Progress(p Project) (done, total int) {
+	if len(p.Steps) > 0 {
+		for _, st := range p.Steps {
+			if st.Done {
+				done++
+			}
+		}
+		return done, len(p.Steps)
+	}
+	for _, it := range s.Items {
+		if it.Project != p.ID || it.State == ItemDropped {
+			continue
+		}
+		total++
+		if it.State == ItemDone {
 			done++
 		}
 	}
-	return done, len(p.Steps)
+	return done, total
 }
 
 // Friction est une gêne notée par une session ; elle ne se purge jamais.
@@ -267,5 +333,6 @@ type Snapshot struct {
 	Rules     []Rule
 	Projects  []Project
 	Frictions []Friction
+	Items     []Item // par projet, puis rang croissant
 	Chef      ChefMeta
 }

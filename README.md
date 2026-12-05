@@ -81,10 +81,10 @@ chef-board list points --open --json
 
 Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|priority|edit`,
 `session set|rm`, `resource set|rm`, `later add|edit|rm`, `note set|rm`, `done add`,
-`rule set|rm`, `project set|rm`, `project step add|set|done|undo|rm`, `friction add|rm|import`, `chef set`, puis `list <collection>
+`rule set|rm`, `project set|rm`, `project step add|set|done|undo|rm`, `friction add|rm|import`, `item add|set|move|pr add|rank|rm`, `chef set`, puis `list <collection>
 [--open] [--today] [--json]`, `get <collection> <id> [--json]` et `import <export.json>`
 (`import -` lit l'export sur l'entrée standard). Les collections : `points`, `sessions`,
-`resources`, `later`, `notes`, `done`, `rules`, `projects`, `frictions`, `chef`.
+`resources`, `later`, `notes`, `done`, `rules`, `projects`, `frictions`, `items`, `chef`.
 
 - Les options non données ne changent rien (fusion) ; les dates sont posées par la CLI.
 - Un texte libre donné `-` (`--context -`, `--text -`…) se lit sur l'entrée standard, un seul par
@@ -110,6 +110,18 @@ Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|pr
   `- AAAA-MM-JJ (précision) : texte` ; titres `# …` et lignes vides ignorés. La précision reste en
   tête du texte, la date vaut midi à Paris, l'identifiant est `fm-<jour>-<rang dans le jour>`.
   Une autre ligne fait tout refuser, avec son numéro.
+- Le backlog (`docs/plans/2026-12-05-backlog.md`) tient une carte par fonctionnalité d'un projet.
+  `item add <id> --project <projet> --title … --as <session>` la crée à valider ; `item move <id>
+  <état> --as <session> [--assignee <session>] [--note …]` la déplace selon la table des
+  transitions du plan, qui dit qui a le droit de chacune (le chef lance, la session assignée passe
+  de conception à implémentation puis relecture, le chef passe à tester) ; `item set` change titre,
+  texte, ou assigné (chef seul) ; `item pr add <id> <url>` ajoute une PR ; `item rank <id> <rang>`
+  place la carte dans sa colonne ; `item rm <id> --as chef` la retire. Valider une carte, la
+  marquer vue et la renvoyer sont à Gabriel, depuis la page : la CLI refuse `--as gabriel`. À
+  l'assignation, la carte copie le `--session-id` de la ligne de session de l'assigné (elle doit
+  exister, avec son id). `session set <nom> --item <carte>` dit la carte que la session travaille.
+  `list items [--project <projet>] [--state <état>]`. Un projet sans étape a pour avancement ses
+  cartes faites sur ses cartes (écartées exclues).
 - La sortie texte donne une ligne par entrée, dates en heure de Paris ; la sortie JSON garde les
   noms de champs du tableau (`createdAt`, `sessionId`…), dates en RFC 3339 UTC, champs vides omis.
 - Toute erreur sort en code 1 avec un message qui dit quoi corriger.
@@ -117,7 +129,10 @@ Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|pr
 `import` verse une seule fois, dans une base vide, l'export de l'ancienne page artifact
 (`{"<collection>": [{"id", "data"}…]}`). Il imprime le compte par collection, les champs non
 versés, les titres tirés de la première ligne du texte, et les entrées invalides : s'il y en a
-une, rien n'est écrit.
+une, rien n'est écrit. La collection `items` (`{"id", "data": {"project", "title", "text", "state",
+"rank", "assignee", "prs", "note", "createdAt", "stateAt", "updatedAt"}}`) fait exception : c'est le
+chemin qui crée des cartes dans tous les états, et un export de cartes seules se verse dans une
+base déjà remplie, dont les projets existent ; il refuse seulement un `id` de carte qui existe.
 
 ## Développement
 

@@ -75,12 +75,12 @@ type fakePurger struct {
 	before chan time.Time
 }
 
-func (f *fakePurger) Purge(_ context.Context, before time.Time) (int, int, error) {
+func (f *fakePurger) Purge(_ context.Context, before time.Time) (int, int, int, error) {
 	f.before <- before
 	if f.err != nil {
-		return 0, 0, f.err
+		return 0, 0, 0, f.err
 	}
-	return 2, 1, nil
+	return 2, 1, 3, nil
 }
 
 func capturedLogs(t *testing.T) *bytes.Buffer {
@@ -135,7 +135,7 @@ func TestPurgeEveryPurgesAtOnceThenPeriodically(t *testing.T) {
 	}()
 	waitStopped(t, cancel, done)
 	close(p.before)
-	if !strings.Contains(logs.String(), `msg="purge du tableau" points=2 faits=1`) {
+	if !strings.Contains(logs.String(), `msg="purge du tableau" points=2 faits=1 cartes=3`) {
 		t.Errorf("journal %q", logs.String())
 	}
 }

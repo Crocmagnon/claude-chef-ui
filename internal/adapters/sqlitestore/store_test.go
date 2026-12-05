@@ -502,7 +502,7 @@ func TestMigrateV3ToV4MakesSteps(t *testing.T) {
 			}},
 	}
 	s := openMigrated(t, path, want)
-	if done, total := want.Projects[2].Progress(); done != 7 || total != 15 {
+	if done, total := want.Progress(want.Projects[2]); done != 7 || total != 15 {
 		t.Errorf("vue-web : %d/%d, want 7/15", done, total)
 	}
 	var cols int
@@ -783,17 +783,23 @@ func TestPurge(t *testing.T) {
 			tx.PutDone(board.DoneItem{ID: "fait-29", Title: "T", At: days(29)}),
 			tx.PutProject(board.Project{ID: "vieux-projet", Title: "T", UpdatedAt: days(400)}),
 			tx.PutFriction(board.Friction{ID: "vieille-friction", At: days(400), Author: "a", Text: "T"}),
+			tx.PutItem(board.Item{ID: "ecartee-31", Project: "vieux-projet", Title: "T", State: board.ItemDropped,
+				PRs: []string{"https://example.test/pr/1"}, CreatedAt: days(60), StateAt: days(31), UpdatedAt: days(31)}),
+			tx.PutItem(board.Item{ID: "ecartee-29", Project: "vieux-projet", Title: "T", State: board.ItemDropped,
+				PRs: []string{"https://example.test/pr/2"}, CreatedAt: days(60), StateAt: days(29), UpdatedAt: days(29)}),
+			tx.PutItem(board.Item{ID: "fait-ancien", Project: "vieux-projet", Title: "T", State: board.ItemDone,
+				CreatedAt: days(90), StateAt: days(90), UpdatedAt: days(90)}),
 		)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	points, done, err := s.Purge(ctx, days(30))
+	points, done, items, err := s.Purge(ctx, days(30))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if points != 1 || done != 1 {
-		t.Errorf("purge : %d points, %d faits, want 1, 1", points, done)
+	if points != 1 || done != 1 || items != 1 {
+		t.Errorf("purge : %d points, %d faits, %d cartes, want 1, 1, 1", points, done, items)
 	}
 	snap, err := s.Read(ctx)
 	if err != nil {
@@ -812,8 +818,16 @@ func TestPurge(t *testing.T) {
 	for _, f := range snap.Frictions {
 		ids = append(ids, f.ID)
 	}
-	if want := []board.ID{"ouvert", "ferme-29", "fait-29", "vieux-projet", "vieille-friction"}; !reflect.DeepEqual(ids, want) {
+	for _, it := range snap.Items {
+		ids = append(ids, it.ID)
+	}
+	want := []board.ID{"ouvert", "ferme-29", "fait-29", "vieux-projet", "vieille-friction", "fait-ancien", "ecartee-29"}
+	if !reflect.DeepEqual(ids, want) {
 		t.Errorf("restent %v, want %v", ids, want)
+	}
+	var orphans int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM item_prs WHERE item_id = 'ecartee-31'`).Scan(&orphans); err != nil || orphans != 0 {
+		t.Errorf("PR de la carte purgée : %d (err %v), want 0", orphans, err)
 	}
 }
 

@@ -59,7 +59,8 @@ var done = map[string]string{
 	"project set": "à jour", "project rm": "supprimé", "project step add": "ajoutée",
 	"project step set": "renommée", "project step done": "cochée", "project step undo": "décochée",
 	"project step rm": "supprimée", "friction add": "ajoutée", "friction rm": "supprimée",
-	"chef set": "à jour",
+	"item add": "ajoutée à valider", "item set": "à jour", "item move": "déplacée", "item pr add": "PR ajoutée",
+	"item rank": "rangée", "item rm": "retirée", "chef set": "à jour",
 }
 
 func write(ctx context.Context, c Command, svc *board.Service) error {
@@ -81,6 +82,10 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 		return err
 	}
 	id := board.ID(c.ID)
+	if c.Object == "item" && c.As == board.Gabriel {
+		return fmt.Errorf("--as %s : cet acteur n'existe que sur la page (valider, marquer vu, renvoyer, écarter) ; "+
+			"la CLI écrit sous le nom de la session ou du chef", board.Gabriel)
+	}
 	switch c.Object + " " + c.Verb {
 	case "point open":
 		p := board.Point{ID: id, Session: c.Values["session"], Kind: board.PointKind(c.Values["kind"]),
@@ -110,8 +115,14 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 			r := board.Role(*s)
 			role = &r
 		}
+		var item *board.ID
+		if s := v("item"); s != nil {
+			i := board.ID(*s)
+			item = &i
+		}
 		return svc.SetSession(ctx, id, board.SessionPatch{SessionID: shortID, Repo: v("repo"),
-			Worktree: v("worktree"), PR: v("pr"), State: state, Role: role, Label: v("label"), Now: v("now")})
+			Worktree: v("worktree"), PR: v("pr"), State: state, Role: role, Label: v("label"), Now: v("now"),
+			Item: item})
 	case "session rm":
 		return svc.RemoveSession(ctx, id)
 	case "resource set":
@@ -178,6 +189,24 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 		return svc.AddFriction(ctx, f)
 	case "friction rm":
 		return svc.RemoveFriction(ctx, id)
+	case "item add":
+		err := svc.AddItem(ctx, c.As, board.Item{ID: id, Project: board.ID(c.Values["project"]),
+			Title: board.Title(c.Values["title"]), Text: c.Values["text"], State: board.ItemState(c.Values["state"])})
+		if errors.Is(err, board.ErrExists) {
+			return fmt.Errorf("la carte %s existe déjà : choisis un autre sujet (<projet>-<sujet>)", id)
+		}
+		return err
+	case "item set":
+		return svc.SetItem(ctx, id, c.As, board.ItemPatch{Title: title(), Text: v("text"), Assignee: v("assignee")})
+	case "item move":
+		return svc.MoveItem(ctx, id, board.ItemState(c.State), c.As,
+			board.MoveOpts{Assignee: c.Values["assignee"], Note: v("note")})
+	case "item pr add":
+		return svc.AddItemPR(ctx, id, c.URL, c.As)
+	case "item rank":
+		return svc.RankItem(ctx, id, c.As, c.Rank)
+	case "item rm":
+		return svc.RemoveItem(ctx, id, c.As)
 	case "chef set":
 		return svc.SetChef(ctx, board.ChefPatch{Word: v("word"), Checked: c.Checked, SessionID: shortID,
 			Reminders: v("reminders")})
@@ -253,7 +282,8 @@ func entries(snap board.Snapshot, coll string) []fields {
 		for _, s := range snap.Sessions {
 			out = append(out, fields{{"name", string(s.Name)}, {"sessionId", string(s.SessionID)},
 				{"repo", s.Repo}, {"worktree", s.Worktree}, {"pr", s.PR}, {"state", string(s.State)},
-				{"role", string(s.Role)}, {"label", s.Label}, {"now", s.Now}, {"updatedAt", s.UpdatedAt}})
+				{"role", string(s.Role)}, {"item", string(s.Item)}, {"label", s.Label}, {"now", s.Now},
+				{"updatedAt", s.UpdatedAt}})
 		}
 	case "resources":
 		for _, r := range snap.Resources {
@@ -292,6 +322,14 @@ func entries(snap board.Snapshot, coll string) []fields {
 			out = append(out, fields{{"id", string(f.ID)}, {"at", f.At}, {"author", f.Author}, {"text", f.Text},
 				{"createdAt", f.CreatedAt}, {"updatedAt", f.UpdatedAt}})
 		}
+	case "items":
+		for _, it := range snap.Items {
+			out = append(out, fields{{"id", string(it.ID)}, {"project", string(it.Project)},
+				{"title", string(it.Title)}, {"text", it.Text}, {"state", string(it.State)}, {"rank", it.Rank},
+				{"assignee", it.Assignee}, {"assigneeId", string(it.AssigneeID)}, {"prs", it.PRs},
+				{"note", string(it.Note)}, {"createdAt", it.CreatedAt}, {"stateAt", it.StateAt},
+				{"updatedAt", it.UpdatedAt}})
+		}
 	case "chef":
 		c := snap.Chef
 		if c != (board.ChefMeta{}) {
@@ -309,7 +347,7 @@ func chefFields(c board.ChefMeta) fields {
 // summary : les champs de la ligne de list en texte, par collection.
 var summary = map[string][]string{
 	"points":    {"id", "open", "kind", "priority", "title", "session", "createdAt"},
-	"sessions":  {"name", "state", "role", "label", "now", "pr", "updatedAt"},
+	"sessions":  {"name", "state", "role", "item", "label", "now", "pr", "updatedAt"},
 	"resources": {"id", "name", "holder", "queue", "note"},
 	"later":     {"id", "kind", "due", "title", "when", "project"},
 	"notes":     {"id", "title"},
@@ -317,6 +355,7 @@ var summary = map[string][]string{
 	"rules":     {"id", "title", "given"},
 	"projects":  {"id", "title", "phase", "progress", "next"},
 	"frictions": {"id", "at", "author", "text"},
+	"items":     {"id", "project", "state", "assignee", "title", "note"},
 	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId"},
 }
 
@@ -329,8 +368,16 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 	today := svc.Now().In(paris()).Format(time.DateOnly)
 	all = slices.DeleteFunc(all, func(fs fields) bool {
 		return (c.Open && fs.lookup("open") != true) ||
-			(c.Today && fs.lookup("at").(time.Time).In(paris()).Format(time.DateOnly) != today)
+			(c.Today && fs.lookup("at").(time.Time).In(paris()).Format(time.DateOnly) != today) ||
+			(c.Values["project"] != "" && fs.lookup("project") != c.Values["project"]) ||
+			(c.Values["state"] != "" && fs.lookup("state") != c.Values["state"])
 	})
+	progressOf := map[string]string{}
+	for _, p := range snap.Projects {
+		if done, total := snap.Progress(p); total > 0 {
+			progressOf[string(p.ID)] = fmt.Sprintf("%d/%d", done, total)
+		}
+	}
 	if c.JSON {
 		objs := make([]json.RawMessage, len(all))
 		for i, fs := range all {
@@ -343,7 +390,7 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 		for _, name := range summary[c.Collection] {
 			v := fs.lookup(name)
 			if name == "progress" {
-				v = progress(fs)
+				v = progressOf[fs.lookup("id").(string)]
 			}
 			if !empty(name, v) {
 				parts = append(parts, strings.ReplaceAll(text(name, v), "\n", " / "))
@@ -354,21 +401,6 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 		}
 	}
 	return nil
-}
-
-// progress rend "fait/total" d'un projet, compté sur ses étapes ; "" sans étape.
-func progress(fs fields) string {
-	steps, _ := fs.lookup("steps").([]step)
-	if len(steps) == 0 {
-		return ""
-	}
-	done := 0
-	for _, st := range steps {
-		if st.Done {
-			done++
-		}
-	}
-	return fmt.Sprintf("%d/%d", done, len(steps))
 }
 
 func get(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
@@ -531,7 +563,7 @@ func importExport(ctx context.Context, file string, svc *board.Service, stdin io
 	return printReport(w, rep, map[string]int{
 		"points": len(written.Points), "sessions": len(written.Sessions), "resources": len(written.Resources),
 		"later": len(written.Later), "notes": len(written.Notes), "done": len(written.Done),
-		"rules": len(written.Rules), "projects": len(written.Projects), "meta": chef,
+		"rules": len(written.Rules), "projects": len(written.Projects), "items": len(written.Items), "meta": chef,
 	})
 }
 

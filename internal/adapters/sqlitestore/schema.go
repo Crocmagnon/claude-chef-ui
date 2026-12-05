@@ -165,6 +165,31 @@ ALTER TABLE projects DROP COLUMN left_text;
 `,
 	// Le rôle de la session (worker, reviewer…), vide tant qu'aucune session ne le donne.
 	`ALTER TABLE sessions ADD COLUMN role TEXT NOT NULL DEFAULT '';`,
+	// Le backlog : les cartes, leurs PR dans l'ordre d'ajout, et la carte que la session travaille.
+	`
+CREATE TABLE items (
+	id TEXT PRIMARY KEY,
+	project TEXT NOT NULL,
+	title TEXT NOT NULL,
+	text TEXT NOT NULL,
+	state TEXT NOT NULL,
+	rank INTEGER NOT NULL,
+	assignee TEXT NOT NULL,
+	assignee_id TEXT NOT NULL,
+	note TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	state_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX items_project ON items (project);
+CREATE TABLE item_prs (
+	item_id TEXT NOT NULL,
+	url TEXT NOT NULL,
+	pos INTEGER NOT NULL,
+	PRIMARY KEY (item_id, url)
+) STRICT;
+ALTER TABLE sessions ADD COLUMN item TEXT NOT NULL DEFAULT '';
+`,
 }
 
 // schemaVersion est la version que ce binaire connaît.
@@ -255,7 +280,7 @@ type table[V any] struct {
 
 // tableNames : les tables du tableau, schema_version exclue.
 var tableNames = []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects",
-	"project_steps", "frictions", "chef"}
+	"project_steps", "frictions", "items", "item_prs", "chef"}
 
 var pointsT = table[board.Point]{
 	name: "points",
@@ -276,14 +301,15 @@ var pointsT = table[board.Point]{
 
 var sessionsT = table[board.SessionLine]{
 	name:  "sessions",
-	cols:  []string{"name", "session_id", "repo", "worktree", "pr", "state", "label", "now", "role", "updated_at"},
+	cols:  []string{"name", "session_id", "repo", "worktree", "pr", "state", "label", "now", "role", "item", "updated_at"},
 	order: "name",
 	values: func(l board.SessionLine) []any {
-		return []any{l.Name, l.SessionID, l.Repo, l.Worktree, l.PR, l.State, l.Label, l.Now, l.Role, ts(l.UpdatedAt)}
+		return []any{l.Name, l.SessionID, l.Repo, l.Worktree, l.PR, l.State, l.Label, l.Now, l.Role, l.Item,
+			ts(l.UpdatedAt)}
 	},
 	scan: func(scan func(...any) error) (l board.SessionLine, err error) {
 		err = scan(&l.Name, &l.SessionID, &l.Repo, &l.Worktree, &l.PR, &l.State, &l.Label, &l.Now, &l.Role,
-			textTime{&l.UpdatedAt})
+			&l.Item, textTime{&l.UpdatedAt})
 		return l, err
 	},
 }
@@ -400,6 +426,45 @@ var frictionsT = table[board.Friction]{
 	scan: func(scan func(...any) error) (f board.Friction, err error) {
 		err = scan(&f.ID, textTime{&f.At}, &f.Author, &f.Text, textTime{&f.CreatedAt}, textTime{&f.UpdatedAt})
 		return f, err
+	},
+}
+
+// itemsT ne porte pas les PR : prsT les garde, et le Store les joint.
+var itemsT = table[board.Item]{
+	name: "items",
+	cols: []string{"id", "project", "title", "text", "state", "rank", "assignee", "assignee_id", "note",
+		"created_at", "state_at", "updated_at"},
+	order: "project, rank, created_at, id",
+	values: func(it board.Item) []any {
+		return []any{it.ID, it.Project, it.Title, it.Text, it.State, it.Rank, it.Assignee, it.AssigneeID,
+			it.Note, ts(it.CreatedAt), ts(it.StateAt), ts(it.UpdatedAt)}
+	},
+	scan: func(scan func(...any) error) (it board.Item, err error) {
+		err = scan(&it.ID, &it.Project, &it.Title, &it.Text, &it.State, &it.Rank, &it.Assignee, &it.AssigneeID,
+			&it.Note, textTime{&it.CreatedAt}, textTime{&it.StateAt}, textTime{&it.UpdatedAt})
+		return it, err
+	},
+}
+
+// prRow est une PR et la carte qui la porte.
+type prRow struct {
+	item board.ID
+	url  string
+	pos  int
+}
+
+// prsT a une clé à deux colonnes (item_id, url), comme stepsT : on ne la lit et ne l'écrit que par
+// carte entière.
+var prsT = table[prRow]{
+	name:  "item_prs",
+	cols:  []string{"item_id", "url", "pos"},
+	order: "item_id, pos",
+	values: func(p prRow) []any {
+		return []any{p.item, p.url, p.pos}
+	},
+	scan: func(scan func(...any) error) (p prRow, err error) {
+		err = scan(&p.item, &p.url, &p.pos)
+		return p, err
 	},
 }
 
