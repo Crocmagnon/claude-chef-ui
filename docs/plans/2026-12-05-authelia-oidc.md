@@ -330,7 +330,10 @@ inchangée : la redirection vers Authelia est une navigation, pas une requête d
      l'appeler que si un port suit le dernier `]` ou le seul `:` ;
   3. aucun en-tête posé par `tailscale serve` : ni `Tailscale-User-*`, ni `X-Forwarded-For`.
   L'adresse seule ne suffit pas : `tailscale serve` se connecte depuis 127.0.0.1
-  (`https+insecure://localhost:8743`). Hors local : un `Basic` même juste reçoit 401 sans
+  (`https+insecure://localhost:8743`). La condition 3 tient grâce à `X-Forwarded-For`, que
+  `tailscale serve` pose (il remplace la valeur reçue : un client ne peut ni le forger ni le
+  retirer) ; `Tailscale-User-*` n'est qu'un indice de plus, absent pour un nœud étiqueté. Le
+  `Host` (condition 2), lui, vient du client : il n'arrête qu'une erreur, pas un tiers. Hors local : un `Basic` même juste reçoit 401 sans
   `WWW-Authenticate`, avec `X-Chef-Login` ; `/auth/basic` répond 403 ; un cookie
   `method=basic` est refusé (`basic_not_local`).
 - Sans OIDC configuré, rien ne change : la basic auth de #86 est acceptée partout.
@@ -491,7 +494,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
    redémarrage du navigateur sur un site en exception de certificat (`localhost`, bureau : à
    vérifier, pas à supposer) ; la web app de l'iPhone si Gabriel l'utilise ; que la connexion par
    passkey sur Authelia propose « se souvenir de moi » (la reconnexion sans saisie en dépend) ;
-   qu'Authelia demande bien les deux facteurs.
+   qu'Authelia demande bien les deux facteurs ; les en-têtes que pose le `tailscale serve`
+   installé (`X-Forwarded-For` présent, `Tailscale-User-*`), mesurés, avec sa version notée.
 
 L'installation change ainsi : un client Authelia public par machine, trois options de plus, le nom
 du bureau dans le certificat, l'URL de secours `/auth/basic` (en local) ; la basic auth reste
