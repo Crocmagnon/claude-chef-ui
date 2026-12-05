@@ -278,9 +278,10 @@ L'authentification, quand OIDC est configuré :
   1. cookie de session valide **et** clé correcte → passe (l'emporte sur des identifiants basic
      périmés que le navigateur garderait en cache) ;
   2. `Authorization: Basic` valide **et** requête locale → passe (`curl -u`, scripts) ; hors
-     local, un `Basic` même juste est traité comme au point 3, sans bcrypt ni compte dans la
-     limite ;
-  3. `Authorization` présent mais faux → refus de #86 (401, ou 429 pendant un blocage), mais
+     local, un `Basic`, juste ou faux, n'est pas examiné : ni bcrypt, ni compte dans la limite,
+     ni 429 pendant un blocage, mais le 401 du point 4 (avec `X-Chef-Login`), pour que la page
+     aille vers Authelia même quand des essais locaux ont bloqué le repli ;
+  3. `Authorization` présent mais faux, en local → refus de #86 (401, ou 429 pendant un blocage), mais
      **sans `WWW-Authenticate`** (qui ferait surgir la fenêtre de basic auth) et avec
      `X-Chef-Login: /auth/login`, pour que la page aille se connecter. Un même couple refusé ne
      compte qu'une fois dans la limite globale (empreintes HMAC des 8 derniers couples refusés,
