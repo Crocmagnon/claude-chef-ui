@@ -11,6 +11,16 @@
   ligne par requête, une à l'ouverture d'un flux). `-socket` reste accepté une version de plus
   (déprécié, sans TLS ni mot de passe) ; `-listen` et `-socket` ensemble sont refusés. Nouvelle
   dépendance : `golang.org/x/crypto` (bcrypt).
+- La jauge de la semaine porte une légende : chaque cran est nommé par le jour qui contient le plus
+  de ses heures travaillées (8 h à 18 h, heure de Paris ; à égalité, le jour où il finit), le cran
+  courant en gras, et l'infobulle donne ses bornes (« ven. 4 21:00 → sam. 5 21:00 »). Les crans
+  vont de l'heure de remise à zéro à la même heure, pas de minuit à minuit : avec une remise à zéro
+  à 21 h, le cran du vendredi 21 h au samedi 21 h s'appelle « sam. 5 ». Cette heure est lue dans
+  les données, pas fixée dans la page, et le calcul suit le changement d'heure.
+- La vue d'une session affiche son modèle actuel et son effort de raisonnement dans l'en-tête
+  (« opus-5-5 · xhigh »), lus sur la dernière réponse du transcript ; ils changent quand la session
+  change de modèle. L'effort manque aux transcripts qui ne l'enregistrent pas : seul le modèle
+  s'affiche alors.
 
 ## v0.5.2 - 2026-12-05
 

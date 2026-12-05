@@ -5,6 +5,9 @@ affiche leur transcript en direct, ainsi que le tableau de bord de la session ch
 locale écrite par `chef-board`). Un seul binaire : il écoute sur un port TCP, sert en HTTPS avec un
 certificat auto-signé et vérifie lui-même un mot de passe (basic auth).
 
+Installer l'ensemble (binaires, base, accès, dotfiles, board, Herdr), sur une machine neuve ou
+une machine qui a déjà un chef : [docs/install.md](docs/install.md).
+
 ## Construire et lancer
 
 ```sh
