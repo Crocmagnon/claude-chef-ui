@@ -4,6 +4,9 @@ Serveur web local (Go) qui liste les sessions Claude Code, streame leurs transcr
 tableau du chef. Plans : `docs/plans/2026-12-04-web-view-phase1.md` (fait), phase 2 en cours :
 `docs/plans/2026-12-04-phase2-bascule.md` (conception : `docs/plans/2026-12-04-phase2-bascule-design.md`).
 
+Vision du projet (pour qui, ce que Gabriel veut et ne veut pas, décisions durables, ordre des
+prochains chantiers) : `docs/vision.md`. À lire avant un choix de conception ou d'ordre.
+
 Seule dépendance hors bibliothèque standard : `modernc.org/sqlite` (pilote SQLite pur Go, sans
 CGO), pour la base du tableau.
 
