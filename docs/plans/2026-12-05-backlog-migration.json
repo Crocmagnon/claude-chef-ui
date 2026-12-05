@@ -1,0 +1,301 @@
+{
+  "items": [
+    {
+      "id": "vue-web-lecture-sessions",
+      "data": {
+        "project": "vue-web",
+        "title": "Page de lecture des sessions",
+        "state": "done",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "vue-web-base-chef-board",
+      "data": {
+        "project": "vue-web",
+        "title": "Base locale du tableau et commande chef-board",
+        "state": "done",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "vue-web-page-tableau",
+      "data": {
+        "project": "vue-web",
+        "title": "Page tableau à la place de l'artifact",
+        "state": "done",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "vue-web-bloc-projets",
+      "data": {
+        "project": "vue-web",
+        "title": "Bloc Projets : où en est chaque projet, ce qu'il reste",
+        "state": "done",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "vue-web-replis",
+      "data": {
+        "project": "vue-web",
+        "title": "Messages repliés, Plus tard groupé, ressources compactes",
+        "state": "done",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "vue-web-artifact-supprime",
+      "data": {
+        "project": "vue-web",
+        "title": "Ancien artifact du tableau supprimé",
+        "state": "done",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "vue-web-frictions",
+      "data": {
+        "project": "vue-web",
+        "title": "Frictions notées dans la base et affichées dans la page",
+        "state": "done",
+        "text": "À la place de FRICTIONS.md : toutes les sessions en notent par chef-board friction add.",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "vue-web-tailscale",
+      "data": {
+        "project": "vue-web",
+        "title": "Accès à la page depuis Tailscale",
+        "state": "done",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "vue-web-etapes-cochees",
+      "data": {
+        "project": "vue-web",
+        "title": "Étapes cochées des projets",
+        "state": "done",
+        "text": "Remplacées par les cartes du backlog le 05/12.",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "vue-web-favicon",
+      "data": {
+        "project": "vue-web",
+        "title": "Favicon avec le compte des points",
+        "state": "done",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "vue-web-sans-caddy",
+      "data": {
+        "project": "vue-web",
+        "title": "Serveur sans Caddy : TLS auto-signé et mot de passe dans le binaire",
+        "state": "done",
+        "text": "Livré le 05/12 dans v0.5.4 (#86, #89, dotfiles #30 et #31).",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "vue-web-doc-installation",
+      "data": {
+        "project": "vue-web",
+        "title": "Doc d'installation : machine neuve et machine avec un chef existant",
+        "state": "done",
+        "text": "Livrée le 05/12 (#85, #90).",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "vue-web-masquer-secrets",
+      "data": {
+        "project": "vue-web",
+        "title": "Secrets masqués dans le détail des outils",
+        "state": "done",
+        "text": "Livré le 05/12 (#79), masquage repris de memo et étendu au détail de tous les outils. Le report des correctifs dans memo reste dans Plus tard (memo-redact-report).",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "vue-web-oidc",
+      "data": {
+        "project": "vue-web",
+        "title": "Connexion à la page par Authelia (OIDC)",
+        "state": "trial",
+        "text": "Client OIDC dans le binaire, basic auth en secours. Livré dans v0.6.0 (#101), en service sur desktop-gab. Reste : la fin de ton essai en local.",
+        "assignee": "authelia-oidc",
+        "prs": [
+          "https://github.com/Crocmagnon/claude-chef-ui/pull/101"
+        ],
+        "createdAt": "2026-12-05T15:35:50Z",
+        "stateAt": "2026-12-05T15:35:50Z"
+      }
+    },
+    {
+      "id": "vue-web-petits-defauts",
+      "data": {
+        "project": "vue-web",
+        "title": "Petits défauts d'affichage de la page",
+        "state": "validate"
+      }
+    },
+    {
+      "id": "vue-web-ecrire-depuis-page",
+      "data": {
+        "project": "vue-web",
+        "title": "Écrire depuis la page : répondre à un point, donner une consigne, commenter une session",
+        "state": "validate",
+        "text": "Demande de Gabriel du 4/12 au soir : pouvoir écrire depuis la page et que l'information arrive au bon endroit : à la session concernée (message), au chef, ou dans la base du tableau. Les gestes du backlog (valider, ordonner, vu, renvoyer) sont livrés depuis v0.6.0 ; reste tout le reste, avec le routage vers les sessions. Rappel : un accord donné sur la page ne vaut pas accord dans la session (règles d'approbation)."
+      }
+    },
+    {
+      "id": "vue-web-terminal",
+      "data": {
+        "project": "vue-web",
+        "title": "Terminal des sessions dans la page",
+        "state": "validate"
+      }
+    },
+    {
+      "id": "vue-web-bureau",
+      "data": {
+        "project": "vue-web",
+        "title": "Accès à la page depuis le bureau",
+        "state": "validate",
+        "text": "Quand et comment : décision de Gabriel, pas avant le 07/12. Contraintes dans docs/vision.md (ports NATés, authentification, TLS auto-signé ; pas de déploiement manuel au bureau)."
+      }
+    },
+    {
+      "id": "vue-web-frictions-statut",
+      "data": {
+        "project": "vue-web",
+        "title": "Frictions : leur donner un statut",
+        "state": "validate",
+        "text": "Demande de Gabriel du 4/12 au soir, après avoir vu les 43 frictions : un statut par friction (par exemple ouverte, contournée, résolue), à préciser le moment venu."
+      }
+    },
+    {
+      "id": "vue-web-ca-stable",
+      "data": {
+        "project": "vue-web",
+        "title": "Autorité locale stable pour le certificat de la page",
+        "state": "validate",
+        "text": "Le serveur crée un certificat feuille auto-signé ; une confiance donnée à ce certificat tombe à chaque régénération (noms changés, renouvellement). Une autorité créée une fois et signant les feuilles éviterait de refaire la confiance. À faire si la confiance à refaire gêne."
+      }
+    },
+    {
+      "id": "software-factory-tokens",
+      "data": {
+        "project": "software-factory",
+        "title": "Mesure des tokens (chef-board tokens)",
+        "state": "done",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "software-factory-relecteur",
+      "data": {
+        "project": "software-factory",
+        "title": "Rôle relecteur",
+        "state": "done",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "software-factory-accords",
+      "data": {
+        "project": "software-factory",
+        "title": "Accords récurrents en règle du mode auto",
+        "state": "done",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "software-factory-etat-sessions",
+      "data": {
+        "project": "software-factory",
+        "title": "État des sessions déduit, rôle sur la ligne de session",
+        "state": "done",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "software-factory-vision",
+      "data": {
+        "project": "software-factory",
+        "title": "Vision de chaque projet dans son dépôt",
+        "state": "done",
+        "createdAt": "2026-12-04T12:00:00Z",
+        "stateAt": "2026-12-04T12:00:00Z"
+      }
+    },
+    {
+      "id": "software-factory-backlog",
+      "data": {
+        "project": "software-factory",
+        "title": "Backlog par projet en kanban",
+        "state": "build",
+        "text": "Plan : docs/plans/2026-12-05-backlog.md. Livré : modèle et CLI, kanban dans la page, gestes de Gabriel (v0.6.0). En cours : migration des étapes et de Plus tard vers les cartes. Reste : chef.md complet et rôle worker, contradictions et forge.",
+        "assignee": "cards-migration"
+      }
+    },
+    {
+      "id": "software-factory-worker",
+      "data": {
+        "project": "software-factory",
+        "title": "Rôle worker",
+        "state": "validate",
+        "text": "Phase worker de la conception de la software factory (docs/plans/2026-12-05-software-factory-design.md). Comprend : documenter --role dans chef.md (ancien engagement sf-chefmd-role)."
+      }
+    },
+    {
+      "id": "software-factory-reevaluation",
+      "data": {
+        "project": "software-factory",
+        "title": "Réévaluation de la software factory à deux semaines",
+        "state": "validate"
+      }
+    },
+    {
+      "id": "liseuses-wifi-plato",
+      "data": {
+        "project": "liseuses",
+        "title": "Wi-Fi de Plato aussi rapide que celui de Nickel",
+        "state": "validate",
+        "text": "Wi-Fi reader-kobo : la connexion semble bien plus rapide dans Nickel que dans Plato. Mesurer (wifi-enable.sh, udhcpc, journaux horodatés) puis comparer à Nickel."
+      }
+    },
+    {
+      "id": "dotfiles-chefmd-frictions-import",
+      "data": {
+        "project": "dotfiles",
+        "title": "chef.md : importer FRICTIONS.md au démarrage",
+        "state": "validate",
+        "text": "Signalé par install-doc : chef.md ne décrit pas l'import de FRICTIONS.md (la doc d'installation l'ajoute en étape 7). PR dotfiles, fusion par Gabriel."
+      }
+    }
+  ]
+}
