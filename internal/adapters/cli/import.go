@@ -464,7 +464,7 @@ func (e *entry) item() board.Item {
 		Assignee: e.str("assignee"), PRs: e.list("prs"), Note: board.Line(e.str("note")),
 		Waiting: board.Line(e.str("waiting")), Due: board.Due(e.str("due")),
 		CreatedAt: e.date("createdAt"), StateAt: e.date("stateAt"), UpdatedAt: e.date("updatedAt"),
-		Status: e.str("status"), StatusAt: e.date("statusAt"), StatusBy: e.str("statusBy"), ReadAt: e.date("readAt"),
+		Status: e.str("status"), StatusAt: e.date("statusAt"), StatusBy: e.str("statusBy"), WaitingAt: e.date("waitingAt"), ReadAt: e.date("readAt"),
 	}
 	it.Title = e.title(it.Text)
 	state, err := board.ParseItemState(e.str("state"))

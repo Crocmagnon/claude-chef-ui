@@ -71,8 +71,8 @@ func (f *fakeItems) SetItem(_ context.Context, id board.ID, as string, p board.I
 		p.Assignee != nil || p.Waiting != nil || p.Due != nil))
 }
 
-func (f *fakeItems) MarkItemRead(_ context.Context, id board.ID, statusAt time.Time) error {
-	return f.record(fmt.Sprintf("read %s %s", id, statusAt.UTC().Format(time.RFC3339)))
+func (f *fakeItems) MarkItemRead(_ context.Context, id board.ID, newAt time.Time) error {
+	return f.record(fmt.Sprintf("read %s %s", id, newAt.UTC().Format(time.RFC3339)))
 }
 
 func (f *fakeItems) AddProject(_ context.Context, p board.Project) error {
@@ -121,7 +121,7 @@ func TestItemWritesAsGabriel(t *testing.T) {
 		{"modifier en vidant le texte", "/api/board/items/web-a/edit", `{"title":"T","text":""}`,
 			[]string{`set web-a gabriel title="T" text="" other=false`}},
 		{"ordonner", "/api/board/items/web-a/rank", `{"rank":3}`, []string{"rank web-a gabriel 3"}},
-		{"marquer lu", "/api/board/items/web-a/read", `{"statusAt":"2026-12-05T21:07:03+01:00"}`,
+		{"marquer lu", "/api/board/items/web-a/read", `{"newAt":"2026-12-05T21:07:03+01:00"}`,
 			[]string{"read web-a 2026-12-05T20:07:03Z"}},
 		{"nouvelle idée", "/api/board/items", `{"project":"web","title":"Glisser-déposer les cartes !","text":"au téléphone aussi"}`,
 			[]string{`add gabriel web-glisser-deposer-les-cartes web "Glisser-déposer les cartes !" "au téléphone aussi"`}},
@@ -251,8 +251,8 @@ func TestItemEditNeedsTitleAndText(t *testing.T) {
 	}
 }
 
-func TestItemReadNeedsReadableStatusAt(t *testing.T) {
-	for _, body := range []string{`{}`, `{"statusAt":""}`, `{"statusAt":"hier"}`, `{"statusAt":"2026-12-05"}`, `{"statusAt":"2026-12-05T20:07:03Z","x":1}`} {
+func TestItemReadNeedsReadableNewAt(t *testing.T) {
+	for _, body := range []string{`{}`, `{"newAt":""}`, `{"newAt":"hier"}`, `{"newAt":"2026-12-05"}`, `{"newAt":"2026-12-05T20:07:03Z","x":1}`} {
 		t.Run(body, func(t *testing.T) {
 			items := &fakeItems{}
 			rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/read", body, nil)
@@ -269,7 +269,7 @@ func TestItemReadNeedsReadableStatusAt(t *testing.T) {
 // Une carte écartée refuse le « lu » : le refus du domaine devient un 409.
 func TestItemReadDroppedCardIs409(t *testing.T) {
 	items := &fakeItems{errs: []error{fmt.Errorf("carte web-a : écartée : %w", board.ErrTransition)}}
-	rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/read", `{"statusAt":"2026-12-05T20:07:03Z"}`, nil)
+	rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/read", `{"newAt":"2026-12-05T20:07:03Z"}`, nil)
 	if rec.Code != http.StatusConflict {
 		t.Errorf("statut %d (%s), want 409", rec.Code, rec.Body)
 	}

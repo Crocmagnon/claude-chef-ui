@@ -294,7 +294,7 @@ func entries(snap board.Snapshot, coll string) []fields {
 				{"note", string(it.Note)}, {"waiting", string(it.Waiting)}, {"due", string(it.Due)},
 				{"createdAt", it.CreatedAt}, {"stateAt", it.StateAt},
 				{"updatedAt", it.UpdatedAt}, {"status", it.Status}, {"statusAt", it.StatusAt},
-				{"statusBy", it.StatusBy}, {"readAt", it.ReadAt}})
+				{"statusBy", it.StatusBy}, {"waitingAt", it.WaitingAt}, {"readAt", it.ReadAt}})
 		}
 	case "chef":
 		c := snap.Chef

@@ -23,7 +23,7 @@ func someItems() []board.Item {
 			Note: "essaie sur la page Backlog", Waiting: "un retour de Gabriel", Due: "2026-12-07",
 			CreatedAt: itemAt, StateAt: itemAt.Add(time.Minute), UpdatedAt: itemAt.Add(2 * time.Minute),
 			Status: "Relecture en cours\nIl reste le test de migration", StatusAt: itemAt.Add(3 * time.Minute),
-			StatusBy: "backlog-build", ReadAt: itemAt.Add(time.Minute)},
+			StatusBy: "backlog-build", WaitingAt: itemAt.Add(4 * time.Minute), ReadAt: itemAt.Add(time.Minute)},
 		{ID: "vue-web-a", Project: "vue-web", Title: "Première", State: board.ItemReady, Rank: 1,
 			CreatedAt: itemAt, StateAt: itemAt, UpdatedAt: itemAt},
 		{ID: "aaa", Project: "autre", Title: "D'un autre projet", State: board.ItemValidate, Rank: 1,
@@ -227,7 +227,7 @@ func TestMigrateKeepsItemsWithoutStatus(t *testing.T) {
 		t.Fatalf("relu : %+v", snap.Items)
 	}
 	it := want[0]
-	it.Status, it.StatusAt, it.StatusBy, it.ReadAt = "état", itemAt, "w", itemAt
+	it.Status, it.StatusAt, it.StatusBy, it.WaitingAt, it.ReadAt = "état", itemAt, "w", itemAt, itemAt
 	if err := s.Update(ctx, func(tx board.Tx) error { return tx.PutItem(it) }); err != nil {
 		t.Fatal(err)
 	}

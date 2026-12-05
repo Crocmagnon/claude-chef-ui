@@ -3,8 +3,8 @@
 ## Unreleased
 
 - Cartes : un dernier état, écrit en entier par `chef-board item status <carte> --text … --as …`
-  (1 200 caractères au plus, 120 pour la première ligne), avec son heure et son auteur ; la page
-  pourra le marquer lu.
+  (1 200 caractères au plus, 120 pour la première ligne), avec son heure et son auteur ; poser ou
+  lever l'attente d'une carte la rend aussi nouvelle ; la page pourra la marquer lue.
 - Colonne de gauche : les quotas restent collés en bas, juste au-dessus de « Réduire », quel que soit
   le nombre de sessions (avec peu de sessions ils flottaient au milieu) ; avec beaucoup, leur dernière
   ligne n'est plus cachée par le bouton.

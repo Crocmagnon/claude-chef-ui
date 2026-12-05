@@ -304,6 +304,9 @@ func (s *Service) SetItem(ctx context.Context, id ID, as string, p ItemPatch) er
 		}
 		set(&it.Title, p.Title)
 		set(&it.Text, p.Text)
+		if p.Waiting != nil && *p.Waiting != it.Waiting {
+			it.WaitingAt = s.nowUTC().Truncate(time.Second)
+		}
 		set(&it.Waiting, p.Waiting)
 		set(&it.Due, p.Due)
 		return nil
@@ -349,14 +352,15 @@ func (s *Service) SetItemStatus(ctx context.Context, id ID, as string, text stri
 	})
 }
 
-// MarkItemRead marque lu l'état de la carte daté de statusAt. Un état écrit depuis reste nouveau :
-// ReadAt ne dépasse jamais statusAt, et ne recule pas. Ce n'est pas une modification de la carte :
-// UpdatedAt ne bouge pas.
-func (s *Service) MarkItemRead(ctx context.Context, id ID, statusAt time.Time) error {
+// MarkItemRead marque lu le nouveau de la carte daté de newAt (son NewAt tel que la page l'a reçu).
+// Du nouveau écrit depuis reste nouveau : ReadAt ne dépasse jamais NewAt, et ne recule pas. Une
+// carte sans rien de nouveau (état effacé) n'a rien à marquer. Ce n'est pas une modification de la
+// carte : UpdatedAt ne bouge pas.
+func (s *Service) MarkItemRead(ctx context.Context, id ID, newAt time.Time) error {
 	if err := validate(checkID(string(id))); err != nil {
 		return err
 	}
-	statusAt = statusAt.UTC()
+	newAt = newAt.UTC()
 	return s.store.Update(ctx, func(tx Tx) error {
 		it, err := mustGet(tx.Item, "carte", id)
 		if err != nil {
@@ -365,14 +369,17 @@ func (s *Service) MarkItemRead(ctx context.Context, id ID, statusAt time.Time) e
 		if it.State == ItemDropped {
 			return fmt.Errorf("carte %s : écartée, plus rien ne la change (recrée-la) : %w", id, ErrTransition)
 		}
-		if statusAt.After(it.StatusAt) {
-			return validate(fmt.Errorf("carte %s : état du %s inconnu, le dernier date du %s",
-				id, statusAt.Format(time.RFC3339), it.StatusAt.Format(time.RFC3339)))
-		}
-		if !statusAt.After(it.ReadAt) {
+		if it.NewAt().IsZero() {
 			return nil
 		}
-		it.ReadAt = statusAt
+		if newAt.After(it.NewAt()) {
+			return validate(fmt.Errorf("carte %s : le nouveau du %s est inconnu, le dernier date du %s",
+				id, newAt.Format(time.RFC3339), it.NewAt().Format(time.RFC3339)))
+		}
+		if !newAt.After(it.ReadAt) {
+			return nil
+		}
+		it.ReadAt = newAt
 		return tx.PutItem(it)
 	})
 }

@@ -210,11 +210,12 @@ DROP TABLE later;
 ALTER TABLE chef ADD COLUMN pause TEXT NOT NULL DEFAULT '';
 ALTER TABLE chef ADD COLUMN pause_at TEXT NOT NULL DEFAULT '';
 `,
-	// Le dernier état des cartes (texte, heure, auteur) et l'heure de son dernier « lu », vides par défaut.
+	// Le dernier état des cartes (texte, heure, auteur) l'heure de la dernière pose ou levée de l'attente et celle du dernier « lu », vides par défaut.
 	`
 ALTER TABLE items ADD COLUMN status TEXT NOT NULL DEFAULT '';
 ALTER TABLE items ADD COLUMN status_at TEXT NOT NULL DEFAULT '';
 ALTER TABLE items ADD COLUMN status_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE items ADD COLUMN waiting_at TEXT NOT NULL DEFAULT '';
 ALTER TABLE items ADD COLUMN read_at TEXT NOT NULL DEFAULT '';
 `,
 }
@@ -465,17 +466,17 @@ var frictionsT = table[board.Friction]{
 var itemsT = table[board.Item]{
 	name: "items",
 	cols: []string{"id", "project", "title", "text", "state", "rank", "assignee", "assignee_id", "note",
-		"waiting", "due", "created_at", "state_at", "updated_at", "status", "status_at", "status_by", "read_at"},
+		"waiting", "due", "created_at", "state_at", "updated_at", "status", "status_at", "status_by", "waiting_at", "read_at"},
 	order: "project, rank, created_at, id",
 	values: func(it board.Item) []any {
 		return []any{it.ID, it.Project, it.Title, it.Text, it.State, it.Rank, it.Assignee, it.AssigneeID,
 			it.Note, it.Waiting, it.Due, ts(it.CreatedAt), ts(it.StateAt), ts(it.UpdatedAt),
-			it.Status, ts(it.StatusAt), it.StatusBy, ts(it.ReadAt)}
+			it.Status, ts(it.StatusAt), it.StatusBy, ts(it.WaitingAt), ts(it.ReadAt)}
 	},
 	scan: func(scan func(...any) error) (it board.Item, err error) {
 		err = scan(&it.ID, &it.Project, &it.Title, &it.Text, &it.State, &it.Rank, &it.Assignee, &it.AssigneeID,
 			&it.Note, &it.Waiting, &it.Due, textTime{&it.CreatedAt}, textTime{&it.StateAt}, textTime{&it.UpdatedAt},
-			&it.Status, textTime{&it.StatusAt}, &it.StatusBy, textTime{&it.ReadAt})
+			&it.Status, textTime{&it.StatusAt}, &it.StatusBy, textTime{&it.WaitingAt}, textTime{&it.ReadAt})
 		return it, err
 	},
 }

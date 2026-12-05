@@ -24,7 +24,7 @@ type ItemWriter interface {
 	MoveItem(ctx context.Context, id board.ID, to board.ItemState, as string, o board.MoveOpts) error
 	RankItem(ctx context.Context, id board.ID, as string, pos int) error
 	SetItem(ctx context.Context, id board.ID, as string, p board.ItemPatch) error
-	MarkItemRead(ctx context.Context, id board.ID, statusAt time.Time) error
+	MarkItemRead(ctx context.Context, id board.ID, newAt time.Time) error
 }
 
 const maxWriteBody = 16 << 10
@@ -53,17 +53,17 @@ func (s *server) itemRank(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// itemRead marque lu l'état que la page montre, daté de statusAt : un état écrit depuis reste
-// nouveau.
+// itemRead marque lu le nouveau que la page montre, daté de newAt (le newAt de la carte) : du
+// nouveau écrit depuis reste nouveau.
 func (s *server) itemRead(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		StatusAt string `json:"statusAt"`
+		NewAt string `json:"newAt"`
 	}
 	id := board.ID(r.PathValue("id"))
 	s.write(w, r, "lu", &id, &body, func(ctx context.Context) error {
-		at, err := time.Parse(time.RFC3339, body.StatusAt)
+		at, err := time.Parse(time.RFC3339, body.NewAt)
 		if err != nil {
-			return fmt.Errorf("carte %s : statusAt illisible (RFC 3339 attendu) : %v : %w", id, err, board.ErrInvalid)
+			return fmt.Errorf("carte %s : newAt illisible (RFC 3339 attendu) : %v : %w", id, err, board.ErrInvalid)
 		}
 		return s.items.MarkItemRead(ctx, id, at)
 	})
