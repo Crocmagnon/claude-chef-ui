@@ -29,8 +29,8 @@ class Node {
   get textContent() { return this.children.map((c) => c.textContent).join(""); }
   set textContent(v) { this.children = v === "" ? [] : [new Text(v)]; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
-  // Comme le vrai DOM, ajouter un fragment ajoute ses enfants.
-  append(...n) { this.children.push(...n.flatMap((c) => (c.tagName === "#fragment" ? c.children : [c]))); }
+  // Comme le vrai DOM, ajouter un fragment ajoute ses enfants, et une chaîne devient du texte.
+  append(...n) { this.children.push(...n.map((c) => (typeof c === "string" ? new Text(c) : c)).flatMap((c) => (c.tagName === "#fragment" ? c.children : [c]))); }
   replaceChildren(...n) { this.children = []; this.append(...n); }
   addEventListener(type, fn) { this.listeners[type] = fn; }
   hasChildNodes() { return this.children.length > 0; }
@@ -42,8 +42,20 @@ let all;
 // page charge le script ; responses est la suite des réponses de /api/sessions (la dernière se répète),
 // usageResponse celle de /api/usage (204 par défaut).
 // narrow simule un écran étroit (matchMedia).
-function page(responses, hash = "", usageResponse = { status: 204, body: "" }, narrow = false) {
+// opts : storage et session sont le localStorage et le sessionStorage (objets simples, partageables
+// entre deux pages), pathname et search l'adresse de la page.
+function page(responses, hash = "", usageResponse = { status: 204, body: "" }, narrow = false, opts = {}) {
   all = [];
+  const store = (o = {}) => ({
+    getItem: (k) => (k in o ? o[k] : null),
+    setItem: (k, v) => { o[k] = String(v); },
+    removeItem: (k) => { delete o[k]; },
+  });
+  const storage = opts.storage ?? {};
+  const session = opts.session ?? {};
+  const fetched = [];
+  const assigned = [];
+  const headers = (r) => ({ get: (n) => r.headers?.[n] ?? null });
   const byId = {};
   const timers = [];
   // Les autres timers (reconnexions), avec leur délai : ils ne se mêlent pas à ceux de la liste.
@@ -59,16 +71,20 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
       createTextNode: (t) => new Text(t),
       querySelectorAll: (sel) => all.filter((n) => sel.startsWith(".") && (n.className || "").split(" ").includes(sel.slice(1))),
     },
-    location: { hash },
+    location: { hash, pathname: opts.pathname ?? "/", search: opts.search ?? "", assign: (u) => { assigned.push(u); } },
+    localStorage: store(storage),
+    sessionStorage: store(session),
     navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
     window: { addEventListener() {}, matchMedia: () => ({ matches: narrow }) },
-    fetch: async (url) => {
+    fetch: async (url, init) => {
+      fetched.push({ url, key: init?.headers?.["X-Chef-Key"] });
       if (url === "/api/usage") {
         const u = usageResponse;
-        return { ok: u.status === 200, status: u.status, json: async () => JSON.parse(u.body) };
+        return { ok: u.status === 200, status: u.status, headers: headers(u), json: async () => JSON.parse(u.body) };
       }
       const r = responses.length > 1 ? responses.shift() : responses[0];
-      return { ok: r.status === 200, status: r.status, text: async () => r.body };
+      r.during?.();
+      return { ok: r.status === 200, status: r.status, headers: headers(r), text: async () => r.body };
     },
     EventSource: class {
       constructor(url) { this.url = url; this.on = {}; sources.push(this); }
@@ -91,10 +107,10 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   vm.runInContext(script, ctx);
   const tick = () => new Promise((r) => setImmediate(r));
   return {
-    byId, sources, tick, copied, delayed,
+    byId, sources, tick, copied, delayed, fetched, assigned, storage, session,
     // Le flux du transcript ouvert en dernier ; celui du tableau s'ouvre aussi au chargement.
     get tx() { return sources.filter((x) => x.url.includes("/transcript")).at(-1); },
-    get board() { return sources.find((x) => x.url === "/api/board/stream"); },
+    get board() { return sources.find((x) => x.url.startsWith("/api/board/stream")); },
     async refresh() { await tick(); timers.shift()(); await tick(); },
     get: (name) => vm.runInContext(name, ctx),
   };
@@ -1999,6 +2015,99 @@ test("quotas : la semaine n'est pas « en avance » tant que la consommation res
   assert.equal(barFor(85, 6), "bar high");
 });
 
+// Connexion : la clé de page et le 401 avec X-Chef-Login.
+const unauthorized = (extra = {}) => ({ status: 401, body: "", headers: { "X-Chef-Login": "/auth/login" }, ...extra });
+const listFetches = (p) => p.fetched.filter((f) => f.url === "/api/sessions");
+
+test("connexion : un 401 sans X-Chef-Login ne redirige pas et garde la clé", async () => {
+  const p = page([{ status: 401, body: "" }], "", { status: 401, body: "" }, false, { storage: { chef_key: "k1" } });
+  await p.tick();
+  assert.deepEqual(p.assigned, []);
+  assert.equal(p.storage.chef_key, "k1");
+  assert.match(p.byId["list-error"].textContent, /401/);
+});
+
+test("connexion : un 401 avec X-Chef-Login efface la clé envoyée et va se connecter, fragment compris", async () => {
+  const p = page([unauthorized()], "#tableau", undefined, false, { storage: { chef_key: "k1" }, pathname: "/vue", search: "?a=b" });
+  await p.tick();
+  assert.deepEqual(p.assigned, ["/auth/login?next=" + encodeURIComponent("/vue?a=b#tableau")]);
+  assert.equal(p.storage.chef_key, undefined);
+});
+
+test("connexion : sans clé, le premier 401 avec X-Chef-Login redirige", async () => {
+  const p = page([unauthorized()]);
+  await p.tick();
+  assert.deepEqual(p.assigned, ["/auth/login?next=%2F"]);
+  assert.equal(p.fetched[0].key, undefined);
+});
+
+test("connexion : deux 401 simultanés ne font qu'une redirection, sans message d'erreur", async () => {
+  const p = page([unauthorized()], "", unauthorized());
+  await p.tick();
+  assert.equal(p.assigned.length, 1);
+  assert.equal(p.byId["login-error"]?.hasChildNodes() ?? false, false);
+});
+
+test("connexion : la clé change pendant la requête (autre onglet) : pas d'effacement ni de redirection, on réessaie avec la nouvelle", async () => {
+  const storage = { chef_key: "vieille" };
+  const p = page([unauthorized({ during: () => { storage.chef_key = "neuve"; } }), { status: 200, body: "[]" }], "", undefined, false, { storage });
+  await p.tick();
+  assert.deepEqual(p.assigned, []);
+  assert.equal(storage.chef_key, "neuve");
+  await p.refresh();
+  assert.deepEqual(listFetches(p).map((f) => f.key), ["vieille", "neuve"]);
+});
+
+test("connexion : la clé est relue dans localStorage à chaque requête", async () => {
+  const storage = { chef_key: "a" };
+  const p = page([{ status: 200, body: "[]" }], "", undefined, false, { storage });
+  await p.tick();
+  storage.chef_key = "b";
+  await p.refresh();
+  assert.deepEqual(listFetches(p).map((f) => f.key), ["a", "b"]);
+});
+
+test("connexion : sans clé, ni X-Chef-Key ni paramètre k", () => {
+  const p = page([{ status: 200, body: "[]" }], "#" + ID);
+  assert.equal(p.tx.url, "/api/sessions/" + ID + "/transcript");
+  assert.equal(p.board.url, "/api/board/stream");
+});
+
+test("connexion : la clé part en paramètre k des flux", () => {
+  const p = page([{ status: 200, body: "[]" }], "#" + ID, undefined, false, { storage: { chef_key: "a/b+c" } });
+  assert.equal(p.tx.url, "/api/sessions/" + ID + "/transcript?k=a%2Fb%2Bc");
+  assert.equal(p.board.url, "/api/board/stream?k=a%2Fb%2Bc");
+});
+
+test("connexion : la reprise d'un flux garde from et ajoute k", () => {
+  const p = page([{ status: 200, body: "[]" }], "#" + ID, undefined, false, { storage: { chef_key: "a" } });
+  p.tx.onmessage({ lastEventId: "10", data: JSON.stringify({ kind: "user", text: "x" }) });
+  p.tx.onerror();
+  p.delayed.at(-1).f();
+  assert.equal(p.tx.url, "/api/sessions/" + ID + "/transcript?from=10&k=a");
+});
+
+test("connexion : une seule boucle, puis l'erreur avec le lien /auth/basic", async () => {
+  const session = {};
+  const first = page([unauthorized()], "", undefined, false, { session });
+  await first.tick();
+  assert.equal(first.assigned.length, 1);
+  assert.ok(session.chef_login_at);
+  const second = page([unauthorized()], "", undefined, false, { session });
+  await second.tick();
+  assert.deepEqual(second.assigned, []);
+  const box = second.byId["login-error"];
+  assert.equal(box.hidden, false);
+  assert.match(ser(box), /<a href="\/auth\/basic\?next=%2F">/);
+});
+
+test("connexion : le marqueur anti-boucle expire au bout d'une minute", async () => {
+  const session = { chef_login_at: String(Date.now() - 61000) };
+  const p = page([unauthorized()], "", undefined, false, { session });
+  await p.tick();
+  assert.equal(p.assigned.length, 1);
+});
+
 // Backlog
 const item = (id, state, extra = {}) => ({
   id, project: "web", title: "Carte " + id, state, rank: 1, prs: [], createdAt: "2026-12-05T08:00:00Z", stateAt: "2026-12-05T08:00:00Z", ...extra,
@@ -2233,4 +2342,17 @@ test("tableau : un serveur sans items reste lisible ; items qui n'est pas une li
   assert.equal(shape({ ...b, items: [] }), "");
   assert.match(shape({ ...b, items: {} }), /items n'est pas une liste/);
   assert.match(shape({ ...b, items: [1] }), /items contient autre chose/);
+});
+
+test("connexion : après l'erreur anti-boucle, une requête réussie la masque et rend la main", async () => {
+  const session = { chef_login_at: String(Date.now()) };
+  const p = page([unauthorized(), ok("[]"), unauthorized()], "", undefined, false, { session });
+  await p.tick();
+  assert.equal(p.byId["login-error"].hidden, false);
+  await p.refresh();
+  assert.equal(p.byId["login-error"].hidden, true);
+  assert.equal(p.assigned.length, 0);
+  // Une nouvelle expiration est de nouveau traitée : le marqueur est encore récent, donc l'erreur revient.
+  await p.refresh();
+  assert.equal(p.byId["login-error"].hidden, false);
 });

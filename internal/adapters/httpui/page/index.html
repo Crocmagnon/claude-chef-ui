@@ -771,6 +771,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
     <a id="nav-backlog" class="nav" href="#backlog">Backlog<span id="backlog-badge" class="badge" hidden></span></a>
   </div>
   <div id="list-error" class="error"></div>
+  <div id="login-error" class="error" role="alert" hidden></div>
   <div id="chef"></div>
   <div id="pin" class="pin" hidden>autres sessions</div>
   <div id="live" class="cards"></div>
@@ -843,6 +844,63 @@ let joined = { chef: null, live: [], ended: [] };
 let listText = null;
 let loaded = false;
 let selected = viewOf(location.hash);
+// Connexion : le serveur, quand il gère des sessions, exige avec le cookie une clé de page rangée
+// ici par sa page de retour. Elle est relue à chaque requête : un autre onglet a pu se reconnecter.
+const KEY_STORAGE = "chef_key";
+const LOGIN_MARK = "chef_login_at";
+const LOGIN_RETRY_MS = 60000;
+let redirecting = false;
+let loginFailed = false; // l'erreur anti-boucle est affichée
+
+const pageKey = () => localStorage.getItem(KEY_STORAGE) || "";
+
+// withKey ajoute la clé en paramètre k : un EventSource ne peut pas poser d'en-tête.
+function withKey(url) {
+  const key = pageKey();
+  if (!key) return url;
+  return url + (url.includes("?") ? "&" : "?") + "k=" + encodeURIComponent(key);
+}
+
+async function api(url) {
+  const key = pageKey();
+  const r = await fetch(url, key ? { headers: { "X-Chef-Key": key } } : undefined);
+  const login = r.status === 401 && r.headers.get("X-Chef-Login");
+  if (login) loginRequired(login, key);
+  // Un autre onglet s'est reconnecté : l'erreur n'a plus lieu d'être, la page reprend la main.
+  if (r.ok && loginFailed) {
+    loginFailed = redirecting = false;
+    $("login-error").hidden = true;
+  }
+  return r;
+}
+
+// loginRequired : le 401 porte X-Chef-Login quand le serveur sait ouvrir une session ; sans lui
+// (basic auth seule), le navigateur gère le mot de passe et la page n'a rien à faire.
+function loginRequired(loginPath, sentKey) {
+  if (redirecting) return;
+  if (sentKey) {
+    // Une autre clé que celle envoyée : un autre onglet vient de se reconnecter, la prochaine
+    // interrogation l'enverra.
+    if (pageKey() !== sentKey) return;
+    localStorage.removeItem(KEY_STORAGE);
+  }
+  redirecting = true;
+  const next = encodeURIComponent(location.pathname + location.search + location.hash);
+  const last = Number(sessionStorage.getItem(LOGIN_MARK));
+  // Sans ce garde-fou, un navigateur qui refuse de garder le cookie ferait boucler la connexion.
+  if (last && Date.now() - last < LOGIN_RETRY_MS) {
+    const a = document.createElement("a");
+    a.setAttribute("href", "/auth/basic?next=" + next);
+    a.textContent = "/auth/basic";
+    $("login-error").replaceChildren("La connexion ne tient pas : essaie avec le mot de passe, ", a, ".");
+    $("login-error").hidden = false;
+    loginFailed = true;
+    return;
+  }
+  sessionStorage.setItem(LOGIN_MARK, String(Date.now()));
+  location.assign(loginPath + "?next=" + next);
+}
+
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function age(iso, now = Date.now()) {
@@ -1039,7 +1097,7 @@ function renderUsage(u, now = Date.now()) {
 let lastUsage = null;
 async function refreshUsage() {
   try {
-    const r = await fetch("/api/usage");
+    const r = await api("/api/usage");
     if (r.status === 204) {
       lastUsage = null;
       $("usage").hidden = true;
@@ -1297,7 +1355,7 @@ function updateAges() {
 // et le focus clavier.
 async function refreshList() {
   try {
-    const r = await fetch("/api/sessions");
+    const r = await api("/api/sessions");
     const text = await r.text();
     let body = null;
     try { body = JSON.parse(text); } catch (_) { /* corps non JSON (502 de Caddy) */ }
@@ -1997,7 +2055,7 @@ function renderBoardProblem() {
 }
 
 function openBoard() {
-  const es = new EventSource("/api/board/stream");
+  const es = new EventSource(withKey("/api/board/stream"));
   boardSource = es;
   es.addEventListener("board", (e) => {
     if (boardSource !== es) return;
@@ -2671,7 +2729,7 @@ function openStream() {
   if (!selected) return;
   let url = "/api/sessions/" + encodeURIComponent(selected) + "/transcript";
   if (lastId !== null) url += "?from=" + encodeURIComponent(lastId);
-  const es = new EventSource(url);
+  const es = new EventSource(withKey(url));
   source = es;
   es.onopen = () => { setConn("en direct", "live"); };
   es.onmessage = (e) => {

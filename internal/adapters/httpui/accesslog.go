@@ -2,6 +2,7 @@ package httpui
 
 import (
 	"bufio"
+	"context"
 	"log/slog"
 	"net"
 	"net/http"
@@ -11,11 +12,14 @@ import (
 
 // AccessLog journalise une ligne par requête à sa fin, et une ligne à l'ouverture d'un flux long
 // (SSE, ou connexion détournée pour un WebSocket) dont la ligne de fin n'arrive qu'à sa fermeture.
-// Ni l'en-tête Authorization ni la requête de l'URL n'y figurent. Tailscale-User-Login, que
+// Elle porte l'utilisateur et la voie d'authentification (session, basic, ou vide) que Protect
+// y inscrit. Ni l'en-tête Authorization ni la requête de l'URL n'y figurent. Tailscale-User-Login, que
 // `tailscale serve` ajoute, est indicatif : un compte local peut l'écrire lui-même.
 func AccessLog(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		who := &authInfo{}
+		r = r.WithContext(context.WithValue(r.Context(), authInfoKey{}, who))
 		rec := &statusRecorder{ResponseWriter: w, r: r}
 		defer func() {
 			status := rec.status
@@ -31,6 +35,18 @@ func AccessLog(next http.Handler) http.Handler {
 	})
 }
 
+// authInfo est rempli par l'authentification, en aval d'AccessLog, dans la goroutine de la requête.
+type authInfo struct{ user, method string }
+
+type authInfoKey struct{}
+
+// noteAuth dit à AccessLog qui s'est authentifié et comment ; sans AccessLog en amont, rien.
+func noteAuth(r *http.Request, user, method string) {
+	if who, ok := r.Context().Value(authInfoKey{}).(*authInfo); ok {
+		who.user, who.method = user, method
+	}
+}
+
 func requestAttrs(r *http.Request, status int, d time.Duration) []any {
 	attrs := []any{
 		"methode", r.Method, "chemin", r.URL.Path, "statut", status, "duree", d.Round(time.Millisecond),
@@ -39,7 +55,11 @@ func requestAttrs(r *http.Request, status int, d time.Duration) []any {
 	if u := r.Header.Get("Tailscale-User-Login"); u != "" {
 		attrs = append(attrs, "tailscale", u)
 	}
-	return attrs
+	who, _ := r.Context().Value(authInfoKey{}).(*authInfo)
+	if who == nil {
+		who = &authInfo{}
+	}
+	return append(attrs, "user", who.user, "auth", who.method)
 }
 
 type statusRecorder struct {

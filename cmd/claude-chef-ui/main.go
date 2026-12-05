@@ -80,16 +80,15 @@ func run() error {
 	defer stopBoard()
 	purging.Go(func() { purgeEvery(boardCtx, boardDB, time.Hour) })
 	files := transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond, 15*time.Minute)
-	handler := httpui.New(boardCtx, httpui.Deps{
+	deps := httpui.Deps{
 		Lister:      claudecli.New(claude, 2*time.Second, 10*time.Second),
 		Transcripts: files,
 		Subagents:   files,
 		Usage:       usagefile.New(usagePath(home)),
 		Board:       boardDB,
 		Backlog:     300,
-	})
+	}
 	srv := &http.Server{
-		Handler: handler,
 		// Pas de WriteTimeout : il couperait les flux SSE.
 		ReadHeaderTimeout: 10 * time.Second,
 		// Annulé au signal : les flux SSE se ferment au lieu de bloquer Shutdown.
@@ -102,6 +101,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		srv.Handler = httpui.New(boardCtx, deps)
 		slog.Warn("-socket est déprécié : ni TLS ni mot de passe, un proxy doit les porter ; passer à -listen", "socket", *socket)
 		slog.Info("démarrage", "version", version(), "socket", *socket, "claude", claude, "base", dbPath)
 		serve = func() error { return srv.Serve(ln) }
@@ -118,6 +118,10 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("%s : %w", hashEnv, err)
 		}
+		gate, err := httpui.NewGate(httpui.GateConfig{Basic: auth})
+		if err != nil {
+			return err
+		}
 		host, _ := os.Hostname()
 		dir := tlsDir(home, os.Getenv)
 		certs, err := httpui.NewCertStore(dir, httpui.CertNames(addr, host, tlsNames...), nil)
@@ -128,7 +132,8 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		srv.Handler = httpui.AccessLog(auth.Wrap(handler))
+		deps.Protect = gate.Protect
+		srv.Handler = httpui.AccessLog(httpui.New(boardCtx, deps))
 		srv.TLSConfig = &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12}
 		purging.Go(func() { certs.Run(boardCtx, 24*time.Hour) })
 		slog.Info("démarrage", "version", version(), "ecoute", ln.Addr().String(), "tls", dir, "echecs_max_par_minute", *maxFailures, "claude", claude, "base", dbPath)

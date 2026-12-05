@@ -116,8 +116,8 @@ func TestAuthMalformedHeaderCounts(t *testing.T) {
 
 func TestAuthBlocksAfterMaxFailuresThenRecovers(t *testing.T) {
 	f := newAuthFixture(t, 3)
-	for range 3 {
-		if w := f.do("gabriel", "mauvais"); w.Code != 401 {
+	for i := range 3 {
+		if w := f.do("gabriel", "mauvais"+strconv.Itoa(i)); w.Code != 401 {
 			t.Fatalf("code %d", w.Code)
 		}
 	}
@@ -173,8 +173,8 @@ func TestAuthOneBcryptAtATime(t *testing.T) {
 		return errors.New("refusé")
 	}
 	var wg sync.WaitGroup
-	for range 8 {
-		wg.Go(func() { f.do("gabriel", "x") })
+	for i := range 8 {
+		wg.Go(func() { f.do("gabriel", "x"+strconv.Itoa(i)) })
 	}
 	wg.Wait()
 	if peak.Load() != 1 {
@@ -272,11 +272,54 @@ func TestAuthMalformedHeaderDuringBlockIs429(t *testing.T) {
 	}
 }
 
+// Les en-têtes viennent de guard, au-dessus de l'authentification, y compris sur ses refus.
 func TestAuthResponsesCarrySecurityHeaders(t *testing.T) {
 	f := newAuthFixture(t, 1)
-	for _, w := range []*httptest.ResponseRecorder{f.do("", ""), f.do("gabriel", "x"), f.do("gabriel", "x")} {
+	f.h = guard(f.h)
+	for _, w := range []*httptest.ResponseRecorder{f.do("", ""), f.do("gabriel", "x"), f.do("gabriel", "y")} {
 		if w.Header().Get("X-Frame-Options") != "DENY" || w.Header().Get("Content-Security-Policy") == "" {
 			t.Fatalf("%d sans en-têtes de sécurité : %v", w.Code, w.Header())
 		}
+	}
+}
+
+func TestAuthRefusedPairsCountOnceWhileRecent(t *testing.T) {
+	f := newAuthFixture(t, 100)
+	f.auth.compare = func(_, _ []byte) error {
+		f.calls.Add(1)
+		return errors.New("refusé")
+	}
+	for range 5 {
+		f.do("gabriel", "périmé-a")
+		f.do("gabriel", "périmé-b")
+	}
+	if f.calls.Load() != 2 {
+		t.Fatalf("%d bcrypt pour deux couples faux qui alternent, 2 attendus", f.calls.Load())
+	}
+	f.auth.mu.Lock()
+	failures := f.auth.failures
+	f.auth.mu.Unlock()
+	if failures != 2 {
+		t.Fatalf("%d échecs comptés, 2 attendus", failures)
+	}
+}
+
+func TestAuthRefusedPairsAreBounded(t *testing.T) {
+	f := newAuthFixture(t, 100)
+	f.auth.compare = func(_, _ []byte) error {
+		f.calls.Add(1)
+		return errors.New("refusé")
+	}
+	for i := range refusedKept + 1 {
+		f.do("gabriel", "faux-"+strconv.Itoa(i))
+	}
+	before := f.calls.Load()
+	f.do("gabriel", "faux-0") // le plus ancien est sorti de l'ensemble
+	if f.calls.Load() != before+1 {
+		t.Fatal("le plus ancien couple refusé est encore retenu")
+	}
+	f.do("gabriel", "faux-"+strconv.Itoa(refusedKept))
+	if f.calls.Load() != before+1 {
+		t.Fatal("un couple récent est recalculé")
 	}
 }

@@ -46,7 +46,8 @@ type Auth struct {
 	verify sync.Mutex // un bcrypt à la fois
 
 	mu          sync.Mutex
-	accepted    []byte // empreinte du dernier couple accepté
+	accepted    []byte   // empreinte du dernier couple accepté
+	refused     [][]byte // empreintes des derniers couples refusés, le plus récent en tête
 	windowStart time.Time
 	failures    int
 }
@@ -105,56 +106,85 @@ func checkHash(hash []byte) error {
 	return nil
 }
 
+// outcome est le sort d'une requête devant la basic auth.
+type outcome int
+
+const (
+	outcomeAbsent  outcome = iota // pas d'en-tête Authorization
+	outcomeOK                     // bon couple
+	outcomeRefused                // mauvais couple, ou en-tête illisible
+	outcomeBlocked                // limite globale atteinte
+)
+
+// check examine l'en-tête Authorization sans rien écrire. Pour un blocage, wait est le temps
+// restant de la fenêtre.
+func (a *Auth) check(r *http.Request) (out outcome, wait time.Duration) {
+	if _, ok := r.Header["Authorization"]; !ok {
+		return outcomeAbsent, 0
+	}
+	user, pass, ok := r.BasicAuth()
+	if !ok {
+		if wait, blocked := a.blocked(); blocked {
+			return outcomeBlocked, wait
+		}
+		a.recordFailure()
+		a.logRefused(r, "en-tête Authorization illisible")
+		return outcomeRefused, 0
+	}
+	fp := a.fingerprint(user, pass)
+	if a.isAccepted(fp) {
+		return outcomeOK, 0
+	}
+	if wait, blocked := a.blocked(); blocked {
+		return outcomeBlocked, wait
+	}
+	switch a.verifyOne(user, pass, fp) {
+	case verdictOK:
+		return outcomeOK, 0
+	case verdictBlocked:
+		wait, _ := a.blocked()
+		return outcomeBlocked, wait
+	case verdictRepeated:
+		return outcomeRefused, 0
+	}
+	a.logRefused(r, "mot de passe refusé")
+	return outcomeRefused, 0
+}
+
 // Wrap refuse toute requête sans le bon couple. Une requête sans en-tête Authorization (le
 // navigateur en envoie une à chaque nouvelle origine) reçoit 401 sans compter comme un échec.
-// La limite est globale : derrière tailscale serve, tout arrive de 127.0.0.1.
+// La limite est globale : derrière tailscale serve, tout arrive de 127.0.0.1. Les en-têtes de
+// sécurité sont ceux de guard, qui entoure toujours l'authentification.
 func (a *Auth) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for k, v := range securityHeaders {
-			w.Header().Set(k, v)
-		}
-		if _, ok := r.Header["Authorization"]; !ok {
-			a.challenge(w)
-			return
-		}
-		user, pass, ok := r.BasicAuth()
-		if !ok {
-			if wait, blocked := a.blocked(); blocked {
-				a.tooMany(w, wait)
-				return
-			}
-			a.recordFailure()
-			a.reject(w, r, "en-tête Authorization illisible")
-			return
-		}
-		fp := a.fingerprint(user, pass)
-		if a.isAccepted(fp) {
+		out, wait := a.check(r)
+		switch out {
+		case outcomeOK:
+			noteAuth(r, a.User(), "basic")
 			next.ServeHTTP(w, r)
-			return
-		}
-		if wait, blocked := a.blocked(); blocked {
-			a.tooMany(w, wait)
-			return
-		}
-		switch a.verifyOne(user, pass, fp) {
-		case verdictOK:
-			next.ServeHTTP(w, r)
-		case verdictBlocked:
-			wait, _ := a.blocked()
+		case outcomeBlocked:
 			a.tooMany(w, wait)
 		default:
-			a.reject(w, r, "mot de passe refusé")
+			a.challenge(w)
 		}
 	})
 }
+
+// User est l'utilisateur de la basic auth.
+func (a *Auth) User() string { return string(a.user) }
 
 type verdict int
 
 const (
 	verdictOK verdict = iota
 	verdictRefused
+	verdictRepeated // couple déjà refusé récemment : pas recompté
 	verdictBlocked
 )
+
+// refusedKept : combien de couples refusés sont retenus. Deux ou trois clients aux identifiants
+// périmés se relaient sans épuiser la limite ; au-delà, c'est une devinette qui compte.
+const refusedKept = 8
 
 // verifyOne vérifie un couple, un bcrypt à la fois. Les requêtes en file derrière le verrou
 // revérifient : l'état a pu changer pendant l'attente (couple accepté entre-temps, seuil atteint).
@@ -167,6 +197,9 @@ func (a *Auth) verifyOne(user, pass string, fp []byte) verdict {
 	if _, blocked := a.blocked(); blocked {
 		return verdictBlocked
 	}
+	if a.wasRefused(fp) {
+		return verdictRepeated
+	}
 	userOK := subtle.ConstantTimeCompare([]byte(user), a.user) == 1
 	// Le bcrypt tourne même pour un mauvais utilisateur : même durée dans les deux cas.
 	passErr := a.compare(a.hash, []byte(pass))
@@ -177,6 +210,7 @@ func (a *Auth) verifyOne(user, pass string, fp []byte) verdict {
 		return verdictOK
 	}
 	a.recordFailure()
+	a.remember(fp)
 	return verdictRefused
 }
 
@@ -185,17 +219,20 @@ func (a *Auth) challenge(w http.ResponseWriter) {
 	http.Error(w, "authentification requise", http.StatusUnauthorized)
 }
 
-// reject journalise le refus (jamais l'en-tête Authorization) et répond 401.
-func (a *Auth) reject(w http.ResponseWriter, r *http.Request, why string) {
+// logRefused journalise le refus, jamais l'en-tête Authorization.
+func (a *Auth) logRefused(r *http.Request, why string) {
 	slog.Warn("authentification refusée", "raison", why, "adresse", r.RemoteAddr, "hote", r.Host, "chemin", r.URL.Path)
-	a.challenge(w)
 }
 
 // tooMany répond 429 ; le journal d'accès garde la ligne de chaque requête, le seuil atteint est
 // journalisé une fois par recordFailure.
 func (a *Auth) tooMany(w http.ResponseWriter, wait time.Duration) {
-	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+	w.Header().Set("Retry-After", retryAfter(wait))
 	http.Error(w, "trop d'essais, réessaie plus tard", http.StatusTooManyRequests)
+}
+
+func retryAfter(wait time.Duration) string {
+	return strconv.Itoa(int(math.Ceil(wait.Seconds())))
 }
 
 // fingerprint : HMAC du couple, avec la clé de ce processus ; rien de rejouable au-delà de lui.
@@ -234,5 +271,29 @@ func (a *Auth) recordFailure() {
 	a.failures++
 	if a.failures == a.maxFailures {
 		slog.Warn("trop d'échecs d'authentification : nouvelles connexions refusées jusqu'à la fin de la fenêtre", "echecs", a.failures, "fenetre", a.window)
+	}
+}
+
+// wasRefused dit si le couple fait partie des derniers refusés, et le remet en tête : un couple
+// que le navigateur renvoie à chaque interrogation ne sort pas de l'ensemble.
+func (a *Auth) wasRefused(fp []byte) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for i, r := range a.refused {
+		if subtle.ConstantTimeCompare(fp, r) == 1 {
+			copy(a.refused[1:i+1], a.refused[:i])
+			a.refused[0] = r
+			return true
+		}
+	}
+	return false
+}
+
+func (a *Auth) remember(fp []byte) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.refused = append([][]byte{fp}, a.refused...)
+	if len(a.refused) > refusedKept {
+		a.refused = a.refused[:refusedKept]
 	}
 }
