@@ -134,7 +134,7 @@ D'où :
 
 | Qui | Obtient | Peut |
 |---|---|---|
-| Un collègue dont le service répond sur `sdev.g4b.ovh:<son port>`, si Gabriel y navigue | le cookie (et le cookie de connexion) | rien avec : sans la clé, le cookie est refusé ; le cookie de connexion ne contient que `state`, `nonce`, `code_verifier`, inutiles sans le `code`, qui ne revient qu'au port de Gabriel. Il peut **écraser ou effacer** le cookie : Gabriel est déconnecté, et se reconnecte. Il ne peut pas en fabriquer un (HMAC). Il lui faut de toute façon du HTTPS pour `sdev.g4b.ovh` : la CAA de `g4b.ovh` l'empêche d'obtenir un certificat public pour ce nom, et un certificat autosigné fait apparaître un avertissement que Gabriel devrait accepter ; en HTTP, un `Set-Cookie` `Secure` est refusé. |
+| Un collègue dont le service répond sur `sdev.g4b.ovh:<son port>`, si Gabriel y navigue | le cookie (et le cookie de connexion) | rien avec : sans la clé, le cookie est refusé ; le cookie de connexion est chiffré (il ne lit ni `state`, ni `nonce`, ni `code_verifier`, de toute façon inutiles sans le `code`, qui ne revient qu'au port de Gabriel). Il peut **écraser ou effacer** le cookie : Gabriel est déconnecté, et se reconnecte. Il ne peut pas en fabriquer un (HMAC). Il lui faut de toute façon du HTTPS pour `sdev.g4b.ovh` : la CAA de `g4b.ovh` l'empêche d'obtenir un certificat public pour ce nom, et un certificat autosigné fait apparaître un avertissement que Gabriel devrait accepter ; en HTTP, un `Set-Cookie` `Secure` est refusé. |
 | Un service local de la machine perso (`localhost`, autre port) | le cookie | rien, comme le collègue. |
 | Un script injecté dans la page (par exemple par un transcript mal échappé ; la CSP autorise les scripts en ligne) | la clé, pas le cookie (`HttpOnly`) | agir comme Gabriel tant que la page est ouverte (avec le futur terminal, c'est un shell). Il peut aussi emporter la clé (une navigation `location = "https://…?k="` n'est pas bloquée par la CSP) : seule, elle ne sert à rien, mais combinée à un cookie capté sur un autre port, elle donne la session jusqu'à son terme. |
 | **Un collègue avec docker ou root sur l'hôte du bureau** | tout : clé de signature, mémoire du processus, transcripts sur le disque, hash bcrypt | tout. Aucune mesure web n'y peut rien ; c'est la limite acceptée de faire tourner la vue web sur un hôte partagé (les transcripts y sont déjà lisibles). |
@@ -149,9 +149,10 @@ D'où :
 - **Clé de signature** : 32 octets dans `$XDG_STATE_HOME/claude-chef-ui/session-signing.key`
   (créée en 0600 au premier démarrage puis réutilisée ; le serveur refuse de démarrer si elle est
   lisible par le groupe ou les autres) : la session survit aux redéploiements. Elle signe deux
-  sortes de cookies (session, connexion) : chaque signature porte son usage
-  (`HMAC(clé, "session\x00" + contenu)`, `"login\x00"` pour l'autre), pour qu'un cookie de
-  connexion ne puisse jamais passer pour un cookie de session, ni l'inverse.
+  sortes de cookies, avec une clé dérivée par usage (`HMAC(clé, "session")` pour signer le
+  cookie de session en HMAC-SHA-256, `HMAC(clé, "login")` pour chiffrer le cookie de connexion
+  en AES-256-GCM), pour qu'un cookie de connexion ne puisse jamais passer pour un cookie de
+  session, ni l'inverse.
 - **Durée** : 30 jours glissants, plafond de 90 jours depuis `login_at`, vérifié à chaque requête
   (refus si `maintenant > login_at + 90 j`). Une requête authentifiée dont le cookie a été émis il
   y a plus de 24 h (`maintenant − iat`) le réémet, avec `exp = min(maintenant + 30 j, login_at +
@@ -176,8 +177,10 @@ D'où :
 
 ### Cookie de connexion
 
-`__Host-chef_login` (`Max-Age` 10 min, mêmes attributs, signé par la même clé) : `state`, `nonce`,
-`code_verifier`, `redirect_uri`, `next`. Il lie le retour d'Authelia au navigateur qui a commencé
+`__Host-chef_login` (`Max-Age` 10 min, mêmes attributs) : `state`, `nonce`, `code_verifier`,
+`redirect_uri`, `next`, **chiffrés** en AES-256-GCM (décision de Gabriel, 05/12, relayée par le
+chef ; nonce GCM aléatoire de 12 octets, clé dérivée « login », bibliothèque standard) : le cookie
+part aussi vers les autres ports de l'hôte, et le `code_verifier` n'a pas à y être lisible. Il lie le retour d'Authelia au navigateur qui a commencé
 la connexion (pas de *login CSRF*), et il est effacé (`Max-Age=0`) à la fin de `/auth/callback`,
 réussi ou non. Deux onglets qui se connectent en même temps : le second écrase le premier, dont le
 retour échoue sur `state` ; la page d'erreur propose « se reconnecter », sans relance automatique
@@ -352,7 +355,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
 ## Tâches
 
 1. **Ce plan** (PR de plan, relecture indépendante, fusion par le chef).
-2. **DNS** (terraform-ovh #12) : `sdev.g4b.ovh` A ; fusionnée et appliquée le 05/12, le nom résout en `5.196.197.1` (adresse NAT à confirmer par Gabriel).
+2. **DNS** (terraform-ovh #12) : `sdev.g4b.ovh` A ; fusionnée et appliquée le 05/12, le nom résout en `5.196.197.1`, l'adresse NAT du port 21761
+   (confirmé par Gabriel, relayé par le chef).
 3. **Code, phase A : la session** (`claude-chef-ui`, branche `authelia-oidc`, une PR), après la
    fusion de #86. Pas d'OIDC.
    - `internal/adapters/httpui/session.go` (cookie signé, clé de page, clé de signature,
@@ -402,7 +406,9 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        `nonce` refusé ; `issuer` de découverte différent refusé ;
        utilisateur non autorisé refusé, et retiré de `-oidc-users` après la connexion ;
      - cookie de connexion absent, expiré, et effacé après le retour ; attributs exacts ;
-       cookie de connexion présenté comme cookie de session refusé, et l'inverse ;
+       cookie de connexion présenté comme cookie de session refusé, et l'inverse ; contenu du
+       cookie de connexion illisible en clair (ni `state` ni `code_verifier` dans sa valeur),
+       cookie de connexion altéré d'un octet refusé ;
      - Authelia injoignable → serveur démarré, page d'erreur avec repli, découverte retentée au
        plus une fois par minute ;
      - refus de démarrer : issuer sans client, sans utilisateurs, ou avec `-socket` ; sans
