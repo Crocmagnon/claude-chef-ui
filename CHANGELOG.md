@@ -13,12 +13,13 @@
   « bloquée » (permission demandée), « arrêtée » (aussi quand l'id de session de sa ligne a disparu
   de la vue), « finie », « travaille » même si sa ligne dit « t'attend » ; la carte ajoute « sa
   ligne dit … » quand elle la contredit.
-- Les lignes de session ont un rôle (`chef-board session set <nom> --role worker`, 32 caractères parmi
-  a-z, 0-9 et `-`), affiché sur la carte ; un long rôle se raccourcit avant le nom. Une base existante migre à la première ouverture par ce binaire (version 5) : les lignes
-  gardent un rôle vide.
-- `chef-board done add` et `friction add` refusent une `--at` à plus de deux minutes dans le futur (par
-  exemple une heure de Paris écrite avec un `Z`) ; une date sans heure d'aujourd'hui vaut midi à Paris, ou maintenant
-  avant midi.
+- Les lignes de session ont un rôle (`chef-board session set <nom> --role worker`, 32 caractères
+  parmi a-z, 0-9 et `-`), affiché sur la carte ; un long rôle se raccourcit avant le nom. Une base
+  existante migre à la première ouverture par ce binaire (version 5) : les lignes gardent un rôle
+  vide.
+- `chef-board done add` et `friction add` refusent une `--at` à plus de deux minutes dans le futur
+  (par exemple une heure de Paris écrite avec un `Z`) ; une date sans heure d'aujourd'hui vaut midi
+  à Paris, ou maintenant avant midi.
 - Les rappels du chef s'alignent sur la carte de son mot (texte et bord droit), et leur intitulé
   « Rappels du chef » est un vrai titre pour les lecteurs d'écran.
 - En thème sombre, la piste des jauges de quota est plus claire : les repères de jour de la jauge

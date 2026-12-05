@@ -989,13 +989,13 @@ function joinSessions(agents, lines, chef, viewKnown = true) {
   // Par id, d'abord exact (id court ou UUID), puis par début d'UUID pour les sessions sans id court
   // (interactives) : un début d'UUID ne prend pas la ligne d'une session qui l'a en id court.
   const unmatched = [];
-  const exact = [];
+  const noExactMatch = [];
   for (const l of lines) {
     const a = l.sessionId && take((x) => x.shortId === l.sessionId || x.sessionId === l.sessionId);
     if (a) lineOf.set(a, l);
-    else exact.push(l);
+    else noExactMatch.push(l);
   }
-  for (const l of exact) {
+  for (const l of noExactMatch) {
     const a = l.sessionId && l.sessionId.length === 8 && take((x) => !x.shortId && x.sessionId.startsWith(l.sessionId));
     if (a) lineOf.set(a, l);
     else unmatched.push(l);
