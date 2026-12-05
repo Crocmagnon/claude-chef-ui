@@ -1213,7 +1213,8 @@ migré ; ces points attendent jusque-là) :
   sessions que le bouton, les non terminées (#62) ; jauge du quota de la semaine en 7 jours, repères
   par jour et « jour N/7 » (#63). Retour de Gabriel sur #63 vue en vrai (« on dirait que j'ai
   franchi une limite déjà » : le trait de la part écoulée au bout du remplissage) : #66 remplace le
-  trait par une zone claire, la part permise jusqu'à la fin du jour en cours, derrière le
+  trait par une zone claire (en attente de fusion à la passation ; elle réécrit aussi l'entrée
+  `## Unreleased` de #63, qui parle encore d'un « trait cerné »), la part permise jusqu'à la fin du jour en cours, derrière le
   remplissage ; en avance, seul le dépassement est orange (les seuils 80 % et 100 % restent
   prioritaires).
 - ~~Erreur de liste cachée quand les sessions sont repliées sur mobile~~ (relecture de #57) : #60.
@@ -1363,7 +1364,7 @@ soir) :
 1. ~~Renommer une étape~~ (#53, `project step set`), ~~`v0.5.0`~~ (#55, tag sur `773337e`),
    ~~PR dotfiles de version~~ (dotfiles#24, `chezmoi apply` fait), ~~PR dotfiles `chef.md`~~
    (dotfiles#23), ~~favicon~~ (#54) : faits le 04/12 dans la nuit (session `bbfa3ab9`). Petits
-   défauts faits depuis : #57, #58, #59, #60, #62, #63, #66 (voir « Retouches après la 2.7 ») et #61
+   défauts faits depuis : #57, #58, #59, #60, #62, #63 (voir « Retouches après la 2.7 ») et #61
    (deux tests JS supposaient que l'horloge réelle n'est jamais un jour des fixtures : rouges le
    05/12 ; `farFromFixtures` fige l'horloge de la page pour eux).
 2. Proposer au chef une `v0.5.1` (voir Redéploiement), puis la suite des petits défauts de
