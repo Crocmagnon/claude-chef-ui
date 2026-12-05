@@ -1,0 +1,163 @@
+package httpui
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"mime"
+	"net/http"
+	"strings"
+	"unicode"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+)
+
+// ItemWriter : les gestes de Gabriel sur les cartes, que le domaine vérifie (transitions, acteur).
+type ItemWriter interface {
+	AddItem(ctx context.Context, as string, it board.Item) error
+	MoveItem(ctx context.Context, id board.ID, to board.ItemState, as string, o board.MoveOpts) error
+	RankItem(ctx context.Context, id board.ID, as string, pos int) error
+}
+
+const maxWriteBody = 16 << 10
+
+// maxIdeaSuffix : au-delà, deux idées au même titre se départagent en changeant le titre.
+const maxIdeaSuffix = 9
+
+func (s *server) itemMove(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		To   string  `json:"to"`
+		Note *string `json:"note"`
+	}
+	id := board.ID(r.PathValue("id"))
+	s.write(w, r, "déplacement", id, &body, func(ctx context.Context) error {
+		return s.items.MoveItem(ctx, id, board.ItemState(body.To), board.Gabriel, board.MoveOpts{Note: body.Note})
+	})
+}
+
+func (s *server) itemRank(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Rank int `json:"rank"`
+	}
+	id := board.ID(r.PathValue("id"))
+	s.write(w, r, "rang", id, &body, func(ctx context.Context) error {
+		return s.items.RankItem(ctx, id, board.Gabriel, body.Rank)
+	})
+}
+
+// itemAdd crée une idée « à valider ». Gabriel ne donne que le titre : l'identifiant
+// <projet>-<titre> en vient, suffixé -2, -3… quand il est pris.
+func (s *server) itemAdd(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Project string `json:"project"`
+		Title   string `json:"title"`
+		Text    string `json:"text"`
+	}
+	var id board.ID
+	s.write(w, r, "nouvelle idée", "", &body, func(ctx context.Context) error {
+		base := body.Project + "-" + slug(body.Title)
+		var err error
+		for n := 1; n <= maxIdeaSuffix; n++ {
+			id = board.ID(base)
+			if n > 1 {
+				id = board.ID(fmt.Sprintf("%s-%d", base, n))
+			}
+			err = s.items.AddItem(ctx, board.Gabriel, board.Item{
+				ID: id, Project: board.ID(body.Project), Title: board.Title(body.Title), Text: body.Text,
+			})
+			if !errors.Is(err, board.ErrExists) {
+				return err
+			}
+		}
+		return err
+	})
+}
+
+// write refuse ce qu'un navigateur n'enverrait pas depuis la page (guard a déjà refusé une autre
+// origine), lit le corps JSON dans body, écrit par fn, puis renvoie le tableau aux pages ouvertes
+// sans attendre la sonde.
+func (s *server) write(w http.ResponseWriter, r *http.Request, what string, id board.ID, body any, fn func(context.Context) error) {
+	log := slog.With("geste", what, "carte", string(id))
+	if r.Header.Get("Origin") == "" {
+		log.Warn("écriture refusée : sans en-tête Origin")
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "écriture refusée : origine absente"})
+		return
+	}
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		log.Warn("écriture refusée : pas du JSON", "content_type", r.Header.Get("Content-Type"))
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "écriture refusée : corps JSON attendu"})
+		return
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxWriteBody))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(body)
+	if err == nil && dec.Decode(&struct{}{}) != io.EOF {
+		err = errors.New("un seul objet JSON attendu")
+	}
+	if err != nil {
+		log.Warn("écriture refusée : corps illisible", "err", err)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "corps illisible : " + err.Error()})
+		return
+	}
+	if err := fn(r.Context()); err != nil {
+		code := writeStatus(err)
+		log.Warn("écriture refusée par le domaine", "statut", code, "err", err)
+		writeJSON(w, code, map[string]string{"error": err.Error()})
+		return
+	}
+	log.Info("écriture depuis la page")
+	s.boards.publish(readBoardEvent(r.Context(), s.board))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeStatus(err error) int {
+	switch {
+	case errors.Is(err, board.ErrUnavailable):
+		return http.StatusServiceUnavailable
+	case errors.Is(err, board.ErrNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, board.ErrForbidden):
+		return http.StatusForbidden
+	case errors.Is(err, board.ErrTransition), errors.Is(err, board.ErrExists):
+		return http.StatusConflict
+	}
+	return http.StatusBadRequest
+}
+
+// slug rend le titre en minuscules ASCII, mots joints par des tirets, accents français retirés ; « idee »
+// quand il ne reste rien.
+func slug(title string) string {
+	const maxSlug = 60
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(title) {
+		if a, ok := unaccent[r]; ok {
+			r = a
+		}
+		switch {
+		case r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)):
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteRune(r)
+			dash = false
+		default:
+			dash = true
+		}
+		if b.Len() >= maxSlug {
+			break
+		}
+	}
+	if b.Len() == 0 {
+		return "idee"
+	}
+	return b.String()
+}
+
+var unaccent = map[rune]rune{
+	'à': 'a', 'â': 'a', 'ä': 'a', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e', 'î': 'i', 'ï': 'i',
+	'ô': 'o', 'ö': 'o', 'ù': 'u', 'û': 'u', 'ü': 'u', 'ÿ': 'y', 'ç': 'c', 'œ': 'o', 'æ': 'a',
+}

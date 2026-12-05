@@ -27,6 +27,7 @@ import (
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/sqlitestore"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/transcripts"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/usagefile"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
 
 func main() {
@@ -86,6 +87,7 @@ func run() error {
 		Subagents:   files,
 		Usage:       usagefile.New(usagePath(home)),
 		Board:       boardDB,
+		Items:       board.New(boardDB, time.Now),
 		Backlog:     300,
 	}
 	srv := &http.Server{

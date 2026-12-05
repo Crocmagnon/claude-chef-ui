@@ -1,0 +1,262 @@
+package httpui
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+)
+
+// fakeItems note chaque écriture ; errs donne, appel après appel, l'erreur à rendre.
+type fakeItems struct {
+	mu    sync.Mutex
+	calls []string
+	errs  []error
+	after func() // appelé après une écriture réussie
+}
+
+func (f *fakeItems) record(call string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, call)
+	var err error
+	if len(f.errs) > 0 {
+		err, f.errs = f.errs[0], f.errs[1:]
+	}
+	if err == nil && f.after != nil {
+		f.after()
+	}
+	return err
+}
+
+func (f *fakeItems) AddItem(_ context.Context, as string, it board.Item) error {
+	return f.record(fmt.Sprintf("add %s %s %s %q %q", as, it.ID, it.Project, it.Title, it.Text))
+}
+
+func (f *fakeItems) MoveItem(_ context.Context, id board.ID, to board.ItemState, as string, o board.MoveOpts) error {
+	note := "<nil>"
+	if o.Note != nil {
+		note = fmt.Sprintf("%q", *o.Note)
+	}
+	return f.record(fmt.Sprintf("move %s %s %s assignee=%q note=%s", id, to, as, o.Assignee, note))
+}
+
+func (f *fakeItems) RankItem(_ context.Context, id board.ID, as string, pos int) error {
+	return f.record(fmt.Sprintf("rank %s %s %d", id, as, pos))
+}
+
+func (f *fakeItems) got() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
+func itemsHandler(t *testing.T, items ItemWriter) http.Handler {
+	t.Helper()
+	return New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Items: items, Backlog: 300})
+}
+
+// post envoie comme la page : même origine, JSON.
+func post(t *testing.T, h http.Handler, target, body string, header map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
+	req.Header.Set("Origin", "http://"+req.Host)
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range header {
+		if v == "" {
+			req.Header.Del(k)
+		} else {
+			req.Header.Set(k, v)
+		}
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestItemWritesAsGabriel(t *testing.T) {
+	tests := []struct {
+		name, target, body string
+		want               []string
+	}{
+		{"valider", "/api/board/items/web-a/move", `{"to":"ready"}`, []string{`move web-a ready gabriel assignee="" note=<nil>`}},
+		{"renvoyer avec une note", "/api/board/items/web-a/move", `{"to":"build","note":"le bouton ne marche pas"}`,
+			[]string{`move web-a build gabriel assignee="" note="le bouton ne marche pas"`}},
+		{"ordonner", "/api/board/items/web-a/rank", `{"rank":3}`, []string{"rank web-a gabriel 3"}},
+		{"nouvelle idée", "/api/board/items", `{"project":"web","title":"Glisser-déposer les cartes !","text":"au téléphone aussi"}`,
+			[]string{`add gabriel web-glisser-deposer-les-cartes web "Glisser-déposer les cartes !" "au téléphone aussi"`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			items := &fakeItems{}
+			rec := post(t, itemsHandler(t, items), tt.target, tt.body, nil)
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("statut %d (%s), want 204", rec.Code, rec.Body)
+			}
+			if got := items.got(); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("appels %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// Deux idées au même titre : la seconde prend le premier suffixe libre.
+func TestNewIdeaIDTakenGetsSuffix(t *testing.T) {
+	items := &fakeItems{errs: []error{board.ErrExists, board.ErrExists}}
+	rec := post(t, itemsHandler(t, items), "/api/board/items", `{"project":"web","title":"Idée"}`, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("statut %d (%s), want 204", rec.Code, rec.Body)
+	}
+	want := []string{`add gabriel web-idee web "Idée" ""`, `add gabriel web-idee-2 web "Idée" ""`, `add gabriel web-idee-3 web "Idée" ""`}
+	if got := items.got(); !reflect.DeepEqual(got, want) {
+		t.Errorf("appels %q, want %q", got, want)
+	}
+}
+
+func TestNewIdeaWithoutLettersStillGetsAnID(t *testing.T) {
+	items := &fakeItems{}
+	rec := post(t, itemsHandler(t, items), "/api/board/items", `{"project":"web","title":"???"}`, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("statut %d (%s), want 204", rec.Code, rec.Body)
+	}
+	if got := items.got(); len(got) != 1 || !strings.HasPrefix(got[0], "add gabriel web-idee ") {
+		t.Errorf("appels %q, want un id web-idee", got)
+	}
+}
+
+func TestItemWriteRefused(t *testing.T) {
+	tests := []struct {
+		name, body string
+		header     map[string]string
+		code       int
+	}{
+		{"sans origine", `{"to":"ready"}`, map[string]string{"Origin": ""}, http.StatusForbidden},
+		{"autre origine", `{"to":"ready"}`, map[string]string{"Origin": "https://ailleurs.example"}, http.StatusForbidden},
+		{"pas du JSON", `{"to":"ready"}`, map[string]string{"Content-Type": "text/plain"}, http.StatusForbidden},
+		{"formulaire", `to=ready`, map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, http.StatusForbidden},
+		{"JSON illisible", `{"to":`, nil, http.StatusBadRequest},
+		{"champ inconnu", `{"to":"ready","as":"chef"}`, nil, http.StatusBadRequest},
+		{"deux objets", `{"to":"ready"}{"to":"done"}`, nil, http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			items := &fakeItems{}
+			rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/move", tt.body, tt.header)
+			if rec.Code != tt.code {
+				t.Fatalf("statut %d (%s), want %d", rec.Code, rec.Body, tt.code)
+			}
+			if got := items.got(); len(got) != 0 {
+				t.Errorf("écriture faite malgré le refus : %q", got)
+			}
+		})
+	}
+}
+
+func TestItemWriteJSONWithCharsetAccepted(t *testing.T) {
+	items := &fakeItems{}
+	rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/rank", `{"rank":1}`, map[string]string{"Content-Type": "application/json; charset=utf-8"})
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("statut %d (%s), want 204", rec.Code, rec.Body)
+	}
+}
+
+func TestItemWriteDomainErrors(t *testing.T) {
+	tests := []struct {
+		err  error
+		code int
+	}{
+		{fmt.Errorf("carte web-a : validate → done : %w", board.ErrTransition), http.StatusConflict},
+		{fmt.Errorf("carte web-a : à faire par Gabriel : %w", board.ErrForbidden), http.StatusForbidden},
+		{fmt.Errorf("carte web-a : %w", board.ErrNotFound), http.StatusNotFound},
+		{fmt.Errorf("%w : base absente", board.ErrUnavailable), http.StatusServiceUnavailable},
+		{errors.New("note : sur plusieurs lignes"), http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.err.Error(), func(t *testing.T) {
+			items := &fakeItems{errs: []error{tt.err}}
+			rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/move", `{"to":"done"}`, nil)
+			if rec.Code != tt.code {
+				t.Fatalf("statut %d, want %d", rec.Code, tt.code)
+			}
+			if !strings.Contains(rec.Body.String(), tt.err.Error()) {
+				t.Errorf("corps %q, want le message du domaine %q", rec.Body, tt.err)
+			}
+		})
+	}
+}
+
+func TestItemRoutesAbsentWithoutWriter(t *testing.T) {
+	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
+	if rec := post(t, h, "/api/board/items/web-a/move", `{"to":"ready"}`, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("statut %d, want 404", rec.Code)
+	}
+}
+
+// Une écriture de la page part tout de suite vers les pages ouvertes, sans attendre la sonde.
+func TestItemWriteRefreshesStream(t *testing.T) {
+	src := &fakeBoard{snap: board.Snapshot{Notes: []board.Note{{ID: "n1", Title: "Avant"}}}}
+	items := &fakeItems{after: func() { src.set(board.Snapshot{Notes: []board.Note{{ID: "n1", Title: "Après"}}}, nil) }}
+	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Items: items, Backlog: 300})
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/board/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	r := bufio.NewReader(resp.Body)
+	next := func() string {
+		t.Helper()
+		var block string
+		for {
+			line, err := r.ReadString('\n')
+			if err != nil {
+				t.Fatalf("flux coupé : %v (reçu %q)", err, block)
+			}
+			if line == "\n" {
+				return block
+			}
+			block += line
+		}
+	}
+	if b := next(); b != ": ouvert\n" {
+		t.Fatalf("premier bloc %q", b)
+	}
+	if b := next(); !strings.Contains(b, `"Avant"`) {
+		t.Fatalf("bloc %q, attendu le tableau d'avant", b)
+	}
+
+	wreq, err := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+"/api/board/items/web-a/rank", strings.NewReader(`{"rank":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wreq.Header.Set("Origin", srv.URL)
+	wreq.Header.Set("Content-Type", "application/json")
+	wresp, err := http.DefaultClient.Do(wreq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = wresp.Body.Close()
+	if wresp.StatusCode != http.StatusNoContent {
+		t.Fatalf("écriture : statut %d", wresp.StatusCode)
+	}
+	if b := next(); !strings.Contains(b, `"Après"`) {
+		t.Fatalf("bloc %q, attendu le tableau d'après", b)
+	}
+}
