@@ -79,6 +79,10 @@ func (f *fakeItems) AddProject(_ context.Context, p board.Project) error {
 	return f.record(fmt.Sprintf("project %s %q %q", p.ID, p.Title, p.Repo))
 }
 
+func (f *fakeItems) SetPause(_ context.Context, p board.PauseLevel) error {
+	return f.record(fmt.Sprintf("pause %q", p))
+}
+
 func (f *fakeItems) got() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -399,5 +403,35 @@ func TestItemWriteRefreshesStream(t *testing.T) {
 	}
 	if b := next(); !strings.Contains(b, `"Après"`) {
 		t.Fatalf("bloc %q, attendu le tableau d'après", b)
+	}
+}
+
+func TestPauseWriteCallsDomain(t *testing.T) {
+	items := &fakeItems{}
+	rec := post(t, itemsHandler(t, items), "/api/board/pause", `{"pause":"full"}`, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("statut %d (%s), want 204", rec.Code, rec.Body)
+	}
+	if got, want := items.got(), []string{`pause "full"`}; !reflect.DeepEqual(got, want) {
+		t.Errorf("appels %q, want %q", got, want)
+	}
+}
+
+func TestPauseWriteDomainError(t *testing.T) {
+	err := fmt.Errorf("pause : niveau inconnu : %w", board.ErrInvalid)
+	items := &fakeItems{errs: []error{err}}
+	rec := post(t, itemsHandler(t, items), "/api/board/pause", `{"pause":"x"}`, nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("statut %d, want 400", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), err.Error()) {
+		t.Errorf("corps %q, want le message du domaine %q", rec.Body, err)
+	}
+}
+
+func TestPauseRouteAbsentWithoutWriter(t *testing.T) {
+	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
+	if rec := post(t, h, "/api/board/pause", `{"pause":"full"}`, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("statut %d, want 404", rec.Code)
 	}
 }

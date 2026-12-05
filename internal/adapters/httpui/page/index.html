@@ -40,6 +40,9 @@
   --done: #237a4b;
   --idle: #6b6f76;
   --err: #b42318;
+  /* Pause du chef : ambre quand il ne démarre plus rien, rose quand les sessions s'arrêtent aussi. */
+  --pause-start: #8a5a00;
+  --pause-full: #b3225f;
   /* Part permise de la semaine : en clair, la piste grise demande plus de contraste. */
   --allowed: color-mix(in srgb, var(--run) 38%, transparent);
   --track: var(--line);
@@ -70,6 +73,8 @@
     --done: #6cc895;
     --idle: #9a9ea6;
     --err: #ff8a80;
+    --pause-start: #f2c46a;
+    --pause-full: #ff8fb8;
     --allowed: color-mix(in srgb, var(--run) 28%, transparent);
     /* Piste des jauges : à 9 %, les repères de jour (couleur du fond) s'y voyaient à peine. */
     --track: rgb(255 255 255 / .16);
@@ -121,7 +126,14 @@ aside {
   font-weight: 600;
   text-decoration: none;
 }
+.nav { position: relative; }
 .nav:hover { background: var(--glass-card); }
+.nav:not(.paused) .pause-mark { display: none; }
+.nav .pause-mark { flex: none; width: 14px; height: 14px; margin-left: auto; }
+.nav.paused .pause-mark { display: block; }
+.nav.paused.pause-start .pause-mark { color: var(--pause-start); }
+.nav.paused.pause-full .pause-mark { color: var(--pause-full); }
+.nav .badge + .pause-mark { margin-left: 6px; }
 .nav[aria-current="true"] { background: var(--glass-card); border-color: var(--line); }
 .badge {
   margin-left: auto;
@@ -368,6 +380,19 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 /* Flux coupé : le dernier tableau reste affiché, visiblement passé. */
 #board.stale { opacity: .6; }
 .placeholder { margin: 0; padding: 0 1.6rem; color: var(--muted); }
+
+/* Pause du chef : sélecteur à trois positions et bandeau, dans le Tableau et le Backlog. */
+.pause-select { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--glass-card); }
+.pause-opt { min-height: 2rem; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.pause-opt:hover:not(:disabled) { color: var(--ink); }
+.pause-opt[aria-pressed="true"] { border-color: var(--line); background: var(--glass-cover); color: var(--ink); }
+.pause-opt:disabled { opacity: .55; cursor: default; }
+.pause-banner { --pause: var(--pause-start); display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin: 10px 0 0; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--pause) 40%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--pause) 12%, var(--glass-card)); font-size: 14px; font-weight: 600; }
+.pause-banner.pause-full { --pause: var(--pause-full); }
+.pause-banner::before { content: ""; flex: none; align-self: center; width: 10px; height: 12px; background: linear-gradient(90deg, var(--pause) 0 35%, transparent 35% 65%, var(--pause) 65%); }
+.pause-err { flex-basis: 100%; margin: 0; color: var(--err); font-weight: 500; }
+.kcol-pause { padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--pause-start) 16%, transparent); color: var(--pause-start); font-size: 12px; font-weight: 600; }
+@media (max-width: 720px) { .pause-select { flex-basis: 100%; } .pause-opt { flex: 1 1 auto; } }
 
 /* Tableau : en-tête */
 .hero { padding: 1.3rem 1.6rem .3rem; }
@@ -929,17 +954,18 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.2"/></symbol>
   <symbol id="i-cols" viewBox="0 0 24 24"><rect x="3.5" y="4" width="4.5" height="16" rx="1.2"/><rect x="9.8" y="4" width="4.5" height="10" rx="1.2"/><rect x="16" y="4" width="4.5" height="13" rx="1.2"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="M13 6l-6 6 6 6M19 6l-6 6 6 6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M11 6l6 6-6 6M5 6l6 6-6 6"/></symbol>
 </svg>
 <aside id="side" class="glass">
   <div class="side-head">
-    <a id="nav-board" class="nav" href="#tableau" title="Tableau"><svg class="ico" aria-hidden="true"><use href="#i-pulse"/></svg><span class="lbl">Tableau</span><span id="board-badge" class="badge" hidden></span></a>
+    <a id="nav-board" class="nav" href="#tableau" title="Tableau"><svg class="ico" aria-hidden="true"><use href="#i-pulse"/></svg><span class="lbl">Tableau</span><span id="board-badge" class="badge" hidden></span><svg class="ico pause-mark" aria-hidden="true"><use href="#i-pause"/></svg></a>
     <button id="side-toggle" type="button" aria-expanded="true" aria-controls="side">Sessions</button>
   </div>
   <div class="side-head">
-    <a id="nav-backlog" class="nav" href="#backlog" title="Backlog"><svg class="ico" aria-hidden="true"><use href="#i-cols"/></svg><span class="lbl">Backlog</span><span id="backlog-badge" class="badge" hidden></span></a>
+    <a id="nav-backlog" class="nav" href="#backlog" title="Backlog"><svg class="ico" aria-hidden="true"><use href="#i-cols"/></svg><span class="lbl">Backlog</span><span id="backlog-badge" class="badge" hidden></span><svg class="ico pause-mark" aria-hidden="true"><use href="#i-pause"/></svg></a>
   </div>
   <div id="list-error" class="error"></div>
   <div id="login-error" class="error" role="alert" hidden></div>
@@ -965,7 +991,8 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
     <div id="board-error" class="error empty"><span id="board-error-msg" role="status"></span><span id="board-error-age"></span></div>
     <div id="board">
       <header class="hero">
-        <div class="hero-top"><h1 id="board-title">Tableau</h1><span id="board-checked"></span></div>
+        <div class="hero-top"><h1 id="board-title">Tableau</h1><div id="board-pause-select" class="pause-select" role="group" aria-label="Pause du chef"></div><span id="board-checked"></span></div>
+        <div id="board-pause" class="pause-banner" role="status" hidden></div>
         <div id="board-figs" class="figs"></div>
         <div id="board-word"></div>
       </header>
@@ -975,7 +1002,8 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   <section id="backlog-view" class="glass view" hidden>
     <div id="backlog">
       <header class="hero">
-        <div class="hero-top"><h1>Backlog</h1><select id="backlog-project" aria-label="Projet"></select><button id="backlog-new-project" class="k-act" type="button" aria-expanded="false" aria-controls="backlog-body">Nouveau projet</button></div>
+        <div class="hero-top"><h1>Backlog</h1><div id="backlog-pause-select" class="pause-select" role="group" aria-label="Pause du chef"></div><select id="backlog-project" aria-label="Projet"></select><button id="backlog-new-project" class="k-act" type="button" aria-expanded="false" aria-controls="backlog-body">Nouveau projet</button></div>
+        <div id="backlog-pause" class="pause-banner" role="status" hidden></div>
         <div id="backlog-figs" class="figs"></div>
       </header>
       <div id="backlog-body"><p class="placeholder">Chargement du tableau…</p></div>
@@ -1527,6 +1555,7 @@ function renderList() {
   joined = joinSessions(sessions, board ? board.sessions : [], board ? board.chef : {}, loaded);
   // Les compteurs dépendent aussi des faits du tableau, absents de la clé : avant la garde.
   renderFigs();
+  renderPause();
   const key = JSON.stringify([selected, loaded, joined]);
   if (key === shown) {
     updateAges();
@@ -2498,6 +2527,7 @@ function kanbanColumn(state, label, list, grouped) {
   const head = el("summary", "", label);
   // Comme l'en-tête d'un projet : les cartes à lancer, puis à part celles en attente.
   const all = splitWaiting(state, list);
+  if (state === "ready" && pauseOf(board.chef)) head.append(el("span", "kcol-pause", "en pause"));
   head.append(el("span", "grp-count", countLabel(all.shown.length, all.waiting.length)));
   col.append(head);
   if (state === "validate" && board.projects.length) col.append(ideaForm());
@@ -2591,7 +2621,7 @@ function renderBacklog() {
     items.map((it) => { const w = assigneeCard(it); return w && [w.role, w.state, w.now, w.nowAt]; }),
     items.map((it) => contradictions[it.id] || null),
     [...gestures.pending], [...gestures.errors], [...gestures.forms].map(([id, f]) => [id, f.kind]),
-    newProject.open, waitingOpen(), projectFold.load(),
+    newProject.open, waitingOpen(), projectFold.load(), pauseOf(board.chef),
   ]);
   if (key === backlogKey) return;
   backlogKey = key;
@@ -2758,6 +2788,85 @@ function wordWhen(iso, now) {
   return parisWhen(iso);
 }
 
+// Pause du chef : le niveau posé par chef-board ou par le sélecteur ("", "start" ou "full").
+const PAUSE_LEVELS = [["", "Normal"], ["start", "Pause démarrage"], ["full", "Pause complète"]];
+const pauseOf = (chef) => (chef && (chef.pause === "start" || chef.pause === "full") ? chef.pause : "");
+const PAUSED_LABEL = "en pause";
+
+// Les cartes de l'équipe visée par la pause : lignes worker ou reviewer avec un sessionId, dont la
+// session vit. Une session de Gabriel sans ligne n'en fait pas partie.
+function pauseTeam({ live }) {
+  return live.filter((c) => c.session && c.session.live && c.line && c.line.sessionId && (c.line.role === "worker" || c.line.role === "reviewer"));
+}
+
+// Texte du bandeau, "" en normal. team : pauseTeam ; viewKnown : la liste de claude agents est
+// chargée. Une session au repos n'est pas comptée ; busy se lit dans claude agents, pas dans stateOf.
+function pauseBanner(chef, team, viewKnown, now) {
+  const level = pauseOf(chef);
+  if (!level) return "";
+  const since = wordWhen(chef.pauseAt, now);
+  const head = (level === "full" ? "Pause complète" : "Pause démarrage") + (since ? " depuis " + since : "");
+  if (level === "start") return head + " : le chef ne démarre aucune carte.";
+  const lead = head + " : les sessions finissent leur étape — ";
+  if (!viewKnown) return lead + "état des sessions en cours de chargement.";
+  const blocked = team.filter((c) => c.session.waitingFor === "permission prompt" && c.line.label !== PAUSED_LABEL);
+  const busy = team.filter((c) => c.session.status === "busy" && !blocked.includes(c));
+  const parts = [];
+  if (busy.length) parts.push(busy.length + (busy.length > 1 ? " travaillent" : " travaille") + " encore");
+  if (blocked.length) parts.push(blocked.length + (blocked.length > 1 ? " bloquées" : " bloquée") + " sur une permission");
+  return lead + (parts.length ? parts.join(", ") : "plus aucune session ne travaille") + ".";
+}
+
+let pausePending = false;
+let pauseError = "";
+
+async function setPause(level) {
+  if (pausePending) return;
+  pausePending = true;
+  pauseError = "";
+  renderPause();
+  try {
+    const r = await postJSON("/api/board/pause", { pause: level });
+    if (!r.ok) pauseError = (await r.json().then((j) => j.error, () => "")) || "Refusé (" + r.status + ")";
+  } catch (err) {
+    pauseError = "Échec réseau : " + err.message;
+  }
+  pausePending = false;
+  renderPause();
+}
+
+// Sélecteur, bandeau et icônes de navigation des deux vues. Les boutons sont créés une fois et mis
+// à jour sur place : le flux du tableau qui suit un clic ne leur fait pas perdre le focus.
+function renderPause(now = Date.now()) {
+  const level = pauseOf(board && board.chef);
+  const text = pauseBanner(board && board.chef, pauseTeam(joined), loaded, now);
+  for (const view of ["board", "backlog"]) {
+    const select = $(view + "-pause-select");
+    if (!select.children.length) {
+      select.append(...PAUSE_LEVELS.map(([value, label]) => {
+        const b = el("button", "pause-opt", label);
+        b.type = "button";
+        b.addEventListener("click", () => setPause(value));
+        return b;
+      }));
+    }
+    [...select.children].forEach((b, i) => {
+      b.setAttribute("aria-pressed", String(PAUSE_LEVELS[i][0] === level));
+      b.disabled = pausePending;
+    });
+    const box = $(view + "-pause");
+    box.className = "pause-banner" + (level ? " pause-" + level : "");
+    box.replaceChildren(...(text ? [el("span", "", text)] : []), ...(pauseError ? [el("p", "pause-err", pauseError)] : []));
+    box.hidden = !text && !pauseError;
+  }
+  for (const [id, title] of [["nav-board", "Tableau"], ["nav-backlog", "Backlog"]]) {
+    const nav = $(id);
+    nav.classList.toggle("paused", Boolean(level));
+    for (const [value] of PAUSE_LEVELS) if (value) nav.classList.toggle("pause-" + value, value === level);
+    nav.setAttribute("title", level ? title + " — " + PAUSE_LEVELS.find(([v]) => v === level)[1].toLowerCase() : title);
+  }
+}
+
 let faviconHref = "/favicon.svg";
 
 // Jour de Paris du dernier rendu du tableau.
@@ -2772,6 +2881,7 @@ function renderBoard(now = Date.now()) {
   // l'URL absolue, d'où la copie.
   if (faviconHref !== icon) $("favicon").href = faviconHref = icon;
   renderFigs(now);
+  renderPause(now);
   renderBacklog();
   if (!board) return;
   boardDay = parisDay(new Date(now).toISOString());

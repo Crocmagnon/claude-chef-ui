@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pause du chef depuis la page : sélecteur Normal, Pause démarrage, Pause complète sur le Tableau et
+  le Backlog, bandeau qui dit depuis quand et ce qui tourne encore, « en pause » sur la colonne
+  « Prêt », icône pause sur les liens de navigation.
 - Cartes : un dernier état, écrit en entier par `chef-board item status <carte> --text … --as …`
   (1 200 caractères au plus, 120 pour la première ligne), avec son heure et son auteur ; poser ou
   lever l'attente d'une carte la rend aussi nouvelle ; la page pourra la marquer lue.
