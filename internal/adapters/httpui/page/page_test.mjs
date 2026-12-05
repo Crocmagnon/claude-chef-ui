@@ -711,7 +711,8 @@ test("tableau : les lignes au-delà du plafond de cellules restent du texte, rie
 });
 
 test("tableau : le plafond de cellules vaut pour tout le message, pas pour chaque tableau", () => {
-  // Chaque bloc ferme un tableau au plafond de lignes, puis le texte suivant en ouvre un nouveau.
+  // Chaque bloc ferme un tableau au plafond de lignes ; sans budget par message, le bloc suivant en
+  // ouvrirait un nouveau.
   const block = "|" + " a |".repeat(MAX_COLS) + "\n|" + "-|".repeat(MAX_COLS) + "\n" + "|\n".repeat(80);
   const out = md(block.repeat(20));
   assert.ok(countTags(out, "td") + countTags(out, "th") <= MAX_CELLS, countTags(out, "td") + " cellules");

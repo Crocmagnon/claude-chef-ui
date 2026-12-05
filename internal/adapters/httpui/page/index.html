@@ -1822,10 +1822,10 @@ const tableAt = (lines, i, budget) => {
   return n <= MAX_TABLE_COLS && 2 * n <= budget ? alignments(lines[i + 1], n) : null;
 };
 
-function trimEmptyTail(cells) {
-  let n = cells.length;
-  while (n > 1 && cells[n - 1] === "") n--;
-  return cells.slice(0, n);
+function trimEmptyTail(row) {
+  let n = row.length;
+  while (n > 1 && row[n - 1] === "") n--;
+  return row.slice(0, n);
 }
 
 function renderTable(head, aligns, rows) {
