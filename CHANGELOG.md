@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- La vue d'une session affiche son modèle actuel et son effort de raisonnement dans l'en-tête
+  (« opus-5-5 · xhigh »), lus sur la dernière réponse du transcript ; ils changent quand la session
+  change de modèle. L'effort manque aux transcripts qui ne l'enregistrent pas : seul le modèle
+  s'affiche alors.
+
 ## v0.5.2 - 2026-12-05
 
 - Tableaux Markdown des messages : un tableau de plus de 64 colonnes, ou les tableaux d'un message

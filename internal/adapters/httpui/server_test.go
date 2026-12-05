@@ -365,6 +365,8 @@ func TestTranscriptEventJSON(t *testing.T) {
 		{Kind: "peer-out", At: at, Peer: "chef", Text: "fait\nsuite", Summary: "PR prête"},
 		{Kind: "peer-in", At: at, Peer: "relecture", Handback: true, Text: "rapport", Summary: "rapport", Notes: []string{"cadre", "note"}, Offset: 300},
 		{Kind: "peer-in", At: at, Peer: "chef", Text: "bonjour", Summary: "bonjour", Offset: 400},
+		{Kind: "model", Model: "claude-opus-5-5", Effort: "high"},
+		{Kind: "model", Model: "claude-sonnet-5-5"},
 	}}
 	got := sseBlocks(get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: tr, Backlog: 300}), "/api/sessions/"+validID+"/transcript", nil).Body.String())
 	want := []string{
@@ -372,6 +374,8 @@ func TestTranscriptEventJSON(t *testing.T) {
 		`data: {"kind":"peer-out","at":"2026-12-04T10:00:00Z","text":"fait\nsuite","peer":"chef","summary":"PR prête"}`,
 		"id: 300\n" + `data: {"kind":"peer-in","at":"2026-12-04T10:00:00Z","text":"rapport","peer":"relecture","handback":true,"summary":"rapport","notes":["cadre","note"]}`,
 		"id: 400\n" + `data: {"kind":"peer-in","at":"2026-12-04T10:00:00Z","text":"bonjour","peer":"chef","summary":"bonjour"}`,
+		`data: {"kind":"model","model":"claude-opus-5-5","effort":"high"}`,
+		`data: {"kind":"model","model":"claude-sonnet-5-5"}`,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("blocs\n%q\nattendus\n%q", got, want)

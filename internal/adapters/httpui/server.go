@@ -287,6 +287,8 @@ type eventJSON struct {
 	Handback bool       `json:"handback,omitempty"`
 	Summary  string     `json:"summary,omitempty"`
 	Notes    []string   `json:"notes,omitempty"`
+	Model    string     `json:"model,omitempty"`
+	Effort   string     `json:"effort,omitempty"`
 	Tools    []toolJSON `json:"tools,omitempty"`
 }
 
@@ -370,7 +372,7 @@ func (s *stream) write(chunk string) error {
 }
 
 func (s *stream) event(ev sessions.Event) error {
-	j := eventJSON{Kind: string(ev.Kind), Text: ev.Text, Skipped: ev.Skipped, Peer: ev.Peer, Handback: ev.Handback, Summary: ev.Summary, Notes: ev.Notes}
+	j := eventJSON{Kind: string(ev.Kind), Text: ev.Text, Skipped: ev.Skipped, Peer: ev.Peer, Handback: ev.Handback, Summary: ev.Summary, Notes: ev.Notes, Model: ev.Model, Effort: ev.Effort}
 	for _, c := range ev.Tools {
 		j.Tools = append(j.Tools, toolJSON{Name: c.Name, Summary: c.Summary, Detail: c.Detail})
 	}
