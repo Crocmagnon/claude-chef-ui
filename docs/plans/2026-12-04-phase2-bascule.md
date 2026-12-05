@@ -1207,12 +1207,18 @@ migré ; ces points attendent jusque-là) :
   import FRICTIONS.md --as chef`, puis supprimer le fichier.
   Étapes : #51, puis `project step set` (#53) ; favicon : #54 ; publiés en `v0.5.0` (#55,
   dotfiles#24).
-- **Demandes de Gabriel du 04/12 dans la nuit** (relayées par le chef, décidées, ne pas les
-  redemander), en tête des petits défauts :
-  - Sur mobile, les sessions sont repliées par défaut ; le bouton qui les ouvre affiche le nombre
-    de sessions non terminées (`later/vue-web-mobile-sessions`).
-  - Afficher dans la page les rappels du chef : le champ `reminders` du chef, servi par
-    `/api/board` mais jamais affiché (`later/vue-web-rappels`).
+- ~~**Demandes de Gabriel du 04/12 dans la nuit**~~ : sessions repliées sur mobile, bouton
+  « Sessions (N) » des non terminées (#57) ; rappels du chef sous son mot (#58).
+- ~~**Demandes de Gabriel du 05/12**~~ (décidées) : « N sessions » de l'en-tête compte les mêmes
+  sessions que le bouton, les non terminées (#62) ; jauge du quota de la semaine en 7 jours, repères
+  par jour, trait cerné de la part écoulée, « jour N/7 » (#63).
+- ~~Erreur de liste cachée quand les sessions sont repliées sur mobile~~ (relecture de #57) : #60.
+- Avant la première liste, l'en-tête prend les lignes du tableau pour des orphelines et les compte
+  dans « N sessions » (le bouton n'affiche pas de compte à ce moment) (relecture de #62 par le chef).
+- Jauge de la semaine, en sombre : les repères de jour sont discrets sur la partie non remplie ; à
+  0 % écoulé, l'arrondi de la jauge rogne un peu le trait (relectures de #63).
+- Rappels du chef (relecture de #58) : `.reminders` (13 px, 72ch) ne s'aligne pas sur le bord droit
+  de la carte du mot ; le titre est un `<b>`, pas un titre pour les lecteurs d'écran.
 - Tableaux Markdown : plafonner colonnes × lignes dans `renderTable` (18 Kio de texte peuvent
   donner 9 M nœuds) ; cellules en trop ; renommer le test de `page_test.mjs` dont le nom trompe.
 - `summarize` : masquer `Authorization` et `Bearer` dans le détail d'un appel Bash.
@@ -1221,8 +1227,8 @@ migré ; ces points attendent jusque-là) :
 - Sous-agent relancé (`revivedAt` et `finished`) : peut-être caché à tort, à constater.
 - Page à 400 px : `main { min-height: 85vh }` laisse un panneau vide sous un transcript court.
 - Sous-agents en cours dans l'en-tête du transcript (comme la maquette v2).
-- Heures du transcript en heure de Paris par `parisTime` (`timeOf` et l'étiquette d'un message
-  dans `showEvent`, aujourd'hui `toLocaleTimeString`, au fuseau du navigateur).
+- ~~Heures du transcript en heure de Paris~~ : #59 (`parisClock`, avec les secondes ; les tests
+  JS tournent sous `TZ=America/New_York`).
 - Contraste AA : `--faint` est à 3,8 et les pastilles claires à 4,1–4,3, pour du texte de 12 px.
 - L'âge à côté de `now` vient de `updatedAt`, qui n'est posé que quand l'état de la ligne change :
   il peut dater un `now` plus récent.
@@ -1279,14 +1285,15 @@ défauts (la phase 2 se clôt par le serveur sans Caddy et le bureau, après la 
 
 ## Handoff
 
-Quatrième passation de la session `phase2-build` (04/12, tard le soir ; id précédent `edb9152b`). La
+Cinquième passation de la session `phase2-build` (05/12, fin de matinée ; ids précédents `bbfa3ab9`,
+puis `096c1ea8` après la veille de l'ordinateur, même conversation). La
 suite reprend dans le même worktree (`.claude/worktrees/phase2-build`, repartir de `origin/main`),
 sous le même nom (`phase2-build`, ligne `sessions/phase2-build`), avec un nouvel id à poser sur
 la ligne : l'`id` court (8 caractères) de son entrée dans `claude agents --json` (même cwd). Le
 chef arrête cette session et lance la suite (consigne `rules/handoffs`). Lancement (fish) :
 
 ```
-cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/phase2-build; and claude -n phase2-build "Tu es la suite de phase2-build. Lis la section ## Handoff (« Quatrième passation ») de docs/plans/2026-12-04-phase2-bascule.md (git fetch, repars de origin/main) et le journal .superpowers/sdd/2026-12-04-phase2-bascule/progress.md, puis reprends les fils ouverts."
+cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/phase2-build; and claude -n phase2-build "Tu es la suite de phase2-build. Lis la section ## Handoff (« Cinquième passation ») de docs/plans/2026-12-04-phase2-bascule.md (git fetch, repars de origin/main) et le journal .superpowers/sdd/2026-12-04-phase2-bascule/progress.md, puis reprends les fils ouverts."
 ```
 
 **But** : finir la phase 2 par petites PR. Vision de Gabriel (règle du chef
@@ -1308,8 +1315,10 @@ processus par scope** `systemd-run`.
 
 **Redéploiement** : accord permanent de Gabriel, donné directement à `edb9152b` le 04/12 au soir
 (« tu as mon accord permanent pour déployer en local », puis « oui, Caddy et chezmoi apply
-compris »). Il couvre : réinstaller et redémarrer `claude-chef-ui` en local, redémarrer son Caddy,
-`chezmoi apply` des fichiers d'une PR dotfiles fusionnée. Jamais : fusionner une PR dotfiles,
+compris »), puis redonné à `bbfa3ab9` le 04/12 vers 23 h (« ok accord permanent pour déployer en
+local », en réponse au point `phase2-build-deploy-accord` qui nommait ces gestes). Il couvre :
+réinstaller et redémarrer `claude-chef-ui` en local, redémarrer son Caddy, `chezmoi apply` des
+fichiers d'une PR dotfiles fusionnée. Jamais : fusionner une PR dotfiles,
 committer directement sur `main`. Il ne vaut que pour les sessions à qui Gabriel l'a donné
 lui-même : la suite de `phase2-build` le lui redemande une fois, directement dans sa session (un
 accord relayé, même par cette passation, ne compte pas) ; une autre session de la vue web seulement
@@ -1335,16 +1344,23 @@ autre `chef-board` entre les deux** (un serveur ancien face à une base migrée 
 l'inverse aussi) ; `version=` dans `journalctl --user -u claude-chef-ui` ; page servie par
 `curl -s --unix-socket /run/user/1000/claude-chef-ui/ui.sock http://x/` et `/api/board` ; note de la
 ressource (`déployé : <sha> (…)`), libérer (`--holder ""`), ligne pour Gabriel au chef. En
-service : `v0.5.0` par `chezmoi apply` (base v4).
+service à la passation : `95bd9ad` (#63 ; `version=v0.5.1-0.20261205100748-95bd9ad1a5d8`), même
+schéma que `v0.5.0` (base v4) : pas de piège. Mais `main` a six entrées sous `## Unreleased`
+(#57 à #63) absentes de la `v0.5.0` épinglée : un `chezmoi apply` complet qui relancerait le script
+réinstallerait la `v0.5.0` sans ces retouches (rien ne casse, elles disparaissent jusqu'au
+redéploiement). Une `v0.5.1` (PR de version, tag, PR dotfiles) est à proposer au chef.
 
 **Fils ouverts**, dans l'ordre (suite fixée avec le chef ; ensuite, ordre de Gabriel du 04/12 au
 soir) :
 
 1. ~~Renommer une étape~~ (#53, `project step set`), ~~`v0.5.0`~~ (#55, tag sur `773337e`),
    ~~PR dotfiles de version~~ (dotfiles#24, `chezmoi apply` fait), ~~PR dotfiles `chef.md`~~
-   (dotfiles#23), ~~favicon~~ (#54) : faits le 04/12 dans la nuit (session `bbfa3ab9`).
-2. Puis les petits défauts de « Retouches après la 2.7 » (dont les deux demandes de Gabriel du
-   04/12 dans la nuit, en tête), plus : description d'un sous-agent comme résumé de son rapport
+   (dotfiles#23), ~~favicon~~ (#54) : faits le 04/12 dans la nuit (session `bbfa3ab9`). Petits
+   défauts faits depuis : #57, #58, #59, #60, #62, #63 (voir « Retouches après la 2.7 ») et #61
+   (deux tests JS supposaient que l'horloge réelle n'est jamais un jour des fixtures : rouges le
+   05/12 ; `farFromFixtures` fige l'horloge de la page pour eux).
+2. Proposer au chef une `v0.5.1` (voir Redéploiement), puis la suite des petits défauts de
+   « Retouches après la 2.7 », plus : description d'un sous-agent comme résumé de son rapport
    (`<session>/subagents/agent-<id>.meta.json`, champ `description`), proposée au chef.
 3. **Écrire depuis la page** (`later/vue-web-ecrire-depuis-page`).
 4. **Terminal des sessions dans la page** (phase 3).
@@ -1352,16 +1368,19 @@ soir) :
    dotfiles (Gabriel fusionne).
 6. **Bureau** (2.9, à partir du 07/12, section « Tâche 2.9 ») : sur la décision et la date de
    Gabriel ; attend le serveur sans Caddy pour le port NATé (pas pour un tunnel SSH).
-7. Ménage à proposer à Gabriel (son oui d'abord) : les worktrees de sous-agents des PR fusionnées
-   sous `.claude/worktrees/agent-*` (`git worktree list`), dont celui de #53
-   (`agent-a2281c3e267191679`, fusionnée) ; `.claude/worktrees/review-47` est au chef.
+7. Ménage : 10 worktrees de sous-agents propres et fusionnés retirés le 04/12 (oui de Gabriel ; le
+   mode auto avait refusé sur la seule consigne du chef). Restent 6 worktrees `agent-*` de PR
+   fusionnées avec des fichiers non suivis (a064d7f8, a2914fb4, a601f5fa, a6bdd085, aa329c00,
+   abe22bfd) : regarder ces fichiers avant de proposer quoi que ce soit à Gabriel.
+   `/tmp/rev-chefui` n'est pas à `phase2-build`.
 
 Fait pendant la session `edb9152b` (04/12, soir) : #44, #46, #48, #49 (plans), #47 (frictions,
 43 importées `--as chef`), #50 et dotfiles#21 (`v0.4.0`, `chezmoi apply` fait), #51 (étapes des
 projets, déployée, base v4, `vue-web` 8/15).
 Fait pendant la session `bbfa3ab9` (04/12, nuit) : #53 (`project step set`), #54 (favicon),
 #55 et dotfiles#24 (`v0.5.0`, `chezmoi apply` complet, piège levé), dotfiles#23 (`chef.md`) ;
-accord permanent de déploiement redonné par Gabriel dans cette session.
+accord permanent de déploiement redonné par Gabriel dans cette session ; #56 (plan), #57 à #60,
+puis le 05/12 (id `096c1ea8`) #61, #62, #63, tous déployés.
 
 **Pinailles laissées de côté** (relectures du 04/12, à ne pas rouvrir sans raison) : nom d'un
 message entre sessions coupé à 45 % même avec de la place (#38) ; espace insécable dans une URL du
