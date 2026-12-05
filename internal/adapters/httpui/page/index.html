@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sessions Claude</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link id="favicon" rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
 @font-face {
   font-family: "Inter";
@@ -1565,6 +1565,9 @@ function wordWhen(iso, now) {
   return parisWhen(iso);
 }
 
+// href posé sur l'icône de l'onglet.
+let faviconHref = "/favicon.svg";
+
 // Jour de Paris du dernier rendu du tableau.
 let boardDay = "";
 
@@ -1572,6 +1575,10 @@ function renderBoard(now = Date.now()) {
   const n = board ? board.points.filter((p) => p.open).length : 0;
   $("board-badge").textContent = String(n);
   $("board-badge").hidden = n === 0;
+  const icon = n ? "/favicon.svg?n=" + n : "/favicon.svg";
+  // Réaffecter le même href refait charger l'icône à certains navigateurs ; link.href, lui, rend
+  // l'URL absolue, d'où la copie.
+  if (faviconHref !== icon) $("favicon").href = faviconHref = icon;
   renderFigs(now);
   if (!board) return;
   boardDay = parisDay(new Date(now).toISOString());

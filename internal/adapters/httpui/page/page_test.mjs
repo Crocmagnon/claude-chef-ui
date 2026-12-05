@@ -896,6 +896,16 @@ test("tableau : le flux donne le nombre de points ouverts dans la pastille", asy
   assert.match(banner(p), /base absente/);
 });
 
+test("tableau : le favicon porte le nombre de points ouverts, rien quand il n'y en a pas", async () => {
+  const p = page([ok("[]")]);
+  await p.tick();
+  const board = (points) => ({ data: JSON.stringify({ points, sessions: [], resources: [], later: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
+  p.board.on.board(board([{ id: "a", open: true }, { id: "b", open: true }, { id: "c", open: false }]));
+  assert.equal(p.byId.favicon.href, "/favicon.svg?n=2");
+  p.board.on.board(board([{ id: "c", open: false }]));
+  assert.equal(p.byId.favicon.href, "/favicon.svg");
+});
+
 test("tableau : un événement qui ne change pas les cartes ne les reconstruit pas (focus gardé)", async () => {
   const p = page([ok(`[${live}]`)]);
   await p.tick();

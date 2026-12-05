@@ -15,6 +15,8 @@
 - La jauge du quota de la semaine est découpée en 7 jours : un repère par jour, une zone claire pour
   la part permise jusqu'à la fin du jour en cours (derrière le remplissage) et « jour N/7 » à côté
   de la remise à zéro ; quand la consommation dépasse cette part, seul le dépassement est orange.
+- L'icône de l'onglet porte une pastille rouge avec le nombre de points ouverts (9+ au-delà de 9) ;
+  rien quand aucun point n'attend.
 
 ## v0.5.0 - 2026-12-04
 
