@@ -577,17 +577,20 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   right: 4px;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 8px;
   color: var(--faint);
   font-size: 16px;
   cursor: grab;
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .k-grip:hover { color: var(--ink); background: var(--glass-card); }
-.kcard:has(.k-grip) .k-title { padding-right: 28px; }
+.kcard:has(.k-grip) .k-title { padding-right: 30px; }
+.kanban:has(.dragging) { user-select: none; -webkit-user-select: none; }
 /* Opaque : elle passe au-dessus des autres cartes sans que leurs textes se mêlent. */
 .kcard.dragging { z-index: 1; background: var(--glass-cover); box-shadow: 0 8px 24px rgb(0 0 0 / .18); cursor: grabbing; }
 .kcard.drop-before { box-shadow: 0 -4px 0 -1px var(--run); }
@@ -2069,24 +2072,42 @@ function stepsOf(it) {
 }
 
 // dropIndex rend la place, parmi les autres cartes (leurs rects, de haut en bas), où tombe une carte
-// lâchée à la hauteur y : le nombre de celles dont le milieu est au-dessus.
+// dont le milieu est à la hauteur y : le nombre de celles dont le milieu est au-dessus.
 const dropIndex = (y, rects) => rects.filter((r) => r.top + r.height / 2 < y).length;
 
 // Les autres cartes du même projet dans la colonne de la carte glissée, dans l'ordre affiché.
 const dragSiblings = (d) => [...d.ul.children].filter((n) => n !== d.li && n.dataset && n.dataset.drag === d.li.dataset.drag);
 
+// Ce qui peut défiler sous la carte glissée : sa colonne (grand écran), la vue Backlog, la page
+// (téléphone). Leur défilement depuis le départ s'ajoute au déplacement du pointeur.
+const scrolled = (d) => (d.ul.scrollTop || 0) + ($("backlog").scrollTop || 0) + (window.scrollY || 0);
+
+function autoScroll(d, y) {
+  const step = (top, bottom) => (y < top + 40 ? -12 : y > bottom - 40 ? 12 : 0);
+  if (d.ul.scrollHeight > d.ul.clientHeight) {
+    const box = d.ul.getBoundingClientRect();
+    d.ul.scrollTop += step(box.top, box.bottom);
+  }
+  const view = window.innerHeight;
+  if (view) {
+    const dy = step(0, view);
+    if (dy && window.scrollBy) window.scrollBy(0, dy);
+    const b = $("backlog");
+    if (dy && b.scrollHeight > b.clientHeight) b.scrollTop += dy;
+  }
+}
+
 function showDrop(d, y) {
+  autoScroll(d, y);
+  const shift = y - d.startY + scrolled(d) - d.startScroll;
+  d.li.style.transform = "translateY(" + shift + "px)";
   const others = dragSiblings(d);
-  const at = dropIndex(y, others.map((n) => n.getBoundingClientRect()));
+  // Le milieu de la carte glissée, là où elle est affichée, décide de sa place.
+  const at = dropIndex(d.startMid + y - d.startY, others.map((n) => n.getBoundingClientRect()));
   others.forEach((n, i) => {
     n.classList.toggle("drop-before", i === at);
     n.classList.toggle("drop-after", at === others.length && i === others.length - 1);
   });
-  d.li.style.transform = "translateY(" + (y - d.startY) + "px)";
-  // Une colonne qui défile en elle-même suit la carte près de ses bords.
-  const box = d.ul.getBoundingClientRect();
-  if (y < box.top + 40) d.ul.scrollTop -= 12;
-  else if (y > box.bottom - 40) d.ul.scrollTop += 12;
   return at;
 }
 
@@ -2102,35 +2123,46 @@ function endDrag() {
   return d;
 }
 
+function cancelDrag() {
+  if (!drag) return;
+  endDrag();
+  renderBacklog();
+}
+// Une fenêtre quittée en plein glisser (Alt-Tab) ne laisse pas le kanban figé.
+window.addEventListener("blur", cancelDrag);
+
 // grip : la poignée qui range la carte à la souris comme au doigt (Pointer Events). Lâchée ailleurs
 // qu'à sa place, la carte part à sa nouvelle position par la route du rang, comme ↑ et ↓.
 function grip(it, li) {
   const g = el("span", "k-grip", "⠿");
   g.setAttribute("aria-hidden", "true");
   g.setAttribute("title", "Glisser pour ranger");
+  // Seul le pointeur qui a pris la carte la mène : un second doigt ne la lâche pas.
+  const mine = (e) => drag && drag.li === li && drag.pointerId === e.pointerId;
   g.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || drag || gestures.pending.has(it.id)) return;
     e.preventDefault();
     g.setPointerCapture(e.pointerId);
-    drag = { id: it.id, li, ul: li.parentNode, startY: e.clientY, at: null };
+    const r = li.getBoundingClientRect();
+    drag = { li, ul: li.parentNode, pointerId: e.pointerId, startY: e.clientY, startMid: r.top + r.height / 2, startScroll: 0 };
+    drag.startScroll = scrolled(drag);
     li.classList.toggle("dragging", true);
   });
   g.addEventListener("pointermove", (e) => {
-    if (drag && drag.li === li) drag.at = showDrop(drag, e.clientY);
+    if (mine(e)) showDrop(drag, e.clientY);
   });
   g.addEventListener("pointerup", (e) => {
-    if (!drag || drag.li !== li) return;
+    if (!mine(e)) return;
     const at = showDrop(drag, e.clientY);
     endDrag();
+    // La carte a pu changer de colonne pendant le glisser (le tableau attendait) : son rang
+    // d'avant ne vaut plus.
+    const now = (board.items || []).find((x) => x.id === it.id);
     const pos = at + 1;
-    if (pos !== columnRank.get(it.id).pos) gesture(it.id, itemURL(it.id, "rank"), { rank: pos });
+    if (now && now.state === it.state && pos !== columnRank.get(it.id).pos) gesture(it.id, itemURL(it.id, "rank"), { rank: pos });
     else renderBacklog();
   });
-  const cancel = () => {
-    if (!drag || drag.li !== li) return;
-    endDrag();
-    renderBacklog();
-  };
+  const cancel = (e) => { if (mine(e)) cancelDrag(); };
   g.addEventListener("pointercancel", cancel);
   g.addEventListener("lostpointercapture", cancel);
   return g;
