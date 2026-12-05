@@ -26,6 +26,8 @@ type (
 	PointEdit struct {
 		Title          *Title
 		Context, Where *string
+		// Item rattache le point à une carte ; "" le détache.
+		Item *ID
 	}
 	SessionPatch struct {
 		SessionID          *sessions.ShortID
@@ -81,7 +83,7 @@ func (s *Service) Now() time.Time { return s.nowUTC() }
 // un point pour une autre session.
 func (s *Service) OpenPoint(ctx context.Context, as string, p Point) error {
 	if err := validate(checkID(string(p.ID)), checkID(as), checkKind(p.Kind), checkTitle(p.Title),
-		checkOptionalPriority(p.Priority), checkShortID(p.SessionID)); err != nil {
+		checkOptionalPriority(p.Priority), checkShortID(p.SessionID), checkOptionalID(p.Item)); err != nil {
 		return err
 	}
 	if p.Session == "" {
@@ -95,19 +97,24 @@ func (s *Service) OpenPoint(ctx context.Context, as string, p Point) error {
 	}
 	now := s.nowUTC()
 	p.Author, p.Open, p.CreatedAt, p.UpdatedAt = as, true, now, now
-	p.ClosedAt, p.Outcome = time.Time{}, ""
+	p.ClosedAt, p.Outcome, p.Replies = time.Time{}, "", nil
 	return s.store.Update(ctx, func(tx Tx) error {
 		if _, found, err := tx.Point(p.ID); err != nil {
 			return err
 		} else if found {
 			return fmt.Errorf("point %s : %w", p.ID, ErrExists)
 		}
+		if p.Item != "" {
+			if _, err := mustGet(tx.Item, "carte", p.Item); err != nil {
+				return err
+			}
+		}
 		return tx.PutPoint(p)
 	})
 }
 
 // editOpenPoint applique fn au point ouvert id, si as en est l'auteur ou le chef.
-func (s *Service) editOpenPoint(ctx context.Context, id ID, as string, fn func(*Point, time.Time)) error {
+func (s *Service) editOpenPoint(ctx context.Context, id ID, as string, fn func(Tx, *Point, time.Time) error) error {
 	return s.store.Update(ctx, func(tx Tx) error {
 		p, err := mustGet(tx.Point, "point", id)
 		if err != nil {
@@ -120,26 +127,36 @@ func (s *Service) editOpenPoint(ctx context.Context, id ID, as string, fn func(*
 			return fmt.Errorf("point %s : %w", id, ErrClosed)
 		}
 		now := s.nowUTC()
-		fn(&p, now)
+		if err := fn(tx, &p, now); err != nil {
+			return err
+		}
 		p.UpdatedAt = now
 		return tx.PutPoint(p)
 	})
 }
 
 func (s *Service) ClosePoint(ctx context.Context, id ID, as, outcome string) error {
-	return s.editOpenPoint(ctx, id, as, func(p *Point, now time.Time) {
+	return s.editOpenPoint(ctx, id, as, func(_ Tx, p *Point, now time.Time) error {
 		p.Open, p.ClosedAt, p.Outcome = false, now, outcome
+		return nil
 	})
 }
 
 func (s *Service) EditPoint(ctx context.Context, id ID, as string, e PointEdit) error {
-	if err := checkOptionalTitle(e.Title); err != nil {
+	if err := validate(checkOptionalTitle(e.Title), checkOptionalID(ptrOr(e.Item))); err != nil {
 		return err
 	}
-	return s.editOpenPoint(ctx, id, as, func(p *Point, _ time.Time) {
+	return s.editOpenPoint(ctx, id, as, func(tx Tx, p *Point, _ time.Time) error {
+		if e.Item != nil && *e.Item != "" {
+			if _, err := mustGet(tx.Item, "carte", *e.Item); err != nil {
+				return err
+			}
+		}
 		set(&p.Title, e.Title)
 		set(&p.Context, e.Context)
 		set(&p.Where, e.Where)
+		set(&p.Item, e.Item)
+		return nil
 	})
 }
 
@@ -538,7 +555,7 @@ func (s *Service) validateSnapshot(snap Snapshot) error {
 	}
 	for _, p := range snap.Points {
 		entry("point", p.ID, validate(checkID(string(p.ID)), checkKind(p.Kind), checkTitle(p.Title),
-			checkOptionalPriority(p.Priority), checkShortID(p.SessionID)))
+			checkOptionalPriority(p.Priority), checkShortID(p.SessionID), checkOptionalID(p.Item), checkReplies(p.Replies)))
 	}
 	for _, l := range snap.Sessions {
 		var state error

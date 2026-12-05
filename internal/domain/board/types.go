@@ -67,6 +67,9 @@ type PointKind string
 
 var pointKinds = []string{"question", "decision", "approval", "pr", "trial"}
 
+// KindApproval : un accord à donner dans la session qui le demande, jamais depuis la page.
+const KindApproval PointKind = "approval"
+
 func ParsePointKind(s string) (PointKind, error) {
 	v, err := parseClosed("kind", s, pointKinds)
 	return PointKind(v), err
@@ -166,6 +169,19 @@ type Point struct {
 	ClosedAt        time.Time
 	Outcome         string
 	UpdatedAt       time.Time
+	// Item : la carte du backlog que le point concerne ; vide, il ne s'affiche que dans « T'attend ».
+	Item ID
+	// Replies : les réponses de Gabriel depuis la page, dans l'ordre. Les transmises forment un
+	// préfixe : MarkForwarded les marque par position.
+	Replies []Reply
+}
+
+// Reply est une réponse de Gabriel à un point, écrite depuis la page ; ForwardedAt dit quand le
+// chef l'a transmise à la session (nul : pas encore).
+type Reply struct {
+	At          time.Time
+	Text        string
+	ForwardedAt time.Time
 }
 
 type SessionLine struct {

@@ -17,6 +17,8 @@ type Store interface {
 type Tx interface {
 	Point(ID) (Point, bool, error)
 	PutPoint(Point) error
+	// PointsOf rend les points, ouverts ou fermés, rattachés à la carte.
+	PointsOf(item ID) ([]Point, error)
 
 	Session(ID) (SessionLine, bool, error)
 	PutSession(SessionLine) error

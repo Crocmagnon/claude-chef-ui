@@ -545,7 +545,23 @@ func (s *Service) RemoveItem(ctx context.Context, id ID, as string) error {
 	if as != Chef {
 		return fmt.Errorf("carte %s : retrait réservé au chef, pas à %s : %w", id, as, ErrForbidden)
 	}
-	return s.remove(ctx, "carte", id, Tx.DeleteItem)
+	return s.store.Update(ctx, func(tx Tx) error {
+		points, err := tx.PointsOf(id)
+		if err != nil {
+			return err
+		}
+		for _, p := range points {
+			if p.Open {
+				return fmt.Errorf("carte %s : le point ouvert %s la porte, ferme-le d'abord (chef-board point close %s ou point edit %s --item \"\") : %w",
+					id, p.ID, p.ID, p.ID, ErrTransition)
+			}
+		}
+		found, err := tx.DeleteItem(id)
+		if err == nil && !found {
+			err = fmt.Errorf("carte %s : %w", id, ErrNotFound)
+		}
+		return err
+	})
 }
 
 // importItems verse les cartes de l'import dans tx : projet existant, identifiant libre, assigné
