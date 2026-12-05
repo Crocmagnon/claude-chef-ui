@@ -2342,9 +2342,23 @@ function renderBacklog() {
   const form = projectForm();
   // Un projet sans carte montre le kanban vide : « Nouvelle idée » y crée la première.
   const empty = !all.length && !board.projects.length;
+  // Reconstruites, les listes repartiraient en haut : chaque colonne reprend son défilement, la vue
+  // et la page le leur (un tableau ou une session reçus par SSE redessinent pendant la lecture).
+  const lists = (root) => new Map(byClass(root, "kcol").map((c) => [c.className, byClass(c, "klist")[0]]));
+  const tops = [...lists($("backlog-body"))].map(([k, ul]) => [k, ul ? ul.scrollTop : 0]);
+  const view = $("backlog"), viewTop = view.scrollTop, pageTop = window.scrollY;
   $("backlog-body").replaceChildren(...(form ? [form] : []), empty ? el("p", "placeholder", "Aucune carte pour l'instant.") : body);
+  const now = lists(body);
+  for (const [k, top] of tops) if (top && now.get(k)) now.get(k).scrollTop = top;
+  if (view.scrollTop !== viewTop) view.scrollTop = viewTop;
+  if (window.scrollY !== pageTop && window.scrollTo) window.scrollTo(window.scrollX, pageTop);
   if (field) refocus($("backlog-body"), field, caret);
 }
+
+// byClass rend les descendants de root qui portent la classe cls, dans l'ordre du document.
+const byClass = (root, cls) => [...(root.children || [])].flatMap((n) => [
+  ...((n.className || "").split(" ").includes(cls) ? [n] : []), ...byClass(n, cls),
+]);
 
 // refocus rend le focus, et le curseur, au champ du kanban reconstruit qui remplace celui où
 // Gabriel écrivait : la liste des sessions ou un geste reconstruisent le kanban sous ses doigts.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Kanban : une mise à jour reçue en direct (carte, session) ne ramène plus les colonnes en haut ;
+  chaque colonne, la vue et la page gardent leur défilement.
 - Kanban sur téléphone (moins de 900 px) : les colonnes empilées suivent l'ordre du flux, À valider,
   Prêt, En cours, À tester, au lieu de mettre À tester en 2e. Les dispositions à 2 et 4 colonnes
   ne changent pas.
