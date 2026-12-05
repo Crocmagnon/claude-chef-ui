@@ -2515,6 +2515,25 @@ test("backlog : le champ en cours de saisie garde le focus et le curseur quand l
   assert.equal(p.doc.activeElement, title());
 });
 
+test("backlog : une double Entrée n'envoie qu'une fois, sur la note comme sur la nouvelle idée", async () => {
+  const p = backlogPage([item("t", "trial", { assignee: "w" })]);
+  await click(p, button(cardOf(p, "t"), "Renvoyer"));
+  const note = () => descendants(cardOf(p, "t"), "k-note-input")[0];
+  note().value = "presque";
+  note().listeners.input();
+  note().listeners.keydown({ key: "Enter" });
+  // Le champ reconstruit garde la note jusqu'à la réponse : une seconde Entrée part de lui.
+  note().listeners.keydown({ key: "Enter" });
+  const title = () => descendants(descendants(p.byId["backlog-body"], "k-idea")[0], "k-idea-title")[0];
+  title().value = "Glisser";
+  title().listeners.input();
+  title().listeners.keydown({ key: "Enter" });
+  title().listeners.keydown({ key: "Enter" });
+  await p.tick();
+  await p.tick();
+  assert.deepEqual(plain(p.posts.map((x) => x.url)), ["/api/board/items/t/move", "/api/board/items"]);
+});
+
 test("backlog : Nouvelle idée crée une carte à valider dans le projet choisi", async () => {
   const p = backlogPage([item("v", "validate")]);
   const idea = () => descendants(p.byId["backlog-body"], "k-idea")[0];

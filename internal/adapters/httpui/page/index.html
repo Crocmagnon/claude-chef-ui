@@ -1822,6 +1822,8 @@ async function postJSON(url, body) {
 // gesture envoie un geste au nom de id (une carte, ou l'idée) ; refusé, son message reste affiché
 // jusqu'au geste suivant. La carte reste où le serveur la dit : le flux du tableau la déplace.
 async function gesture(id, url, body, onOk) {
+  // Un champ garde le focus et son texte jusqu'à la réponse : une seconde Entrée n'envoie rien.
+  if (gestures.pending.has(id)) return;
   gestures.pending.add(id);
   gestures.errors.delete(id);
   renderBacklog();
