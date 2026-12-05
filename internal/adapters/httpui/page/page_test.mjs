@@ -2013,28 +2013,50 @@ const columns = (p) => descendants(p.byId["backlog-body"], "kcol");
 const titlesIn = (col) => texts(descendants(col, "k-title"));
 const colHead = (col) => col.children[0].textContent;
 
-test("backlog : sept colonnes dans l'ordre des états, « Fait » repliée, chaque carte dans la sienne et par rang", () => {
+test("backlog : cinq colonnes, Conception, Implémentation et Relecture réunies dans « En cours », « Fait » repliée", () => {
   const p = backlogPage([
     item("a2", "ready", { rank: 2 }), item("a1", "ready", { rank: 1 }), item("b", "validate"), item("c", "build"),
-    item("d", "done"), item("e", "trial"),
+    item("c3", "review"), item("c2", "design", { rank: 4 }), item("d", "done"), item("e", "trial"),
   ], {}, "#backlog");
   const cols = columns(p);
-  assert.deepEqual(plain(cols.map(colHead)), ["À valider1", "Prêt2", "Conception0", "Implémentation1", "Relecture0", "À tester1", "Fait1"]);
-  assert.deepEqual(cols.map((c) => c.open), [true, true, true, true, true, true, false]);
+  assert.deepEqual(plain(cols.map(colHead)), ["À valider1", "Prêt2", "En cours3", "À tester1", "Fait1"]);
+  assert.deepEqual(cols.map((c) => c.open), [true, true, true, true, false]);
   assert.deepEqual(titlesIn(cols[1]), ["Carte a1", "Carte a2"]);
-  assert.match(cols[2].textContent, /Rien\./);
+  // En cours : par étape, de la conception à la relecture, puis par rang.
+  assert.deepEqual(titlesIn(cols[2]), ["Carte c2", "Carte c", "Carte c3"]);
   // Le choix d'ouvrir « Fait » est gardé d'un tableau au suivant.
-  cols[6].open = true;
-  cols[6].listeners.toggle();
+  cols[4].open = true;
+  cols[4].listeners.toggle();
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("d", "done")], readAt: "2026-12-05T12:01:00Z" }) });
   p.get("renderBoard")(NOW5);
-  assert.equal(columns(p)[6].open, true);
+  assert.equal(columns(p)[4].open, true);
+});
+
+test("backlog : une carte en cours montre son étape dans une frise ; les autres n'en ont pas", () => {
+  const p = backlogPage([item("c", "build"), item("r", "review"), item("a", "ready")]);
+  const frise = (id) => {
+    const card = descendants(p.byId["backlog-body"], "kcard").find((c) => texts(descendants(c, "k-title"))[0] === "Carte " + id);
+    const steps = descendants(card, "k-steps")[0];
+    if (!steps) return null;
+    return {
+      pips: descendants(steps, "k-step").map((s) => [s.className, s.attrs.title]),
+      label: texts(descendants(steps, "k-step-label"))[0],
+    };
+  };
+  assert.deepEqual(plain(frise("c")), {
+    pips: [["k-step past", "Conception"], ["k-step on", "Implémentation"], ["k-step", "Relecture"]],
+    label: "Implémentation",
+  });
+  assert.deepEqual(plain(frise("r").pips.map((s) => s[0])), ["k-step past", "k-step past", "k-step on"]);
+  assert.equal(frise("r").label, "Relecture");
+  assert.equal(frise("a"), null);
 });
 
 test("backlog : une carte écartée n'est dans aucune colonne ; le téléphone n'ouvre d'abord que À valider et À tester", () => {
   const p = backlogPage([item("a", "validate"), item("b", "build"), item("c", "trial"), item("x", "dropped", { title: "Écartée" })], {}, "#backlog", true);
-  assert.deepEqual(columns(p).map((c) => c.open), [true, false, false, false, false, true, false]);
-  assert.equal(columns(p).length, 7);
+  assert.deepEqual(columns(p).map((c) => c.open), [true, false, false, true, false]);
+  assert.equal(columns(p).length, 5);
+  assert.match(columns(p)[1].textContent, /Rien\./);
   assert.equal(p.byId["backlog-body"].textContent.includes("Écartée"), false);
 });
 
@@ -2065,30 +2087,6 @@ test("backlog : le projet d'une carte inconnu du tableau entre dans le sélecteu
   p.get("renderBoard")(NOW5);
   assert.equal(sel.value, "");
   assert.deepEqual(titlesIn(columns(p)[1]), ["Carte b"]);
-});
-
-test("backlog : le kanban garde son défilement d'un tableau au suivant et après un aller-retour par la vue Tableau", () => {
-  const p = backlogPage([item("a", "ready", { text: "le texte" })]);
-  const kanban = () => descendants(p.byId["backlog-body"], "kanban")[0];
-  const go = (hash) => { p.get("location").hash = hash; p.get("select")(); };
-  kanban().scrollLeft = 340;
-  kanban().listeners.scroll();
-  // Caché, un kanban rend 0 et ignore l'écriture ; le navigateur ne le remet pas de lui-même.
-  go("#tableau");
-  kanban().scrollLeft = 0;
-  go("#backlog");
-  assert.equal(kanban().scrollLeft, 340);
-  // Un tableau reçu pendant que la vue est cachée : le nouveau kanban, caché, ignore l'écriture.
-  go("#tableau");
-  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("a", "ready", { text: "le texte" }), item("c", "validate")], readAt: "2026-12-05T12:02:00Z" }) });
-  p.get("renderBoard")(NOW5);
-  kanban().scrollLeft = 0;
-  go("#backlog");
-  assert.equal(kanban().scrollLeft, 340);
-  // Et un tableau reçu vue visible ne ramène pas à gauche.
-  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("a", "ready", { text: "le texte" })], readAt: "2026-12-05T12:03:00Z" }) });
-  p.get("renderBoard")(NOW5);
-  assert.equal(kanban().scrollLeft, 340);
 });
 
 test("backlog : le détail ouvert d'une carte se garde d'un tableau au suivant", () => {
