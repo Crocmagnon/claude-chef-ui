@@ -30,7 +30,9 @@ reste en secours.
 - Entrée : politique Authelia `group:admins`, puis liste d'utilisateurs côté serveur (`gaugendre`).
 - La coquille de la page (HTML, polices, icône) devient publique quand OIDC est configuré ; les
   données restent derrière la session ou la basic auth.
-- Sans configuration OIDC, le serveur se comporte exactement comme dans #86 (basic auth seule).
+- Sans configuration OIDC, le serveur se comporte comme dans #86 (basic auth seule), à un écart
+  près : la chaîne réordonnée refuse une `Origin` étrangère non authentifiée en 403 au lieu de 401
+  (§ « Requêtes »).
 
 ## Ce qu'OIDC apporte par rapport à la basic auth seule
 
@@ -76,14 +78,16 @@ page (sans clé, ou 401) ── location = /auth/login?next=<chemin + fragment> 
 - **`iss` du retour** (RFC 9207) : obligatoire et comparé à l'issuer quand la découverte annonce
   `authorization_response_iss_parameter_supported` (c'est le cas d'Authelia).
 - **Échange de jeton** : client public, donc `client_id` dans le corps de la requête (RFC 6749
-  § 4.1.3), sans authentification.
+  § 4.1.3), sans authentification. Le `code_verifier` : 32 octets aléatoires en base64url, soit
+  43 caractères (le minimum de RFC 7636) ; `state` et `nonce` : 32 octets aléatoires chacun.
 - **Scopes** : `openid profile` (comme reader-hub). Le serveur ne lit pas les groupes : le filtre
   par groupe est la politique Authelia.
 - **Contrôle du jeton** : l'`id_token` est reçu directement du point de jeton, en TLS vérifié
   (certificats système) ; OpenID Connect Core § 3.1.3.7, point 6, autorise alors à se fier à TLS au
   lieu de la signature. On vérifie `iss`, `aud` (chaîne ou tableau, qui contient le `client_id`),
   `azp` (égal au `client_id` si `aud` a plusieurs valeurs), `exp` (tolérance d'horloge d'une
-  minute), `nonce` ; pas de JWKS ni de bibliothèque JOSE. Les claims d'identité viennent de
+  minute), `nonce` ; un `id_token` où `iss`, `aud`, `exp` ou `nonce` manque est refusé. Pas de
+  JWKS ni de bibliothèque JOSE. Les claims d'identité viennent de
   `userinfo` (Authelia 4.39 ne les met plus dans l'`id_token` par défaut), dont le `sub` doit égaler
   celui de l'`id_token`.
 - **Pas de jeton de rafraîchissement** : le serveur ne garde ni `access_token` ni `refresh_token`
@@ -280,7 +284,9 @@ Côté page :
   en exception de certificat, par exemple) ferait boucler Authelia. La coquille étant publique, la
   page se charge à chaque tour et le marqueur s'applique.
 
-Sans OIDC configuré, tout reste derrière la basic auth comme dans #86, coquille comprise.
+Sans OIDC configuré, tout reste derrière la basic auth comme dans #86, coquille comprise, à un
+écart près : `guard` passant avant l'authentification, une requête d'une `Origin` étrangère sans
+mot de passe reçoit 403 au lieu de 401 (le test « sans issuer » de #86 en tient compte).
 
 Le cookie part avec `fetch` et `EventSource` de même origine. Il est vérifié, avec la clé, à
 l'ouverture d'un flux ; un flux ouvert ne se coupe pas quand la session expire. Le retour d'Authelia
@@ -323,7 +329,9 @@ sont dans des requêtes d'URL) :
   `key_missing`, `key_mismatch`, `user_not_allowed`), avec l'adresse et l'âge de la session quand
   il est lisible : une ligne quand la raison change pour une même adresse, les répétitions en
   Debug (les relances de la page et les cookies bidon sur le port du bureau noieraient le journal).
-- Le journal d'accès de #86 gagne `user` et `auth` (`session`, `basic` ou vide).
+- Le journal d'accès de #86 gagne `user` et `auth` (`session`, `basic` ou vide) : `AccessLog`,
+  en tête de chaîne, pose dans le contexte de la requête un pointeur vers une petite structure
+  que l'authentification remplit, et l'écrit à la fin de la requête.
 
 Ces lignes répondent à « pourquoi me redemande-t-il de me connecter ? » sans relancer en debug :
 la dernière réémission donne l'âge de la session, le refus donne la raison.
@@ -371,7 +379,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        et des guillemets sans effet dans la page de retour ;
      - clé de signature créée en 0600, réutilisée, refusée si trop ouverte ; mode session inactif :
        comportement de #86 ;
-     - aucune clé ni secret dans les journaux ;
+     - aucune clé ni secret dans les journaux ; `user` et `auth` présents dans la ligne d'accès ;
+       `Origin` étrangère sans mot de passe en 403 (et non plus 401) hors mode session ;
      - test node de la page : sans `X-Chef-Login`, aucune redirection ; redirection sur 401 avec
        `X-Chef-Login`, `next` avec fragment ; clé relue à chaque requête et effacée seulement si
        c'est celle envoyée ; marqueur anti-boucle (une seule boucle, puis l'erreur).
@@ -389,7 +398,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        `redirect_uri` qu'à l'autorisation ; réponse non 200 du point de jeton, échec de
        `userinfo` ;
      - `state`, `nonce`, `aud` (chaîne et tableau), `azp`, `iss` (jeton, retour, retour absent
-       quand annoncé), `exp`, `sub` faux refusés ; `issuer` de découverte différent refusé ;
+       quand annoncé), `exp`, `sub` faux refusés ; `id_token` sans `iss`, `aud`, `exp` ou
+       `nonce` refusé ; `issuer` de découverte différent refusé ;
        utilisateur non autorisé refusé, et retiré de `-oidc-users` après la connexion ;
      - cookie de connexion absent, expiré, et effacé après le retour ; attributs exacts ;
        cookie de connexion présenté comme cookie de session refusé, et l'inverse ;
