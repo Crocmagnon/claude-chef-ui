@@ -104,9 +104,10 @@ Le flux suit `internal/adapters/web/oidc.go` de reader-hub, adapté au client pu
 - **`response_mode=query`** (le défaut du flux *code*, qu'`AuthCodeURL` ne change pas) :
   `form_post` serait un POST intersite, qui ne porte pas le cookie de connexion (`SameSite=Lax`)
   et dont l'`Origin` étrangère serait refusée par `guard`.
-- **`iss` du retour** (RFC 9207) : ni go-oidc ni `x/oauth2` ne le traitent ; à nous. Obligatoire
-  et comparé à l'issuer quand la découverte annonce `authorization_response_iss_parameter_supported`
-  (c'est le cas d'Authelia), lu par `Provider.Claims`.
+- **`iss` du retour** (RFC 9207) : ni go-oidc ni `x/oauth2` ne le traitent ; à nous. Comparé à
+  l'issuer dès qu'il est présent ; obligatoire quand la découverte annonce
+  `authorization_response_iss_parameter_supported` (lu par `Provider.Claims` ; Authelia l'annonce,
+  vérifié le 05/12 sur sa découverte).
 - **Autorisation et échange de jeton** : `state`, `nonce` et `code_verifier` tirés par
   `oauth2.GenerateVerifier` (32 octets aléatoires en base64url, soit 43 caractères, le minimum de
   RFC 7636) ; `AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier))`, puis
@@ -119,7 +120,8 @@ Le flux suit `internal/adapters/web/oidc.go` de reader-hub, adapté au client pu
 - **Contrôle du jeton** : `Provider.Verifier(&oidc.Config{ClientID, SupportedSigningAlgs: RS256,
   ES256})` (comme reader-hub) vérifie la signature, `iss`, `aud` (chaîne ou tableau, qui contient
   le `client_id`) et `exp` (sans tolérance d'horloge : l'`id_token` est vérifié dès sa
-  réception). Le `nonce` est comparé par nous, en temps constant : go-oidc ne le vérifie pas.
+  réception) ; il refuse aussi un `nbf` de plus de 5 minutes dans le futur. Le JWKS d'Authelia
+  n'a qu'une clé RSA `RS256` (vérifié le 05/12). Le `nonce` est comparé par nous, en temps constant : go-oidc ne le vérifie pas.
   Un `id_token` où `iss`, `aud`, `exp` ou `nonce` manque est donc refusé. `azp` n'est pas
   vérifié (go-oidc ne le fait pas, reader-hub non plus) : Authelia émet un seul `aud`, le
   `client_id`. Les claims d'identité viennent de `userinfo` (`Provider.UserInfo` ; Authelia 4.39
@@ -537,7 +539,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        `redirect_uri` qu'à l'autorisation ; réponse non 200 du point de jeton, échec de
        `userinfo` ;
      - `id_token` signé par une autre clé, ou d'un `kid` inconnu, refusé ; `state`, `nonce`,
-       `aud` (chaîne et tableau), `iss` (jeton, retour, retour absent quand annoncé), `exp`,
+       `aud` (chaîne et tableau), `iss` (jeton, retour faux annoncé ou non, retour absent quand
+       annoncé), `exp`,
        `sub` faux refusés ; `id_token` sans `iss`, `aud`, `exp` ou `nonce` refusé ; `issuer` de
        découverte différent refusé ;
        utilisateur non autorisé refusé, et retiré de `-oidc-users` après la connexion ;
