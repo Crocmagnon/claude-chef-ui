@@ -52,10 +52,10 @@ dans la tâche indiquée.
 2. Base sans ligne `chef` : `MoveItem` ne refuse rien, `SetChef --pause` crée la ligne (tâche 1,
    `TestMoveItemNoChefRowNotPaused`, `TestSetPauseOnEmptyBase`).
 3. Reposer le même niveau ne déplace pas « depuis » (tâche 1, `TestSetPauseSameLevelKeepsPauseAt`).
-4. Pause posée un autre jour : la date précède l'heure dans le bandeau (tâche 2,
-   `bandeau : pause d'un autre jour`).
-5. Liste `claude agents` pas encore chargée : le bandeau ne dit pas « toutes en pause » (tâche 2,
-   `bandeau : liste non chargée`).
+4. Pause posée la veille ou avant : « hier 23:10 », « ven. 04/12 23:10 » dans le bandeau
+   (tâche 2, `bandeau : pause d'un autre jour`).
+5. Liste `claude agents` pas encore chargée : le bandeau ne dit pas « plus aucune session ne
+   travaille » (tâche 2, `bandeau : liste non chargée`).
 
 ---
 
@@ -98,6 +98,8 @@ Dans `service_test.go` :
 - `TestSetPauseRejectsUnknown` : `Pause: &"stop"` → erreur, ligne inchangée.
 - `TestSetPauseOnEmptyBase` : base neuve, `SetPause(start)` → `Chef.Pause == "start"`.
 - Dans `TestImportValidatesEntries`, ajouter `"pause": {Chef: board.ChefMeta{Pause: "stop"}}`.
+- `TestImportWithoutPause` : un import dont le `Chef` n'a ni `Pause` ni `PauseAt` passe, état
+  normal.
 
 Dans `items_test.go` :
 - `TestMoveItemRefusedDuringPause` : pour `start` et `full`, une carte `ready` sans attente,
@@ -130,13 +132,20 @@ Attendu : PASS.
 - [ ] **Étape 5 : base, test qui échoue puis migration**
 
 `TestMigrationAddsPauseKeepsChef` (`store_test.go`, sur le modèle des tests de migration
-existants) : une base en version 9 avec une ligne `chef` (mot, rappels, id) migre en 10 ; la
-ligne garde ses champs, `Pause == ""`, `PauseAt.IsZero()` ; un aller-retour `PutChef` /
-`Chef()` conserve `Pause` et `PauseAt`.
+existants) : une base en version 9 (`writeOldBase`) dont la ligne `chef` (mot, rappels, id) est
+écrite en SQL brut migre en 10 ; la ligne garde ses champs, `Pause == ""`, `PauseAt.IsZero()` ;
+un aller-retour `PutChef` / `Chef()` conserve `Pause` et `PauseAt`.
 Migration 10 : `ALTER TABLE chef ADD COLUMN pause TEXT NOT NULL DEFAULT '';` et `ALTER TABLE
 chef ADD COLUMN pause_at TEXT NOT NULL DEFAULT '';` ; `chefT.cols` gagne `pause`, `pause_at`
 avant `updated_at`, `values` et `scan` suivent (`ts`, `textTime` pour `pause_at`).
-Run : `go test ./internal/adapters/sqlitestore/` → PASS.
+
+Étendre `chefT` casse les tests qui écrivent une base d'avant par `tx.PutChef` : `putV1`
+(`store_test.go:243`) l'appelle sur une base sans colonnes `pause`, et `writeOldBase` ne joue que
+`migrations[:version]` (`TestMigrateV1KeepsRows`, `V2ToV3`, `V3ToV4`, `V4ToV5`, et
+`items_test.go:167`, `:187`). Ajouter `putV1Chef(tx board.Tx, c board.ChefMeta) error` en SQL
+brut avec les colonnes des versions 1 à 9, sur le modèle de `putV1Session` (l.229), et l'appeler
+dans `putV1` à la place de `tx.PutChef`. Ajouter `u(&s.Chef.PauseAt)` dans `toUTC` (l.283-322).
+Run : `go test ./internal/adapters/sqlitestore/` → PASS, anciens tests de migration compris.
 
 - [ ] **Étape 6 : CLI, tests qui échouent**
 
@@ -185,10 +194,13 @@ Branche `mode-pause-page`, après la fusion de la tâche 1.
   (tâche 1).
 - Produit : `ItemWriter` gagne `SetPause(ctx context.Context, p board.PauseLevel) error` ;
   route `POST /api/board/pause`, corps `{"pause": "" | "start" | "full"}`, même protection et
-  même `s.write` que les cartes ; erreur du domaine → 400 avec son texte, comme `itemMove`.
+  même `s.write` que les cartes ; `s.write` prend un `*board.ID` qu'il journalise : lui passer
+  `id := board.ID("pause")`. Erreur du domaine → 400 avec son texte, comme `itemMove`. Le seul
+  faux `ItemWriter` des tests est `fakeItems` (`internal/adapters/httpui/items_test.go`) : il
+  gagne `SetPause` (aucun dans `cmd/claude-chef-ui`, qui câble le vrai `*board.Service`).
 - Produit (JS) : `function pauseBanner(chef, team, viewKnown, now) → string` (texte du bandeau,
   `""` en normal) ; `team` : les cartes de session de `joinSessions` dont la ligne a le rôle
-  `worker` ou `reviewer` et dont la session vit.
+  `worker` ou `reviewer` et un `sessionId`, et dont la session vit.
 
 - [ ] **Étape 1 : tests qui échouent**
 
@@ -198,17 +210,19 @@ sans `Items`, sur le modèle de `TestItemWritesAsGabriel` et `TestItemWriteDomai
 
 JS, `page_test.mjs`, `pauseBanner` (heure figée avec `frozenAt`) :
 - normal → `""` ;
-- `start` posée le jour même à 22:10Z → « Pause démarrage depuis 23 h 10 : le chef ne démarre
-  aucune carte. » (heure au format de `parisTime`) ;
-- `bandeau : pause d'un autre jour` : posée la veille ou avant → « depuis le 04/12 à 23 h 10 »
-  (format de date de la page) ;
+- `start` posée le jour même à 22:10Z (hiver) → « Pause démarrage depuis 23:10 : le chef ne
+  démarre aucune carte. » (« depuis » formaté par `wordWhen`) ;
+- `bandeau : pause d'un autre jour` : posée la veille → « depuis hier 23:10 » ; avant → « depuis
+  ven. 04/12 23:10 » (vendredi 4 décembre 2026) ;
 - `full`, `bandeau : liste non chargée` (`viewKnown` faux) → se termine par « état des sessions
   en cours de chargement. » ;
-- `full`, 2 sessions `busy`, 1 au repos sans label `en pause`, 1 au repos avec → « … — 2
-  travaillent encore, 1 sans accusé de pause. » ;
-- `full`, aucune `busy`, toutes avec `en pause` → « … — toutes les sessions sont en pause. » ;
-- une session sans ligne, ou au rôle autre que `worker`/`reviewer`, ou arrêtée, n'est pas
-  comptée ;
+- `full`, 2 sessions `busy`, 1 bloquée sur une permission sans label `en pause`, 1 bloquée avec,
+  2 au repos sans label → « … — 2 travaillent encore, 1 bloquée sur une permission. » ;
+- `full`, 1 `busy` seule → « … — 1 travaille encore. » ;
+- `full`, aucune `busy` ni bloquée sans label, des sessions au repos sans label → « … — plus
+  aucune session ne travaille. » ;
+- une session sans ligne, une ligne sans `sessionId`, un rôle autre que `worker`/`reviewer`, ou
+  une session arrêtée, n'est pas comptée ;
 - rendu : en pause, le bandeau apparaît dans `#board` et `#backlog`, le titre de « Prêt » porte
   « en pause », `#nav-board` et `#nav-backlog` portent l'icône pause ; rien de tout cela en
   normal ;
@@ -229,8 +243,8 @@ déjà) ; gestionnaire `pauseSet` qui décode `{"pause": string}` et appelle
 Sélecteur à trois boutons (« Normal », « Pause démarrage », « Pause complète ») dans les deux
 `.hero-top`, sans confirmation, posté par `postJSON` ; bandeau sous `.hero-top` des deux vues,
 une couleur par niveau, tokens définis pour les deux thèmes ; `busy` se lit `s.status ===
-"busy"` (pas `stateOf`) ; « sans accusé » : session vivante, pas `busy`, ligne sans label
-`en pause`. Icône pause (nouveau `<symbol>`) sur les deux liens de navigation, visible aussi en
+"busy"` (pas `stateOf`) ; « bloquée sur une permission » : `s.waitingFor === "permission
+prompt"` et ligne sans label `en pause` ; une session au repos n'est jamais comptée. Icône pause (nouveau `<symbol>`) sur les deux liens de navigation, visible aussi en
 rail. À 390 px, le sélecteur passe sous le titre sans défilement horizontal.
 
 - [ ] **Étape 4 : vérifier**
@@ -264,13 +278,16 @@ Gabriel fusionne les PR dotfiles ; personne ne lance `chezmoi apply` avant.
 
 Reprendre, en anglais comme le reste du fichier, chaque puce de la section « Le chef » de la
 conception : lire la pause à chaque tour ; la poser ou la lever seulement à la demande de
-Gabriel ; course entre choix et pause (relire avant de lancer, arrêter la session et `session rm`
-si le `item move` est refusé) ; le `Monitor` (boucle `until` sur `chef-board get chef --json`,
+Gabriel ; course entre choix et pause (relire avant de lancer ; si le `item move` est refusé,
+`claude stop <id>`, `claude rm <id>`, puis `chef-board session rm <nom>`) ; le `Monitor` (boucle `until` sur `chef-board get chef --json`,
 30 s, sortie seulement sur une valeur lue différente de celle du départ, échecs ignorés,
 réarmé à chaque réveil et passation) et son exception à « Never wait unbounded or poll in a
-loop » ; rattraper l'état à chaque tour ; messages de pause et de reprise, texte exact de la
-conception ; pendant la pause complète ; ce qui est retenu, écrit dans `## Passation` de
-`BOARD.md` ; la reprise ; les reprises permises en pause démarrage. Ajouter `[--pause
+loop » ; rattraper l'état à chaque tour ; messages de pause et de reprise, distincts pour worker
+et relecteur, texte exact de la conception ; pendant la pause complète ; ce qui est retenu,
+écrit dans `## Passation` de `BOARD.md`, avec l'exception à la règle qui retire `## Passation`
+une fois lue (`chef.md`, « drops `## Passation` once acted on ») : la liste des sessions
+messagées et des rapports retenus reste jusqu'à la reprise ; la reprise ; les reprises permises
+en pause démarrage. Ajouter `[--pause
 start|full] [--resume]` à la ligne `chef set`.
 
 - [ ] **Étape 2 : `worker.md` et `reviewer.md`**
