@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Avant le premier chargement de la liste des sessions, l'en-tête du tableau n'affiche plus de
-  compte de sessions (il comptait toutes les lignes du tableau) : seulement les faits du jour.
+- Avant le premier chargement de la liste des sessions, l'en-tête du tableau n'affiche plus les
+  comptes de sessions, « travaillent » et « attendent » (il comptait toutes les lignes du
+  tableau) : seulement les faits du jour.
 
 ## v0.5.1 - 2026-12-05
 
