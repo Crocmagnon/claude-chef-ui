@@ -154,6 +154,21 @@ test("un truncated après reset ne ramène pas l'ancien offset", () => {
   assert.equal(p.get("lastId"), null);
 });
 
+test("l'événement model remplit l'en-tête sans entrer dans le transcript ni toucher lastId", () => {
+  const p = page([ok("[]")], "#" + ID);
+  const send = (id, ev) => p.tx.onmessage({ lastEventId: id, data: JSON.stringify(ev) });
+  send("10", { kind: "user", text: "a" });
+  const shown = p.byId.transcript.children.length;
+  send("10", { kind: "model", model: "claude-opus-5-5", effort: "xhigh" });
+  assert.equal(p.byId["title-model"].textContent, "opus-5-5 · xhigh");
+  send("10", { kind: "model", model: "claude-sonnet-5-5" });
+  assert.equal(p.byId["title-model"].textContent, "sonnet-5-5");
+  assert.equal(p.byId.transcript.children.length, shown);
+  assert.equal(p.get("lastId"), "10");
+  send("10", { kind: "reset" });
+  assert.equal(p.byId["title-model"].textContent, "");
+});
+
 const cases = {
   "paragraphes, <br> pour un saut simple": ["a\nb\n\nc", "<p>a<br>b</p><p>c</p>"],
   "une liste interrompt un paragraphe": ["Étapes :\n- a", "<p>Étapes :</p><ul><li>a</li></ul>"],
