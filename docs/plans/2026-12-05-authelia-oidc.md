@@ -290,7 +290,9 @@ Côté page :
 
 Sans OIDC configuré, tout reste derrière la basic auth comme dans #86, coquille comprise, à un
 écart près : `guard` passant avant l'authentification, une requête d'une `Origin` étrangère sans
-mot de passe reçoit 403 au lieu de 401 (le test « sans issuer » de #86 en tient compte).
+mot de passe reçoit 403 au lieu de 401. Aucun test de #86 ne couvre ce cas
+(`TestSecureTailscaleHostAndOrigin` envoie le mot de passe et attend déjà 403) : la phase A
+l'écrit.
 
 Le cookie part avec `fetch` et `EventSource` de même origine. Il est vérifié, avec la clé, à
 l'ouverture d'un flux ; un flux ouvert ne se coupe pas quand la session expire. Le retour d'Authelia
@@ -384,7 +386,8 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
      - clé de signature créée en 0600, réutilisée, refusée si trop ouverte ; mode session inactif :
        comportement de #86 ;
      - aucune clé ni secret dans les journaux ; `user` et `auth` présents dans la ligne d'accès ;
-       `Origin` étrangère sans mot de passe en 403 (et non plus 401) hors mode session ;
+       `Origin` étrangère sans mot de passe en 403 (et non plus 401) hors mode session (test
+       nouveau) ;
      - test node de la page : sans `X-Chef-Login`, aucune redirection ; redirection sur 401 avec
        `X-Chef-Login`, `next` avec fragment ; clé relue à chaque requête et effacée seulement si
        c'est celle envoyée ; marqueur anti-boucle (une seule boucle, puis l'erreur).
