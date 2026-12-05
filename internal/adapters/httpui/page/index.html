@@ -2335,7 +2335,8 @@ function foldStore(storageKey) {
     } catch {
       // Valeur illisible ou stockage refusé : tout dans l'état par défaut.
     }
-    state = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+    // Sans prototype : un projet nommé constructor ou __proto__ n'hérite de rien.
+    state = Object.assign(Object.create(null), stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {});
     return state;
   };
   const set = (key, value) => {

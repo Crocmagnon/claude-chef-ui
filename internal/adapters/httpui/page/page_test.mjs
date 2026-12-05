@@ -2929,6 +2929,18 @@ test("backlog : replier un projet masque ses cartes dans toutes les colonnes, le
   assert.deepEqual(titlesIn(columns(again)[1]), ["Carte a", "Carte b"]);
 });
 
+test("backlog : un projet nommé constructor ou __proto__ n'est pas replié d'office et se replie puis se déplie", () => {
+  const items = [item("a", "ready", { project: "constructor" }), item("b", "ready", { project: "__proto__", rank: 2 }), item("c", "ready", { project: "toString", rank: 3 })];
+  for (const storage of [{}, { kanban_projects_closed: "{}" }]) {
+    const p = backlogPage(items, {}, "#backlog", false, { storage });
+    assert.deepEqual(titlesIn(columns(p)[1]), ["Carte a", "Carte b", "Carte c"]);
+    pfold(columns(p)[1], 1).listeners.click();
+    assert.deepEqual(titlesIn(columns(p)[1]), ["Carte a", "Carte c"]);
+    pfold(columns(p)[1], 1).listeners.click();
+    assert.deepEqual(titlesIn(columns(p)[1]), ["Carte a", "Carte b", "Carte c"]);
+  }
+});
+
 test("backlog : un projet replié ne l'est plus quand on filtre dessus ; stockage refusé, le repli vaut pour la page", () => {
   const items = [item("a", "ready", { project: "web" }), item("b", "ready", { project: "kobo", rank: 2 })];
   for (const opts of [{ refuseWrites: true }, { storage: { kanban_projects_closed: "5" } }]) {
