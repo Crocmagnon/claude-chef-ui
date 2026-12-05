@@ -2450,12 +2450,16 @@ function waitingGroup(state, waiting, withProject) {
   return [sub, ...waiting.map((it) => itemCard(it, withProject ? projectOf(it) : ""))];
 }
 
+// « 6 », ou « 6 + 2 en attente » quand des cartes sont parties dans le groupe « En attente ».
+function countLabel(shown, waiting) {
+  return waiting ? shown + " + " + waiting + " en attente" : String(shown);
+}
+
 // L'en-tête d'un projet sous « Tous les projets » : un clic replie ses cartes dans toutes les
 // colonnes, les autres projets restent visibles. Son compte met à part les cartes parties dans le
 // groupe « En attente » du bas ; replié, il dit encore ce qu'il cache.
 function projectHead(state, id, title, shown, waiting, closed) {
-  const count = waiting ? shown + " + " + waiting + " en attente" : String(shown);
-  const btn = el("button", "k-pfold", title + " (" + count + ") " + (closed ? "▸" : "▾"));
+  const btn = el("button", "k-pfold", title + " (" + countLabel(shown, waiting) + ") " + (closed ? "▸" : "▾"));
   btn.setAttribute("type", "button");
   btn.setAttribute("aria-expanded", String(!closed));
   btn.dataset.field = "pfold:" + state + ":" + id;
@@ -2473,7 +2477,9 @@ function kanbanColumn(state, label, list, grouped) {
   col.open = kanbanOpen.has(state) ? kanbanOpen.get(state) : narrow() ? state === "validate" || state === "trial" : state !== "done";
   col.addEventListener("toggle", () => kanbanOpen.set(state, col.open));
   const head = el("summary", "", label);
-  head.append(el("span", "grp-count", String(list.length)));
+  // Comme l'en-tête d'un projet : les cartes à lancer, puis à part celles en attente.
+  const all = splitWaiting(state, list);
+  head.append(el("span", "grp-count", countLabel(all.shown.length, all.waiting.length)));
   col.append(head);
   if (state === "validate" && board.projects.length) col.append(ideaForm());
   const ul = el("ul", "klist");

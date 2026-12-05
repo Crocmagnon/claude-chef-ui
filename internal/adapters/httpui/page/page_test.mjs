@@ -2808,6 +2808,23 @@ test("backlog : dans À valider et Prêt, les datées d'abord par échéance, pu
   assert.deepEqual(titlesIn(doing), ["Carte b2", "Carte b1", "Carte rv"]);
 });
 
+test("backlog : la pastille d'une colonne compte les cartes à lancer et dit à part celles en attente", () => {
+  const p = backlogPage([
+    item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }),
+    item("w1", "ready", { rank: 3, waiting: "x" }), item("w2", "ready", { rank: 4, waiting: "y", due: "2099-12-01" }),
+    item("v1", "validate", { rank: 1 }),
+    // Échéance atteinte : la carte en attente passe en tête, elle compte avec les autres.
+    item("wr", "trial", { rank: 1, assignee: "w", waiting: "x", due: "2026-01-02" }),
+    item("f", "done", { waiting: "x" }),
+  ]);
+  const count = (col) => texts(descendants(col, "grp-count"))[0];
+  const [validate, ready, , trial, done] = columns(p);
+  assert.equal(count(ready), "2 + 2 en attente");
+  assert.equal(count(validate), "1");
+  assert.equal(count(trial), "1");
+  assert.equal(count(done), "1");
+});
+
 test("backlog : un clic déplie « En attente » ; le choix est gardé par colonne dans le navigateur", () => {
   const items = [
     item("r1", "ready", { rank: 1 }), item("w1", "ready", { rank: 2, waiting: "x" }), item("wd", "ready", { rank: 3, waiting: "y", due: "2099-12-01" }),
