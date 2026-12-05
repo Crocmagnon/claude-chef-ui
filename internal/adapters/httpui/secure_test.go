@@ -16,34 +16,42 @@ import (
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
 )
 
-func newTestAuth(t *testing.T) *Auth {
+func newTestGate(t *testing.T) *Gate {
 	t.Helper()
 	a, err := NewAuth(AuthConfig{User: "gabriel", Hash: testHash(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return a
+	g, err := NewGate(GateConfig{Basic: a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
 }
 
-// secureServer sert la pile complète (journal, authentification, page) en TLS.
-func secureServer(t *testing.T, h http.Handler, http2 bool) *httptest.Server {
+// secureServer sert la pile complète (journal, origine, authentification, page) en TLS ; build
+// reçoit l'authentification à poser entre l'origine et les routes.
+func secureServer(t *testing.T, build func(protect func(http.Handler) http.Handler) http.Handler, http2 bool) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewUnstartedServer(AccessLog(newTestAuth(t).Wrap(h)))
+	srv := httptest.NewUnstartedServer(AccessLog(build(newTestGate(t).Protect)))
 	srv.EnableHTTP2 = http2
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
 	return srv
 }
 
-func fullHandler(t *testing.T) http.Handler {
+func fullHandler(t *testing.T) func(func(http.Handler) http.Handler) http.Handler {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	return New(ctx, Deps{
-		Lister:      &fakeLister{},
-		Transcripts: &fakeTranscripts{events: []sessions.Event{}, block: true},
-		Backlog:     10,
-	})
+	return func(protect func(http.Handler) http.Handler) http.Handler {
+		return New(ctx, Deps{
+			Lister:      &fakeLister{},
+			Transcripts: &fakeTranscripts{events: []sessions.Event{}, block: true},
+			Backlog:     10,
+			Protect:     protect,
+		})
+	}
 }
 
 func secureGet(t *testing.T, srv *httptest.Server, path string, auth bool, mod func(*http.Request)) *http.Response {
@@ -134,7 +142,7 @@ func TestSecureHijackThroughAuthAndLog(t *testing.T) {
 		_, _ = rw.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\nbonjour")
 		_ = rw.Flush()
 	})
-	srv := secureServer(t, upgrade, false)
+	srv := secureServer(t, func(protect func(http.Handler) http.Handler) http.Handler { return guard(protect(upgrade)) }, false)
 	dial := func(authLine string) string {
 		conn, err := tls.Dial("tcp", srv.Listener.Addr().String(), &tls.Config{InsecureSkipVerify: true, NextProtos: []string{"http/1.1"}})
 		if err != nil {

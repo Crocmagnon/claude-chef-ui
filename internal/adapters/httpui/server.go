@@ -66,11 +66,14 @@ type Deps struct {
 	Subagents sessions.Subagents
 	// Board nil : pas de routes du tableau (404).
 	Board BoardSource
+	// Protect authentifie les requêtes, après le refus d'une origine étrangère et avant les routes.
+	// Nil : pas d'authentification (le serveur sur socket Unix, les tests).
+	Protect func(http.Handler) http.Handler
 	// Backlog : au plus autant d'événements déjà écrits envoyés à l'ouverture d'un transcript.
 	Backlog int
 }
 
-// New rend le gestionnaire HTTP : la page, la police, la liste des sessions, les quotas d'usage,
+// New rend le gestionnaire HTTP, origine vérifiée puis authentifié par Deps.Protect : la page, la police, la liste des sessions, les quotas d'usage,
 // le flux d'un transcript et le tableau du chef, suivi jusqu'à la fin de ctx.
 func New(ctx context.Context, d Deps) http.Handler {
 	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board}
@@ -88,7 +91,10 @@ func New(ctx context.Context, d Deps) http.Handler {
 		mux.HandleFunc("GET /api/board", s.boardSnapshot)
 		mux.HandleFunc("GET /api/board/stream", s.boardStream)
 	}
-	return guard(mux)
+	if d.Protect == nil {
+		return guard(mux)
+	}
+	return guard(d.Protect(mux))
 }
 
 // static sert un fichier embarqué, qui ne change qu'avec le binaire.

@@ -1,0 +1,725 @@
+package httpui
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+const day = 24 * time.Hour
+
+type gateOpts struct {
+	noSession   bool
+	hash        []byte
+	key         []byte
+	maxFailures int
+	users       []string
+	clock       *atomic.Pointer[time.Time]
+}
+
+type gateFixture struct {
+	gate  *Gate
+	auth  *Auth
+	chain http.Handler
+	clock *atomic.Pointer[time.Time]
+	calls atomic.Int32 // appels à bcrypt
+	key   []byte
+}
+
+func newGateFixture(t *testing.T, o gateOpts) *gateFixture {
+	t.Helper()
+	f := &gateFixture{clock: o.clock, key: o.key}
+	if f.clock == nil {
+		f.clock = &atomic.Pointer[time.Time]{}
+		start := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+		f.clock.Store(&start)
+	}
+	if o.hash == nil {
+		o.hash = testHash(t)
+	}
+	if f.key == nil {
+		f.key = []byte(strings.Repeat("k", 32))
+	}
+	if o.maxFailures == 0 {
+		o.maxFailures = 10
+	}
+	now := func() time.Time { return *f.clock.Load() }
+	var err error
+	f.auth, err = NewAuth(AuthConfig{User: "gabriel", Hash: o.hash, MaxFailures: o.maxFailures, Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Le vrai bcrypt est vérifié par auth_test.go : ici, un faux compte les appels.
+	f.auth.compare = func(_, p []byte) error {
+		f.calls.Add(1)
+		if string(p) != testPassword {
+			return bcrypt.ErrMismatchedHashAndPassword
+		}
+		return nil
+	}
+	cfg := GateConfig{Basic: f.auth, Now: now}
+	if !o.noSession {
+		cfg.SigningKey = f.key
+		cfg.OIDCUsers = o.users
+		cfg.LoginPath = "/auth/login"
+	}
+	f.gate, err = NewGate(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	final := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	f.chain = AccessLog(guard(f.gate.Protect(final)))
+	return f
+}
+
+func (f *gateFixture) advance(d time.Duration) {
+	n := f.clock.Load().Add(d)
+	f.clock.Store(&n)
+}
+
+func (f *gateFixture) now() time.Time { return *f.clock.Load() }
+
+// do envoie une requête depuis le bouclage vers localhost, comme un navigateur local ; mods
+// l'altère.
+func (f *gateFixture) do(target string, mods ...func(*http.Request)) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("GET", target, nil)
+	r.RemoteAddr, r.Host = "127.0.0.1:50000", "localhost:8743"
+	for _, m := range mods {
+		m(r)
+	}
+	w := httptest.NewRecorder()
+	f.chain.ServeHTTP(w, r)
+	return w
+}
+
+func withBasic(user, pass string) func(*http.Request) {
+	return func(r *http.Request) { r.SetBasicAuth(user, pass) }
+}
+
+func withCookie(c *http.Cookie) func(*http.Request) {
+	return func(r *http.Request) { r.AddCookie(c) }
+}
+
+func withKey(k string) func(*http.Request) {
+	return func(r *http.Request) { r.Header.Set("X-Chef-Key", k) }
+}
+
+func withHeader(k, v string) func(*http.Request) {
+	return func(r *http.Request) { r.Header.Set(k, v) }
+}
+
+func withAddr(a string) func(*http.Request) {
+	return func(r *http.Request) { r.RemoteAddr = a }
+}
+
+func withHost(h string) func(*http.Request) {
+	return func(r *http.Request) { r.Host = h }
+}
+
+var jsonScript = regexp.MustCompile(`(?s)<script type="application/json"[^>]*>(.*?)</script>`)
+
+type returned struct {
+	Key  string `json:"key"`
+	Next string `json:"next"`
+}
+
+// returnPage lit la clé et le next que la page de retour confie à son script.
+func returnPage(t *testing.T, body string) returned {
+	t.Helper()
+	m := jsonScript.FindStringSubmatch(body)
+	if m == nil {
+		t.Fatalf("pas de script JSON dans la page de retour :\n%s", body)
+	}
+	var d returned
+	if err := json.Unmarshal([]byte(m[1]), &d); err != nil {
+		t.Fatalf("JSON de la page de retour : %v\n%s", err, m[1])
+	}
+	return d
+}
+
+func sessionCookieOf(t *testing.T, w *httptest.ResponseRecorder) *http.Cookie {
+	t.Helper()
+	for _, c := range w.Result().Cookies() {
+		if c.Name == "__Host-chef_session" {
+			return c
+		}
+	}
+	t.Fatalf("pas de cookie de session : %v", w.Header())
+	return nil
+}
+
+// login passe par /auth/basic et rend le cookie et la clé de page.
+func (f *gateFixture) login(t *testing.T) (*http.Cookie, string) {
+	t.Helper()
+	w := f.do("/auth/basic", withBasic("gabriel", testPassword))
+	if w.Code != 200 {
+		t.Fatalf("/auth/basic : %d %s", w.Code, w.Body.String())
+	}
+	return sessionCookieOf(t, w), returnPage(t, w.Body.String()).Key
+}
+
+// sealed fabrique une session valide, que mut peut altérer, avec sa clé de page.
+func (f *gateFixture) sealed(mut func(*sessionClaims)) (*http.Cookie, string) {
+	key := strings.Repeat("p", 43)
+	now := f.now()
+	c := sessionClaims{
+		V: 1, User: "gabriel", Sub: "gabriel", Method: "basic",
+		LoginAt: now.Unix(), IAT: now.Unix(), EXP: now.Add(30 * day).Unix(),
+		KeyHash: keyHash(key), PW: f.gate.basicTag(),
+	}
+	if mut != nil {
+		mut(&c)
+	}
+	return &http.Cookie{Name: "__Host-chef_session", Value: f.gate.codec.seal(c)}, key
+}
+
+func claimsOf(t *testing.T, f *gateFixture, c *http.Cookie) sessionClaims {
+	t.Helper()
+	got, reason := f.gate.codec.open(c.Value)
+	if reason != "" {
+		t.Fatalf("cookie illisible : %s", reason)
+	}
+	return got
+}
+
+func wantRefusedWithLogin(t *testing.T, w *httptest.ResponseRecorder, code int) {
+	t.Helper()
+	if w.Code != code {
+		t.Fatalf("code %d, %d attendu", w.Code, code)
+	}
+	if w.Header().Get("WWW-Authenticate") != "" {
+		t.Fatalf("WWW-Authenticate %q : la fenêtre de basic auth surgirait", w.Header().Get("WWW-Authenticate"))
+	}
+	if w.Header().Get("X-Chef-Login") != "/auth/login" {
+		t.Fatalf("X-Chef-Login %q", w.Header().Get("X-Chef-Login"))
+	}
+}
+
+func TestSessionCookieAttributes(t *testing.T) {
+	f := newGateFixture(t, gateOpts{})
+	cookie, _ := f.login(t)
+	if cookie.Name != "__Host-chef_session" || !cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode ||
+		cookie.Path != "/" || cookie.Domain != "" || cookie.MaxAge != int((30*day).Seconds()) {
+		t.Fatalf("attributs : %+v", cookie)
+	}
+	raw := f.do("/auth/basic", withBasic("gabriel", testPassword)).Header().Get("Set-Cookie")
+	if strings.Contains(strings.ToLower(raw), "domain") {
+		t.Fatalf("Domain dans %q", raw)
+	}
+}
+
+func TestSessionAcceptedWithKeyInHeaderAndInQuery(t *testing.T) {
+	f := newGateFixture(t, gateOpts{})
+	cookie, key := f.login(t)
+	if w := f.do("/api/sessions", withCookie(cookie), withKey(key)); w.Code != 200 || w.Body.String() != "ok" {
+		t.Fatalf("clé en en-tête : %d", w.Code)
+	}
+	sse := "/api/sessions/" + validID + "/transcript?from=3&k=" + url.QueryEscape(key)
+	if w := f.do(sse, withCookie(cookie)); w.Code != 200 {
+		t.Fatalf("clé en paramètre k : %d", w.Code)
+	}
+}
+
+func TestSessionRefusals(t *testing.T) {
+	cases := map[string]struct {
+		reason string
+		build  func(f *gateFixture) (*http.Cookie, string) // cookie et clé envoyée
+	}{
+		"sans clé": {"key_missing", func(f *gateFixture) (*http.Cookie, string) {
+			c, _ := f.sealed(nil)
+			return c, ""
+		}},
+		"mauvaise clé": {"key_mismatch", func(f *gateFixture) (*http.Cookie, string) {
+			c, _ := f.sealed(nil)
+			return c, strings.Repeat("x", 43)
+		}},
+		"expiré": {"expired", func(f *gateFixture) (*http.Cookie, string) {
+			return f.sealed(func(c *sessionClaims) { c.EXP = f.now().Add(-time.Second).Unix() })
+		}},
+		"au-delà de 90 jours": {"max_age", func(f *gateFixture) (*http.Cookie, string) {
+			return f.sealed(func(c *sessionClaims) {
+				c.LoginAt = f.now().Add(-90*day - time.Second).Unix()
+				c.IAT = f.now().Add(-time.Hour).Unix()
+				c.EXP = f.now().Add(day).Unix()
+			})
+		}},
+		"mal signé": {"bad_signature", func(f *gateFixture) (*http.Cookie, string) {
+			c, k := f.sealed(nil)
+			last := c.Value[len(c.Value)-1]
+			flipped := byte('A')
+			if last == 'A' {
+				flipped = 'B'
+			}
+			c.Value = c.Value[:len(c.Value)-1] + string(flipped)
+			return c, k
+		}},
+		"signé par une autre clé": {"bad_signature", func(f *gateFixture) (*http.Cookie, string) {
+			other := newSessionCodec([]byte(strings.Repeat("z", 32)))
+			c, k := f.sealed(nil)
+			good, _ := f.gate.codec.open(c.Value)
+			c.Value = other.seal(good)
+			return c, k
+		}},
+		"illisible": {"malformed", func(*gateFixture) (*http.Cookie, string) {
+			return &http.Cookie{Name: "__Host-chef_session", Value: "n'importe quoi"}, "k"
+		}},
+		"utilisateur basic changé": {"user_not_allowed", func(f *gateFixture) (*http.Cookie, string) {
+			return f.sealed(func(c *sessionClaims) { c.User = "autre" })
+		}},
+		"oidc hors de la liste": {"user_not_allowed", func(f *gateFixture) (*http.Cookie, string) {
+			return f.sealed(func(c *sessionClaims) { c.Method, c.User, c.PW = "oidc", "intrus", "" })
+		}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLogs(t)
+			f := newGateFixture(t, gateOpts{users: []string{"gaugendre"}})
+			cookie, key := tc.build(f)
+			var mods []func(*http.Request)
+			mods = append(mods, withCookie(cookie))
+			if key != "" {
+				mods = append(mods, withKey(key))
+			}
+			wantRefusedWithLogin(t, f.do("/api/sessions", mods...), 401)
+			if out := logs.String(); !strings.Contains(out, "auth session invalid") || !strings.Contains(out, "reason="+tc.reason) {
+				t.Fatalf("journal sans la raison %s :\n%s", tc.reason, out)
+			}
+		})
+	}
+}
+
+func TestSessionOIDCUserInListIsAccepted(t *testing.T) {
+	f := newGateFixture(t, gateOpts{users: []string{"autre", "gaugendre"}})
+	cookie, key := f.sealed(func(c *sessionClaims) { c.Method, c.User, c.Sub, c.PW = "oidc", "gaugendre", "uuid-1", "" })
+	if w := f.do("/api/sessions", withCookie(cookie), withKey(key)); w.Code != 200 {
+		t.Fatalf("code %d", w.Code)
+	}
+}
+
+func TestSessionBasicRefusedAfterPasswordChange(t *testing.T) {
+	f := newGateFixture(t, gateOpts{})
+	cookie, key := f.login(t)
+	other, err := bcrypt.GenerateFromPassword([]byte("autre-mot-de-passe"), minHashCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f2 := newGateFixture(t, gateOpts{hash: other, key: f.key, clock: f.clock})
+	wantRefusedWithLogin(t, f2.do("/api/sessions", withCookie(cookie), withKey(key)), 401)
+	if w := f.do("/api/sessions", withCookie(cookie), withKey(key)); w.Code != 200 {
+		t.Fatalf("même hash : %d", w.Code)
+	}
+}
+
+func TestSessionRenewedAfter24HoursCappedAt90Days(t *testing.T) {
+	logs := captureLogs(t)
+	f := newGateFixture(t, gateOpts{})
+	cookie, key := f.login(t)
+	first := claimsOf(t, f, cookie)
+
+	f.advance(23 * time.Hour)
+	w := f.do("/api/sessions", withCookie(cookie), withKey(key))
+	if w.Code != 200 || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("avant 24 h : %d, cookies %v", w.Code, w.Result().Cookies())
+	}
+
+	f.advance(2 * time.Hour)
+	w = f.do("/api/sessions", withCookie(cookie), withKey(key))
+	renewed := sessionCookieOf(t, w)
+	got := claimsOf(t, f, renewed)
+	if got.LoginAt != first.LoginAt || got.KeyHash != first.KeyHash || got.IAT != f.now().Unix() || got.EXP != f.now().Add(30*day).Unix() {
+		t.Fatalf("réémission : %+v pour %+v", got, first)
+	}
+	if renewed.MaxAge != int((30 * day).Seconds()) {
+		t.Fatalf("Max-Age %d", renewed.MaxAge)
+	}
+	if w := f.do("/api/sessions", withCookie(renewed), withKey(key)); w.Code != 200 {
+		t.Fatalf("cookie réémis : %d", w.Code)
+	}
+	if out := logs.String(); !strings.Contains(out, "auth session renewed") || !strings.Contains(out, "user=gabriel") {
+		t.Fatalf("journal :\n%s", out)
+	}
+
+	// Connectée il y a 70 jours : la réémission s'arrête à login_at + 90 jours.
+	old, oldKey := f.sealed(func(c *sessionClaims) {
+		c.LoginAt = f.now().Add(-70 * day).Unix()
+		c.IAT = f.now().Add(-2 * day).Unix()
+		c.EXP = f.now().Add(5 * day).Unix()
+	})
+	w = f.do("/api/sessions", withCookie(old), withKey(oldKey))
+	capped := sessionCookieOf(t, w)
+	if want := f.now().Add(20 * day); claimsOf(t, f, capped).EXP != want.Unix() || capped.MaxAge != int((20*day).Seconds()) {
+		t.Fatalf("plafond : %+v, Max-Age %d, %d attendu", claimsOf(t, f, capped), capped.MaxAge, want.Unix())
+	}
+}
+
+func TestGatePublicShellAndProtectedAPI(t *testing.T) {
+	f := newGateFixture(t, gateOpts{})
+	for _, p := range []string{"/", "/favicon.svg?n=3", "/fonts/inter.woff2", "/fonts/LICENSE.txt"} {
+		if w := f.do(p); w.Code != 200 {
+			t.Errorf("%s public : %d", p, w.Code)
+		}
+	}
+	for _, p := range []string{"/api/sessions", "/api/usage", "/api/board", "/api/board/stream", "/api/sessions/" + validID + "/transcript"} {
+		wantRefusedWithLogin(t, f.do(p), 401)
+	}
+	r := httptest.NewRequest("POST", "/", nil)
+	w := httptest.NewRecorder()
+	f.chain.ServeHTTP(w, r)
+	if w.Code != 401 {
+		t.Errorf("POST / : %d", w.Code)
+	}
+}
+
+func TestGateWrongBasicCountsOnceAndBlocksWith429(t *testing.T) {
+	f := newGateFixture(t, gateOpts{maxFailures: 3})
+	for range 10 {
+		wantRefusedWithLogin(t, f.do("/api/sessions", withBasic("gabriel", "mauvais")), 401)
+	}
+	if f.calls.Load() != 1 {
+		t.Fatalf("%d bcrypt pour un même couple renvoyé en boucle", f.calls.Load())
+	}
+	wantRefusedWithLogin(t, f.do("/api/sessions", withBasic("gabriel", "autre-1")), 401)
+	wantRefusedWithLogin(t, f.do("/api/sessions", withBasic("gabriel", "autre-2")), 401)
+	w := f.do("/api/sessions", withBasic("gabriel", "autre-3"))
+	wantRefusedWithLogin(t, w, 429)
+	if w.Header().Get("Retry-After") == "" {
+		t.Fatal("429 sans Retry-After")
+	}
+	wantRefusedWithLogin(t, f.do("/api/sessions", withBasic("gabriel", "mauvais")), 429)
+}
+
+func TestGateValidSessionBeatsStaleBasic(t *testing.T) {
+	f := newGateFixture(t, gateOpts{maxFailures: 1})
+	cookie, key := f.login(t)
+	for range 3 {
+		if w := f.do("/api/sessions", withCookie(cookie), withKey(key), withBasic("gabriel", "périmé")); w.Code != 200 {
+			t.Fatalf("code %d", w.Code)
+		}
+	}
+	if f.calls.Load() != 1 { // celui de /auth/basic
+		t.Fatalf("%d bcrypt : le Basic périmé a été examiné", f.calls.Load())
+	}
+}
+
+func TestGateBasicStillAcceptedInSessionMode(t *testing.T) {
+	logs := captureLogs(t)
+	f := newGateFixture(t, gateOpts{})
+	if w := f.do("/api/sessions", withBasic("gabriel", testPassword)); w.Code != 200 {
+		t.Fatalf("code %d", w.Code)
+	}
+	if out := logs.String(); !strings.Contains(out, "user=gabriel") || !strings.Contains(out, "auth=basic") {
+		t.Fatalf("ligne d'accès :\n%s", out)
+	}
+}
+
+func TestGateForeignOriginRefusedBeforeAuthentication(t *testing.T) {
+	for name, noSession := range map[string]bool{"mode session": false, "sans mode session": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newGateFixture(t, gateOpts{noSession: noSession})
+			w := f.do("/api/sessions", withHeader("Origin", "https://autre.example"))
+			if w.Code != 403 || w.Header().Get("WWW-Authenticate") != "" {
+				t.Fatalf("Origin étrangère sans mot de passe : %d %v", w.Code, w.Header())
+			}
+			if f.calls.Load() != 0 {
+				t.Fatal("bcrypt calculé avant guard")
+			}
+		})
+	}
+}
+
+func TestGateWithoutSessionModeBehavesLikeBasicOnly(t *testing.T) {
+	f := newGateFixture(t, gateOpts{noSession: true})
+	for _, p := range []string{"/", "/api/sessions"} {
+		w := f.do(p)
+		if w.Code != 401 || w.Header().Get("WWW-Authenticate") == "" || w.Header().Get("X-Chef-Login") != "" {
+			t.Fatalf("%s : %d %v", p, w.Code, w.Header())
+		}
+	}
+	w := f.do("/api/sessions", withBasic("gabriel", "faux"))
+	if w.Code != 401 || w.Header().Get("WWW-Authenticate") == "" {
+		t.Fatalf("mauvais mot de passe : %d %v", w.Code, w.Header())
+	}
+	if w := f.do("/", withBasic("gabriel", testPassword)); w.Code != 200 {
+		t.Fatalf("bon mot de passe : %d", w.Code)
+	}
+	if w := f.do("/auth/basic", withBasic("gabriel", testPassword)); w.Header().Get("Set-Cookie") != "" {
+		t.Fatalf("cookie posé hors mode session : %v", w.Header())
+	}
+}
+
+func TestAuthBasicRoute(t *testing.T) {
+	f := newGateFixture(t, gateOpts{})
+	w := f.do("/auth/basic")
+	if w.Code != 401 || !strings.HasPrefix(w.Header().Get("WWW-Authenticate"), "Basic") {
+		t.Fatalf("sans identifiants : %d %v", w.Code, w.Header())
+	}
+	w = f.do("/auth/basic", withBasic("gabriel", "faux"))
+	if w.Code != 401 || !strings.HasPrefix(w.Header().Get("WWW-Authenticate"), "Basic") || w.Header().Get("Set-Cookie") != "" {
+		t.Fatalf("mauvais mot de passe : %d %v", w.Code, w.Header())
+	}
+
+	w = f.do("/auth/basic?next="+url.QueryEscape("/#tableau"), withBasic("gabriel", testPassword))
+	d := returnPage(t, w.Body.String())
+	if w.Code != 200 || d.Next != "/#tableau" || len(d.Key) != 43 {
+		t.Fatalf("%d, page %+v", w.Code, d)
+	}
+	cookie := sessionCookieOf(t, w)
+	got := claimsOf(t, f, cookie)
+	if got.Method != "basic" || got.User != "gabriel" || got.KeyHash != keyHash(d.Key) || got.PW == "" {
+		t.Fatalf("session : %+v", got)
+	}
+	if w := f.do("/api/sessions", withCookie(cookie), withKey(d.Key)); w.Code != 200 {
+		t.Fatalf("la session posée ne passe pas : %d", w.Code)
+	}
+	if w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("Cache-Control %q", w.Header().Get("Cache-Control"))
+	}
+}
+
+func TestAuthBasicRouteReturnsFreshKeyEachTime(t *testing.T) {
+	f := newGateFixture(t, gateOpts{})
+	_, a := f.login(t)
+	_, b := f.login(t)
+	if a == b {
+		t.Fatal("deux connexions, une même clé de page")
+	}
+}
+
+func TestNextIsSanitised(t *testing.T) {
+	hostile := map[string]string{
+		"//x":                "//x",
+		"/\\x":               "/\\x",
+		"tabulation":         "/\t/x",
+		"saut de ligne":      "/\n/x",
+		"https://x":          "https://x",
+		"octet de contrôle":  "/a\x01b",
+		"DEL":                "/a\x7fb",
+		"relatif":            "evil",
+		"vide":               "",
+		"plus de 1 Kio":      "/" + strings.Repeat("a", 1024),
+		"schéma sans hôte":   "javascript:alert(1)",
+		"barre oblique + @x": "/@x:y@evil.com/",
+	}
+	f := newGateFixture(t, gateOpts{})
+	for name, next := range hostile {
+		w := f.do("/auth/basic?next="+url.QueryEscape(next), withBasic("gabriel", testPassword))
+		want := "/"
+		if name == "barre oblique + @x" {
+			want = next // un chemin comme un autre
+		}
+		if got := returnPage(t, w.Body.String()).Next; got != want {
+			t.Errorf("%s : next %q, %q attendu", name, got, want)
+		}
+	}
+	for _, ok := range []string{"/", "/a/b?c=d#e", "/" + strings.Repeat("a", 1023)} {
+		w := f.do("/auth/basic?next="+url.QueryEscape(ok), withBasic("gabriel", testPassword))
+		if got := returnPage(t, w.Body.String()).Next; got != ok {
+			t.Errorf("%.20q refusé : %.20q", ok, got)
+		}
+	}
+}
+
+func TestReturnPageEscapesNext(t *testing.T) {
+	f := newGateFixture(t, gateOpts{})
+	next := `/</script><script>alert(1)</script>"'&`
+	w := f.do("/auth/basic?next="+url.QueryEscape(next), withBasic("gabriel", testPassword))
+	body := w.Body.String()
+	if strings.Contains(body, "<script>alert") || strings.Contains(body, "</script><script>") {
+		t.Fatalf("next injecté dans la page :\n%s", body)
+	}
+	if got := returnPage(t, body).Next; got != next {
+		t.Fatalf("next %q, %q attendu", got, next)
+	}
+}
+
+func TestSessionInvalidLogsDeduplicatedPerAddress(t *testing.T) {
+	logs := captureLogs(t)
+	f := newGateFixture(t, gateOpts{})
+	bad := &http.Cookie{Name: "__Host-chef_session", Value: "bidon"}
+	expired, key := f.sealed(func(c *sessionClaims) { c.EXP = f.now().Add(-time.Second).Unix() })
+	count := func() int { return strings.Count(logs.String(), "auth session invalid") }
+
+	for range 3 {
+		f.do("/api/sessions", withCookie(bad), withAddr("192.0.2.1:1000"))
+	}
+	if count() != 1 {
+		t.Fatalf("%d lignes pour une même raison répétée :\n%s", count(), logs.String())
+	}
+	f.do("/api/sessions", withCookie(expired), withKey(key), withAddr("192.0.2.1:2000"))
+	if count() != 2 {
+		t.Fatalf("changement de raison non journalisé :\n%s", logs.String())
+	}
+	f.do("/api/sessions", withCookie(bad), withAddr("192.0.2.9:1000"))
+	if count() != 3 {
+		t.Fatalf("autre adresse non journalisée :\n%s", logs.String())
+	}
+}
+
+func TestAuthLoginOkAndAccessLogNeverCarrySecrets(t *testing.T) {
+	logs := captureLogs(t)
+	f := newGateFixture(t, gateOpts{})
+	cookie, key := f.login(t)
+	f.do("/api/sessions?k="+url.QueryEscape(key), withCookie(cookie))
+	f.do("/api/sessions", withCookie(cookie), withKey(key))
+	f.do("/api/sessions", withCookie(cookie), withKey("mauvaise"))
+	f.advance(25 * time.Hour)
+	f.do("/api/sessions", withCookie(cookie), withKey(key))
+
+	out := logs.String()
+	for _, want := range []string{"auth login ok", "method=basic", "auth=session", "auth=basic", "user=gabriel", "auth session renewed"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("journal sans %q :\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{key, cookie.Value, testPassword, string(testHash(t)), "mauvaise", string(f.key), "k="} {
+		if strings.Contains(out, bad) {
+			t.Errorf("journal contient %q :\n%s", bad, out)
+		}
+	}
+}
+
+// Les requêtes qui ne sont pas locales : le mot de passe seul n'ouvre rien en mode session.
+var notLocal = map[string][]func(*http.Request){
+	"hôte ts.net":             {withHost("desktop-gab.taila7a600.ts.net")},
+	"hôte du bureau":          {withHost("sdev.g4b.ovh:21761")},
+	"Tailscale-User-Login":    {withHeader("Tailscale-User-Login", "gabriel@example.com")},
+	"Tailscale-User-Name":     {withHeader("Tailscale-User-Name", "Gabriel")},
+	"X-Forwarded-For":         {withHeader("X-Forwarded-For", "100.64.0.1")},
+	"adresse non locale":      {withAddr("192.0.2.7:4000")},
+	"adresse tailnet":         {withAddr("100.64.0.1:4000")},
+	"adresse IPv6 non locale": {withAddr("[2001:db8::1]:4000")},
+	"X-Forwarded-For vide":    {withHeader("X-Forwarded-For", "")},
+	"localhost.":              {withHost("localhost.:8743")},
+	"port vide":               {withHost("localhost:")},
+	"hôte ::1 sans crochets":  {withHost("::1")},
+	"autre 127.x":             {withHost("127.0.0.2:8743")},
+}
+
+var local = map[string][]func(*http.Request){
+	"localhost":           nil,
+	"127.0.0.1":           {withHost("127.0.0.1:8743")},
+	"localhost sans port": {withHost("localhost")},
+	"IPv6":                {withAddr("[::1]:50000"), withHost("[::1]:8743")},
+	"tunnel SSH":          {withAddr("127.0.0.1:41000"), withHost("localhost:8743")},
+}
+
+func TestBasicAcceptedOnlyLocallyInSessionMode(t *testing.T) {
+	for name, mods := range local {
+		t.Run("local "+name, func(t *testing.T) {
+			f := newGateFixture(t, gateOpts{})
+			if w := f.do("/api/sessions", append(mods, withBasic("gabriel", testPassword))...); w.Code != 200 {
+				t.Fatalf("Basic juste : %d", w.Code)
+			}
+		})
+	}
+	for name, mods := range notLocal {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLogs(t)
+			f := newGateFixture(t, gateOpts{maxFailures: 1})
+			for range 3 {
+				w := f.do("/api/sessions", append(mods, withBasic("gabriel", testPassword))...)
+				wantRefusedWithLogin(t, w, 401)
+			}
+			if f.calls.Load() != 0 {
+				t.Fatal("bcrypt calculé pour un Basic non local")
+			}
+			if out := logs.String(); !strings.Contains(out, "basic_not_local") {
+				t.Fatalf("journal sans basic_not_local :\n%s", out)
+			}
+			// Rien n'a été compté : un Basic local passe toujours.
+			if w := f.do("/api/sessions", withBasic("gabriel", testPassword)); w.Code != 200 {
+				t.Fatalf("limite entamée par des Basic non locaux : %d", w.Code)
+			}
+		})
+	}
+}
+
+func TestNonLocalBasicGets401NotTooManyDuringBlock(t *testing.T) {
+	f := newGateFixture(t, gateOpts{maxFailures: 1})
+	wantRefusedWithLogin(t, f.do("/api/sessions", withBasic("gabriel", "faux")), 401)
+	wantRefusedWithLogin(t, f.do("/api/sessions", withBasic("gabriel", "faux-2")), 429)
+	for name, mods := range notLocal {
+		w := f.do("/api/sessions", append(mods, withBasic("gabriel", testPassword))...)
+		if w.Code != 401 || w.Header().Get("X-Chef-Login") == "" || w.Header().Get("WWW-Authenticate") != "" {
+			t.Errorf("%s pendant le blocage : %d %v", name, w.Code, w.Header())
+		}
+	}
+}
+
+func TestAuthBasicRouteOnlyLocal(t *testing.T) {
+	for name, mods := range local {
+		t.Run("local "+name, func(t *testing.T) {
+			f := newGateFixture(t, gateOpts{})
+			w := f.do("/auth/basic", append(mods, withBasic("gabriel", testPassword))...)
+			if w.Code != 200 || sessionCookieOf(t, w) == nil {
+				t.Fatalf("%d", w.Code)
+			}
+		})
+	}
+	for name, mods := range notLocal {
+		t.Run(name, func(t *testing.T) {
+			f := newGateFixture(t, gateOpts{})
+			for _, creds := range [][]func(*http.Request){nil, {withBasic("gabriel", testPassword)}} {
+				w := f.do("/auth/basic", append(append([]func(*http.Request){}, mods...), creds...)...)
+				if w.Code != 403 || w.Header().Get("WWW-Authenticate") != "" || w.Header().Get("Set-Cookie") != "" {
+					t.Fatalf("%d %v", w.Code, w.Header())
+				}
+			}
+			if f.calls.Load() != 0 {
+				t.Fatal("bcrypt calculé")
+			}
+		})
+	}
+}
+
+func TestBasicSessionCookieOnlyLocal(t *testing.T) {
+	for name, mods := range local {
+		t.Run("local "+name, func(t *testing.T) {
+			f := newGateFixture(t, gateOpts{})
+			cookie, key := f.sealed(nil)
+			if w := f.do("/api/sessions", append(mods, withCookie(cookie), withKey(key))...); w.Code != 200 {
+				t.Fatalf("%d", w.Code)
+			}
+		})
+	}
+	for name, mods := range notLocal {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLogs(t)
+			f := newGateFixture(t, gateOpts{})
+			cookie, key := f.sealed(nil)
+			w := f.do("/api/sessions", append(mods, withCookie(cookie), withKey(key))...)
+			wantRefusedWithLogin(t, w, 401)
+			if out := logs.String(); !strings.Contains(out, "reason=basic_not_local") {
+				t.Fatalf("journal :\n%s", out)
+			}
+		})
+	}
+}
+
+func TestOIDCSessionWorksFromAnywhere(t *testing.T) {
+	f := newGateFixture(t, gateOpts{users: []string{"gaugendre"}})
+	cookie, key := f.sealed(func(c *sessionClaims) { c.Method, c.User, c.PW = "oidc", "gaugendre", "" })
+	for name, mods := range notLocal {
+		if w := f.do("/api/sessions", append(mods, withCookie(cookie), withKey(key))...); w.Code != 200 {
+			t.Errorf("%s : %d", name, w.Code)
+		}
+	}
+}
+
+func TestBasicStillAcceptedFromTailnetWithoutSessionMode(t *testing.T) {
+	f := newGateFixture(t, gateOpts{noSession: true})
+	w := f.do("/api/sessions", withHost("desktop-gab.taila7a600.ts.net"), withAddr("127.0.0.1:41000"),
+		withHeader("Tailscale-User-Login", "gabriel@example.com"), withHeader("X-Forwarded-For", "100.64.0.1"),
+		withBasic("gabriel", testPassword))
+	if w.Code != 200 {
+		t.Fatalf("code %d", w.Code)
+	}
+}
