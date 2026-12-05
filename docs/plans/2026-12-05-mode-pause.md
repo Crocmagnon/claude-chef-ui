@@ -19,8 +19,7 @@ dotfiles chezmoi.
 prime sur ce plan pour le comportement).
 
 État : plan du 05/12 (session `pause-chef`, carte `chef-mode-pause`). Les décisions proposées par
-le chef (relecteur, reprises en pause démarrage) sont tenues pour acquises en attendant l'avis de
-Gabriel (point `pause-chef-decisions`) ; seule la tâche 3 en dépend.
+le chef (relecteur, reprises en pause démarrage) sont approuvées par Gabriel le 05/12.
 
 ## Contraintes globales
 

@@ -85,7 +85,7 @@ faire passer une carte déjà commencée de `design` à `build`, `build` à `rev
 complète ne change rien au domaine de plus que la pause démarrage : ce qu'elle ajoute passe par le
 chef et les sessions.
 
-**Décision proposée** (recommandation du chef) : en pause démarrage, reprendre une carte déjà
+**Décision** (proposée par le chef, approuvée par Gabriel le 05/12) : en pause démarrage, reprendre une carte déjà
 commencée reste permis, puisque ce n'est pas démarrer une nouvelle carte : une carte que Gabriel
 renvoie de « À tester » en `build` (`item move … build`, depuis la page) reprend avec son assigné,
 ou, si sa session est arrêtée, le chef la réassigne (`item set --assignee`) et relance un worker ;
@@ -220,7 +220,7 @@ arrête-toi sans rapport au chef. À la reprise, remets ta ligne dans l'état d'
 worker qui attendait déjà en `hold` y reste) et continue. » Le label `en pause` est la convention
 que le chef lit à la reprise.
 
-**Décision proposée** (recommandation du chef) : à ajouter à `reviewer.md`, qui ne pousse rien et
+**Décision** (proposée par le chef, approuvée par Gabriel le 05/12) : à ajouter à `reviewer.md`, qui ne pousse rien et
 dont le chef tient la ligne : « Pause complète. Quand le chef te demande de te mettre en pause,
 termine la vérification en cours sans commencer la suivante, puis arrête-toi en silence, sans
 rien poser au tableau : le chef pose `en pause` sur ta ligne. À la reprise, continue. » Les
@@ -249,7 +249,7 @@ qui passe en second rebase son texte sur l'autre.
     sous-commande `chef-board` dédiée à l'attente ;
   - le label `en pause` comme convention entre chef et sessions, l'état d'avant gardé dans
     `--now`.
-- Décisions proposées par le chef : le relecteur s'arrête en silence et le chef pose `en pause`
+- Décisions proposées par le chef, approuvées par Gabriel le 05/12 : le relecteur s'arrête en silence et le chef pose `en pause`
   sur sa ligne ; en pause démarrage, reprendre une carte renvoyée de « À tester » et relancer
   un worker après passation restent permis.
 - Décisions du chef à la relecture : le bandeau garde les formats d'heure de la page ; il ne
