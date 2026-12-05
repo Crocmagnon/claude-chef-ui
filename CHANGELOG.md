@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Les rappels du chef s'alignent sur la carte de son mot (texte et bord droit), et leur intitulé
+  « Rappels du chef » est un vrai titre pour les lecteurs d'écran.
 - En thème sombre, la piste des jauges de quota est plus claire : les repères de jour de la jauge
   de la semaine se voient aussi sur la partie vide.
 - Avant le premier chargement de la liste des sessions, l'en-tête du tableau n'affiche plus les
