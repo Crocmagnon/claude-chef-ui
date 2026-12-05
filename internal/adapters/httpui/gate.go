@@ -88,6 +88,21 @@ func (g *Gate) Protect(next http.Handler) http.Handler {
 	})
 }
 
+// sessionCookieName porte le port de la requête : les cookies partent vers tous les ports d'un nom
+// d'hôte, alors que le localStorage et la clé de page sont propres à un port. Deux serveurs sur
+// localhost (la vue locale et un tunnel) ne s'écrasent ainsi pas leurs cookies.
+func sessionCookieName(r *http.Request) string {
+	port := "443"
+	if _, p, err := net.SplitHostPort(r.Host); err == nil && isDigits(p) {
+		port = p
+	}
+	return sessionCookie + "-" + port
+}
+
+func isDigits(s string) bool {
+	return s != "" && !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' })
+}
+
 func isShell(r *http.Request) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
@@ -182,7 +197,7 @@ func (g *Gate) basicTag() string {
 // validSession rend la session du cookie si elle est valide avec la clé de page. Un cookie refusé
 // est journalisé avec sa raison ; l'absence de cookie ne l'est pas.
 func (g *Gate) validSession(r *http.Request) (sessionClaims, bool) {
-	c, err := r.Cookie(sessionCookie)
+	c, err := r.Cookie(sessionCookieName(r))
 	if err != nil {
 		return sessionClaims{}, false
 	}
@@ -250,13 +265,13 @@ func (g *Gate) renew(w http.ResponseWriter, r *http.Request, cl sessionClaims) {
 	}
 	cl.IAT = now.Unix()
 	cl.EXP = min(now.Add(sessionLifetime).Unix(), time.Unix(cl.LoginAt, 0).Add(sessionMaxAge).Unix())
-	g.setCookie(w, cl)
+	g.setCookie(w, r, cl)
 	slog.Info("auth session renewed", "user", cl.User, "method", cl.Method, "age", g.age(cl), "fin", time.Unix(cl.EXP, 0).UTC(), "adresse", hostOf(r.RemoteAddr))
 }
 
-func (g *Gate) setCookie(w http.ResponseWriter, cl sessionClaims) {
+func (g *Gate) setCookie(w http.ResponseWriter, r *http.Request, cl sessionClaims) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
+		Name:     sessionCookieName(r),
 		Value:    g.codec.seal(cl),
 		Path:     "/",
 		MaxAge:   int(time.Unix(cl.EXP, 0).Sub(g.now()).Seconds()),
@@ -300,7 +315,7 @@ func (g *Gate) basicLogin(w http.ResponseWriter, r *http.Request) {
 		LoginAt: now.Unix(), IAT: now.Unix(), EXP: now.Add(sessionLifetime).Unix(),
 		KeyHash: hash, PW: g.basicTag(),
 	}
-	g.setCookie(w, cl)
+	g.setCookie(w, r, cl)
 	noteAuth(r, cl.User, "basic")
 	slog.Info("auth login ok", "user", cl.User, "sub", cl.Sub, "method", cl.Method, "fin", time.Unix(cl.EXP, 0).UTC(), "adresse", hostOf(r.RemoteAddr))
 	renderReturn(w, returnData{Key: key, Next: cleanNext(r.URL.Query().Get("next"))})

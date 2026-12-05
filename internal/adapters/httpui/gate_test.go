@@ -104,8 +104,9 @@ func withBasic(user, pass string) func(*http.Request) {
 	return func(r *http.Request) { r.SetBasicAuth(user, pass) }
 }
 
+// withCookie envoie le cookie sous le nom que le navigateur lui donnerait pour le port de la requête.
 func withCookie(c *http.Cookie) func(*http.Request) {
-	return func(r *http.Request) { r.AddCookie(c) }
+	return func(r *http.Request) { r.AddCookie(&http.Cookie{Name: sessionCookieName(r), Value: c.Value}) }
 }
 
 func withKey(k string) func(*http.Request) {
@@ -148,7 +149,7 @@ func returnPage(t *testing.T, body string) returned {
 func sessionCookieOf(t *testing.T, w *httptest.ResponseRecorder) *http.Cookie {
 	t.Helper()
 	for _, c := range w.Result().Cookies() {
-		if c.Name == "__Host-chef_session" {
+		if strings.HasPrefix(c.Name, "__Host-chef_session-") {
 			return c
 		}
 	}
@@ -157,9 +158,9 @@ func sessionCookieOf(t *testing.T, w *httptest.ResponseRecorder) *http.Cookie {
 }
 
 // login passe par /auth/basic et rend le cookie et la clé de page.
-func (f *gateFixture) login(t *testing.T) (*http.Cookie, string) {
+func (f *gateFixture) login(t *testing.T, mods ...func(*http.Request)) (*http.Cookie, string) {
 	t.Helper()
-	w := f.do("/auth/basic", withBasic("gabriel", testPassword))
+	w := f.do("/auth/basic", append(mods, withBasic("gabriel", testPassword))...)
 	if w.Code != 200 {
 		t.Fatalf("/auth/basic : %d %s", w.Code, w.Body.String())
 	}
@@ -178,7 +179,7 @@ func (f *gateFixture) sealed(mut func(*sessionClaims)) (*http.Cookie, string) {
 	if mut != nil {
 		mut(&c)
 	}
-	return &http.Cookie{Name: "__Host-chef_session", Value: f.gate.codec.seal(c)}, key
+	return &http.Cookie{Name: "__Host-chef_session-8743", Value: f.gate.codec.seal(c)}, key
 }
 
 func claimsOf(t *testing.T, f *gateFixture, c *http.Cookie) sessionClaims {
@@ -206,7 +207,7 @@ func wantRefusedWithLogin(t *testing.T, w *httptest.ResponseRecorder, code int) 
 func TestSessionCookieAttributes(t *testing.T) {
 	f := newGateFixture(t, gateOpts{})
 	cookie, _ := f.login(t)
-	if cookie.Name != "__Host-chef_session" || !cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode ||
+	if cookie.Name != "__Host-chef_session-8743" || !cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode ||
 		cookie.Path != "/" || cookie.Domain != "" || cookie.MaxAge != int((30*day).Seconds()) {
 		t.Fatalf("attributs : %+v", cookie)
 	}
@@ -269,7 +270,7 @@ func TestSessionRefusals(t *testing.T) {
 			return c, k
 		}},
 		"illisible": {"malformed", func(*gateFixture) (*http.Cookie, string) {
-			return &http.Cookie{Name: "__Host-chef_session", Value: "n'importe quoi"}, "k"
+			return &http.Cookie{Name: "__Host-chef_session-8743", Value: "n'importe quoi"}, "k"
 		}},
 		"utilisateur basic changé": {"user_not_allowed", func(f *gateFixture) (*http.Cookie, string) {
 			return f.sealed(func(c *sessionClaims) { c.User = "autre" })
@@ -543,7 +544,7 @@ func TestReturnPageEscapesNext(t *testing.T) {
 func TestSessionInvalidLogsDeduplicatedPerAddress(t *testing.T) {
 	logs := captureLogs(t)
 	f := newGateFixture(t, gateOpts{})
-	bad := &http.Cookie{Name: "__Host-chef_session", Value: "bidon"}
+	bad := &http.Cookie{Name: "__Host-chef_session-8743", Value: "bidon"}
 	expired, key := f.sealed(func(c *sessionClaims) { c.EXP = f.now().Add(-time.Second).Unix() })
 	count := func() int { return strings.Count(logs.String(), "auth session invalid") }
 
@@ -721,5 +722,34 @@ func TestBasicStillAcceptedFromTailnetWithoutSessionMode(t *testing.T) {
 		withBasic("gabriel", testPassword))
 	if w.Code != 200 {
 		t.Fatalf("code %d", w.Code)
+	}
+}
+
+func TestSessionCookieNameFollowsPort(t *testing.T) {
+	f := newGateFixture(t, gateOpts{})
+	on := func(host string) func(*http.Request) { return withHost(host) }
+	c1, k1 := f.login(t, on("localhost:8743"))
+	c2, k2 := f.login(t, on("localhost:21761"))
+	c3, _ := f.login(t, on("localhost"))
+	if c1.Name != "__Host-chef_session-8743" || c2.Name != "__Host-chef_session-21761" || c3.Name != "__Host-chef_session-443" {
+		t.Fatalf("noms : %q %q %q", c1.Name, c2.Name, c3.Name)
+	}
+	// Un même jar renvoie les deux cookies à tout le nom d'hôte ; chaque port ne lit que le sien.
+	both := func(r *http.Request) {
+		r.AddCookie(&http.Cookie{Name: c1.Name, Value: c1.Value})
+		r.AddCookie(&http.Cookie{Name: c2.Name, Value: c2.Value})
+	}
+	if w := f.do("/api/sessions", on("localhost:8743"), both, withKey(k1)); w.Code != 200 {
+		t.Fatalf("session du port 8743 sur son port : %d", w.Code)
+	}
+	if w := f.do("/api/sessions", on("localhost:21761"), both, withKey(k2)); w.Code != 200 {
+		t.Fatalf("session du port 21761 sur son port : %d", w.Code)
+	}
+	if w := f.do("/api/sessions", on("localhost:8743"), both, withKey(k2)); w.Code != 401 {
+		t.Fatalf("clé de l'autre port : %d", w.Code)
+	}
+	only2 := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: c2.Name, Value: c2.Value}) }
+	if w := f.do("/api/sessions", on("localhost:8743"), only2, withKey(k2)); w.Code != 401 {
+		t.Fatalf("cookie de l'autre port accepté : %d", w.Code)
 	}
 }

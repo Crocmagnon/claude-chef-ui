@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	sessionCookie  = "__Host-chef_session"
+	sessionCookie  = "__Host-chef_session" // préfixe : sessionCookieName ajoute le port
 	signingKeyFile = "session-signing.key"
 	signingKeySize = 32
 	sessionVersion = 1
