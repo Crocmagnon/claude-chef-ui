@@ -1,0 +1,70 @@
+package transcripts
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestTokenSource(t *testing.T) {
+	dir := t.TempDir()
+	proj := filepath.Join(dir, "-home-x")
+	// msg_1 est écrite sur deux lignes (un bloc chacune) : le compte de sortie partiel de la
+	// première ne doit pas s'additionner à celui de la seconde.
+	writeFile(t, filepath.Join(proj, "sess-1.jsonl"),
+		`{"type":"agent-name","agentName":"chef","sessionId":"sess-1"}
+{"type":"assistant","timestamp":"2026-12-05T10:00:00Z","message":{"id":"msg_1","model":"claude-opus-5-5","usage":{"input_tokens":3,"output_tokens":10,"cache_creation_input_tokens":500,"cache_read_input_tokens":7000,"cache_creation":{"ephemeral_5m_input_tokens":100,"ephemeral_1h_input_tokens":400}}}}
+{"type":"assistant","timestamp":"2026-12-05T10:00:01Z","message":{"id":"msg_1","model":"claude-opus-5-5","usage":{"input_tokens":3,"output_tokens":200,"cache_creation_input_tokens":500,"cache_read_input_tokens":7000,"cache_creation":{"ephemeral_5m_input_tokens":100,"ephemeral_1h_input_tokens":400}}}}
+{"type":"assistant","timestamp":"2026-12-05T10:01:00Z","message":{"id":"msg_2","model":"<synthetic>","usage":{"input_tokens":0,"output_tokens":0}}}
+{"type":"assistant","timestamp":"2026-12-05T10:02:00Z","message":{"id":"msg_3","model":"claude-sonnet-5-5","usage":{"input_tokens":1,"output_tokens":5,"cache_creation_input_tokens":50}}}
+{"type":"user","message":{"content":"salut"}}
+`)
+	writeFile(t, filepath.Join(proj, "sess-1", "subagents", "agent-a1.jsonl"),
+		`{"type":"assistant","timestamp":"2026-12-05T10:03:00Z","message":{"id":"msg_9","model":"claude-sonnet-5-5","usage":{"input_tokens":2,"output_tokens":20}}}
+`)
+	writeFile(t, filepath.Join(proj, "sess-1", "subagents", "agent-a1.meta.json"), `{"description":"Relecture PR #4"}`)
+
+	got, err := NewTokenSource(dir).Sessions(context.Background(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("%d sessions, attendu 1", len(got))
+	}
+	s := got[0]
+	if s.ID != "sess-1" || s.Name != "chef" {
+		t.Errorf("session : %q %q", s.ID, s.Name)
+	}
+	if len(s.Main.Requests) != 2 {
+		t.Fatalf("%d requêtes, attendu 2 (msg_1 dédoublonnée, synthétique ignorée) : %+v", len(s.Main.Requests), s.Main.Requests)
+	}
+	u := s.Main.Requests[0].Usage
+	if u.Input != 3 || u.Output != 200 || u.CacheWrite5m != 100 || u.CacheWrite1h != 400 || u.CacheRead != 7000 {
+		t.Errorf("usage de msg_1 : %+v", u)
+	}
+	if u := s.Main.Requests[1].Usage; u.CacheWrite5m != 50 || u.CacheWrite1h != 0 {
+		t.Errorf("sans détail de cache, l'écriture compte en 5 min : %+v", u)
+	}
+	if len(s.Subagents) != 1 || s.Subagents[0].Description != "Relecture PR #4" || s.Subagents[0].Requests[0].Usage.Output != 20 {
+		t.Errorf("sous-agents : %+v", s.Subagents)
+	}
+}
+
+func TestTokenSourceSkipsOldFilesAndMissingDir(t *testing.T) {
+	if got, err := NewTokenSource(filepath.Join(t.TempDir(), "absent")).Sessions(context.Background(), time.Time{}); err != nil || got != nil {
+		t.Errorf("dossier absent : %v, %v", got, err)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "p", "old.jsonl")
+	writeFile(t, path, `{"type":"assistant","timestamp":"2026-01-01T00:00:00Z","message":{"id":"m","model":"claude-opus-5-5","usage":{"output_tokens":1}}}`+"\n")
+	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	got, err := NewTokenSource(dir).Sessions(context.Background(), old.Add(24*time.Hour))
+	if err != nil || len(got) != 0 {
+		t.Errorf("fichier ancien : %v, %v", got, err)
+	}
+}
