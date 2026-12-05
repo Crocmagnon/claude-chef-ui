@@ -114,10 +114,11 @@ type usageLine struct {
 		ID    string `json:"id"`
 		Model string `json:"model"`
 		Usage struct {
-			Input         int64 `json:"input_tokens"`
-			Output        int64 `json:"output_tokens"`
-			CacheCreation int64 `json:"cache_creation_input_tokens"`
-			CacheRead     int64 `json:"cache_read_input_tokens"`
+			Input         int64  `json:"input_tokens"`
+			Output        int64  `json:"output_tokens"`
+			CacheCreation int64  `json:"cache_creation_input_tokens"`
+			CacheRead     int64  `json:"cache_read_input_tokens"`
+			Speed         string `json:"speed"`
 			Creation      struct {
 				W5m int64 `json:"ephemeral_5m_input_tokens"`
 				W1h int64 `json:"ephemeral_1h_input_tokens"`
@@ -171,7 +172,7 @@ func readUsage(path string, since time.Time, seen map[string]bool) (string, []to
 		if usage.CacheWrite5m+usage.CacheWrite1h == 0 {
 			usage.CacheWrite5m = max(u.CacheCreation, 0)
 		}
-		r := tokens.Request{Model: l.Message.Model, At: l.Timestamp, Usage: usage}
+		r := tokens.Request{Model: l.Message.Model, At: l.Timestamp, Usage: usage, Fast: u.Speed == "fast"}
 		i, dup := index[l.Message.ID]
 		if l.Message.ID == "" || !dup {
 			if seen[l.Message.ID] {

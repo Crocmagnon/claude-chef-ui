@@ -74,7 +74,7 @@ func WriteTokens(w io.Writer, rep tokens.Report, asJSON bool, top int) error {
 		p.table(func(t *tabwriter.Writer) {
 			_, _ = fmt.Fprintln(t, "PR\ttours\t$")
 			for _, r := range rep.Reviews {
-				_, _ = fmt.Fprintf(t, "#%d\t%d\t%s\n", r.PR, r.Rounds, dollars(r.Weighted, true))
+				_, _ = fmt.Fprintf(t, "#%d\t%d\t%s\n", r.PR, r.Rounds, dollars(r.Weighted, !r.Unpriced))
 			}
 		})
 	}
@@ -137,7 +137,7 @@ func num(n int64) string {
 
 func dollars(v float64, priced bool) string {
 	if !priced {
-		return "?"
+		return fmt.Sprintf("≥$%.2f", v) // un modèle sans prix manque à la somme
 	}
 	return fmt.Sprintf("$%.2f", v)
 }

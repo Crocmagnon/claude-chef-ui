@@ -23,7 +23,7 @@ func TestTokenSource(t *testing.T) {
 {"type":"user","message":{"content":"salut"}}
 `)
 	writeFile(t, filepath.Join(proj, "sess-1", "subagents", "agent-a1.jsonl"),
-		`{"type":"assistant","timestamp":"2026-12-05T10:03:00Z","message":{"id":"msg_9","model":"claude-sonnet-5-5","usage":{"input_tokens":2,"output_tokens":20}}}
+		`{"type":"assistant","timestamp":"2026-12-05T10:03:00Z","message":{"id":"msg_9","model":"claude-sonnet-5-5","usage":{"input_tokens":2,"output_tokens":20,"speed":"fast"}}}
 `)
 	writeFile(t, filepath.Join(proj, "sess-1", "subagents", "agent-a1.meta.json"), `{"description":"Relecture PR #4"}`)
 
@@ -52,6 +52,9 @@ func TestTokenSource(t *testing.T) {
 	}
 	if u := s.Main.Requests[1].Usage; u.CacheWrite5m != 50 || u.CacheWrite1h != 0 {
 		t.Errorf("sans détail de cache, l'écriture compte en 5 min : %+v", u)
+	}
+	if s.Main.Requests[0].Fast || s.Subagents[0].Requests[0].Fast != true {
+		t.Errorf("mode rapide mal lu : %+v / %+v", s.Main.Requests[0], s.Subagents[0].Requests[0])
 	}
 	if len(s.Subagents) != 1 || s.Subagents[0].Description != "Relecture PR #4" || s.Subagents[0].Requests[0].Usage.Output != 20 {
 		t.Errorf("sous-agents : %+v", s.Subagents)

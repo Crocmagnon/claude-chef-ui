@@ -34,6 +34,8 @@ type Request struct {
 	Model string
 	At    time.Time
 	Usage Usage
+	// Fast : requête en mode rapide, facturée au tarif rapide.
+	Fast bool
 }
 
 // Transcript est ce qu'une session, ou un de ses sous-agents, a envoyé à l'API.
@@ -122,7 +124,9 @@ type Row struct {
 type Review struct {
 	PR int `json:"pr"`
 	// Rounds : sessions « review-<n> » et sous-agents de relecture citant la PR.
-	Rounds   int     `json:"rounds"`
+	Rounds int `json:"rounds"`
+	// Unpriced : un modèle sans prix a travaillé sur cette PR, Weighted est incomplet.
+	Unpriced bool    `json:"unpriced,omitempty"`
 	Weighted float64 `json:"weighted_usd"`
 }
 
@@ -159,7 +163,7 @@ func Build(sessions []Session, since time.Time) Report {
 
 	addTranscript := func(s Session, t Transcript, role string, pr int, countRound bool) {
 		var cost float64
-		var seen bool
+		var seen, missing bool
 		for _, r := range t.Requests {
 			if r.At.Before(since) {
 				continue
@@ -171,7 +175,7 @@ func Build(sessions []Session, since time.Time) Report {
 				row = &Row{SessionID: s.ID, Session: s.Name, Role: role, Model: r.Model}
 				rows[k] = row
 			}
-			c, priced := Price(r.Model, r.Usage)
+			c, priced := Price(r.Model, r.Usage, r.Fast)
 			row.Requests++
 			row.Usage = row.Usage.Add(r.Usage)
 			row.Weighted += c
@@ -179,6 +183,7 @@ func Build(sessions []Session, since time.Time) Report {
 			cost += c
 			if !priced {
 				unpriced[r.Model] = true
+				missing = true
 			}
 		}
 		if seen && role == RoleReviewer && pr > 0 {
@@ -191,6 +196,7 @@ func Build(sessions []Session, since time.Time) Report {
 				rv.Rounds++
 			}
 			rv.Weighted += cost
+			rv.Unpriced = rv.Unpriced || missing
 		}
 	}
 
