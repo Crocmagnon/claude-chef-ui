@@ -115,7 +115,7 @@ func TestSummarizeBashMasksCredentials(t *testing.T) {
 
 	// Le secret est masqué avant la coupe : coupé d'abord, il ne lui resterait que « S3cr », trop
 	// court pour que le masquage le reconnaisse.
-	cmd := strings.Repeat("x ", (detailMax-12-4)/2) + " Bearer " + strings.Repeat("S3cr3t", 7) + strings.Repeat(" y", 100)
+	cmd := strings.Repeat("x ", (detailMax-12)/2) + " Bearer " + strings.Repeat("S3cr3t", 7) + strings.Repeat(" y", 100)
 	in, _ := json.Marshal(map[string]string{"command": cmd})
 	if got := summarize("Bash", in); strings.Contains(got.Detail, "S3cr") || !strings.HasSuffix(got.Detail, detailMark) {
 		t.Errorf("jeton visible ou détail non coupé : …%q", got.Detail[len(got.Detail)-30:])
@@ -142,5 +142,35 @@ func TestSummarizeMasksCredentialsInEveryTool(t *testing.T) {
 	in, _ := json.Marshal(map[string]string{"content": strings.Repeat("x ", 1000) + "Authorization: Bearer " + strings.Repeat("S3cr3t", 7)})
 	if got := summarize("Write", in); strings.Contains(got.Detail, "S3cr3t") {
 		t.Errorf("secret visible dans un détail Write")
+	}
+}
+
+// Les valeurs d'un JSON d'entrée sont masquées une fois décodées : un guillemet y est écrit \" et
+// une tabulation \t, ce que les expressions de redact ne lisent pas.
+func TestSummarizeMasksDecodedValues(t *testing.T) {
+	values := []string{
+		`PASSWORD="S3cr3t"`,
+		`export API_TOKEN="S3cr3t"`,
+		"password: \"S3cr3t\"\nname: x",
+		`var token = "S3cr3t"`,
+		`{"client_secret": "S3cr3t"}`,
+		`{"password": "S3cr3t"}`,
+		`Authorization: Bearer "S3cr3t"`,
+		"Bearer\tS3cr3tS3cr3t",
+		"x\nBearer S3cr3tS3cr3t",
+		"x\nKEY=S3cr3t",
+		"x\npwd=S3cr3t",
+		"x\npass=S3cr3t",
+		`curl -d "{\"password\": \"S3cr3t\"}" https://x`,
+	}
+	for _, v := range values {
+		for _, tool := range []string{"Write", "Edit", "WebFetch", "mcp__demo__post", "Bash", "Skill"} {
+			field := map[string]string{"Write": "content", "Edit": "new_string", "WebFetch": "prompt", "mcp__demo__post": "body", "Bash": "command", "Skill": "args"}[tool]
+			in, _ := json.Marshal(map[string]string{field: v})
+			got := summarize(tool, in)
+			if strings.Contains(got.Detail+got.Summary, "S3cr3t") {
+				t.Errorf("%s %q : secret visible, détail %q", tool, v, got.Detail)
+			}
+		}
 	}
 }
