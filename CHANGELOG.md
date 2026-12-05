@@ -10,10 +10,11 @@
   Nouvelle route `POST /api/board/projects`.
 - Une nouvelle carte, créée depuis la page (« Nouvelle idée ») ou par `chef-board item add`, arrive
   en haut de la colonne « À valider » de son projet, et non plus en bas.
-- Kanban : une carte montre son échéance (« Échéance 07/12 », en alerte une fois atteinte) et son
-  attente (« En attente : … »). « À valider », « Prêt » et chaque étape d'« En cours » rangent les
-  cartes datées d'abord, par échéance, puis le rang ; dans « Prêt », les cartes en attente,
-  atténuées, passent sous l'intertitre « En attente », une fois par projet. ↑ et ↓ ne déplacent
+- Kanban : une carte montre son échéance (« Échéance 07/12 », en alerte une fois atteinte, sauf
+  dans « Fait ») et son attente (« En attente : … », carte atténuée). « À valider », « Prêt » et
+  chaque étape d'« En cours » rangent les cartes à lancer avant celles en attente, et dans chaque
+  groupe les datées d'abord, par échéance, puis le rang ; dans « Prêt », les cartes en attente
+  passent sous l'intertitre « En attente », une fois par projet. ↑ et ↓ ne déplacent
   plus que les cartes prêtes sans échéance ni attente, entre elles. « Ensuite : » du bloc Projets
   nomme la première carte prête qui n'attend rien.
 - Cartes en attente et échéances : `chef-board item add|set --waiting … --due AAAA-MM-JJ` (une

@@ -173,9 +173,11 @@ func checkPRURL(s string) error {
 // qu'elle attend, elle vaut une attente levée.
 func trimWaiting(w Line) Line { return Line(strings.TrimSpace(string(w))) }
 
-// CompareItemsInColumn ordonne les cartes d'une même colonne comme la page les montre : celles à
+// CompareItemsInColumn ordonne les cartes d'une même colonne : celles à
 // lancer avant celles en attente, et dans chaque groupe les datées d'abord, par échéance, puis
-// les autres par rang. La première carte prête est ainsi la même pour le chef et pour Gabriel.
+// les autres par rang (à rang égal, par création puis id, comme placeAt). La page suit cet ordre
+// dans « À valider », « Prêt » et chaque étape d'« En cours » ; la première carte prête est ainsi
+// la même pour le chef et pour Gabriel.
 func CompareItemsInColumn(a, b Item) int {
 	waiting := func(it Item) int {
 		if it.Waiting != "" {
@@ -198,7 +200,7 @@ func CompareItemsInColumn(a, b Item) int {
 	if c := strings.Compare(string(a.Due), string(b.Due)); c != 0 {
 		return c
 	}
-	return a.Rank - b.Rank
+	return cmp.Or(a.Rank-b.Rank, a.CreatedAt.Compare(b.CreatedAt), strings.Compare(string(a.ID), string(b.ID)))
 }
 
 // CompareItems ordonne les cartes par projet, puis dans l'ordre des colonnes (de « À valider » à

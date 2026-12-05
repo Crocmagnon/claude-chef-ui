@@ -1825,8 +1825,9 @@ const IN_PROGRESS = new Set(STEPS.map(([s]) => s));
 const columnOf = (state) => (IN_PROGRESS.has(state) ? "doing" : state);
 const stepIndex = (state) => STEPS.findIndex(([s]) => s === state);
 const byRank = (a, b) => a.rank - b.rank || cmp(timeOr(a.createdAt, 0), timeOr(b.createdAt, 0)) || cmp(a.id, b.id);
-// L'ordre d'une colonne, celui de board.CompareItemsInColumn (list items du chef) : à lancer avant
-// en attente, les datées d'abord par échéance, puis le rang.
+// L'ordre de « À valider », « Prêt » et des étapes d'« En cours », celui de
+// board.CompareItemsInColumn (list items du chef) : à lancer avant en attente, les datées d'abord
+// par échéance, puis le rang.
 const inColumn = (a, b) => !!a.waiting - !!b.waiting || !a.due - !b.due || cmp(a.due || "", b.due || "") || byRank(a, b);
 // Une carte prête que ↑ et ↓ déplacent : l'ordre commun place les autres.
 const rankable = (it) => it.state === "ready" && !it.waiting && !it.due;
@@ -2211,7 +2212,7 @@ function itemCard(it) {
   li.append(el("div", "k-title", it.title));
   const due = dueChip(it.due);
   if (due) {
-    const reached = it.due <= parisDay(new Date().toISOString());
+    const reached = it.state !== "done" && it.due <= parisDay(new Date().toISOString());
     if (reached) due.className = "due reached";
     const row = el("div", "k-due", reached ? "Échéance atteinte " : "Échéance ");
     row.append(due);

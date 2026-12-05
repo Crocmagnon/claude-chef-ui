@@ -2687,8 +2687,16 @@ test("backlog : la carte montre son attente et son échéance, en alerte une foi
   assert.deepEqual(texts(due("w")), ["07/12"]);
   assert.equal(due("w")[0].className, "due");
   assert.equal(due("old")[0].className, "due reached");
+  assert.deepEqual(texts(descendants(cardOf(p, "w"), "k-due")), ["Échéance 07/12"]);
+  assert.deepEqual(texts(descendants(cardOf(p, "old"), "k-due")), ["Échéance atteinte 02/01"]);
   assert.equal(due("n").length, 0);
   assert.equal(descendants(cardOf(p, "n"), "k-wait").length, 0);
+});
+
+test("backlog : une carte faite garde son échéance sans alerte", () => {
+  const card = cardOf(backlogPage([item("f", "done", { due: "2026-01-02" })]), "f");
+  assert.deepEqual(texts(descendants(card, "k-due")), ["Échéance 02/01"]);
+  assert.equal(descendants(card, "due")[0].className, "due");
 });
 
 test("backlog : ↑ et ↓ seulement sur une carte prête sans échéance ni attente, entre ces seules cartes", async () => {
@@ -2699,12 +2707,16 @@ test("backlog : ↑ et ↓ seulement sur une carte prête sans échéance ni att
   assert.deepEqual(actsOf(cardOf(p, "d")), ["Reprendre"]);
   assert.deepEqual(actsOf(cardOf(p, "w")), ["Reprendre"]);
   assert.deepEqual(actsOf(cardOf(p, "r1")), ["↓", "Reprendre"]);
+  assert.deepEqual(actsOf(cardOf(p, "r2")), ["↑", "↓", "Reprendre"]);
   assert.deepEqual(actsOf(cardOf(p, "r3")), ["↑", "Reprendre"]);
   // La position envoyée est celle de la voisine visible dans toute la colonne, par rang.
   await click(p, button(cardOf(p, "r1"), "↓"));
   await click(p, button(cardOf(p, "r3"), "↑"));
+  await click(p, button(cardOf(p, "r2"), "↑"));
+  await click(p, button(cardOf(p, "r2"), "↓"));
   assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [
     ["/api/board/items/r1/rank", { rank: 3 }], ["/api/board/items/r3/rank", { rank: 3 }],
+    ["/api/board/items/r2/rank", { rank: 1 }], ["/api/board/items/r2/rank", { rank: 5 }],
   ]);
 });
 

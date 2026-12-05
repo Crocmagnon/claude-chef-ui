@@ -5,6 +5,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
@@ -20,6 +21,7 @@ func TestColumnOrderSharedWithPage(t *testing.T) {
 		Items []struct {
 			ID, Waiting, Due string
 			Rank             int
+			CreatedAt        time.Time
 		}
 		Want []string
 	}
@@ -29,7 +31,7 @@ func TestColumnOrderSharedWithPage(t *testing.T) {
 	var items []board.Item
 	for _, it := range fixture.Items {
 		items = append(items, board.Item{ID: board.ID(it.ID), Rank: it.Rank, Waiting: board.Line(it.Waiting),
-			Due: board.Due(it.Due)})
+			Due: board.Due(it.Due), CreatedAt: it.CreatedAt})
 	}
 	slices.SortStableFunc(items, board.CompareItemsInColumn)
 	var got []string
