@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- En thème sombre, la piste des jauges de quota est plus claire : les repères de jour de la jauge
+  de la semaine se voient aussi sur la partie vide.
+
+## Unreleased
+
 - Avant le premier chargement de la liste des sessions, l'en-tête du tableau n'affiche plus les
   comptes de sessions, « travaillent » et « attendent » (il comptait toutes les lignes du
   tableau) : seulement les faits du jour.
