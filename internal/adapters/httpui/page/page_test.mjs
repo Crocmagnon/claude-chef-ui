@@ -2175,6 +2175,18 @@ test("backlog : la carte montre ses contradictions, une pastille et une phrase c
   assert.equal(descendants(p.byId["backlog-body"], "k-contra").length, 0);
 });
 
+test("backlog : « relue par » s'affiche sans alerte, « travaillée par » reste en alerte", async () => {
+  const p = contraPage([item("a", "review"), item("b", "build", { rank: 2 })], [
+    contraBody({ a: [{ kind: "reviewed-by", text: "relue par review-125" }], b: [{ kind: "worked-by", text: "travaillée par autre" }] }),
+  ]);
+  await p.tick();
+  await p.tick();
+  const [a, b] = ["a", "b"].map((id) => descendants(p.byId["backlog-body"], "kcard").find((c) => texts(descendants(c, "k-title"))[0] === "Carte " + id));
+  assert.deepEqual(texts(descendants(a, "k-reviewed")), ["relue par review-125"]);
+  assert.equal(descendants(a, "k-contra").length, 0);
+  assert.deepEqual(texts(descendants(b, "k-contra")), ["travaillée par autre"]);
+});
+
 test("backlog : hors de la vue Backlog, la page ne demande pas les contradictions (la forge n'est pas appelée pour rien)", async () => {
   const p = contraPage([item("a", "build")], [contraBody({ a: [{ kind: "pr-merged", text: "PR fusionnée" }] })], "");
   await p.tick();

@@ -42,6 +42,9 @@ func TestContradictions(t *testing.T) {
 	line := func(name, short string, st SessionState, item ID) SessionLine {
 		return SessionLine{Name: ID(name), SessionID: sessions.ShortID(short), State: st, Item: item}
 	}
+	review := func(name, short string, item ID) SessionLine {
+		return SessionLine{Name: ID(name), SessionID: sessions.ShortID(short), State: "run", Item: item, Role: RoleReviewer}
+	}
 	tests := []struct {
 		name     string
 		item     Item
@@ -126,6 +129,17 @@ func TestContradictions(t *testing.T) {
 			lines:  []SessionLine{line("relecteur", "ccccccc3", "done", "c")}},
 		{name: "ligne qui cite une autre carte", item: card(ItemBuild), agents: []sessions.Session{working},
 			lines: []SessionLine{line("autre", "ccccccc3", "run", "absente")}},
+		{name: "relue par sa session de revue", item: card(ItemReview), agents: []sessions.Session{working, reviewer},
+			lines: []SessionLine{review("review-125", "ccccccc3", "c")}, want: []ContradictionKind{ReviewedBy},
+			wantText: "relue par review-125"},
+		{name: "relecteur arrêté", item: card(ItemReview), agents: []sessions.Session{working},
+			lines: []SessionLine{review("review-125", "ccccccc3", "c")}},
+		{name: "relecteur sur une carte en implémentation", item: card(ItemBuild), agents: []sessions.Session{working, reviewer},
+			lines: []SessionLine{review("review-125", "ccccccc3", "c")}, want: []ContradictionKind{WorkedBy},
+			wantText: "travaillée par review-125"},
+		{name: "autre worker sur une carte en relecture", item: card(ItemReview), agents: []sessions.Session{working, reviewer},
+			lines: []SessionLine{{Name: "autre", SessionID: "ccccccc3", State: "run", Item: "c", Role: "worker"}},
+			want:  []ContradictionKind{WorkedBy}, wantText: "travaillée par autre"},
 		{name: "session arrêtée et PR fusionnée", item: card(ItemBuild, pr1),
 			agents: []sessions.Session{agent("aaaaaaa1", "stopped", "")}, prs: map[string]PRState{pr1: PRMerged},
 			want: []ContradictionKind{SessionEnded, PRMergedEarly}},

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Kanban : une carte en relecture montre sa session de revue (rôle `reviewer`) par « relue par
+  review-<n> », sans alerte, au lieu de « travaillée par » en orange. Une autre session qui travaille
+  la carte sans en être l'assignée reste une alerte.
 - Kanban : « Modifier », dans le détail de chaque carte, change son titre et son texte (ajouter un
   détail ou une question, renommer). Le serveur l'enregistre comme les autres gestes de la page
   (`POST /api/board/items/<id>/edit`). Entrée dans le titre ou Ctrl+Entrée dans le texte

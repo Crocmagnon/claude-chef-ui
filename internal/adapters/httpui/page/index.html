@@ -665,7 +665,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .k-who { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 .k-who .n { font-size: 13px; font-weight: 600; }
 .k-role { font-size: 12px; color: var(--faint); }
-.k-now, .k-note, .k-since { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.k-now, .k-note, .k-since, .k-reviewed { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .k-prs { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12.5px; }
 .kcard details > summary { font-size: 12.5px; color: var(--faint); cursor: pointer; }
 .k-text { margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -2270,7 +2270,8 @@ function itemCard(it) {
     li.append(row);
   }
   if (it.waiting) li.append(el("div", "k-wait", "En attente : " + it.waiting));
-  for (const c of contradictions[it.id] || []) li.append(el("div", "k-contra", c.text));
+  // « relue par » : la session de revue d'une carte en relecture, l'état normal, sans alerte.
+  for (const c of contradictions[it.id] || []) li.append(el("div", c.kind === "reviewed-by" ? "k-reviewed" : "k-contra", c.text));
   if (it.assignee) {
     const who = assigneeCard(it);
     const row = el("div", "k-who");
