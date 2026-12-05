@@ -344,8 +344,7 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
 - **Joignabilité** (Gabriel, 05/12, relayé par le chef) : depuis le serveur du bureau, la
   découverte répond 200 en 0,06 s ; aucune variable de proxy, la sortie est directe.
 - **Adresse** : `https://sdev.g4b.ovh:21761`. `sdev.g4b.ovh` est un enregistrement A vers l'adresse
-  publique du serveur de dev partagé (PR terraform-ovh #12, que Gabriel fusionne ; la CI applique
-  Terraform à la fusion). Le port est dans la plage de Gabriel. Le nom interne du serveur partagé
+  publique du serveur de dev partagé (PR terraform-ovh #12, fusionnée et appliquée le 05/12). Le port est dans la plage de Gabriel. Le nom interne du serveur partagé
   n'apparaît dans aucun dépôt.
 - Le navigateur du bureau doit aussi joindre `auth.srv-1.augendre.info` (public, en HTTPS).
 - La configuration de l'hôte du bureau (service, options) n'existe pas encore dans les dotfiles :
