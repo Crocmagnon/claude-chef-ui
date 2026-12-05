@@ -8,7 +8,7 @@ règles (dotfiles), le dépôt du board et Herdr. Deux cas :
 2. [une machine qui a déjà un chef](#cas-2--machine-qui-a-déjà-un-chef-le-serveur-du-travail) :
    le serveur du travail, avec un ancien `BOARD.md` et un fichier de frictions à migrer.
 
-Il décrit l'état du 05/12/2026 (binaires en `v0.5.2`). Les commandes ont été essayées en lecture
+Il décrit l'état du 05/12/2026 (binaires jusqu'à `v0.5.4`). Les commandes ont été essayées en lecture
 seule sur le desktop perso ; ce qui n'a pas pu l'être est dit dans
 [Ce qui n'a pas été vérifié](#ce-qui-na-pas-été-vérifié).
 
@@ -264,7 +264,7 @@ manque, par le moyen habituel de la machine). `GOBIN` fixe, parce que le dossier
 version de Go :
 
 ```bash
-v=v0.5.2   # la version épinglée dans dotfiles, .chezmoidata/claude-chef-ui.yaml, ou plus récente
+v=v0.5.4   # la version épinglée dans dotfiles, .chezmoidata/claude-chef-ui.yaml, ou plus récente
 GOBIN="$HOME/.local/bin" mise exec go@1.27 -- go install github.com/Crocmagnon/claude-chef-ui/cmd/claude-chef-ui@$v
 GOBIN="$HOME/.local/bin" mise exec go@1.27 -- go install github.com/Crocmagnon/claude-chef-ui/cmd/chef-board@$v
 ```
@@ -334,7 +334,7 @@ collection à l'export, puis supprime l'export. Il faut les outils `claude-artif
 (`ToolSearch` les trouve) : sinon il s'arrête et te le dit.
 
 *Cas C (base d'une version plus ancienne)* : après la sauvegarde et l'installation des binaires,
-le premier appel de `chef-board` migre (v0.3.0 : schéma 1 ; v0.4.0 : 3 ; v0.5.0 : 4 ; v0.5.2 : 5 ; `main` après #86 : 6).
+le premier appel de `chef-board` migre (v0.3.0 : schéma 1 ; v0.4.0 : 3 ; v0.5.0 : 4 ; v0.5.2 : 5 ; v0.5.3 : 6).
 Les lignes de session existantes gardent un rôle vide ; les projets passent de « fait / reste »
 en étapes. Rien d'autre à faire.
 
@@ -393,10 +393,9 @@ l'étape 1 reste jusqu'à ce que tu aies relu la page.
 ## Serveur et accès
 
 > Cette section est la seule qui dépend du montage réseau. Deux formes : la forme Caddy
-> (`v0.5.2`, la dernière version publiée) et la forme sans Caddy, fusionnée dans `main` (#86) mais
-> pas encore dans une version.
+> (`v0.5.2` et avant) et la forme sans Caddy (depuis `v0.5.3`).
 
-### Forme Caddy (`v0.5.2`) : Caddy devant un socket Unix
+### Forme Caddy (`v0.5.2` et avant) : Caddy devant un socket Unix
 
 `claude-chef-ui` n'écoute que sur un socket Unix (`-socket`, dossier parent en `0700`, socket en
 `0600`) ; Caddy porte TLS (`tls internal`) et le mot de passe.
@@ -417,15 +416,11 @@ l'étape 1 reste jusqu'à ce que tu aies relu la page.
 - Sans session ouverte, les unités utilisateur s'arrêtent : sur un serveur, `sudo loginctl
   enable-linger $USER` (une fois ; desktop perso : `Linger=no`, inutile).
 
-### Forme sans Caddy (dans `main`, pas encore publiée)
+### Forme sans Caddy (depuis `v0.5.3`)
 
-Source : README et CHANGELOG (« Unreleased ») de `main` après #86. La dernière version publiée,
-`v0.5.2`, **n'a pas** cette forme : installe un tag plus récent dès qu'il existe (le CHANGELOG
-donne son numéro), ou, en attendant, le commit `f6ac557` (le merge de #86) à la place de `@$v` à l'étape 2
-(`GOPROXY=direct` évite un proxy en retard ; non essayé). Ce commit migre la base au schéma 6 (le
-CHANGELOG « Unreleased » le dit) sans retour arrière : réserve-le à une base neuve, comme celle du
-serveur du travail. Les dotfiles du desktop perso restent sur la forme Caddy tant
-que leur PR n'est pas fusionnée.
+Livrée en `v0.5.3` (#86) ; `-tls-name` arrive en `v0.5.4` (#89), et le serveur du travail en a
+besoin : installe `v0.5.4` ou plus récent. `v0.5.3` migre la base au schéma 6, sans retour
+arrière. Les dotfiles des desktops perso sont sur cette forme.
 
 - Un seul binaire : `claude-chef-ui -listen <adresse>` (défaut `127.0.0.1:8743`). `-socket` (sans
   TLS, sans mot de passe ni journal d'accès, derrière un proxy) reste accepté une version de plus,
@@ -504,8 +499,8 @@ que leur PR n'est pas fusionnée.
    barrière et la limite d'essais est globale, pas par adresse.
 5. Mets l'adresse (`https://sdev.g4b.ovh:21761`) dans `## Vue` de `BOARD.md`.
 
-*Si tu n'installes que `v0.5.2`*, tu n'as que la forme Caddy, et **installe plutôt la forme sans
-Caddy (le commit `f6ac557` ou un tag plus récent) que d'improviser** : le montage Caddy n'est pas livré pour le
+*Avec `v0.5.2` ou avant*, tu n'as que la forme Caddy, et **installe plutôt la forme sans
+Caddy (`v0.5.4` ou plus récent) que d'improviser** : le montage Caddy n'est pas livré pour le
 serveur. Il faudrait au minimum : Caddy lui-même, `caddy.env` créé à la main (voir ci-dessus),
 le chemin du binaire de `ExecStart` corrigé (`/usr/bin/caddy` n'existe pas si Caddy vient de mise),
 le `bind` et l'adresse de site du Caddyfile changés pour l'hôte ou l'IP du port NATé (sans l'hôte
