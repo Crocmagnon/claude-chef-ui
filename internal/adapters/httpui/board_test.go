@@ -148,6 +148,20 @@ func TestBoardJSONEmptyCollections(t *testing.T) {
 	}
 }
 
+func TestBoardJSONPause(t *testing.T) {
+	at := time.Date(2026, 12, 4, 9, 0, 0, 0, time.FixedZone("Paris", 3600))
+	snap := board.Snapshot{Chef: board.ChefMeta{Pause: board.PauseFull, PauseAt: at}}
+	rec := get(t, boardHandler(t, &fakeBoard{snap: snap}), "/api/board", nil)
+	var got struct{ Chef map[string]any }
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"pause": "full", "pauseAt": "2026-12-04T08:00:00Z"}
+	if !reflect.DeepEqual(got.Chef, want) {
+		t.Errorf("chef = %#v, want %#v", got.Chef, want)
+	}
+}
+
 func TestBoardError(t *testing.T) {
 	rec := get(t, boardHandler(t, &fakeBoard{err: errors.New("base absente : lance chef-board")}), "/api/board", nil)
 	if rec.Code != http.StatusBadGateway {

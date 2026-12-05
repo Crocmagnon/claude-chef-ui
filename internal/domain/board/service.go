@@ -61,6 +61,7 @@ type (
 		Checked   bool
 		SessionID *sessions.ShortID
 		Reminders *string
+		Pause     *PauseLevel
 	}
 )
 
@@ -442,8 +443,17 @@ func (s *Service) ImportFrictions(ctx context.Context, fs []Friction) error {
 	})
 }
 
+// SetPause pose le niveau de pause.
+func (s *Service) SetPause(ctx context.Context, p PauseLevel) error {
+	return s.SetChef(ctx, ChefPatch{Pause: &p})
+}
+
 func (s *Service) SetChef(ctx context.Context, p ChefPatch) error {
-	if err := checkOptionalShortID(p.SessionID); err != nil {
+	var pause error
+	if p.Pause != nil {
+		pause = checkPause(*p.Pause)
+	}
+	if err := validate(checkOptionalShortID(p.SessionID), pause); err != nil {
 		return err
 	}
 	return s.store.Update(ctx, func(tx Tx) error {
@@ -463,6 +473,12 @@ func (s *Service) SetChef(ctx context.Context, p ChefPatch) error {
 		}
 		set(&c.ChefSessionID, p.SessionID)
 		set(&c.Reminders, p.Reminders)
+		if p.Pause != nil && *p.Pause != c.Pause {
+			c.Pause, c.PauseAt = *p.Pause, now
+			if c.Pause == PauseNone {
+				c.PauseAt = time.Time{}
+			}
+		}
 		c.UpdatedAt = now
 		return tx.PutChef(c)
 	})
@@ -485,7 +501,7 @@ func (s Snapshot) onlyItems() bool {
 // commande refuserait. Seul l'import crée une carte dans un autre état que « à valider ».
 func (s *Service) Import(ctx context.Context, snap Snapshot) error {
 	if err := s.validateSnapshot(snap); err != nil {
-		return fmt.Errorf("import refusé, rien n'est écrit : %w", err)
+		return fmt.Errorf("import refusé, rien n'est écrit : %w", validate(err))
 	}
 	return s.store.Update(ctx, func(tx Tx) error {
 		if !snap.onlyItems() {
@@ -558,7 +574,11 @@ func (s *Service) validateSnapshot(snap Snapshot) error {
 	for _, it := range snap.Items {
 		entry("carte", it.ID, s.checkImportedItem(it, now))
 	}
-	entry("meta", Chef, checkShortID(snap.Chef.ChefSessionID))
+	var pauseAt error
+	if snap.Chef.Pause != PauseNone && snap.Chef.PauseAt.IsZero() {
+		pauseAt = errors.New("pauseAt absent : la pause ne dit pas depuis quand")
+	}
+	entry("meta", Chef, errors.Join(checkShortID(snap.Chef.ChefSessionID), checkPause(snap.Chef.Pause), pauseAt))
 	return errors.Join(errs...)
 }
 

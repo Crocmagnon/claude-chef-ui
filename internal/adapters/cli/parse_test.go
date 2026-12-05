@@ -188,6 +188,23 @@ func TestParseProjectStepRemoved(t *testing.T) {
 	}
 }
 
+func TestParseChefPause(t *testing.T) {
+	for _, args := range [][]string{{"chef", "set", "--pause", "start"}, {"chef", "set", "--pause=full"}, {"chef", "set", "--resume"}} {
+		if _, err := cli.Parse(args); err != nil {
+			t.Errorf("%v : %v", args, err)
+		}
+	}
+	if _, err := cli.Parse([]string{"chef", "set", "--pause", "start", "--resume"}); err == nil || !strings.Contains(err.Error(), "s'excluent") {
+		t.Errorf("--pause et --resume : %v", err)
+	}
+	for _, v := range []string{"", "stop"} {
+		_, err := cli.Parse([]string{"chef", "set", "--pause", v})
+		if err == nil || !strings.Contains(err.Error(), "--resume") {
+			t.Errorf("--pause %q : %v", v, err)
+		}
+	}
+}
+
 func TestParseLaterRemoved(t *testing.T) {
 	for _, args := range [][]string{
 		{"later"},

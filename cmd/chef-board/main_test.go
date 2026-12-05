@@ -377,6 +377,42 @@ var fieldNames = []string{
 	"createdAt", "closedAt", "outcome", "name", "repo", "worktree", "pr", "state", "label", "now",
 	"updatedAt", "holder", "queue", "note", "text", "due", "project", "at", "given", "word",
 	"wordAt", "checkedAt", "chefSessionId", "reminders", "phase", "role",
+	"pause", "pauseAt",
+}
+
+func TestChefPause(t *testing.T) {
+	b := newBoard(t)
+	// Seul Gabriel, depuis la page, rend une carte prête : l'import la pose.
+	b.ok("project", "set", "pj", "--title", "Projet")
+	b.ok("session", "set", "w", "--session-id", "0123abcd")
+	b.ok("import", writeExport(t, `{
+		"items": [{"id": "pj-c", "data": {"project": "pj", "text": "T", "state": "ready", "rank": 1,
+			"createdAt": "2026-12-04T08:00:00Z", "stateAt": "2026-12-04T08:00:00Z"}}]}`))
+	b.ok("chef", "set", "--pause", "full")
+	c := b.get("chef", "")
+	if c["pause"] != "full" || c["pauseAt"] != "2026-12-04T09:00:00Z" {
+		t.Errorf("chef en pause : %v", c)
+	}
+	b.fails("pause complète", "item", "move", "pj-c", "build", "--assignee", "w", "--as", "chef")
+	b.fails("--resume", "chef", "set", "--pause", "stop")
+	b.ok("chef", "set", "--resume")
+	c = b.get("chef", "")
+	if _, ok := c["pause"]; ok {
+		t.Errorf("pause après --resume : %v", c)
+	}
+	if _, ok := c["pauseAt"]; ok {
+		t.Errorf("pauseAt après --resume : %v", c)
+	}
+	b.ok("item", "move", "pj-c", "build", "--assignee", "w", "--as", "chef")
+}
+
+func TestImportChefPause(t *testing.T) {
+	b := newBoard(t)
+	b.fails("pauseAt", "import", writeExport(t, `{"meta": [{"id": "chef", "data": {"pause": "start"}}]}`))
+	b.ok("import", writeExport(t, `{"meta": [{"id": "chef", "data": {"pause": "start", "pauseAt": "2026-12-04T08:00:00Z"}}]}`))
+	if c := b.get("chef", ""); c["pause"] != "start" || c["pauseAt"] != "2026-12-04T08:00:00Z" {
+		t.Errorf("chef importé : %v", c)
+	}
 }
 
 func TestJSONFieldNames(t *testing.T) {
