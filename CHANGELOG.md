@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `-tls-name <nom DNS ou IP>` (répétable) ajoute des noms au certificat auto-signé : le nom par
+  lequel on atteint le serveur quand `-listen` ne le donne pas (port NATé écouté en `0.0.0.0`).
+  Changer la liste refait le certificat, et le navigateur redemande une exception.
 - `claude-chef-ui` n'a plus besoin de Caddy : il écoute sur un port TCP (`-listen`, défaut
   `127.0.0.1:8743`), sert en HTTPS avec un certificat auto-signé (créé dans
   `~/.local/state/claude-chef-ui/tls/`, réutilisé d'un démarrage à l'autre ; une exception à accepter

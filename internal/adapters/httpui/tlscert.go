@@ -190,9 +190,10 @@ func (c *CertStore) generate(certPath, keyPath string) (*tls.Certificate, error)
 }
 
 // CertNames : les noms que le certificat couvre : localhost, les adresses de boucle, le nom de la
-// machine (vide ignoré) et l'hôte de l'adresse d'écoute quand ce n'est ni vide ni la
-// « toute adresse » (0.0.0.0, ::).
-func CertNames(listen, hostname string) []string {
+// machine (vide ignoré), l'hôte de l'adresse d'écoute quand ce n'est ni vide ni la « toute
+// adresse » (0.0.0.0, ::), et extra (les noms d'accès que l'adresse d'écoute ne donne pas, par
+// exemple le nom DNS d'un port NATé).
+func CertNames(listen, hostname string, extra ...string) []string {
 	names := []string{"localhost", "127.0.0.1", "::1"}
 	if hostname != "" {
 		names = append(names, hostname)
@@ -202,7 +203,19 @@ func CertNames(listen, hostname string) []string {
 			names = append(names, host)
 		}
 	}
-	return names
+	return append(names, extra...)
+}
+
+// ValidCertName refuse ce qui n'est ni une adresse IP ni un nom DNS simple : un nom avec un port,
+// un chemin, un espace ou un joker ne ferait jamais correspondre le certificat.
+func ValidCertName(name string) error {
+	if net.ParseIP(name) != nil {
+		return nil
+	}
+	if name == "" || len(name) > 253 || strings.ContainsAny(name, " \t:/*@[]") || strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") {
+		return fmt.Errorf("%q n'est ni une adresse IP ni un nom DNS", name)
+	}
+	return nil
 }
 
 // writeFile écrit en 0600 par un fichier temporaire renommé : jamais un fichier à moitié écrit.

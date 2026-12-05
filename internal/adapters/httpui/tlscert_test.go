@@ -140,3 +140,34 @@ func TestCertReuseTightensPermissions(t *testing.T) {
 	assertMode(t, dir, 0o700)
 	assertMode(t, filepath.Join(dir, "key.pem"), 0o600)
 }
+
+func TestCertNamesExtra(t *testing.T) {
+	got := CertNames("0.0.0.0:21761", "h", "sdev.g4b.ovh", "5.196.197.1")
+	want := []string{"localhost", "127.0.0.1", "::1", "h", "sdev.g4b.ovh", "5.196.197.1"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%v, attendu %v", got, want)
+	}
+	c, err := NewCertStore(filepath.Join(t.TempDir(), "tls"), got, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, _ := c.GetCertificate(nil)
+	for _, n := range []string{"sdev.g4b.ovh", "5.196.197.1", "localhost"} {
+		if err := cert.Leaf.VerifyHostname(n); err != nil {
+			t.Errorf("%s : %v", n, err)
+		}
+	}
+}
+
+func TestValidCertName(t *testing.T) {
+	for _, ok := range []string{"sdev.g4b.ovh", "localhost", "5.196.197.1", "::1", "desktop-gab"} {
+		if err := ValidCertName(ok); err != nil {
+			t.Errorf("%q refusé : %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", "sdev.g4b.ovh:21761", "https://sdev.g4b.ovh", "*.g4b.ovh", "a b", ".g4b.ovh", "g4b.ovh.", "x/y"} {
+		if err := ValidCertName(bad); err == nil {
+			t.Errorf("%q accepté", bad)
+		}
+	}
+}

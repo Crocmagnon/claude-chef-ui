@@ -40,6 +40,14 @@ func main() {
 func run() error {
 	listenFlag := flag.String("listen", "", "adresse TCP d'écoute, servie en HTTPS avec mot de passe (défaut "+defaultListen+")")
 	socket := flag.String("socket", "", "DÉPRÉCIÉ : socket Unix sans TLS ni mot de passe, derrière un proxy (dossier parent en 0700)")
+	var tlsNames []string
+	flag.Func("tls-name", "nom DNS ou adresse IP à ajouter au certificat (répétable) : celui par lequel on atteint le serveur quand -listen ne le donne pas", func(v string) error {
+		if err := httpui.ValidCertName(v); err != nil {
+			return err
+		}
+		tlsNames = append(tlsNames, v)
+		return nil
+	})
 	maxFailures := flag.Int("max-auth-failures", 10, "mots de passe refusés par minute avant de répondre 429 (global)")
 	db := flag.String("db", "", "chemin de la base du tableau (défaut : $CHEF_BOARD_DB, sinon $XDG_STATE_HOME/claude-chef-ui/board.db)")
 	flag.Parse()
@@ -112,7 +120,7 @@ func run() error {
 		}
 		host, _ := os.Hostname()
 		dir := tlsDir(home, os.Getenv)
-		certs, err := httpui.NewCertStore(dir, httpui.CertNames(addr, host), nil)
+		certs, err := httpui.NewCertStore(dir, httpui.CertNames(addr, host, tlsNames...), nil)
 		if err != nil {
 			return fmt.Errorf("certificat TLS (%s) : %w", dir, err)
 		}

@@ -32,7 +32,9 @@ CLAUDE_CHEF_UI_HASH='$2a$14$…' ./claude-chef-ui -listen 192.168.1.5:8743
   minute).
 - Certificat : créé au premier démarrage dans `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/tls/`
   (`cert.pem`, `key.pem`, dossier `0700`), noms `localhost`, `127.0.0.1`, `::1`, le nom de la
-  machine et l'hôte de `-listen`. Réutilisé d'un démarrage à l'autre (l'exception acceptée dans le
+  machine, l'hôte de `-listen` et chaque `-tls-name <nom ou IP>` (répétable : le nom par lequel
+  on atteint le serveur quand `-listen` ne le donne pas, par exemple `-tls-name sdev.g4b.ovh` pour
+  un port NATé écouté en `0.0.0.0`). Changer cette liste refait le certificat. Réutilisé d'un démarrage à l'autre (l'exception acceptée dans le
   navigateur tient), refait s'il manque, si les noms changent ou à 30 jours de l'expiration
   (825 jours de validité) ; le navigateur demande alors une nouvelle exception.
 - Journal d'accès sur la sortie d'erreur : une ligne par requête (méthode, chemin, statut, durée,
