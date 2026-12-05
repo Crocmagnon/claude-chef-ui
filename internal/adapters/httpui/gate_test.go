@@ -254,12 +254,13 @@ func TestSessionRefusals(t *testing.T) {
 		}},
 		"mal signé": {"bad_signature", func(f *gateFixture) (*http.Cookie, string) {
 			c, k := f.sealed(nil)
-			last := c.Value[len(c.Value)-1]
+			// Le dernier caractère de la signature porte des bits de bourrage : on altère le premier.
+			i := strings.Index(c.Value, ".") + 1
 			flipped := byte('A')
-			if last == 'A' {
+			if c.Value[i] == 'A' {
 				flipped = 'B'
 			}
-			c.Value = c.Value[:len(c.Value)-1] + string(flipped)
+			c.Value = c.Value[:i] + string(flipped) + c.Value[i+1:]
 			return c, k
 		}},
 		"signé par une autre clé": {"bad_signature", func(f *gateFixture) (*http.Cookie, string) {
