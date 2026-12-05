@@ -465,6 +465,9 @@ la dernière réémission donne l'âge de la session, le refus donne la raison.
        c'est celle envoyée ; marqueur anti-boucle (une seule boucle, puis l'erreur).
    - Pas de README ni de CHANGELOG pour `/auth/basic` : en production, rien n'y mène avant la
      phase B.
+   - Critère de sortie, avant la fusion : mesurer sur le `tailscale serve` installé que
+     `X-Forwarded-For` est bien posé sur chaque requête relayée (version de `tailscale` notée
+     dans la PR). La condition 3 du local en dépend.
    - Relecture indépendante, fusion par le chef, redéploiement local (`web-view-live-deploy`) :
      sans mode session, rien ne change pour Gabriel.
 4. **Code, phase B : OIDC** (branche `authelia-oidc-b`, une PR), après la phase A.
