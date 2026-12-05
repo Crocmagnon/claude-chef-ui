@@ -4,8 +4,10 @@
 (relecture indépendante intégrée). Part du backlog par projet (`docs/plans/2026-12-05-backlog.md` :
 modèle des cartes, migration précédente).
 
-**Avancement** : tâche 1 fusionnée (#113) et déployée le 05/12 à 20 h 15 ; tâche 2 en relecture,
-#116 (branche `cartes-attente-page`).
+**Avancement** : tâche 1 fusionnée (#113) et déployée le 05/12 à 20 h 15 ; tâche 2 fusionnée
+(#116) et déployée à 20 h 47 ; tâche 3 (#117) : bascule de la vraie base faite à 20 h 55 sur
+l'accord de Gabriel (sauvegarde `board.db.avant-bascule-later-20261205-205505`) ; tâche 4a en
+relecture, #118 (branche `cartes-attente-retrait`).
 
 ## Décision de Gabriel (05/12, relayée par le chef comme décidée)
 
@@ -288,10 +290,9 @@ implémentation), pas pour un blocage.
      de geler les écritures dans `later` pendant la minute du lancement (le contrôle
      `fromUpdatedAt` précède `later rm` de quelques secondes). Si le script s'arrête sur une entrée
      changée, mettre la table à jour (même règle) par une petite PR.
-  3. 4a (retrait de `later`) : **écrite**, PR #118 (brouillon, relue), branche
-     `cartes-attente-retrait`, worktree `.claude/worktrees/cartes-attente-retrait` (session
-     `808be2f6`). À rebaser sur main après la fusion de #116 (conflits attendus : page, tests de
-     la page, CHANGELOG, ce plan). Ne pas fusionner avant la bascule. Déploiement : accord de
+  3. 4a (retrait de `later`) : **écrite**, PR #118 (relue, rebasée sur main après #116 et la
+     bascule), branche `cartes-attente-retrait`, worktree
+     `.claude/worktrees/cartes-attente-retrait` (session `808be2f6`). Déploiement : accord de
      Gabriel dans la session, et `chef-board list later` vide avec l'ancien binaire avant (section
      Déploiement).
   4. 4b selon la réponse au point tableau ; 5 (`chef.md`) après dotfiles #35 (`role-worker`).
