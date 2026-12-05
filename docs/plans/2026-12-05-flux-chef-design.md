@@ -45,7 +45,7 @@ sessions et des notifications ; 4 028 mots sur 8 063 ne répondent pas à Gabrie
 
 - **Le dernier état d'une carte contient tout ce que Gabriel doit savoir** sur elle, à l'instant :
   pas l'historique, pas seulement la dernière nouvelle (choix de Gabriel, nuance de l'approche A).
-- **Voir ce qui a changé depuis sa dernière visite**, carte par carte, et le marquer vu.
+- **Voir ce qui a changé depuis sa dernière visite**, carte par carte, et le marquer lu.
 - **Répondre sur la carte, dans la page**, à ce qui l'attend (choix de Gabriel) ; la réponse
   arrive à la session concernée sans qu'il ait à dire de quoi il parle.
 - **Silence complet du chef dans le chat** (choix de Gabriel) : il n'écrit plus que pour répondre
@@ -55,7 +55,7 @@ sessions et des notifications ; 4 028 mots sur 8 063 ne répondent pas à Gabrie
 
 - **Une conversation par carte** : vingt fils à suivre au lieu d'un. On répond à un point, pas
   dans un fil de carte.
-- **Un « ack » par message** : il obligerait à lire chaque message ; le « vu » est par carte.
+- **Un « ack » par message** : il obligerait à lire chaque message ; le « lu » est par carte.
 - **Un historique des états** (approche B écartée) : ce qui s'est passé se retrouve dans les
   transcripts des sessions.
 - **Donner un accord depuis la page** : les règles d'approbation l'interdisent (un accord se
@@ -80,7 +80,7 @@ sessions et des notifications ; 4 028 mots sur 8 063 ne répondent pas à Gabrie
 
 | | Approche | Pour | Contre |
 |---|---|---|---|
-| **A** (choisie) | Des champs sur la carte (dernier état, heure du « vu ») et sur le point (sa carte, les réponses de Gabriel) ; le chef attend les réponses par une commande `chef-board` | Peu à construire ; une seule chose à lire ; le « vu » vit dans la base (le même au téléphone et à l'ordinateur) | L'état précédent est perdu : pour l'enchaînement, le transcript |
+| **A** (choisie) | Des champs sur la carte (dernier état, heure du « lu ») et sur le point (sa carte, les réponses de Gabriel) ; le chef attend les réponses par une commande `chef-board` | Peu à construire ; une seule chose à lire ; le « lu » vit dans la base (le même au téléphone et à l'ordinateur) | L'état précédent est perdu : pour l'enchaînement, le transcript |
 | B | Un journal par carte, la page n'en montre que la dernière ligne, l'historique se déplie | On retrouve l'enchaînement sans transcript | Une table et un affichage de plus ; l'historique dépliable ramène les 50 messages |
 | C | Afficher le `now` des sessions sur la carte, rien de nouveau sur la carte | Le moins à construire | L'état meurt avec la session (passation, fin de relecture) ; à la fusion aucune session ne porte plus la carte : ni « fusionnée » ni « où essayer » |
 
@@ -97,7 +97,7 @@ Trois champs de plus sur `Item` :
 |---|---|---|
 | `Status` | texte de quelques lignes | ce que Gabriel doit savoir de la carte maintenant ; vide tant que personne ne l'a écrit |
 | `StatusAt`, `StatusBy` | heure, nom de session | posés par le domaine à chaque écriture de `Status` |
-| `SeenAt` | heure, vide | le dernier « vu » de Gabriel : l'heure du `StatusAt` qu'il avait sous les yeux |
+| `ReadAt` | heure, vide | le dernier « lu » de Gabriel : l'heure du `StatusAt` qu'il avait sous les yeux |
 
 **Ce que dit le dernier état.** Il se suffit : Gabriel qui n'a rien lu depuis deux heures sait où
 en est la carte, et rien de ce qu'il doit savoir ne manque. Il dit, quand c'est le cas :
@@ -129,14 +129,14 @@ Pas de garde sur l'auteur : la dernière écriture l'emporte, comme pour le titr
 standard). `--text ""` vide l'état. Ni `State`, ni `StateAt`, ni `UpdatedAt` des autres champs ne
 bougent ; `list items --json` et `get items` portent les quatre champs.
 
-**Le « vu ».** Une carte est **nouvelle** quand `StatusAt` est plus récent que `SeenAt`. La page
-l'affiche ; un bouton « vu » envoie `POST /api/board/items/{id}/seen` avec le `StatusAt` que la
-page montrait, et le serveur pose `SeenAt` à cette valeur. Un état réécrit entre l'affichage et
-le clic reste donc nouveau. Une carte sans état n'est jamais nouvelle. Pas de « tout marquer vu »
+**Le « lu ».** *(« Lu » et non « Vu » : la page a déjà un bouton « Vu », qui passe une carte à tester en « Fait ».)* Une carte est **nouvelle** quand `StatusAt` est plus récent que `ReadAt`. La page
+l'affiche ; un bouton « lu » envoie `POST /api/board/items/{id}/read` avec le `StatusAt` que la
+page montrait, et le serveur pose `ReadAt` à cette valeur. Un état réécrit entre l'affichage et
+le clic reste donc nouveau. Une carte sans état n'est jamais nouvelle. Pas de « tout marquer lu »
 pour l'instant *(choix de la session : il effacerait d'un geste ce qu'on veut justement lire ; à
 ajouter si l'usage le demande)*.
 
-Le `SeenAt` vit dans la base : un seul lecteur, Gabriel ; le même « vu » au téléphone et à
+Le `ReadAt` vit dans la base : un seul lecteur, Gabriel ; le même « lu » au téléphone et à
 l'ordinateur. Le geste suit les autres écritures de la page (même garde, même journal
 « écriture depuis la page »).
 
@@ -245,7 +245,9 @@ Changement proposé à `~/.claude/roles/worker.md`, dans la même PR dotfiles :
 ### 6. La page
 
 **Kanban, carte repliée** : la première ligne du dernier état, son heure, la pastille « nouveau »
-s'il y a lieu, et un repère s'il a un point ouvert.
+s'il y a lieu, et un repère s'il a un point ouvert. La phrase `now` de la session assignée, que la carte montre aujourd'hui, n'y paraît
+plus quand la carte a un dernier état *(choix de la session : deux phrases d'état qui disent
+presque la même chose, et la plus ancienne induit en erreur)*.
 
 ```
 ┌ Contradictions sans recharger ─────── En cours · revue ┐
@@ -255,12 +257,12 @@ s'il y a lieu, et un repère s'il a un point ouvert.
 └────────────────────────────────────────────────────────┘
 ```
 
-**Carte ouverte** (le détail existant) : le dernier état entier, le bouton « vu », puis ses points
+**Carte ouverte** (le détail existant) : le dernier état entier, le bouton « lu », puis ses points
 ouverts avec leur zone de réponse, puis le texte de la carte et sa note comme aujourd'hui.
 
 ```
 ┌ Contradictions sans recharger ─────── En cours · revue ┐
-│ ● nouveau · 23 h 09 · par chef                    [vu] │
+│ ● nouveau · 23 h 09 · par chef                    [lu] │
 │ Relecture : une retouche, contradictions-sse corrige.  │
 │ À corriger : après un redémarrage du serveur, une      │
 │ mention périmée reste affichée jusqu'au rechargement.  │
@@ -280,7 +282,7 @@ ouverts avec leur zone de réponse, puis le texte de la carte et sa note comme a
 du projet. **Onglet** : le favicon garde le compte des points ouverts, sans les cartes nouvelles
 *(choix de la session : le compte de l'onglet dit ce qui t'attend, pas ce qui a bougé)*.
 
-**« T'attend »** : chaque point montre le titre de sa carte ; un clic ouvre la carte.
+**« T'attend »** : chaque point montre le titre de sa carte, et la même zone de réponse que sur la carte *(choix de la session : un seul rendu du point, aux deux endroits)*.
 
 ## Ce qui chevauche d'autres cartes
 
@@ -296,13 +298,13 @@ du projet. **Onglet** : le favicon garde le compte des points ouverts, sans les 
 
 ## Découpage proposé pour le plan
 
-Chaque tâche livrable seule, dans cet ordre ; le chef ne se tait qu'une fois la page prête à
+Chaque tâche livrable seule, dans cet ordre (le plan, `docs/plans/2026-12-05-flux-chef.md`, coupe la première en deux : cartes, puis points) ; le chef ne se tait qu'une fois la page prête à
 porter les nouvelles.
 
-1. **Domaine, base et CLI** : dernier état et « vu » sur les cartes, carte et réponses sur les
+1. **Domaine, base et CLI** : dernier état et « lu » sur les cartes, carte et réponses sur les
    points, `item status`, `point open|edit --item`, `point forwarded`, `wait replies`, schéma de la
    base monté d'une version (les cartes existantes sans état, les points sans carte).
-2. **Page** : dernier état et « nouveau » sur le kanban et dans la carte ouverte, bouton « vu »,
+2. **Page** : dernier état et « nouveau » sur le kanban et dans la carte ouverte, bouton « lu »,
    points sur leur carte, zone de réponse, compte des nouvelles par projet, carte dans
    « T'attend ».
 3. **`worker.md` et `chef.md`** (PR dans `Crocmagnon/dotfiles`, la source chezmoi
