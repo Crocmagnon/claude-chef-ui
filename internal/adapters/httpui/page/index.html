@@ -288,17 +288,22 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
 .ended .cards { margin-top: 4px; opacity: .85; }
 #empty { padding: .5rem .6rem; color: var(--muted); }
 
-/* Quotas, en bas de la barre latérale */
-/* Collés en bas de la barre qui défile, sur toute sa largeur (marges négatives sur son padding) ;
-   le fond couvre les cartes qui passent dessous. */
-#usage {
+/* Pied de la barre latérale : quotas puis « Réduire ». Poussé en bas par margin-top: auto, jamais
+   par deux marges auto qui se partageraient l'espace libre ; sur toute la largeur de la barre
+   (marges négatives sur son padding), et collé en bas quand elle défile, le fond couvrant les
+   cartes qui passent dessous. */
+#side-foot {
   position: sticky;
   bottom: -12px;
   margin: auto -10px -12px;
-  padding: 10px 14px 12px;
-  border-top: 1px solid var(--line);
+  padding: 0 10px 12px;
   border-radius: 0 0 16px 16px;
   background: var(--glass-cover);
+}
+#usage {
+  margin: 0 -10px;
+  padding: 10px 14px 4px;
+  border-top: 1px solid var(--line);
 }
 #usage.stale > * { opacity: .5; }
 .quota { margin: 0 0 .55rem; }
@@ -875,18 +880,20 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 /* Grand écran : la colonne de gauche se réduit en rail de 4,5 rem ; les états restent visibles. */
 @media (min-width: 721px) {
   .nav .ico, #rail-toggle .ico { display: block; }
-  /* Collé en bas de la colonne même quand le rail défile ; fond plein, les tuiles passent dessous. */
-  #rail-toggle { display: flex; align-items: center; gap: 8px; position: sticky; bottom: 0; margin-top: auto; background: var(--ground-2); }
+  #rail-toggle { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; background: var(--ground-2); }
+  #usage[hidden] + #rail-toggle { margin-top: 0; }
   body:has(#side.rail) { grid-template-columns: 4.5rem minmax(0, 1fr); }
   #side.rail { align-items: center; padding-left: 6px; padding-right: 6px; }
-  #side.rail > :not(.side-head):not(#rail-toggle):not(#rail):not(#list-error):not(#login-error) { display: none; }
+  #side.rail > :not(.side-head):not(#side-foot):not(#rail):not(#list-error):not(#login-error) { display: none; }
+  #side.rail #usage { display: none; }
+  #side.rail #side-foot { bottom: 0; margin: auto 0 0; padding: 0; background: none; }
   #side.rail .side-head { width: auto; }
   #side.rail .nav { position: relative; flex: none; justify-content: center; width: 44px; height: 44px; padding: 0; }
   #side.rail .nav .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   /* Le badge sur le coin de l'icône : la tuile reste carrée. */
   #side.rail .badge { position: absolute; top: -5px; right: -6px; margin: 0; min-width: 18px; padding: 0 5px; font-size: 11px; line-height: 18px; text-align: center; }
   #side.rail #rail { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  #side.rail #rail-toggle { justify-content: center; width: 44px; padding: 6px 0; }
+  #side.rail #rail-toggle { justify-content: center; width: 44px; margin-top: 0; padding: 6px 0; }
   #side.rail #rail-toggle .lbl { display: none; }
   /* Une erreur de la liste ne se lit pas dans 4,5 rem : un « ! » (le texte est en infobulle et pour les lecteurs d'écran). */
   #side.rail #list-error:not(:empty), #side.rail #login-error:not([hidden]) { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; font-size: 0; }
@@ -898,7 +905,10 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   html, body { height: auto; }
   body { display: block; padding: 8px; }
   aside { margin-bottom: 8px; overflow: visible; }
-  #usage { position: static; }
+  #side-foot { position: static; padding-bottom: 0; }
+  #usage { padding-bottom: 12px; }
+  /* Sans quotas le pied est vide : hors du flux, il ne laisserait que son écart et sa marge négative. */
+  #side-foot:has(> #usage[hidden]) { display: none; }
   #side-toggle { display: inline-block; }
   /* Repliée, la liste garde son erreur visible : sinon un échec de /api/sessions passe inaperçu. */
   aside.folded > :not(.side-head):not(#list-error) { display: none; }
@@ -942,11 +952,13 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
     <div id="done" class="cards"></div>
   </details>
   <div id="empty" hidden>Aucune session.</div>
+  <div id="side-foot">
   <div id="usage" hidden>
     <div id="usage-bars"></div>
     <div id="usage-age"></div>
   </div>
   <button id="rail-toggle" type="button" aria-expanded="true" aria-controls="side" aria-label="Réduire la colonne" title="Réduire la colonne"><svg class="ico i-fold" aria-hidden="true"><use href="#i-left"/></svg><svg class="ico i-unfold" aria-hidden="true"><use href="#i-right"/></svg><span class="lbl">Réduire</span></button>
+  </div>
 </aside>
 <main>
   <section id="board-view" class="glass view">

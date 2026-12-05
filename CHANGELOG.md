@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Colonne de gauche : les quotas restent collés en bas, juste au-dessus de « Réduire », quel que soit
+  le nombre de sessions (avec peu de sessions ils flottaient au milieu) ; avec beaucoup, leur dernière
+  ligne n'est plus cachée par le bouton.
 - Kanban : la pastille d'une colonne compte les cartes à lancer et dit à part celles en attente
   (« 6 + 2 en attente »), comme l'en-tête d'un projet ; plus de « Prêt 12 » dont la moitié ne se lance pas.
 - Messages : le langage d'un bloc de code (` ```go `) s'affiche au-dessus du bloc ; un texte collé
