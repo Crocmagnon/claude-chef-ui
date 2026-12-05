@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Glisser-déposer dans le kanban : la poignée ⠿ d'une carte la range parmi celles de son projet
+  dans « À valider », « Prêt » et « À tester », à la souris comme au doigt. Les boutons ↑ ↓ de
+  « Prêt » restent.
 - Bouton « Nouveau projet » dans la vue Backlog : identifiant et titre, dépôt facultatif. Le projet
   créé est choisi en haut ; un identifiant déjà pris est refusé, sans écraser le projet existant.
   Nouvelle route `POST /api/board/projects`.

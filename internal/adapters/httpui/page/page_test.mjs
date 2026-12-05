@@ -30,7 +30,11 @@ class Node {
   set textContent(v) { this.children = v === "" ? [] : [new Text(v)]; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   // Comme le vrai DOM, ajouter un fragment ajoute ses enfants, et une chaîne devient du texte.
-  append(...n) { this.children.push(...n.map((c) => (typeof c === "string" ? new Text(c) : c)).flatMap((c) => (c.tagName === "#fragment" ? c.children : [c]))); }
+  append(...n) {
+    const added = n.map((c) => (typeof c === "string" ? new Text(c) : c)).flatMap((c) => (c.tagName === "#fragment" ? c.children : [c]));
+    for (const c of added) c.parentNode = this;
+    this.children.push(...added);
+  }
   replaceChildren(...n) { this.children = []; this.append(...n); }
   addEventListener(type, fn) { this.listeners[type] = fn; }
   hasChildNodes() { return this.children.length > 0; }
@@ -39,6 +43,9 @@ class Node {
   // Comme un navigateur, un élément désactivé ne prend pas le focus.
   focus() { if (!this.disabled) doc.activeElement = this; }
   setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
+  // Position à l'écran : rect, posé par le test (le faux DOM n'a pas de mise en page).
+  getBoundingClientRect() { return this.rect ?? { top: 0, bottom: 0, height: 0 }; }
+  setPointerCapture(id) { this.captured = id; }
 }
 let all;
 let doc;
@@ -2467,6 +2474,72 @@ test("backlog : ↑ et ↓ envoient la position voulue dans la colonne du projet
   assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [
     ["/api/board/items/r1/rank", { rank: 2 }], ["/api/board/items/r2/rank", { rank: 1 }],
   ]);
+});
+
+// layout pose les cartes de la colonne les unes sous les autres, 100 px chacune, dans l'ordre affiché.
+const layout = (p, ids) => ids.forEach((id, i) => { cardOf(p, id).rect = { top: i * 100, bottom: i * 100 + 100, height: 100 }; });
+const grip = (p, id) => descendants(cardOf(p, id), "k-grip")[0];
+const drag = async (p, id, toY) => {
+  const g = grip(p, id);
+  g.listeners.pointerdown({ button: 0, pointerId: 1, clientY: 50, preventDefault() {} });
+  g.listeners.pointermove({ pointerId: 1, clientY: toY });
+  g.listeners.pointerup({ pointerId: 1, clientY: toY });
+  await p.tick(); await p.tick();
+};
+
+test("backlog : glisser-déposer une carte envoie sa nouvelle position dans la colonne du projet", async () => {
+  const p = backlogPage([
+    item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 }),
+    item("k", "ready", { project: "kobo", rank: 1 }), item("v1", "validate", { rank: 1 }), item("v2", "validate", { rank: 2 }),
+    item("t1", "trial", { rank: 1, assignee: "w" }), item("t2", "trial", { rank: 2, assignee: "w" }),
+    item("b1", "build"), item("b2", "build"), item("d1", "done"), item("d2", "done"),
+  ]);
+  // Une poignée dans les colonnes rangées par Gabriel, quand le projet y a plus d'une carte ; les
+  // boutons ↑ ↓ restent.
+  for (const id of ["r1", "r2", "r3", "v1", "v2", "t1", "t2"]) assert.ok(grip(p, id), id);
+  for (const id of ["k", "b1", "b2", "d1", "d2"]) assert.equal(grip(p, id), undefined, id);
+  assert.deepEqual(actsOf(cardOf(p, "r2")), ["↑", "↓", "Reprendre"]);
+  // r3 lâchée tout en haut : rang 1. La carte de kobo, d'un autre projet, ne compte pas.
+  layout(p, ["r1", "r2", "r3"]);
+  await drag(p, "r3", 10);
+  // r1 lâchée entre r2 et r3 (sous le milieu de r2) : rang 2, parmi les autres.
+  layout(p, ["r1", "r2", "r3"]);
+  await drag(p, "r1", 160);
+  // v1 lâchée sous v2 : rang 2, dans « À valider » aussi.
+  layout(p, ["v1", "v2"]);
+  await drag(p, "v1", 190);
+  assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [
+    ["/api/board/items/r3/rank", { rank: 1 }], ["/api/board/items/r1/rank", { rank: 2 }], ["/api/board/items/v1/rank", { rank: 2 }],
+  ]);
+  // Lâchée à sa place : rien ne part.
+  layout(p, ["r1", "r2", "r3"]);
+  await drag(p, "r2", 150);
+  assert.equal(p.posts.length, 3);
+});
+
+test("backlog : pendant un glisser, un nouveau tableau attend le dépôt ; annulé, rien ne part", async () => {
+  const boardWith = (items) => JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items });
+  const p = backlogPage([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 })]);
+  layout(p, ["r1", "r2"]);
+  const g = grip(p, "r2");
+  const card = cardOf(p, "r2");
+  g.listeners.pointerdown({ button: 0, pointerId: 7, clientY: 150, preventDefault() {} });
+  assert.equal(g.captured, 7);
+  assert.ok(card.classes.has("dragging"));
+  g.listeners.pointermove({ pointerId: 7, clientY: 20 });
+  assert.ok(cardOf(p, "r1").classes.has("drop-before"));
+  p.board.on.board({ data: boardWith([item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }), item("r3", "ready", { rank: 3 })]) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(cardOf(p, "r2"), card, "carte reconstruite sous le doigt");
+  g.listeners.pointercancel({ pointerId: 7 });
+  await p.tick();
+  assert.equal(p.posts.length, 0);
+  // Le tableau en attente s'affiche après.
+  assert.ok(cardOf(p, "r3"));
+  assert.ok(!cardOf(p, "r2").classes.has("dragging"));
+  // Un bouton autre que le principal ne lance rien.
+  grip(p, "r2").listeners.pointerdown({ button: 2, pointerId: 8, clientY: 150, preventDefault() {} });
+  assert.ok(!cardOf(p, "r2").classes.has("dragging"));
 });
 
 test("backlog : une note en cours de saisie survit à un nouveau tableau", async () => {

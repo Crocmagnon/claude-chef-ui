@@ -559,6 +559,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .klist { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .kproj { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--faint); overflow-wrap: anywhere; }
 .kcard {
+  position: relative;
   display: grid;
   gap: 4px;
   padding: 9px 10px;
@@ -568,6 +569,29 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   font-size: 13.5px;
 }
 .k-title { font-weight: 600; overflow-wrap: anywhere; }
+/* Poignée du glisser-déposer : assez grande pour le doigt ; touch-action la réserve au glisser, le
+   reste de la carte fait défiler la page. */
+.k-grip {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--faint);
+  font-size: 16px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.k-grip:hover { color: var(--ink); background: var(--glass-card); }
+.kcard:has(.k-grip) .k-title { padding-right: 28px; }
+/* Opaque : elle passe au-dessus des autres cartes sans que leurs textes se mêlent. */
+.kcard.dragging { z-index: 1; background: var(--glass-cover); box-shadow: 0 8px 24px rgb(0 0 0 / .18); cursor: grabbing; }
+.kcard.drop-before { box-shadow: 0 -4px 0 -1px var(--run); }
+.kcard.drop-after { box-shadow: 0 4px 0 -1px var(--run); }
 .k-steps { display: flex; gap: 3px; align-items: center; }
 .k-acts, .k-idea, .k-newproj { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .k-idea { margin: 8px 0 0; }
@@ -1813,8 +1837,13 @@ const IDEA = "idea";
 const newProject = { open: false, id: "", title: "", repo: "" };
 const NEW_PROJECT = "+projet";
 let createdProject = "";
-// Position de chaque carte « Prêt » dans la colonne de son projet, pour ↑ et ↓.
-let readyRank = new Map();
+// Colonnes que Gabriel range : par le glisser-déposer, et « Prêt » aussi par ↑ et ↓.
+const RANKED = new Set(["validate", "ready", "trial"]);
+// Position de chaque carte de ces colonnes parmi celles de son projet : { pos, last }.
+let columnRank = new Map();
+// Le glisser en cours : un nouveau tableau attend le dépôt, pour ne pas reconstruire la carte sous
+// le doigt.
+let drag = null;
 // Clé du dernier kanban construit : un rendu qui ne la change pas garde les nœuds, donc le champ
 // en cours de saisie et son focus.
 let backlogKey = "";
@@ -1908,7 +1937,7 @@ function cardActions(it) {
     btn("Valider", () => move("ready"));
     btn("Écarter", openForm("drop"));
   } else if (it.state === "ready") {
-    const r = readyRank.get(it.id);
+    const r = columnRank.get(it.id);
     if (r && r.pos > 1) btn("↑", rank(r.pos - 1), "Monter " + it.title);
     if (r && !r.last) btn("↓", rank(r.pos + 1), "Descendre " + it.title);
     btn("Reprendre", () => move("validate"));
@@ -2039,8 +2068,81 @@ function stepsOf(it) {
   return box;
 }
 
+// dropIndex rend la place, parmi les autres cartes (leurs rects, de haut en bas), où tombe une carte
+// lâchée à la hauteur y : le nombre de celles dont le milieu est au-dessus.
+const dropIndex = (y, rects) => rects.filter((r) => r.top + r.height / 2 < y).length;
+
+// Les autres cartes du même projet dans la colonne de la carte glissée, dans l'ordre affiché.
+const dragSiblings = (d) => [...d.ul.children].filter((n) => n !== d.li && n.dataset && n.dataset.drag === d.li.dataset.drag);
+
+function showDrop(d, y) {
+  const others = dragSiblings(d);
+  const at = dropIndex(y, others.map((n) => n.getBoundingClientRect()));
+  others.forEach((n, i) => {
+    n.classList.toggle("drop-before", i === at);
+    n.classList.toggle("drop-after", at === others.length && i === others.length - 1);
+  });
+  d.li.style.transform = "translateY(" + (y - d.startY) + "px)";
+  // Une colonne qui défile en elle-même suit la carte près de ses bords.
+  const box = d.ul.getBoundingClientRect();
+  if (y < box.top + 40) d.ul.scrollTop -= 12;
+  else if (y > box.bottom - 40) d.ul.scrollTop += 12;
+  return at;
+}
+
+function endDrag() {
+  const d = drag;
+  drag = null;
+  for (const n of [d.li, ...dragSiblings(d)]) {
+    n.classList.toggle("dragging", false);
+    n.classList.toggle("drop-before", false);
+    n.classList.toggle("drop-after", false);
+  }
+  d.li.style.transform = "";
+  return d;
+}
+
+// grip : la poignée qui range la carte à la souris comme au doigt (Pointer Events). Lâchée ailleurs
+// qu'à sa place, la carte part à sa nouvelle position par la route du rang, comme ↑ et ↓.
+function grip(it, li) {
+  const g = el("span", "k-grip", "⠿");
+  g.setAttribute("aria-hidden", "true");
+  g.setAttribute("title", "Glisser pour ranger");
+  g.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || drag || gestures.pending.has(it.id)) return;
+    e.preventDefault();
+    g.setPointerCapture(e.pointerId);
+    drag = { id: it.id, li, ul: li.parentNode, startY: e.clientY, at: null };
+    li.classList.toggle("dragging", true);
+  });
+  g.addEventListener("pointermove", (e) => {
+    if (drag && drag.li === li) drag.at = showDrop(drag, e.clientY);
+  });
+  g.addEventListener("pointerup", (e) => {
+    if (!drag || drag.li !== li) return;
+    const at = showDrop(drag, e.clientY);
+    endDrag();
+    const pos = at + 1;
+    if (pos !== columnRank.get(it.id).pos) gesture(it.id, itemURL(it.id, "rank"), { rank: pos });
+    else renderBacklog();
+  });
+  const cancel = () => {
+    if (!drag || drag.li !== li) return;
+    endDrag();
+    renderBacklog();
+  };
+  g.addEventListener("pointercancel", cancel);
+  g.addEventListener("lostpointercapture", cancel);
+  return g;
+}
+
 function itemCard(it) {
   const li = el("li", "kcard");
+  const r = columnRank.get(it.id);
+  if (RANKED.has(it.state) && r && !(r.pos === 1 && r.last)) {
+    li.dataset.drag = it.project + "\n" + it.state;
+    li.append(grip(it, li));
+  }
   if (IN_PROGRESS.has(it.state)) li.append(stepsOf(it));
   li.append(el("div", "k-title", it.title));
   for (const c of contradictions[it.id] || []) li.append(el("div", "k-contra", c.text));
@@ -2150,10 +2252,13 @@ function renderBacklog() {
     fig("you", m.trial, "à tester", "à tester"),
     fig("run", inProgress, "en cours", "en cours"),
   );
-  readyRank = new Map();
+  if (drag) return;
+  columnRank = new Map();
   for (const id of new Set(items.map((it) => it.project))) {
-    const ready = items.filter((it) => it.project === id && it.state === "ready").sort(byRank);
-    ready.forEach((it, i) => readyRank.set(it.id, { pos: i + 1, last: i === ready.length - 1 }));
+    for (const state of RANKED) {
+      const col = items.filter((it) => it.project === id && it.state === state).sort(byRank);
+      col.forEach((it, i) => columnRank.set(it.id, { pos: i + 1, last: i === col.length - 1 }));
+    }
   }
   const key = JSON.stringify([
     items, backlogProject, board.projects, narrow(),
