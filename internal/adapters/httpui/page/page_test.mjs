@@ -2333,10 +2333,10 @@ test("backlog : les boutons de chaque carte suivent son état", () => {
   ]);
   assert.deepEqual(actsOf(cardOf(p, "v")), ["Valider", "Écarter"]);
   // Le rang se change dans le projet : le premier n'a pas ↑, le dernier pas ↓.
-  assert.deepEqual(actsOf(cardOf(p, "r1")), ["↓"]);
-  assert.deepEqual(actsOf(cardOf(p, "r2")), ["↑", "↓"]);
-  assert.deepEqual(actsOf(cardOf(p, "r3")), ["↑"]);
-  assert.deepEqual(actsOf(cardOf(p, "k")), []);
+  assert.deepEqual(actsOf(cardOf(p, "r1")), ["↓", "Reprendre"]);
+  assert.deepEqual(actsOf(cardOf(p, "r2")), ["↑", "↓", "Reprendre"]);
+  assert.deepEqual(actsOf(cardOf(p, "r3")), ["↑", "Reprendre"]);
+  assert.deepEqual(actsOf(cardOf(p, "k")), ["Reprendre"]);
   assert.deepEqual(actsOf(cardOf(p, "t")), ["Vu", "Renvoyer"]);
   // Sans assigné (une carte migrée), un renvoi n'aurait pas de session où revenir.
   assert.deepEqual(actsOf(cardOf(p, "m")), ["Vu"]);
@@ -2399,6 +2399,12 @@ test("backlog : Écarter prend une note facultative ; Annuler referme sans rien 
     { url: "/api/board/items/v/move", body: { to: "dropped" }, headers: { "Content-Type": "application/json" } },
     { url: "/api/board/items/w/move", body: { to: "dropped", note: "doublon" }, headers: { "Content-Type": "application/json" } },
   ]);
+});
+
+test("backlog : Reprendre renvoie une carte prête à valider", async () => {
+  const p = backlogPage([item("r", "ready")]);
+  await click(p, button(cardOf(p, "r"), "Reprendre"));
+  assert.deepEqual(plain(p.posts), [{ url: "/api/board/items/r/move", body: { to: "validate" }, headers: { "Content-Type": "application/json" } }]);
 });
 
 test("backlog : ↑ et ↓ envoient la position voulue dans la colonne du projet", async () => {

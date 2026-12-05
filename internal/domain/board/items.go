@@ -59,6 +59,7 @@ type move struct{ from, to ItemState }
 var transitions = func() map[move]who {
 	t := map[move]who{
 		{ItemValidate, ItemReady}: byGabriel,
+		{ItemReady, ItemValidate}: byGabriel,
 		{ItemReady, ItemDesign}:   byChef,
 		{ItemReady, ItemBuild}:    byChef,
 		{ItemDesign, ItemBuild}:   byChef | byAssignee,

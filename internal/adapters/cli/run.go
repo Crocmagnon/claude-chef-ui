@@ -78,7 +78,7 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 	}
 	id := board.ID(c.ID)
 	if c.Object == "item" && c.As == board.Gabriel {
-		return fmt.Errorf("--as %s : cet acteur n'existe que sur la page (valider, marquer vu, renvoyer, écarter) ; "+
+		return fmt.Errorf("--as %s : cet acteur n'existe que sur la page (valider, reprendre, marquer vu, renvoyer, écarter) ; "+
 			"la CLI écrit sous le nom de la session ou du chef", board.Gabriel)
 	}
 	switch c.Object + " " + c.Verb {

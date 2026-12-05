@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bouton « Reprendre » sur une carte prête du kanban : il la renvoie dans « À valider ». Seul
+  Gabriel, depuis la page, peut faire ce retour (`ready → validate`).
 - Les étapes de projet (`chef-board project step …`) et `project set --next` sont retirés au profit
   des cartes du backlog (`chef-board item …`) : l'avancement d'un projet, « Ensuite : » et « En
   cours : » de la page viennent de ses cartes, et `/api/board` n'envoie plus `steps` ni `next`. La

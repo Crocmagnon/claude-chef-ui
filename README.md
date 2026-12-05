@@ -130,7 +130,7 @@ Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|pr
   de conception à implémentation puis relecture, le chef passe à tester) ; `item set` change titre,
   texte, ou assigné (chef seul) ; `item pr add <id> <url>` ajoute une PR ; `item rank <id> <rang>`
   place la carte dans sa colonne ; `item rm <id> --as chef` la retire. Valider une carte, la
-  marquer vue et la renvoyer sont à Gabriel, depuis la page : la CLI refuse `--as gabriel`. À
+  reprendre, la marquer vue et la renvoyer sont à Gabriel, depuis la page : la CLI refuse `--as gabriel`. À
   l'assignation, la carte copie le `--session-id` de la ligne de session de l'assigné (elle doit
   exister, avec son id). `session set <nom> --item <carte>` dit la carte que la session travaille.
   `list items [--project <projet>] [--state <état>]`. L'avancement d'un projet est ses cartes

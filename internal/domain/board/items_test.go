@@ -38,6 +38,7 @@ var allStates = []board.ItemState{validate, ready, design, build, review, trial,
 var allowed = map[[2]board.ItemState][]string{
 	{validate, ready}:   {gabriel},
 	{validate, dropped}: {gabriel},
+	{ready, validate}:   {gabriel},
 	{ready, design}:     {chef},
 	{ready, build}:      {chef},
 	{ready, dropped}:    {gabriel, chef},
