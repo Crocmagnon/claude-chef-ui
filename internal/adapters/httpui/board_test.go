@@ -58,7 +58,7 @@ func TestBoardJSON(t *testing.T) {
 			{ID: "essai-libre", Author: "chef", Session: "essai", Kind: "decision", Title: "Sans priorité", Open: true, CreatedAt: t0},
 			{ID: "essai-ferme", Author: "essai", Session: "essai", Kind: "pr", Title: "Fermé", Open: false, CreatedAt: t0, ClosedAt: t0, Outcome: "fusionnée"},
 		},
-		Sessions:  []board.SessionLine{{Name: "essai", SessionID: "abcd1234", Repo: "depot", Worktree: "/tmp/arbre", PR: "https://example.test/pr/1", State: "run", Role: "worker", Label: "travaille", Now: "écrit les tests", UpdatedAt: t0}},
+		Sessions:  []board.SessionLine{{Name: "essai", SessionID: "abcd1234", Repo: "depot", Worktree: "/tmp/arbre", PR: "https://example.test/pr/1", State: "run", Role: "worker", Label: "travaille", Now: "écrit les tests", Item: "debut-carte", UpdatedAt: t0}},
 		Resources: []board.Resource{{ID: "banc", Name: "banc d'essai", Holder: "essai", Queue: []string{"autre", "troisième"}, Note: "libre à midi", UpdatedAt: t0}},
 		Later:     []board.LaterItem{{ID: "plus-tard", Kind: "commitment", Title: "Relire", Text: "le plan", When: "avant vendredi", Due: "2026-12-11", Project: "maison", CreatedAt: t0, UpdatedAt: t0}},
 		Notes:     []board.Note{{ID: "note", Title: "Montage", Text: "/mnt/x", UpdatedAt: t0}},
@@ -68,6 +68,12 @@ func TestBoardJSON(t *testing.T) {
 			{ID: "vue-web", Title: "Vue web", Repo: "claude-chef-ui", Phase: "Phase 2", Next: "2.10b", UpdatedAt: t0,
 				Steps: []board.ProjectStep{{ID: "e1", Title: "La base", Done: true, Rank: 1}, {ID: "e3", Title: "La page", Rank: 3}}},
 			{ID: "debut", Title: "Pas commencé"},
+		},
+		Items: []board.Item{
+			{ID: "debut-carte", Project: "debut", Title: "Une carte", Text: "le détail", State: board.ItemBuild, Rank: 2, Assignee: "essai", AssigneeID: "abcd1234",
+				PRs: []string{"https://example.test/pr/1", "https://example.test/pr/2"}, Note: "à essayer sur la page", CreatedAt: t0, StateAt: t0, UpdatedAt: t0},
+			{ID: "debut-vide", Project: "debut", Title: "Sans rien", State: board.ItemValidate},
+			{ID: "debut-ecartee", Project: "debut", Title: "Écartée", State: board.ItemDropped},
 		},
 		Frictions: []board.Friction{{ID: "fr", At: t0, Author: "essai", Text: "Le hook relance tout", CreatedAt: t0, UpdatedAt: t0}},
 		Chef:      board.ChefMeta{Word: "Bonjour", WordAt: t0, CheckedAt: t0, ChefSessionID: "ffff0000", Reminders: "18 h : relance", UpdatedAt: t0},
@@ -95,7 +101,7 @@ func TestBoardJSON(t *testing.T) {
 			map[string]any{"id": "essai-q", "author": "essai", "session": "essai", "sessionId": "abcd1234", "kind": "question", "title": "Quel nom ?", "context": "a ou b", "where": "claude attach abcd1234", "priority": 2.0, "open": true, "createdAt": at, "updatedAt": at},
 			map[string]any{"id": "essai-libre", "author": "chef", "session": "essai", "kind": "decision", "title": "Sans priorité", "open": true, "createdAt": at},
 		},
-		"sessions":  []any{map[string]any{"name": "essai", "sessionId": "abcd1234", "repo": "depot", "worktree": "/tmp/arbre", "pr": "https://example.test/pr/1", "state": "run", "role": "worker", "label": "travaille", "now": "écrit les tests", "updatedAt": at}},
+		"sessions":  []any{map[string]any{"name": "essai", "sessionId": "abcd1234", "repo": "depot", "worktree": "/tmp/arbre", "pr": "https://example.test/pr/1", "state": "run", "role": "worker", "label": "travaille", "now": "écrit les tests", "item": "debut-carte", "updatedAt": at}},
 		"resources": []any{map[string]any{"id": "banc", "name": "banc d'essai", "holder": "essai", "queue": []any{"autre", "troisième"}, "note": "libre à midi", "updatedAt": at}},
 		"later":     []any{map[string]any{"id": "plus-tard", "kind": "commitment", "title": "Relire", "text": "le plan", "when": "avant vendredi", "due": "2026-12-11", "project": "maison", "createdAt": at, "updatedAt": at}},
 		"notes":     []any{map[string]any{"id": "note", "title": "Montage", "text": "/mnt/x", "updatedAt": at}},
@@ -103,8 +109,15 @@ func TestBoardJSON(t *testing.T) {
 		"rules":     []any{map[string]any{"id": "regle", "title": "Squash", "text": "toujours", "given": "le 01/12", "updatedAt": at}},
 		"projects": []any{
 			map[string]any{"id": "vue-web", "title": "Vue web", "repo": "claude-chef-ui", "phase": "Phase 2", "next": "2.10b", "updatedAt": at,
-				"steps": []any{map[string]any{"id": "e1", "title": "La base", "done": true}, map[string]any{"id": "e3", "title": "La page", "done": false}}},
-			map[string]any{"id": "debut", "title": "Pas commencé", "steps": []any{}},
+				"steps":    []any{map[string]any{"id": "e1", "title": "La base", "done": true}, map[string]any{"id": "e3", "title": "La page", "done": false}},
+				"progress": map[string]any{"done": 1.0, "total": 2.0}},
+			map[string]any{"id": "debut", "title": "Pas commencé", "steps": []any{}, "progress": map[string]any{"done": 0.0, "total": 2.0}},
+		},
+		// Une carte écartée est cachée : le serveur ne l'envoie pas.
+		"items": []any{
+			map[string]any{"id": "debut-carte", "project": "debut", "title": "Une carte", "text": "le détail", "state": "build", "rank": 2.0, "assignee": "essai", "assigneeId": "abcd1234",
+				"prs": []any{"https://example.test/pr/1", "https://example.test/pr/2"}, "note": "à essayer sur la page", "createdAt": at, "stateAt": at, "updatedAt": at},
+			map[string]any{"id": "debut-vide", "project": "debut", "title": "Sans rien", "state": "validate", "rank": 0.0, "prs": []any{}},
 		},
 		"frictions": []any{map[string]any{"id": "fr", "at": at, "author": "essai", "text": "Le hook relance tout", "createdAt": at, "updatedAt": at}},
 		"chef":      map[string]any{"word": "Bonjour", "wordAt": at, "checkedAt": at, "chefSessionId": "ffff0000", "reminders": "18 h : relance", "updatedAt": at},
@@ -127,7 +140,7 @@ func TestBoardJSONEmptyCollections(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects", "frictions"} {
+	for _, k := range []string{"points", "sessions", "resources", "later", "notes", "done", "rules", "projects", "items", "frictions"} {
 		if l, ok := got[k].([]any); !ok || len(l) != 0 {
 			t.Errorf("%s = %#v, attendu une liste vide", k, got[k])
 		}

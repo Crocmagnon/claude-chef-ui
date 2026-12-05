@@ -530,6 +530,53 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .fold > summary { padding: 6px 2px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
 .fold > summary:hover { color: var(--ink); }
 .fold > .lst { padding: 4px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--glass-card); }
+/* Backlog */
+#backlog { flex: 1; min-height: 0; padding-bottom: 1.5rem; overflow-y: auto; }
+#backlog-project {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--glass-card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.figs .you b { color: var(--you); }
+.kanban {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(15rem, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 1rem 1.6rem;
+  overflow-x: auto;
+}
+.kcol { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass-card); }
+.kcol > summary { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; }
+.kcol > summary::-webkit-details-marker { display: none; }
+.kcol > summary::before { content: "▸"; color: var(--faint); }
+.kcol[open] > summary::before { content: "▾"; }
+.kcol.validate .grp-count, .kcol.trial .grp-count { background: color-mix(in srgb, var(--you) 14%, transparent); color: var(--you); }
+.klist { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.kproj { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--faint); overflow-wrap: anywhere; }
+.kcard {
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--glass);
+  font-size: 13.5px;
+}
+.k-title { font-weight: 600; overflow-wrap: anywhere; }
+.k-who { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.k-who .n { font-size: 13px; font-weight: 600; }
+.k-role { font-size: 12px; color: var(--faint); }
+.k-now, .k-note, .k-since { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.k-prs { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12.5px; }
+.kcard details > summary { font-size: 12.5px; color: var(--faint); cursor: pointer; }
+.k-text { margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tag { padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--done) 14%, transparent); color: var(--done); font-size: 12px; font-weight: 600; }
 @media (max-width: 1100px) {
   .board-grid { grid-template-columns: minmax(0, 1fr); }
 }
@@ -706,7 +753,9 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   main { min-height: 85vh; }
   .view-head { padding: .8rem 1rem; }
   #transcript { padding-left: 1rem; padding-right: 1rem; overflow: visible; }
-  #board { overflow: visible; }
+  #board, #backlog { overflow: visible; }
+  .kanban { display: block; padding-left: 1rem; padding-right: 1rem; overflow: visible; }
+  .kcol { margin-bottom: 8px; }
   .hero, .board-grid, .folds, .placeholder { padding-left: 1rem; padding-right: 1rem; }
   #board-error { margin: 8px 8px 0; }
 }
@@ -717,6 +766,9 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   <div class="side-head">
     <a id="nav-board" class="nav" href="#tableau">Tableau<span id="board-badge" class="badge" hidden></span></a>
     <button id="side-toggle" type="button" aria-expanded="true" aria-controls="side">Sessions</button>
+  </div>
+  <div class="side-head">
+    <a id="nav-backlog" class="nav" href="#backlog">Backlog<span id="backlog-badge" class="badge" hidden></span></a>
   </div>
   <div id="list-error" class="error"></div>
   <div id="login-error" class="error" role="alert" hidden></div>
@@ -743,6 +795,15 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
         <div id="board-word"></div>
       </header>
       <div id="board-body"><p class="placeholder">Chargement du tableau…</p></div>
+    </div>
+  </section>
+  <section id="backlog-view" class="glass view" hidden>
+    <div id="backlog">
+      <header class="hero">
+        <div class="hero-top"><h1>Backlog</h1><select id="backlog-project" aria-label="Projet"></select></div>
+        <div id="backlog-figs" class="figs"></div>
+      </header>
+      <div id="backlog-body"><p class="placeholder">Chargement du tableau…</p></div>
     </div>
   </section>
   <section id="session-view" class="glass view" hidden>
@@ -773,7 +834,9 @@ const KIND = { user: "Utilisateur", command: "Utilisateur", assistant: "Claude",
 
 // Fragment de la vue du tableau ; tout autre fragment désigne une session.
 const BOARD_VIEW = "tableau";
-const viewOf = (hash) => (hash.slice(1) === BOARD_VIEW ? "" : hash.slice(1));
+const BACKLOG_VIEW = "backlog";
+const viewOf = (hash) => (hash.slice(1) === BOARD_VIEW || hash.slice(1) === BACKLOG_VIEW ? "" : hash.slice(1));
+const backlogOpen = () => location.hash.slice(1) === BACKLOG_VIEW;
 
 let sessions = [];
 let board = null;
@@ -1270,6 +1333,7 @@ function renderList() {
   $("empty").hidden = !loaded || live.length + ended.length > 0 || chef !== null;
   // Avant la première liste, un compte serait faux (lignes du tableau prises pour orphelines).
   $("side-toggle").textContent = loaded ? "Sessions (" + unfinished(joined).length + ")" : "Sessions";
+  renderBacklog();
   updateTitle();
 }
 
@@ -1369,14 +1433,29 @@ function headline(openCount) {
 }
 
 // Compteurs de l'en-tête ; cards : les cartes des sessions non terminées (unfinished).
-function counters(cards, done, now) {
+function counters(cards, done, now, items = []) {
   const inState = (key) => cards.filter((c) => c.state.key === key).length;
   return {
     sessions: cards.length,
     travaillent: inState("run"),
     attendent: inState("hold"),
-    faitsAujourdhui: doneToday(done, now).today.length,
+    faitsAujourdhui: doneFacts({ done, items }, now).today.length,
   };
+}
+
+// « Fait » au niveau fonctionnalité : les cartes passées en « à tester » ou « fait » (« dispo »,
+// « vu ») et les lignes done qui ne sont pas d'une carte (ménage, diagnostics), rangées par jour de
+// Paris ; les lignes done qui citent l'URL d'une PR de carte restent à part, pour le chef (detail).
+function doneFacts(b, now) {
+  const items = b.items || [];
+  const prs = new Set(items.flatMap((it) => it.prs || []));
+  // Une URL citée par la ligne, comparée en entier : .../pull/8 ne prend pas la ligne de .../pull/83.
+  const cited = (d) => ((d.title || "") + " " + (d.text || "")).match(/https?:\/\/[^\s<>"')\]]+/g) || [];
+  const ofCard = (d) => cited(d).some((u) => prs.has(u.replace(/[.,;:]+$/, "")));
+  const cards = items
+    .filter((it) => (it.state === "trial" || it.state === "done") && validDate(it.stateAt))
+    .map((it) => ({ id: "card:" + it.id, title: it.title, text: it.text || "", at: it.stateAt, tag: it.state === "trial" ? "dispo" : "vu" }));
+  return { ...doneToday([...cards, ...b.done.filter((d) => !ofCard(d))], now), detail: b.done.filter(ofCard) };
 }
 
 // Dépliés et « Voir les N autres » ouverts, gardés d'un tableau reçu au suivant.
@@ -1534,29 +1613,42 @@ function projectCard(pr) {
   const steps = pr.steps || [];
   const done = steps.filter((st) => st.done);
   const more = steps.length > 0;
+  // L'avancement vient du domaine (étapes tant qu'il y en a, cartes ensuite) ; avant lui, les étapes.
+  const progress = pr.progress || { done: done.length, total: steps.length };
   const head = el(more ? "summary" : "div", "proj-head");
   const top = el("span", "proj-top");
   top.append(el("span", "proj-title", pr.title || pr.id));
   if (pr.phase) top.append(el("span", "chip run proj-phase", pr.phase));
   if (pr.repo) top.append(el("span", "proj-repo", pr.repo));
   head.append(top);
-  if (more) {
+  if (progress.total > 0) {
     const bar = el("span", "proj-bar");
     const prog = el("progress");
-    prog.setAttribute("value", done.length);
-    prog.setAttribute("max", steps.length);
-    prog.setAttribute("aria-label", "Avancement : " + done.length + " étapes faites sur " + steps.length);
-    const count = el("span", "proj-count", done.length + "/" + steps.length);
+    prog.setAttribute("value", progress.done);
+    prog.setAttribute("max", progress.total);
+    prog.setAttribute("aria-label", "Avancement : " + progress.done + (more ? " étapes" : " fonctionnalités") + " faites sur " + progress.total);
+    const count = el("span", "proj-count", progress.done + "/" + progress.total);
     count.setAttribute("aria-hidden", "true");
     bar.append(prog, count);
     head.append(bar);
   }
-  if (pr.next) {
+  // `next` tant que le projet a des étapes ; ensuite la première carte de « Prêt » et les cartes en cours.
+  const cards = more ? [] : (board.items || []).filter((it) => it.project === pr.id);
+  const nexts = [];
+  if (cards.length) {
+    const ready = cards.filter((it) => it.state === "ready").sort(byRank)[0];
+    if (ready) nexts.push(["Ensuite : ", ready.title]);
+    const going = cards.filter((it) => IN_PROGRESS.has(it.state)).sort(byRank);
+    if (going.length) nexts.push(["En cours : ", going.map((it) => it.title).join(", ")]);
+  } else if (pr.next) {
+    nexts.push(["Ensuite : ", pr.next]);
+  }
+  for (const [label, text] of nexts) {
     const next = el("span", "proj-next");
-    next.append(el("b", "", "Ensuite : "));
+    next.append(el("b", "", label));
     // Un lien dans un summary serait un contrôle dans un bouton : texte brut.
-    if (more) next.append(document.createTextNode(pr.next));
-    else linkify(next, pr.next);
+    if (more || cards.length) next.append(document.createTextNode(text));
+    else linkify(next, text);
     head.append(next);
   }
   if (!more) {
@@ -1628,7 +1720,7 @@ function foldList(title, items, row) {
   return d;
 }
 
-const doneRow = (stamp) => (d) => entry("done:" + d.id, d.title, [when(stamp(d.at))], d.text);
+const doneRow = (stamp) => (d) => entry("done:" + d.id, d.title, [when(stamp(d.at)), d.tag ? el("span", "tag", d.tag) : null], d.text);
 
 // Une friction : jour de Paris, auteur, texte. Le serveur les envoie la plus récente d'abord.
 function frictionRow(f) {
@@ -1640,8 +1732,148 @@ function frictionRow(f) {
   return li;
 }
 
+// Backlog : une colonne par état, les cartes d'un projet ou de tous (groupées par projet).
+const ITEM_STATES = [
+  ["validate", "À valider"], ["ready", "Prêt"], ["design", "Conception"], ["build", "Implémentation"],
+  ["review", "Relecture"], ["trial", "À tester"], ["done", "Fait"],
+];
+const IN_PROGRESS = new Set(["design", "build", "review"]);
+const byRank = (a, b) => a.rank - b.rank || cmp(timeOr(a.createdAt, 0), timeOr(b.createdAt, 0)) || cmp(a.id, b.id);
+const mineOf = (items) => ({
+  validate: (items || []).filter((it) => it.state === "validate").length,
+  trial: (items || []).filter((it) => it.state === "trial").length,
+});
+
+// Projet affiché ("" : tous) et colonnes dépliées ou repliées par l'utilisateur, gardés d'un
+// tableau reçu au suivant.
+let backlogProject = "";
+const kanbanOpen = new Map();
+
+// Session de l'assigné : sa ligne (ou sa session) porte l'id court copié à l'assignation, le nom
+// ne sert pas (une passation le réutilise).
+function assigneeCard(it) {
+  if (!it.assigneeId) return null;
+  const all = [joined.chef, ...joined.live, ...joined.ended].filter(Boolean);
+  return all.find((c) => (c.line && c.line.sessionId === it.assigneeId) || (c.session && c.session.shortId === it.assigneeId)) || null;
+}
+
+function itemCard(it) {
+  const li = el("li", "kcard");
+  li.append(el("div", "k-title", it.title));
+  if (it.assignee) {
+    const who = assigneeCard(it);
+    const row = el("div", "k-who");
+    row.append(el("span", "n", it.assignee));
+    if (who && who.role) row.append(el("span", "k-role", who.role));
+    if (who) row.append(chip(who.state));
+    li.append(row);
+    if (who && who.now) {
+      const now = el("div", "k-now", who.now);
+      if (who.nowAt) now.append(document.createTextNode(" "), ageSpan(who.nowAt));
+      li.append(now);
+    }
+  }
+  const prs = (it.prs || []).filter((u) => /^https?:\/\//.test(u));
+  if (prs.length) {
+    const box = el("div", "k-prs");
+    for (const u of prs) {
+      const a = el("a", "", prLabel(u));
+      a.setAttribute("href", u);
+      a.setAttribute("target", "_blank");
+      a.setAttribute("rel", "noopener noreferrer");
+      box.append(a);
+    }
+    li.append(box);
+  }
+  if (it.note) li.append(linkified("div", "k-note", it.note));
+  if (validDate(it.stateAt)) {
+    const since = el("div", "k-since", "dans cet état depuis ");
+    since.append(ageSpan(it.stateAt));
+    li.append(since);
+  }
+  if (it.text) {
+    const d = remembered(el("details"), "item:" + it.id);
+    d.append(el("summary", "", "Détail"), linkified("div", "k-text", it.text));
+    li.append(d);
+  }
+  return li;
+}
+
+function kanbanColumn(state, label, list, grouped) {
+  const col = el("details", "kcol " + state);
+  col.open = kanbanOpen.has(state) ? kanbanOpen.get(state) : narrow() ? state === "validate" || state === "trial" : state !== "done";
+  col.addEventListener("toggle", () => kanbanOpen.set(state, col.open));
+  const head = el("summary", "", label);
+  head.append(el("span", "grp-count", String(list.length)));
+  col.append(head);
+  const ul = el("ul", "klist");
+  if (!list.length) ul.append(el("li", "empty-note", "Rien."));
+  else if (!grouped) ul.append(...list.map(itemCard));
+  else {
+    const order = [...new Set([...board.projects.map((p) => p.id), ...list.map((it) => it.project)])];
+    for (const id of order) {
+      const mine = list.filter((it) => it.project === id);
+      if (!mine.length) continue;
+      const pr = board.projects.find((p) => p.id === id);
+      ul.append(el("li", "kproj", (pr && pr.title) || id), ...mine.map(itemCard));
+    }
+  }
+  col.append(ul);
+  return col;
+}
+
+function renderBacklog() {
+  const all = board ? board.items || [] : [];
+  const mine = mineOf(all);
+  const n = mine.validate + mine.trial;
+  $("backlog-badge").textContent = String(n);
+  $("backlog-badge").hidden = n === 0;
+  if (!board) return;
+
+  const known = new Map(board.projects.map((p) => [p.id, p.title || p.id]));
+  for (const it of all) if (!known.has(it.project)) known.set(it.project, it.project);
+  if (backlogProject && !known.has(backlogProject)) backlogProject = "";
+  const sel = $("backlog-project");
+  const options = [["", "Tous les projets"], ...known];
+  const optionsKey = JSON.stringify(options);
+  if (sel.dataset.options !== optionsKey) {
+    sel.dataset.options = optionsKey;
+    sel.replaceChildren(...options.map(([value, text]) => {
+      const o = el("option", "", text);
+      o.setAttribute("value", value);
+      return o;
+    }));
+  }
+  sel.value = backlogProject;
+
+  const items = all.filter((it) => !backlogProject || it.project === backlogProject);
+  const inProgress = items.filter((it) => IN_PROGRESS.has(it.state)).length;
+  const m = mineOf(items);
+  $("backlog-figs").replaceChildren(
+    fig("you", m.validate, "à valider", "à valider"),
+    fig("you", m.trial, "à tester", "à tester"),
+    fig("run", inProgress, "en cours", "en cours"),
+  );
+  const body = el("div", "kanban");
+  // Le kanban défile : le reconstruire sans garder où Gabriel en était le ramène à gauche.
+  const scrolled = $("backlog-body").children[0];
+  const scrollLeft = scrolled && scrolled.scrollLeft;
+  for (const [state, label] of ITEM_STATES) {
+    const list = items.filter((it) => it.state === state)
+      .sort(state === "done" ? (a, b) => cmp(timeOr(b.stateAt, 0), timeOr(a.stateAt, 0)) : byRank);
+    body.append(kanbanColumn(state, label, list, !backlogProject));
+  }
+  $("backlog-body").replaceChildren(all.length ? body : el("p", "placeholder", "Aucune carte pour l'instant."));
+  if (all.length && scrollLeft) body.scrollLeft = scrollLeft;
+}
+
+$("backlog-project").addEventListener("change", () => {
+  backlogProject = $("backlog-project").value;
+  renderBacklog();
+});
+
 function boardBody(now) {
-  const days = doneToday(board.done, now);
+  const days = doneFacts(board, now);
   const left = el("div", "col");
   const waiting = section("waiting", "T'attend", "par priorité");
   const points = sortPoints(board.points.filter((p) => p.open));
@@ -1684,24 +1916,28 @@ function boardBody(now) {
     foldList("Notes", board.notes, (n) => entry("note:" + n.id, n.title, [], n.text)),
     foldList("Frictions", board.frictions, frictionRow),
     foldList("Jours précédents", days.earlier, doneRow(parisWhen)),
+    foldList("Détail", days.detail, doneRow(parisWhen)),
   ].filter(Boolean));
   return [grid, folds];
 }
+
+const fig = (cls, n, one, many) => {
+  const s = el("span", cls);
+  s.append(el("b", "", String(n)), document.createTextNode(" " + (n === 1 ? one : many)));
+  return s;
+};
 
 function renderFigs(now = Date.now()) {
   if (!board) {
     $("board-figs").replaceChildren();
     return;
   }
-  const c = counters(unfinished(joined), board.done, now);
-  const fig = (cls, n, one, many) => {
-    const s = el("span", cls);
-    s.append(el("b", "", String(n)), document.createTextNode(" " + (n === 1 ? one : many)));
-    return s;
-  };
+  const c = counters(unfinished(joined), board.done, now, board.items);
+  const mine = mineOf(board.items);
   // Avant la première liste, les lignes du tableau passeraient toutes pour des orphelines : pas de
   // compte de sessions, comme le bouton des sessions.
   $("board-figs").replaceChildren(
+    ...(board.items && board.items.length ? [fig("you", mine.validate, "à valider", "à valider"), fig("you", mine.trial, "à tester", "à tester")] : []),
     ...(loaded ? [
       fig("", c.sessions, "session", "sessions"),
       fig("run", c.travaillent, "travaille", "travaillent"),
@@ -1743,6 +1979,7 @@ function renderBoard(now = Date.now()) {
   // l'URL absolue, d'où la copie.
   if (faviconHref !== icon) $("favicon").href = faviconHref = icon;
   renderFigs(now);
+  renderBacklog();
   if (!board) return;
   boardDay = parisDay(new Date(now).toISOString());
   $("board-title").textContent = headline(n);
@@ -1784,6 +2021,11 @@ function boardShapeError(b) {
   for (const c of COLLECTIONS) {
     if (!Array.isArray(b[c])) return c + " n'est pas une liste";
     if (!b[c].every(isObject)) return c + " contient autre chose que des objets";
+  }
+  // items manque à un serveur plus ancien que le backlog : la page s'en passe.
+  if (b.items !== undefined) {
+    if (!Array.isArray(b.items)) return "items n'est pas une liste";
+    if (!b.items.every(isObject)) return "items contient autre chose que des objets";
   }
   if (!isObject(b.chef)) return "chef n'est pas un objet";
   return "";
@@ -2485,9 +2727,12 @@ function select() {
   clearView();
   $("title-model").textContent = "";
   setConn("");
-  $("board-view").hidden = Boolean(selected);
+  const backlog = backlogOpen();
+  $("board-view").hidden = Boolean(selected) || backlog;
+  $("backlog-view").hidden = !backlog;
   $("session-view").hidden = !selected;
-  $("nav-board").setAttribute("aria-current", String(!selected));
+  $("nav-board").setAttribute("aria-current", String(!selected && !backlog));
+  $("nav-backlog").setAttribute("aria-current", String(backlog));
   renderList();
   if (selected && narrow()) fold(true);
   if (selected && !SESSION_ID.test(selected)) {

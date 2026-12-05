@@ -2106,4 +2106,205 @@ test("connexion : le marqueur anti-boucle expire au bout d'une minute", async ()
   const p = page([unauthorized()], "", undefined, false, { session });
   await p.tick();
   assert.equal(p.assigned.length, 1);
+||||||| abc027d
+
+// Backlog
+const item = (id, state, extra = {}) => ({
+  id, project: "web", title: "Carte " + id, state, rank: 1, prs: [], createdAt: "2026-12-05T08:00:00Z", stateAt: "2026-12-05T08:00:00Z", ...extra,
+});
+const backlogPage = (items, extra = {}, hash = "#backlog", narrow = false) => {
+  const p = page([ok("[]")], hash, undefined, narrow);
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "kobo", title: "Liseuse" }], items, ...extra }) });
+  p.get("renderBoard")(NOW5);
+  return p;
+};
+const columns = (p) => descendants(p.byId["backlog-body"], "kcol");
+const titlesIn = (col) => texts(descendants(col, "k-title"));
+const colHead = (col) => col.children[0].textContent;
+
+test("backlog : sept colonnes dans l'ordre des états, « Fait » repliée, chaque carte dans la sienne et par rang", () => {
+  const p = backlogPage([
+    item("a2", "ready", { rank: 2 }), item("a1", "ready", { rank: 1 }), item("b", "validate"), item("c", "build"),
+    item("d", "done"), item("e", "trial"),
+  ], {}, "#backlog");
+  const cols = columns(p);
+  assert.deepEqual(plain(cols.map(colHead)), ["À valider1", "Prêt2", "Conception0", "Implémentation1", "Relecture0", "À tester1", "Fait1"]);
+  assert.deepEqual(cols.map((c) => c.open), [true, true, true, true, true, true, false]);
+  assert.deepEqual(titlesIn(cols[1]), ["Carte a1", "Carte a2"]);
+  assert.match(cols[2].textContent, /Rien\./);
+  // Le choix d'ouvrir « Fait » est gardé d'un tableau au suivant.
+  cols[6].open = true;
+  cols[6].listeners.toggle();
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("d", "done")], readAt: "2026-12-05T12:01:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(columns(p)[6].open, true);
+});
+
+test("backlog : une carte écartée n'est dans aucune colonne ; le téléphone n'ouvre d'abord que À valider et À tester", () => {
+  const p = backlogPage([item("a", "validate"), item("b", "build"), item("c", "trial"), item("x", "dropped", { title: "Écartée" })], {}, "#backlog", true);
+  assert.deepEqual(columns(p).map((c) => c.open), [true, false, false, false, false, true, false]);
+  assert.equal(columns(p).length, 7);
+  assert.equal(p.byId["backlog-body"].textContent.includes("Écartée"), false);
+});
+
+test("backlog : le sélecteur filtre par projet, « Tous les projets » groupe par projet", () => {
+  const p = backlogPage([item("a", "ready", { project: "web" }), item("b", "ready", { project: "kobo", rank: 2 }), item("c", "ready", { project: "web", rank: 3 })]);
+  const sel = p.byId["backlog-project"];
+  assert.deepEqual(texts(sel.children), ["Tous les projets", "Vue web", "Liseuse"]);
+  assert.deepEqual(plain(sel.children.map((o) => o.attrs.value)), ["", "web", "kobo"]);
+  const ready = () => columns(p)[1];
+  assert.deepEqual(texts(descendants(ready(), "kproj")), ["Vue web", "Liseuse"]);
+  assert.deepEqual(titlesIn(ready()), ["Carte a", "Carte c", "Carte b"]);
+  sel.value = "kobo";
+  sel.listeners.change();
+  assert.deepEqual(titlesIn(ready()), ["Carte b"]);
+  assert.equal(descendants(ready(), "kproj").length, 0);
+  assert.equal(p.byId["backlog-figs"].textContent, "0 à valider0 à tester0 en cours");
+});
+
+test("backlog : le projet d'une carte inconnu du tableau entre dans le sélecteur ; un projet choisi qui disparaît ramène à « Tous »", () => {
+  const p = backlogPage([item("a", "ready", { project: "orphelin" }), item("b", "ready", { project: "kobo", rank: 2 })]);
+  const sel = p.byId["backlog-project"];
+  assert.deepEqual(texts(sel.children), ["Tous les projets", "Vue web", "Liseuse", "orphelin"]);
+  assert.deepEqual(texts(descendants(columns(p)[1], "kproj")), ["Liseuse", "orphelin"]);
+  sel.value = "orphelin";
+  sel.listeners.change();
+  assert.deepEqual(titlesIn(columns(p)[1]), ["Carte a"]);
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("b", "ready", { project: "kobo" })], readAt: "2026-12-05T12:01:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(sel.value, "");
+  assert.deepEqual(titlesIn(columns(p)[1]), ["Carte b"]);
+});
+
+test("backlog : un nouveau tableau garde le défilement du kanban et le détail ouvert d'une carte", () => {
+  const p = backlogPage([item("a", "ready", { text: "le texte" })]);
+  descendants(p.byId["backlog-body"], "kanban")[0].scrollLeft = 340;
+  const details = descendants(p.byId["backlog-body"], "kcard")[0].children.find((c) => c.tagName === "details");
+  details.open = true;
+  details.listeners.toggle();
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [item("a", "ready", { text: "le texte" }), item("b", "validate")], readAt: "2026-12-05T12:01:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(descendants(p.byId["backlog-body"], "kanban")[0].scrollLeft, 340);
+  const again = descendants(columns(p)[1], "kcard")[0].children.find((c) => c.tagName === "details");
+  assert.equal(again.open, true);
+});
+
+test("backlog : la carte montre l'assigné par son id de session : rôle, état, phrase now ; un homonyme d'une autre session ne compte pas", () => {
+  const lines = [
+    { name: "worker-a", sessionId: "aaaaaaaa", state: "run", role: "worker", now: "écrit les tests", updatedAt: "2026-12-05T13:00:00Z" },
+    { name: "worker-b", sessionId: "bbbbbbbb", state: "hold", role: "reviewer", now: "autre chose", updatedAt: "2026-12-05T13:00:00Z" },
+  ];
+  const p = backlogPage([
+    item("a", "build", { assignee: "worker-a", assigneeId: "aaaaaaaa" }),
+    item("b", "build", { assignee: "worker-a", assigneeId: "cccccccc", rank: 2 }),
+  ], { sessions: lines });
+  const [a, b] = descendants(p.byId["backlog-body"], "kcard");
+  assert.match(a.textContent, /worker-a.*worker.*travaille.*écrit les tests/);
+  assert.doesNotMatch(a.textContent, /autre chose/);
+  assert.equal(b.textContent.includes("écrit les tests"), false);
+  assert.match(b.textContent, /worker-a/);
+});
+
+test("backlog : PR en liens (http seulement), note, âge de l'état, détail replié", () => {
+  const p = backlogPage([item("a", "trial", {
+    prs: ["https://example.test/web/pull/83", "javascript:alert(1)"], note: "à essayer sur la page", text: "voir https://exemple.org/plan",
+    stateAt: "2026-12-04T12:00:00Z",
+  })]);
+  const [card] = descendants(p.byId["backlog-body"], "kcard");
+  const links = descendants(card, "k-prs")[0].children;
+  assert.equal(links.length, 1);
+  assert.equal(links[0].textContent, "PR #83");
+  assert.deepEqual(plain(links[0].attrs), { href: "https://example.test/web/pull/83", target: "_blank", rel: "noopener noreferrer" });
+  assert.equal(descendants(card, "k-note")[0].textContent, "à essayer sur la page");
+  assert.match(descendants(card, "k-since")[0].textContent, /^dans cet état depuis \d+ (j|h)$/);
+  const details = card.children.find((c) => c.tagName === "details");
+  assert.equal(details.open, false);
+  assert.equal(details.children[0].textContent, "Détail");
+});
+
+test("backlog : le fragment #backlog montre la vue, le bouton du menu la désigne", () => {
+  const p = backlogPage([item("a", "validate")]);
+  assert.equal(p.byId["backlog-view"].hidden, false);
+  assert.equal(p.byId["board-view"].hidden, true);
+  assert.equal(p.byId["session-view"].hidden, true);
+  assert.equal(p.byId["nav-backlog"].attrs["aria-current"], "true");
+  assert.equal(p.byId["nav-board"].attrs["aria-current"], "false");
+  const q = backlogPage([], {}, "");
+  assert.equal(q.byId["backlog-view"].hidden, true);
+  assert.equal(q.byId["board-view"].hidden, false);
+});
+
+test("backlog : le badge et l'en-tête du tableau comptent « à valider » et « à tester », pas les autres états", () => {
+  const p = backlogPage([item("a", "validate"), item("b", "validate", { rank: 2 }), item("c", "trial"), item("d", "build")], {}, "");
+  assert.equal(p.byId["backlog-badge"].textContent, "3");
+  assert.equal(p.byId["backlog-badge"].hidden, false);
+  assert.match(p.byId["board-figs"].textContent, /^2 à valider1 à tester/);
+  // Le compte des points reste celui de l'en-tête.
+  assert.equal(p.byId["board-title"].textContent, "2 points t'attendent");
+  // Sans carte, l'en-tête ne change pas.
+  const q = backlogPage([], {}, "");
+  assert.equal(q.byId["backlog-badge"].hidden, true);
+  assert.doesNotMatch(q.byId["board-figs"].textContent, /à valider/);
+});
+
+test("tableau : « Fait aujourd'hui » liste les cartes à tester et faites du jour avec dispo ou vu ; une ligne qui cite la PR d'une carte va dans Détail", () => {
+  const today = at5(10);
+  const p = backlogPage([
+    item("a", "trial", { title: "Vue des sessions", stateAt: today, prs: ["https://example.test/web/pull/83"] }),
+    item("b", "done", { title: "Page du backlog", stateAt: at5(11) }),
+    item("c", "done", { title: "Ancienne", stateAt: "2026-12-04T10:00:00Z" }),
+    item("d", "build", { title: "En cours", stateAt: today }),
+  ], {
+    done: [
+      { id: "m", title: "Ménage", at: at5(9) },
+      { id: "pr", title: "PR fusionnée", text: "https://example.test/web/pull/83.", at: at5(12) },
+      { id: "autre", title: "Autre PR", text: "https://example.test/web/pull/830", at: at5(8) },
+    ],
+  }, "");
+  const [sec] = descendants(p.byId["board-body"], "done-today");
+  // La PR 830 n'est pas la PR 83 de la carte : sa ligne reste dans la liste.
+  assert.deepEqual(texts(descendants(sec, "title")), ["Page du backlog", "Vue des sessions", "Ménage", "Autre PR"]);
+  assert.deepEqual(texts(descendants(sec, "tag")), ["vu", "dispo"]);
+  assert.equal(sec.children[0].textContent, "Fait aujourd'hui4");
+  assert.match(p.byId["board-figs"].textContent, /4 faits aujourd'hui/);
+  const folds = descendants(p.byId["board-body"], "fold");
+  const named = (title) => folds.find((f) => f.children[0].textContent.startsWith(title));
+  assert.equal(named("Détail (1)").children[0].textContent, "Détail (1)");
+  assert.deepEqual(texts(descendants(named("Détail"), "title")), ["PR fusionnée"]);
+  assert.deepEqual(texts(descendants(named("Jours précédents"), "title")), ["Ancienne"]);
+});
+
+test("tableau : l'avancement d'un projet vient du domaine ; sans étape, la barre compte les cartes et la page nomme la suite", () => {
+  const items = [
+    item("a", "done"), item("b", "ready", { title: "Deuxième", rank: 2 }), item("c", "ready", { title: "Première", rank: 1 }),
+    item("d", "build", { title: "Ça avance" }), item("e", "review", { title: "Relue", rank: 2 }),
+  ];
+  const p = backlogPage(items, {
+    projects: [{ id: "web", title: "Vue web", next: "ancien next", steps: [], progress: { done: 1, total: 5 }, updatedAt: "2026-12-04T10:00:00Z" }],
+  }, "");
+  const [card] = descendants(descendants(p.byId["board-body"], "projects")[0], "proj");
+  assert.equal(card.tagName, "div");
+  const [bar] = descendants(card, "proj-bar");
+  assert.deepEqual(plain(bar.children[0].attrs), { value: "1", max: "5", "aria-label": "Avancement : 1 fonctionnalités faites sur 5" });
+  assert.equal(bar.children[1].textContent, "1/5");
+  assert.deepEqual(texts(descendants(card, "proj-next")), ["Ensuite : Première", "En cours : Ça avance, Relue"]);
+  // Avec des étapes, `next` reste affiché et l'avancement est celui des étapes.
+  const q = backlogPage(items, {
+    projects: [{ id: "web", title: "Vue web", next: "ancien next", steps: [{ id: "s", title: "S", done: true }], progress: { done: 1, total: 1 }, updatedAt: "2026-12-04T10:00:00Z" }],
+  }, "");
+  const [withSteps] = descendants(descendants(q.byId["board-body"], "projects")[0], "proj");
+  assert.deepEqual(texts(descendants(withSteps, "proj-next")), ["Ensuite : ancien next"]);
+});
+
+test("tableau : un serveur sans items reste lisible ; items qui n'est pas une liste d'objets est refusé", () => {
+  const p = page([ok("[]")]);
+  const b = sampleBoard();
+  p.board.on.board({ data: JSON.stringify(b) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(p.byId["board-title"].textContent, "2 points t'attendent");
+  assert.equal(p.byId["backlog-badge"].hidden, true);
+  const shape = p.get("boardShapeError");
+  assert.equal(shape({ ...b, items: [] }), "");
+  assert.match(shape({ ...b, items: {} }), /items n'est pas une liste/);
+  assert.match(shape({ ...b, items: [1] }), /items contient autre chose/);
 });
