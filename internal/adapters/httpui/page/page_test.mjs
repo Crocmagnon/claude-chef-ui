@@ -4399,16 +4399,17 @@ test("limite : sans valeur du serveur, le défaut 3 et aucune session", async ()
   assert.equal(limitCount(p, "board").attrs.title, "aucune session en cours");
 });
 
-test("limite : atteinte, « Prêt » le dit et le compteur le marque", async () => {
+test("limite : atteinte, le compteur du haut et la carte prête le disent, pas l'en-tête de « Prêt »", async () => {
   const p = await pausedBoard({ sessionLimit: 3, sessionsActive: ["a", "b", "c"] });
-  assert.equal(texts(descendants(columns(p)[1], "kcol-limit")).join(), "limite atteinte (3/3 sessions)");
   assert.match(limitBox(p, "backlog").className, /at-limit/);
+  assert.doesNotMatch(colHead(columns(p)[1]), /limite/);
+  assert.deepEqual(texts(descendants(cardOf(p, "r1"), "k-why")), ["limite atteinte (3/3 sessions)"]);
 });
 
-test("limite : en pause, « Prêt » dit la pause et pas la limite", async () => {
+test("limite : en pause, « Prêt » dit la pause", async () => {
   const p = await pausedBoard({ pause: "start", pauseAt: PAUSE_AT, sessionLimit: 3, sessionsActive: ["a", "b", "c"] });
   assert.match(colHead(columns(p)[1]), /en pause/);
-  assert.equal(descendants(columns(p)[1], "kcol-limit").length, 0);
+  assert.doesNotMatch(colHead(columns(p)[1]), /limite/);
 });
 
 test("limite : − et + postent la limite voisine", async () => {

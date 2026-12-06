@@ -79,8 +79,9 @@ n'est pas touché ; `Import` refuse quand même une limite hors bornes.
   absente ou hors bornes → 400 ; le JSON du tableau porte `chef.sessionLimit` (effective) et
   `chef.sessionsActive` (noms).
 - [x] Tests page : compteur « 2/3 sessions », infobulle avec les noms ; − désactivé à 1, + à 20 ;
-  un clic poste la nouvelle valeur ; puce « limite atteinte (3/3 sessions) » sur « Prêt » à 3/3,
-  absente à 2/3 et en pause.
+  un clic poste la nouvelle valeur ; à 3/3, la carte prête porte le motif « limite atteinte (3/3
+  sessions) » et l'en-tête de « Prêt » rien (le compteur du haut le couvre) ; en pause, la carte
+  dit la pause.
 - [x] Implémenter, `CHANGELOG.md`, commit.
 
 ### Tâche 5 : chef.md (PR dotfiles)
