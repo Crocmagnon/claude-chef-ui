@@ -3744,8 +3744,9 @@ test("carte : nouveau tant que non lue", () => {
   assert.deepEqual(flags("r"), [0, false]);
   assert.deepEqual(flags("o"), [0, false]);
   assert.deepEqual(flags("v"), [0, false]);
-  assert.deepEqual(texts(descendants(cardOf(p, "n"), "k-new")), ["nouveau ×"]);
-  assert.equal(pill(p, "n").attrs.title, "Marquer comme lu");
+  // Un point sans texte : le nom accessible dit « nouveau, marquer lu ».
+  assert.deepEqual(texts(descendants(cardOf(p, "n"), "k-new")), [""]);
+  assert.equal(pill(p, "n").attrs["aria-label"], "nouveau, marquer lu");
   // Mise en attente ou sortie d'attente sans nouvel état : nouvelle, « Lu », la raison dite.
   assert.deepEqual(flags("w"), [1, true]);
   assert.match(texts(descendants(cardOf(p, "w"), "k-status-line"))[0], /en attente de la CI/);
@@ -4002,7 +4003,7 @@ test("carte : nouvelle par sa création, sans état, elle le dit ; lue, plus rie
   const waiting = backlogPage([item("w", "validate", { createdBy: "chef", waiting: "la CI", waitingAt: "2026-12-05T08:00:00Z", newAt: "2026-12-05T08:00:00Z" })],
     {}, "#backlog", false, { storage: { kanban_waiting_open: '{"validate":true}' } });
   assert.deepEqual(texts(descendants(cardOf(waiting, "w"), "k-status-line")), ["en attente de la CI"]);
-  assert.deepEqual(texts(descendants(cardOf(waiting, "w"), "k-new")), ["nouveau ×"]);
+  assert.equal(descendants(cardOf(waiting, "w"), "k-read").length, 1);
 });
 
 test("colonne : l'en-tête compte les cartes nouvelles et les points sans réponse", () => {

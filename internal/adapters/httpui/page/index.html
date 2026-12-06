@@ -721,8 +721,11 @@ button.k-new { border: 0; font-family: inherit; cursor: pointer; }
 button.k-new:disabled { opacity: .55; cursor: default; }
 .k-new, .kcol-new, .kcol-pts { padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--you) 16%, transparent); color: var(--you); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .k-fold .k-new, .k-pfold .k-new { margin-left: 6px; font-style: normal; }
-.k-top { display: flex; gap: 6px 8px; align-items: center; }
-.k-top .k-read { margin-left: auto; min-height: 1.5rem; }
+.k-top { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+/* « nouveau » : un point orange, sans texte, pour ne rien prendre à la frise ; la cible reste de 24 px. */
+.k-top .k-read { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin: -4px 0 -4px auto; padding: 0; background: none; }
+.k-top .k-read::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--you); }
+.k-top .k-read:hover::before { box-shadow: 0 0 0 4px color-mix(in srgb, var(--you) 22%, transparent); }
 /* Un point ouvert sur la face : plus compact que dans « T'attend ». */
 .kcard .pt { margin-bottom: 0; }
 .kcard .pt > summary { padding: 7px 9px; font-size: inherit; color: inherit; }
@@ -2733,10 +2736,10 @@ function detailBody(it) {
 // « nouveau » : la pastille est le bouton qui marque la carte lue, tant que Gabriel ne l'a pas lue.
 function newPill(it) {
   const key = "read:" + it.id;
-  const pill = el("button", "k-new k-read", "nouveau ×");
+  const pill = el("button", "k-new k-read");
   pill.type = "button";
-  pill.setAttribute("title", "Marquer comme lu");
-  pill.setAttribute("aria-label", "Nouveau : marquer comme lu");
+  pill.setAttribute("title", "Nouveau : marquer lu");
+  pill.setAttribute("aria-label", "nouveau, marquer lu");
   pill.disabled = gestures.pending.has(key);
   // L'heure de l'état affiché : un état écrit depuis, que la page n'a pas reçu, reste nouveau.
   pill.addEventListener("click", () => gesture(key, itemURL(it.id, "read"), { newAt: it.newAt }));
