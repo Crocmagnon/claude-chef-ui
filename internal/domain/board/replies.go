@@ -35,7 +35,11 @@ func (s *Service) ReplyPoint(ctx context.Context, id ID, text string) error {
 			return fmt.Errorf("point %s : %w", id, ErrClosed)
 		}
 		if p.Kind == KindApproval {
-			return validate(fmt.Errorf("point %s : un accord se donne dans la session qui le demande (%s)", id, p.Where))
+			where := ""
+			if p.Where != "" {
+				where = " (" + p.Where + ")"
+			}
+			return validate(fmt.Errorf("point %s : un accord se donne dans la session qui le demande%s", id, where))
 		}
 		now := s.nowUTC()
 		p.Replies = append(slices.Clone(p.Replies), Reply{At: now, Text: text})

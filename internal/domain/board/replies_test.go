@@ -98,8 +98,15 @@ func TestReplyPointRefusesClosedAndApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := f.s.ReplyPoint(ctx, "a", "oui")
-	if !errors.Is(err, board.ErrInvalid) || !strings.Contains(err.Error(), "session") {
-		t.Errorf("approval : %v (doit dire de répondre dans la session)", err)
+	if !errors.Is(err, board.ErrInvalid) || !strings.Contains(err.Error(), "session") || strings.Contains(err.Error(), "()") {
+		t.Errorf("approval : %v (doit dire de répondre dans la session, sans parenthèses vides)", err)
+	}
+	withWhere := board.Point{ID: "b", Kind: board.KindApproval, Title: "Je pousse ?", SessionID: "aaaaaaaa"}
+	if err := f.s.OpenPoint(ctx, assignee, withWhere); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.ReplyPoint(ctx, "b", "oui"); err == nil || !strings.Contains(err.Error(), "claude attach aaaaaaaa") {
+		t.Errorf("approval avec session : %v (doit citer où répondre)", err)
 	}
 	for name, text := range map[string]string{"vide": "", "blanc": " \t\n", "2 001 runes": strings.Repeat("é", 2001)} {
 		if err := f.s.ReplyPoint(ctx, "q", text); !errors.Is(err, board.ErrInvalid) {
