@@ -4007,11 +4007,16 @@ test("En attente : la nouveauté ne se cache pas sous le groupe replié", () => 
   assert.equal(descendants(columns(open)[1], "k-new").length, 2);
 });
 
-test("En attente : un projet replié dit les cartes nouvelles qu'il cache, toutes colonnes confondues", () => {
-  const p = backlogPage([waitingNew("w1"), statusItem("t", "trial", { rank: 2 }), waitingNew("w2", { rank: 3, readAt: T })], {}, "#backlog", false, { storage: { kanban_projects_closed: '{"web":true}' } });
-  const heads = descendants(p.byId["backlog-body"], "k-pfold");
-  assert.ok(heads.length > 0);
-  for (const h of heads) assert.deepEqual(texts(descendants(h, "k-new")), ["2 nouvelles"]);
+test("En attente : un projet replié ne dit que les cartes nouvelles qu'il cache dans sa colonne", () => {
+  const folded = { storage: { kanban_projects_closed: '{"web":true}' } };
+  const heads = (p, state) => descendants(columns(p).find((c) => c.className.includes(state)), "k-pfold");
+  const p = backlogPage([waitingNew("w1"), statusItem("t", "trial", { rank: 2 }), waitingNew("w2", { rank: 3, readAt: T })], {}, "#backlog", false, folded);
+  assert.deepEqual(heads(p, "ready").map((h) => texts(descendants(h, "k-new"))), [["1 nouvelle"]]);
+  assert.deepEqual(heads(p, "trial").map((h) => texts(descendants(h, "k-new"))), [["1 nouvelle"]]);
+  // Aucune carte nouvelle dans la colonne : pas de pastille, même si le projet en a ailleurs.
+  const other = backlogPage([waitingNew("w1"), statusItem("t", "trial", { rank: 2, readAt: T })], {}, "#backlog", false, folded);
+  assert.equal(heads(other, "trial").length, 1);
+  assert.equal(descendants(heads(other, "trial")[0], "k-new").length, 0);
   const open = backlogPage([waitingNew("w1")]);
   for (const h of descendants(open.byId["backlog-body"], "k-pfold")) assert.equal(descendants(h, "k-new").length, 0);
 });

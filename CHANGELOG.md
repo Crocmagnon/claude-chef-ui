@@ -8,6 +8,9 @@ l'auteur de la création d'une carte (`created_by`), la migration 18 la limite d
 `note_sendback`), sans retour : installe `chef-board` et `claude-chef-ui` ensemble et redémarre le
 serveur.
 
+- La pastille « N nouvelles » d'un projet replié ne compte plus que les cartes nouvelles de sa
+  colonne, au lieu de celles du projet dans toutes les colonnes.
+
 - Une carte en « Relecture » dont toutes les PR ont été fermées sans fusion affiche « PR fermée
   sans fusion » (2 min 30 au plus après la fermeture) : le chef la renvoie en cours ou la remet en
   Prêt. Une PR ouverte, fusionnée ou d'état illisible la retient, comme pour « fusionnée, à passer
