@@ -1813,7 +1813,8 @@ const lateReply = (r, now = Date.now()) => !r.forwardedAt && now - timeOr(r.at, 
 // `chef-board wait replies` écrit un battement toutes les 30 s (chef.listeningAt) ; sans battement
 // depuis trois intervalles, ou jamais, le chef n'écoute pas les réponses.
 const LISTENING_TIMEOUT_MS = 90 * 1000;
-const chefDeaf = (now = Date.now()) => now - timeOr(board && board.chef && board.chef.listeningAt, 0) > LISTENING_TIMEOUT_MS;
+const deafAt = (listeningAt, now = Date.now()) => now - timeOr(listeningAt, 0) > LISTENING_TIMEOUT_MS;
+const chefDeaf = () => deafAt(board && board.chef && board.chef.listeningAt);
 // Les alertes des points ouverts, réponses en retard et chef sourd : change quand l'une apparaît ou
 // disparaît.
 const lateKey = () => (chefDeaf() ? "sourd;" : "") + (board ? board.points : []).filter((p) => p.open)
@@ -3078,7 +3079,10 @@ let boardProblem = "";
 // Contenu du dernier tableau rendu, sans readAt, et jour de Paris du rendu : un envoi identique
 // (reconnexion, écriture sans effet) ne reconstruit rien, pour garder le focus et les replis.
 let boardKey = "";
-const boardKeyOf = (b) => parisDay(new Date().toISOString()) + JSON.stringify({ ...b, readAt: "" });
+// Le battement du chef (chef.listeningAt) change toutes les 30 s : il n'entre pas dans la clé, qui
+// ne porte que l'état sourd ou à l'écoute (updateAges gère la bascule entre deux tableaux).
+const boardKeyOf = (b) => parisDay(new Date().toISOString()) + (deafAt(b.chef && b.chef.listeningAt) ? "sourd;" : "")
+  + JSON.stringify({ ...b, readAt: "", chef: { ...b.chef, listeningAt: "" } });
 
 const COLLECTIONS = ["points", "sessions", "resources", "notes", "done", "rules", "projects", "frictions"];
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -3154,6 +3158,9 @@ function openBoard() {
           $("board-body").replaceChildren(el("p", "placeholder", "Chargement du tableau…"));
         }
       }
+    } else if (board) {
+      // Seul le battement a changé : sans redessin, updateAges lit le nouveau (chefDeaf).
+      board.chef = { ...board.chef, listeningAt: b.chef && b.chef.listeningAt };
     }
     renderBoardProblem();
   });

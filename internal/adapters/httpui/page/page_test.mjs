@@ -3772,6 +3772,23 @@ test("écoute : un battement de plus de 90 secondes déclenche l'alerte au seuil
   assert.deepEqual(deafNote(p), [undefined, undefined]);
 });
 
+test("écoute : un battement seul ne reconstruit pas le tableau, et l'alerte ne vient pas tant que les battements arrivent", () => {
+  const p = frozenAt(NOON, () => backlogPage([item("a", "build")], withChef("2026-12-05T13:02:00Z")));
+  const area = inBoard(p, "rp-text")[0];
+  // Comme le serveur : seul le battement change, la page se redessine d'elle-même ou pas du tout.
+  const beat = (at) => p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "kobo", title: "Liseuse" }], items: [item("a", "build")], ...withChef(at) }) });
+  p.setClock("2026-12-05T13:02:30Z");
+  beat("2026-12-05T13:02:30Z");
+  assert.equal(inBoard(p, "rp-text")[0], area, "le champ de réponse a été remplacé par un battement");
+  for (const t of ["13:03:00", "13:03:30", "13:04:00"]) {
+    p.setClock("2026-12-05T" + t + "Z");
+    beat("2026-12-05T" + t + "Z");
+  }
+  p.get("updateAges")();
+  assert.equal(inBoard(p, "rp-text")[0], area);
+  assert.deepEqual(deafNote(p), [undefined, undefined]);
+});
+
 test("réponse : un refus du serveur garde le texte dans la zone et montre l'erreur", async () => {
   const p = backlogPage([item("a", "build")], { points: [ask("q1", { item: "a" })] });
   p.replies.push({ status: 409, body: '{"error":"point fermé"}' });
