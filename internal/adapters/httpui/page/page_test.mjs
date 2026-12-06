@@ -3032,6 +3032,12 @@ test("backlog : « D'autres PR à venir » se voit discrètement sur la carte", 
   assert.equal(descendants(cardOf(p, "n"), "k-wait").length, 0);
 });
 
+test("backlog : la demande de Gabriel se lit sur la carte née prête", () => {
+  const p = backlogPage([item("r", "ready", { requested: "demandée dans le chat le 6/12" }), item("s", "ready")]);
+  assert.deepEqual(texts(descendants(cardOf(p, "r"), "k-requested")), ["Demandée par Gabriel : demandée dans le chat le 6/12"]);
+  assert.equal(descendants(cardOf(p, "s"), "k-requested").length, 0);
+});
+
 test("backlog : une carte faite garde son échéance sans alerte", () => {
   const card = cardOf(backlogPage([item("f", "done", { due: "2026-01-02" })]), "f");
   assert.deepEqual(texts(descendants(card, "k-due")), ["Échéance 02/01"]);

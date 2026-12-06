@@ -601,7 +601,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 /* Une carte en attente ne se lance pas : elle s'efface un peu devant celles à lancer. */
 .kcard.waiting { opacity: 0.78; }
 .k-proj { font-size: 11.5px; font-weight: 600; color: var(--faint); overflow-wrap: anywhere; }
-.k-wait, .k-due { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.k-wait, .k-due, .k-requested { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .kcard .due:not(.reached) { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
 .kcard {
   position: relative;
@@ -2474,6 +2474,7 @@ function itemCard(it, project = "") {
   }
   if (it.waiting) li.append(el("div", "k-wait", "En attente : " + it.waiting));
   if (it.morePrs) li.append(el("div", "k-wait", "D'autres PR à venir"));
+  if (it.requested) li.append(el("div", "k-requested", "Demandée par Gabriel : " + it.requested));
   // « relue par » : la session de revue posée sur la carte, quel que soit son état, sans alerte.
   for (const c of contradictions[it.id] || []) li.append(el("div", c.kind === "reviewed-by" ? "k-reviewed" : "k-contra", c.text));
   if (it.assignee) {

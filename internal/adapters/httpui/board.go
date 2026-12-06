@@ -131,6 +131,7 @@ type itemJSON struct {
 	NewAt      string   `json:"newAt,omitempty"`
 	ReadAt     string   `json:"readAt,omitempty"`
 	MorePRs    bool     `json:"morePrs,omitempty"`
+	Requested  string   `json:"requested,omitempty"`
 }
 
 type frictionJSON struct {
@@ -262,7 +263,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 			State: string(it.State), Rank: it.Rank, Assignee: it.Assignee, AssigneeID: string(it.AssigneeID),
 			PRs: prs, Note: string(it.Note), Waiting: string(it.Waiting), Due: string(it.Due), CreatedAt: stamp(it.CreatedAt), StateAt: stamp(it.StateAt),
 			UpdatedAt: stamp(it.UpdatedAt), Status: it.Status, StatusAt: stamp(it.StatusAt), StatusBy: it.StatusBy,
-			WaitingAt: stamp(it.WaitingAt), NewAt: stamp(it.NewAt()), ReadAt: stamp(it.ReadAt), MorePRs: it.MorePRs,
+			WaitingAt: stamp(it.WaitingAt), NewAt: stamp(it.NewAt()), ReadAt: stamp(it.ReadAt), MorePRs: it.MorePRs, Requested: string(it.Requested),
 		})
 	}
 	for _, f := range s.Frictions {
