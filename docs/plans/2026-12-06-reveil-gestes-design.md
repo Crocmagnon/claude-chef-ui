@@ -2,8 +2,9 @@
 
 État : conception du 06/12 (session `reveil-gestes`, carte `chef-reveil-gestes-page`). Gabriel a
 fait ses choix dans la session et sur la page (points `reveil-gestes-conception` et
-`reveil-gestes-approche`). Ce document ne contient pas d'implémentation : le plan viendra dans une
-autre session.
+`reveil-gestes-approche`). Les questions de la relecture du constructeur ont été
+tranchées (point `reveil-gestes-combien`). Ce document ne contient pas d'implémentation : le plan
+viendra dans une autre session.
 
 ## Intention
 
@@ -194,8 +195,8 @@ fusionne :
   elle sort, dans cet ordre :
   1. les réponses, comme aujourd'hui (transmettre, puis `point forwarded`) ;
   2. les gestes : relire l'état en cours (`get chef --json`, les cartes citées), puis agir :
-     - `validate` : démarrer les cartes prêtes sans attente, selon la règle de
-       démarrage, inchangée (« Starting work »), et la pause ;
+     - `validate` : démarrer **toutes** les cartes prêtes sans attente, dans l'ordre de la page,
+       l'une après l'autre, hors pause (voir ci-dessous) ;
      - `sendback` : transmettre la note à la session assignée si elle vit, sinon la réassigner et
        relancer une session (comme aujourd'hui, mais tout de suite) ;
      - `pause` : relayer la pause ou la reprise aux sessions, comme le décrit la conception du mode
@@ -204,6 +205,12 @@ fusionne :
   4. relancer `wait board`.
 
   Le tour se termine sans texte dans le chat (règle du flux du chef).
+- **Toutes les cartes prêtes, pas seulement la première** (**décision de Gabriel, 06/12** : « toutes ») :
+  la règle « Starting work » de `chef.md` (« take the first card ») devient « démarre toutes les
+  cartes prêtes sans attente, dans l'ordre de la page », à chaque réveil comme à chaque passe.
+  Valider trois cartes lance trois sessions en quelques minutes ; c'est cohérent avec « pas de
+  limite d'en-cours » (vision) et « une carte prête vaut feu vert ». Le frein, quand le quota se
+  resserre, reste la pause démarrage.
 - **Le `Monitor` de pause disparaît**, avec son exception à « Never wait unbounded or poll in a
   loop » : `wait board` devient la seule attente sans limite permise. Le rattrapage de l'état de
   pause à chaque tour et à chaque reprise de passation reste tel quel.
@@ -222,9 +229,9 @@ cas qui s'applique :
 |---|---|
 | pause démarrage ou complète | « en pause » |
 | le chef n'écoute pas (règle de #151, sauf pendant qu'il s'occupe des gestes, § 2) | « le chef n'écoute pas : dis-le-lui dans le chat » |
-| un geste `validate` non traité porte la carte, rendu au chef | « le chef s'en occupe » |
+| un geste `validate` non traité porte la carte, rendu au chef | « le chef la démarre », ou « le chef la démarre, après « <titre de la carte prête qui la précède> » » quand une autre la précède |
 | un geste `validate` non traité porte la carte, pas encore rendu | « le chef la démarre bientôt (ton geste de 9 h 31) » |
-| sinon | « dans la file, après « <titre de la carte prête qui la précède> » », ou « prochaine à démarrer » pour la première |
+| sinon (une carte rendue à « Prête » par le chef, par exemple) | « le chef la démarre à son prochain réveil ou à sa passe (h13, h43) » |
 
 Une fois la carte démarrée, elle passe « En cours », comme aujourd'hui.
 
@@ -280,3 +287,18 @@ Une semaine après la PR dotfiles :
 - Si l'export et l'import du tableau emportent le journal (recommandation : oui, comme les autres
   collections).
 - La mise en forme de la page, dans le style existant.
+
+## Décisions et choix
+
+- **Décisions de Gabriel (06/12)** : les gestes qui réveillent et le regroupement d'environ une
+  minute (« ok pour ta proposition ») ; le journal des gestes, approche B (« B ») ; toutes les
+  cartes prêtes démarrées à chaque réveil (« toutes »).
+- **Choix de la session, à corriger si besoin** :
+  - « lever une attente » retiré des gestes : la page n'écrit pas l'attente (décision du 05/12) ;
+  - toute écriture de la page repousse le réveil de 60 s ;
+  - l'état « le chef s'en occupe » (`HandlingAt`, `HandlingUpto`), et le chef tenu pour à
+    l'écoute pendant au plus 15 minutes de traitement ;
+  - les réponses aux points ne sont pas regroupées ;
+  - le délai de calme réglable (`--quiet`) ;
+  - purge des gestes traités après 30 jours ;
+  - `wait replies` gardée jusqu'au passage de `chef.md` à `wait board`.
