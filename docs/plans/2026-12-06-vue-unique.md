@@ -200,6 +200,11 @@ du hero du backlog, CSS), `internal/adapters/httpui/page/page_test.mjs`, `CHANGE
     `backlog-elsewhere` dit « 2 dans d'autres projets », n'est pas `hidden` ; son clic met
     `backlog-project` à `""`, cache le lien et donne le focus au sélecteur `backlog-project` (le lien
     qui avait le focus disparaît) (Review Focus 5 : le hors carte n'y entre pas).
+  - `autres projets : un tableau qui cache le lien sous le focus rend le focus au sélecteur` : focus
+    sur `backlog-elsewhere`, nouveau tableau où le seul point ailleurs est fermé ; le lien est
+    `hidden` et `doc.activeElement === byId["backlog-project"]`. Le lien est dans le hero, hors de
+    `backlog-body` : le `refocus` de fin de `renderBacklog` ne le couvre pas, la mise à jour du lien
+    le fait elle-même.
   - `autres projets : caché sous « Tous les projets » ou sans point ailleurs`.
   - `hors carte : un point sur une carte écartée y figure` : la carte n'est pas dans `items` (le
     serveur ne l'envoie pas), le point est dans `#offcard` (Review Focus 5).
@@ -255,9 +260,13 @@ faux DOM, et le JS pose lui-même tout état qui change.
   nombre), Consignes N, Notes N, Frictions N, chacun seulement si sa liste n'est pas vide.
 - `stripWraps(stripWidth, rightWidth, hasWord) -> boolean` : `hasWord && stripWidth - rightWidth < STRIP_WORD_MIN`.
   `rightWidth` est la largeur **naturelle** de la partie droite : somme des largeurs de ses enfants
-  (`flex: none`, indépendantes de `.wrap`) et des écarts, pas la largeur du conteneur, qui change
-  avec `.wrap` ; `stripWidth` est `#strip.clientWidth`, qui n'en dépend pas non plus. Ainsi poser ou
-  ôter `.wrap` ne change pas l'entrée du calcul, et le `ResizeObserver` ne boucle pas.
+  (`flex: none`, indépendantes de `.wrap`) plus les écarts entre eux (nombre d'enfants moins un,
+  fois `parseFloat(getComputedStyle(right).columnGap) || 0`, lu sur la feuille et non recopié en
+  constante), pas la largeur du conteneur, qui change avec `.wrap` ; `stripWidth` est `#strip.clientWidth`, qui n'en dépend pas non plus. Ainsi poser ou
+  ôter `.wrap` ne change pas l'entrée du calcul, et le `ResizeObserver` ne boucle pas. Sans mot
+  (`hasWord` faux), jamais de `.wrap` : une partie droite plus large que le bandeau défile de côté
+  par son `overflow-x: auto` (tâche 3.1). La mesure ne tourne que dans le navigateur (au rendu et
+  par le `ResizeObserver`) ; les tests couvrent la fonction pure.
 - `drawerTop(stripBottom, mainTop) -> number` : `Math.max(0, stripBottom - mainTop)` (position
   dans `main`, qui porte le tiroir).
 - `drawerKeyOf(b, now) -> string` : JSON de `chef.word`, `chef.wordAt`, `chef.reminders`,
@@ -337,8 +346,9 @@ faux DOM, et le JS pose lui-même tout état qui change.
     `drawerTop(180, 60) === 120`, `drawerTop(20, 60) === 0`.
   - `tiroir : hors de la section en verre` : dans `html`, `id="drawer"` vient après la fermeture de
     la dernière `section` et avant `</main>`.
-  - `tiroir : la page derrière ne défile pas sur téléphone` : ouvert, `doc.body` porte la classe
-    `drawer-open` ; fermé, plus.
+  - `tiroir : la page derrière ne défile pas sur téléphone` : ouvert,
+    `doc.body.classes.has("drawer-open")` ; fermé, plus. La page pose la classe par
+    `document.body.classList.toggle("drawer-open", on)` (le faux DOM n'a que `classList.toggle`).
 - [ ] Rouges.
 - [ ] Implémenter : HTML de `#drawer` selon le tableau « Statique ou construit » ; `openDrawer` / `closeDrawer` / `renderDrawer`
   (appelé par `renderBoard`, clé `drawerKeyOf` ; rendu des listes par `resourceRow`, `entry`,
@@ -416,7 +426,10 @@ de la section.
   - `vue unique : l'infobulle de « Tableau » garde la pause` : « Tableau — pause complète ».
   - `vue unique : le glisser vise le nouveau conteneur` : `scrolled` lit `$("board").scrollTop`
     (test existant de `autoScroll` adapté).
-  - `vue unique : le script ne lit plus #backlog` : `assert.doesNotMatch(script, /\$\("backlog"\)/)`
+  - `vue unique : le script ne lit plus #backlog` : `assert.doesNotMatch(script, /(\$|getElementById)\(\s*(["']backlog["']|BACKLOG_VIEW)\s*\)/)`
+    (ni `$` ni `getElementById`, en chaîne ou par la constante `BACKLOG_VIEW`, qui reste pour
+    reconnaître le fragment `#backlog` ; un id passé par une autre constante n'est pas attrapé, le
+    relecteur le cherche)
     et `assert.doesNotMatch(html, /id="backlog"/)`.
   - `vue unique : le tiroir se ferme vers une session et reste fermé au retour` (test de la phase 3
     adapté à `#tableau`).
