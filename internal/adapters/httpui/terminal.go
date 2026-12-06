@@ -344,7 +344,11 @@ func (t *termRun) pumpIn() {
 	for {
 		typ, data, err := t.conn.Read(t.connCtx)
 		if err != nil {
-			t.finishWith(ClosePageError, "client parti", true)
+			if st := websocket.CloseStatus(err); st == websocket.StatusNormalClosure || st == websocket.StatusGoingAway {
+				t.finishWith(st, "fermé par la page", true)
+			} else {
+				t.finishWith(ClosePageError, "client parti", true)
+			}
 			return
 		}
 		switch typ {

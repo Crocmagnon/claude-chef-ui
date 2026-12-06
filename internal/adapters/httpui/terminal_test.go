@@ -237,6 +237,20 @@ func TestTerminalRunningGroupCountsTheOpenTerminal(t *testing.T) {
 	}
 }
 
+// Une fermeture normale par la page (quitter la vue) n'est pas une erreur de la page.
+func TestTerminalCleanCloseByThePageIsNotLoggedAsAnError(t *testing.T) {
+	f := newTermFixture(t, TerminalConfig{})
+	f.login(t, "")
+	conn := f.mustDial(t, "&cols=80&rows=24")
+	readUntilWS(t, conn, "size:")
+	_ = conn.Close(websocket.StatusNormalClosure, "")
+	eventually(t, "fermeture journalisée", func() bool { return strings.Contains(f.logs.String(), "terminal fermé") })
+	logs := f.logs.String()
+	if !strings.Contains(logs, "fermé par la page") || strings.Contains(logs, "code=4009") {
+		t.Errorf("journal :\n%s", logs)
+	}
+}
+
 func TestTerminalTypesIntoTheFakeClaudeThroughTheGate(t *testing.T) {
 	f := newTermFixture(t, TerminalConfig{})
 	f.login(t, "")
