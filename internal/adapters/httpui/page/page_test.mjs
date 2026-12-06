@@ -3820,3 +3820,16 @@ test("kanban : redessiné quand un point change, une réponse arrive ou est tran
   boardOf(p, { items: [item("a", "build")], points: [ask("q1", { item: "a", replies: [{ pos: 1, at: T, text: "bleu", forwardedAt: T }] })] });
   assert.match(texts(descendants(cardOf(p, "a"), "rp-status"))[0], /^transmise/);
 });
+
+test("T'attend : chaque point garde le titre de sa carte et sa propre clé d'ouverture, distincte de celle de la carte", () => {
+  const p = backlogPage([item("a", "build"), item("b", "build", { rank: 2 })], {
+    points: [ask("q1", { item: "a" }), ask("q2", { item: "b", title: "Autre ?" }), ask("q3", { item: "a", title: "Encore ?" })],
+  });
+  const cards = inBoard(p, "pt").map((pt) => texts(descendants(pt, "pt-card"))[0]);
+  assert.deepEqual(cards.sort(), ["Carte a", "Carte a", "Carte b"]);
+  // Ouvrir le point de « T'attend » n'ouvre pas sa copie dans la carte.
+  const first = inBoard(p, "pt")[0];
+  first.open = true;
+  first.listeners.toggle();
+  assert.equal(descendants(cardOf(p, "a"), "pt").some((d) => d.open), false);
+});

@@ -2851,7 +2851,7 @@ function boardBody(now) {
   const left = el("div", "col");
   const waiting = section("waiting", "T'attend", "par priorité");
   const points = sortPoints(board.points.filter((p) => p.open));
-  if (points.length) waiting.append(...points.map(pointCard));
+  if (points.length) waiting.append(...points.map((p) => pointCard(p)));
   else waiting.append(el("p", "empty-note", "Rien ne t'attend."));
   const today = section("done-today", "Fait aujourd'hui", days.today.length);
   if (days.today.length) expandable(today, days.today, 5, "more:done", doneRow(parisTime));
