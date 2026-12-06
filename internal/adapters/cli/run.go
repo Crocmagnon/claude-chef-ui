@@ -34,7 +34,9 @@ func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader
 	case "import":
 		return importExport(ctx, c.File, svc, stdin, stdout)
 	case "wait":
-		return errors.New("wait replies se lance par cmd/chef-board : il suit la base sans la créer ni la migrer et n'y écrit que son battement")
+		return errors.New("wait replies et wait board se lancent par cmd/chef-board : elles suivent la base sans la créer ni la migrer et n'y écrivent que leurs battements")
+	case "gesture":
+		return gestureCommand(ctx, c, svc, stdout)
 	case "friction":
 		if c.Verb == "import" {
 			return importFrictions(ctx, c, svc, stdin, stdout)
@@ -63,6 +65,34 @@ var done = map[string]string{
 	"project set": "à jour", "project rm": "supprimé", "friction add": "ajoutée", "friction rm": "supprimée",
 	"item add": "ajoutée à valider", "item set": "à jour", "item move": "déplacée", "item pr add": "PR ajoutée",
 	"item status": "état écrit", "item rank": "rangée", "item rm": "retirée", "chef set": "à jour",
+}
+
+// gestureCommand : le chef marque les gestes du journal. done dit combien il en a marqué ; hold et
+// release n'écrivent rien en cas de succès.
+func gestureCommand(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
+	if c.Verb == "done" {
+		n, err := svc.MarkGesturesHandled(ctx, c.As, board.GestureID(c.Upto))
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(w, "%d %s\n", n, plural(n, "geste marqué traité", "gestes marqués traités"))
+		return err
+	}
+	id, err := strconv.ParseInt(c.ID, 10, 64)
+	if err != nil || id < 1 {
+		return fmt.Errorf("geste %q : un identifiant entier à partir de 1 (chef-board list gestures)", c.ID)
+	}
+	if c.Verb == "hold" {
+		return svc.HoldGesture(ctx, c.As, board.GestureID(id))
+	}
+	return svc.ReleaseGesture(ctx, c.As, board.GestureID(id))
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 func write(ctx context.Context, c Command, svc *board.Service) error {
@@ -258,8 +288,9 @@ func (fs fields) lookup(name string) any {
 	return nil
 }
 
-// entries rend les entrées de la collection, chacune avec son identifiant.
-func entries(snap board.Snapshot, coll string) []fields {
+// entries rend les entrées de la collection, chacune avec son identifiant. Les cartes sont rangées
+// par projet puis colonne ; byColumn les range toutes comme la colonne de la page, tous projets mêlés.
+func entries(snap board.Snapshot, coll string, byColumn bool) []fields {
 	var out []fields
 	switch coll {
 	case "points":
@@ -309,7 +340,11 @@ func entries(snap board.Snapshot, coll string) []fields {
 		}
 	case "items":
 		items := slices.Clone(snap.Items)
-		slices.SortStableFunc(items, board.CompareItems)
+		if byColumn {
+			slices.SortStableFunc(items, board.CompareItemsInColumn)
+		} else {
+			slices.SortStableFunc(items, board.CompareItems)
+		}
 		for _, it := range items {
 			out = append(out, fields{{"id", string(it.ID)}, {"project", string(it.Project)},
 				{"title", string(it.Title)}, {"text", it.Text}, {"state", string(it.State)}, {"rank", it.Rank},
@@ -318,6 +353,16 @@ func entries(snap board.Snapshot, coll string) []fields {
 				{"createdAt", it.CreatedAt}, {"stateAt", it.StateAt},
 				{"updatedAt", it.UpdatedAt}, {"status", it.Status}, {"statusAt", it.StatusAt},
 				{"statusBy", it.StatusBy}, {"waitingAt", it.WaitingAt}, {"newAt", it.NewAt()}, {"readAt", it.ReadAt}, {"morePrs", it.MorePRs}, {"requested", string(it.Requested)}})
+		}
+	case "gestures":
+		titles := map[board.ID]board.Title{}
+		for _, it := range snap.Items {
+			titles[it.ID] = it.Title
+		}
+		for _, g := range snap.Gestures {
+			out = append(out, fields{{"id", int(g.ID)}, {"at", g.At}, {"kind", string(g.Kind)}, {"item", string(g.Item)},
+				{"itemTitle", string(titles[g.Item])}, {"note", string(g.Note)}, {"pauseFrom", string(g.PauseFrom)},
+				{"pauseTo", string(g.PauseTo)}, {"handledAt", g.HandledAt}, {"held", g.Held}})
 		}
 	case "chef":
 		c := snap.Chef
@@ -331,7 +376,10 @@ func entries(snap board.Snapshot, coll string) []fields {
 func chefFields(c board.ChefMeta) fields {
 	return fields{{"word", c.Word}, {"wordAt", c.WordAt}, {"checkedAt", c.CheckedAt},
 		{"chefSessionId", string(c.ChefSessionID)}, {"reminders", c.Reminders},
-		{"pause", string(c.Pause)}, {"pauseAt", c.PauseAt}, {"updatedAt", c.UpdatedAt}}
+		{"pause", string(c.Pause)}, {"pauseAt", c.PauseAt}, {"pageWriteAt", c.PageWriteAt},
+		{"gesturesListeningAt", c.GesturesListeningAt}, {"gesturesListeningSince", c.GesturesListeningSince},
+		{"handlingAt", c.HandlingAt}, {"handlingUpto", int(c.HandlingUpto)}, {"handlingRepliesUpto", c.HandlingRepliesUpto},
+		{"updatedAt", c.UpdatedAt}}
 }
 
 // dueReached : une carte ni faite ni écartée dont l'échéance est aujourd'hui ou passée.
@@ -352,6 +400,7 @@ var summary = map[string][]string{
 	"projects":  {"id", "title", "phase", "progress"},
 	"frictions": {"id", "at", "author", "text"},
 	"items":     {"id", "project", "state", "due", "assignee", "title", "waiting", "note", "status"},
+	"gestures":  {"id", "at", "kind", "item", "note", "pause", "handledAt", "held"},
 	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId", "pause"},
 }
 
@@ -360,14 +409,15 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 	if err != nil {
 		return err
 	}
-	all := entries(snap, c.Collection)
+	all := entries(snap, c.Collection, c.Values["state"] != "" && c.Values["project"] == "")
 	today := svc.Now().In(paris()).Format(time.DateOnly)
 	all = slices.DeleteFunc(all, func(fs fields) bool {
 		return (c.Open && fs.lookup("open") != true) ||
 			(c.Today && fs.lookup("at").(time.Time).In(paris()).Format(time.DateOnly) != today) ||
 			(c.Values["project"] != "" && fs.lookup("project") != c.Values["project"]) ||
 			(c.Values["state"] != "" && fs.lookup("state") != c.Values["state"]) ||
-			(c.Due && !dueReached(fs, today))
+			(c.Due && !dueReached(fs, today)) ||
+			(c.Pending && !fs.lookup("handledAt").(time.Time).IsZero())
 	})
 	progressOf := map[string]string{}
 	for _, p := range snap.Projects {
@@ -388,6 +438,12 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 			v := fs.lookup(name)
 			if name == "progress" {
 				v = progressOf[fs.lookup("id").(string)]
+			}
+			if name == "pause" && c.Collection == "gestures" {
+				v = ""
+				if from, to := fs.lookup("pauseFrom").(string), fs.lookup("pauseTo").(string); from != "" || to != "" {
+					v = from + "→" + to
+				}
 			}
 			if !empty(name, v) {
 				t := text(name, v)
@@ -417,8 +473,8 @@ func get(ctx context.Context, c Command, svc *board.Service, w io.Writer) error 
 	if c.Collection == "chef" {
 		found = chefFields(snap.Chef)
 	} else {
-		for _, fs := range entries(snap, c.Collection) {
-			if fs[0].v == c.ID {
+		for _, fs := range entries(snap, c.Collection, false) {
+			if fmt.Sprint(fs[0].v) == c.ID {
 				found = fs
 			}
 		}

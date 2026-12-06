@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+**Changement de schéma : sauvegarde la base avant de mettre à jour.** Cette version applique la
+migration 16 (le journal des gestes et six colonnes de la ligne du chef), sans retour : un binaire
+plus ancien refuse ensuite la base. Installe `chef-board` et `claude-chef-ui` ensemble et redémarre
+le serveur.
+
+- `chef-board wait board` attend les réponses et les gestes de la page (carte validée, renvoi,
+  pause), une minute après la dernière écriture de la page ; `gesture done`, `gesture hold`,
+  `gesture release` et `list gestures` tiennent le journal des gestes. `list items --state <état>`
+  sans `--project` range désormais les cartes comme la colonne de la page, tous projets mêlés
+  (avant : par projet, puis par colonne) ; avec `--project`, ou sans `--state`, rien ne change.
+
 - Rail des sessions : les noms ne sont plus coupés net. Le rail est une liste qui défile seule, entre
   les icônes Tableau/Backlog et le bouton Déplier ; avant, toute la colonne défilait et le haut ou le
   bas des pastilles passait sous le bord de la colonne ou sous le bouton (« reveil-ge », « autres-llm
