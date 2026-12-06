@@ -3,7 +3,9 @@
 État : conception du 06/12 (session `reveil-gestes`, carte `chef-reveil-gestes-page`). Gabriel a
 fait ses choix dans la session et sur la page (points `reveil-gestes-conception` et
 `reveil-gestes-approche`). Les questions de la relecture du constructeur ont été
-tranchées (point `reveil-gestes-combien`). Ce document ne contient pas d'implémentation : le plan
+tranchées (point `reveil-gestes-combien`), puis les retouches de la relecture du chef intégrées.
+**Document approuvé par Gabriel le 06/12** (point `reveil-gestes-approbation`, « ok ») ; reste
+ouverte la question du point `reveil-gestes-reponse-calme` (§ 2). Ce document ne contient pas d'implémentation : le plan
 viendra dans une autre session.
 
 ## Intention
