@@ -284,10 +284,10 @@ faux DOM, et le JS pose lui-même tout état qui change.
 
 ### Tâche 3.1 : le bandeau
 
-- [ ] Faux DOM : `doc.addEventListener` (garde les écouteurs, exposés par `page()` en
+- [x] Faux DOM : `doc.addEventListener` (garde les écouteurs, exposés par `page()` en
   `docListeners`) ; `doc.body` (un nœud du faux DOM, pour la classe `drawer-open`) ; pas de
   `ResizeObserver` dans le contexte (la page s'en passe).
-- [ ] **Tests (rouges)** :
+- [x] **Tests (rouges)** :
   - `bandeau : mot du chef à gauche, coupé, entier au survol` : `chef.word` long ; `#strip` a un
     bouton `strip-word` dont le `title` est le mot entier et le texte se termine par « le chef, »
     suivi de l'heure (`wordWhen`) ; la règle CSS `.strip-word` a `text-overflow:\s*ellipsis` et
@@ -304,8 +304,8 @@ faux DOM, et le JS pose lui-même tout état qui change.
     `stripWraps(780, 600, true) === true`, `stripWraps(500, 600, false) === false`.
   - `bandeau : le focus reste sur son bouton quand un tableau arrive` : focus sur
     `strip:notes`, nouveau tableau avec une note de plus ; le nouveau bouton « Notes 4 » a le focus.
-- [ ] Rouges.
-- [ ] Implémenter `heldLabel`, `stripButtons`, `stripWraps`, `renderStrip` (appelé par
+- [x] Rouges.
+- [x] Implémenter `heldLabel`, `stripButtons`, `stripWraps`, `renderStrip` (appelé par
   `renderBoard`, à côté de `renderBacklog`, avec sa propre clé ; le bandeau se reconstruit seulement
   si elle change, puis `refocus($("strip"), …)` si un de ses boutons avait le focus). Classe `wrap`
   posée par `stripWraps` sur `#strip`, recalculée au rendu et par un `ResizeObserver` quand il
@@ -313,11 +313,11 @@ faux DOM, et le JS pose lui-même tout état qui change.
   par « … » ; `.wrap` et `@media (max-width: 720px)` : le mot sur sa ligne, la ligne de boutons
   `overflow-x: auto`, ressources prises en premier ; sans mot, la partie droite seule défile de côté
   (`overflow-x: auto`) au lieu de passer à la ligne. Couleur des ressources prises : `--hold`.
-- [ ] Verts.
+- [x] Verts.
 
 ### Tâche 3.2 : le tiroir
 
-- [ ] **Tests (rouges)** :
+- [x] **Tests (rouges)** :
   - `tiroir : un bouton du bandeau l'ouvre sur son onglet, le reclic le ferme` : clic sur
     « Notes 3 » : `#drawer` n'est plus `hidden`, l'onglet « Notes » est `aria-pressed="true"`, le
     bouton a `aria-expanded="true"` et `aria-controls="drawer"` ; reclic : `hidden`,
@@ -354,8 +354,8 @@ faux DOM, et le JS pose lui-même tout état qui change.
   - `tiroir : la page derrière ne défile pas sur téléphone` : ouvert,
     `doc.body.classes.has("drawer-open")` ; fermé, plus. La page pose la classe par
     `document.body.classList.toggle("drawer-open", on)` (le faux DOM n'a que `classList.toggle`).
-- [ ] Rouges.
-- [ ] Implémenter : HTML de `#drawer` selon le tableau « Statique ou construit » ; `openDrawer` / `closeDrawer` / `renderDrawer`
+- [x] Rouges.
+- [x] Implémenter : HTML de `#drawer` selon le tableau « Statique ou construit » ; `openDrawer` / `closeDrawer` / `renderDrawer`
   (appelé par `renderBoard`, clé `drawerKeyOf` ; rendu des listes par `resourceRow`, `entry`,
   `frictionRow`, comme les plis de la vue « Tableau ») ; un écouteur `keydown` sur `document` pour
   Échap (`within($("drawer"), active) || within($("strip"), active)`) ; `select()` appelle
@@ -366,16 +366,30 @@ faux DOM, et le JS pose lui-même tout état qui change.
   en verre ; écran étroit : `position: fixed; inset: 0; width: auto`, × en haut, et
   `body.drawer-open { overflow: hidden }`. Le tiroir n'est pas dans la chaîne de défilement de
   `scrolled()` : rien à changer au glisser.
-- [ ] Verts ; `mise run test`, `mise run lint`.
-- [ ] Captures : bandeau avec et sans ressource prise à 1440, 900 (deux lignes attendues avec une
+- [x] Verts ; `mise run test`, `mise run lint`.
+- [x] Captures : bandeau avec et sans ressource prise à 1440, 900 (deux lignes attendues avec une
   ressource prise et un mot), 390 ; tiroir ouvert sur « Ressources » et « Rappels » à 1440 et 390 ;
   défilement du conteneur avec le tiroir ouvert à 1440 (le tiroir remonte jusqu'au haut de la vue).
   Une carte glissée dans une colonne visible, tiroir ouvert, se range comme sans tiroir (essai à la
   main dans le Playwright, pas de test automatique : le faux DOM n'a pas de mise en page).
-- [ ] `CHANGELOG.md` : « Le backlog montre sous son en-tête le mot du chef et les ressources prises,
+- [x] `CHANGELOG.md` : « Le backlog montre sous son en-tête le mot du chef et les ressources prises,
   et des boutons « Rappels », « Consignes », « Notes », « Frictions » qui ouvrent un tiroir à droite,
   avec aussi la liste de toutes les ressources. »
-- [ ] Commit, PR en brouillon `vue-unique-bandeau`.
+- [x] Commit, PR en brouillon `vue-unique-bandeau`.
+
+**Note pour la phase 4 (relecture de #188)** : le bandeau se cache sans mot, sans ressource prise et
+sans liste non vide ; l'onglet « Ressources » n'a alors aucun bouton. La conception le prévoit (§ Bandeau :
+« le tiroir n'a alors pas de bouton pour s'ouvrir, et il n'a rien à montrer d'autre que des ressources
+libres », *Mon choix*) ; la vue « Tableau » montrait ces ressources libres, la phase 4 les retire :
+le dire dans la description de la PR, sans changer la conception.
+
+**Écarts (phase 3)** : l'essai à la main d'un glisser-déposer tiroir ouvert n'a pas été fait (les
+captures vérifient la position et le défilement du tiroir) ; le tiroir a un fond opaque
+(`--glass-cover`) : en verre, le kanban transparaissait dessous ; sur un mot long, « le chef, <heure> »
+est coupé avec lui (le survol et l'onglet « Rappels » le disent en entier). Échap ferme le tiroir partout sauf dans un
+champ de saisie (relecture de #188 ; la conception le limitait au tiroir et au bandeau). Le tiroir
+couvre les colonnes de droite tant qu'il est ouvert : prévu par la conception (§ Tiroir, dernier
+point, « Mon choix »).
 
 ## Phase 4 : une seule vue
 

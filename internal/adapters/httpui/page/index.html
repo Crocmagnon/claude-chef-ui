@@ -332,7 +332,7 @@ button.card:hover { border-color: color-mix(in srgb, var(--st) 45%, var(--line))
 .quota-reset, #usage-age { font-size: 12px; color: var(--faint); }
 
 /* Zone principale */
-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .view { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .view-head {
   display: flex;
@@ -435,6 +435,37 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   color: var(--muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Bandeau : le mot du chef et les ressources prises sur une ligne ; les boutons ouvrent le tiroir. */
+.strip { display: flex; align-items: center; gap: 8px 14px; margin-top: 10px; padding: 6px 8px; border-radius: 12px; }
+.strip-word { flex: 1 1 0; min-width: 0; padding: 4px 6px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.strip-word small { margin-left: 6px; font-size: 12.5px; color: var(--faint); }
+.strip-right { display: flex; flex: none; align-items: center; gap: 8px; }
+.strip-right > * { flex: none; }
+.strip-btn, .strip-held { min-height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--glass-card); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.strip-held { max-width: 260px; overflow: hidden; text-overflow: ellipsis; border-color: color-mix(in srgb, var(--hold) 40%, transparent); background: color-mix(in srgb, var(--hold) 12%, var(--glass-card)); color: var(--hold); }
+.strip-btn:hover, .strip-held:hover, .strip-btn[aria-expanded="true"], .strip-held[aria-expanded="true"] { border-color: var(--run); }
+.strip.wrap { flex-wrap: wrap; }
+.strip.wrap .strip-word { flex: 1 1 100%; }
+.strip.wrap .strip-right, .strip:not(:has(.strip-word)) .strip-right { max-width: 100%; overflow-x: auto; }
+.strip.wrap .strip-right { flex: 1 1 100%; }
+/* Tiroir : à droite de la vue, sous le bandeau ; plein écran sur téléphone. */
+.drawer { position: absolute; right: 0; bottom: 0; top: var(--drawer-top, 0px); z-index: 5; display: flex; flex-direction: column; width: 380px; max-width: 100%; overflow: hidden; background: var(--glass-cover); }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 4px; }
+.drawer-head h2 { margin: 0; font-size: 16px; }
+#drawer-close { width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }
+#drawer-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 10px 8px; }
+#drawer-tabs button { min-height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+#drawer-tabs button[aria-pressed="true"] { border-color: var(--line); background: var(--glass-cover); color: var(--ink); }
+#drawer-body { flex: 1; min-height: 0; padding: 0 14px 14px; overflow-y: auto; }
+#drawer-body .word { margin-top: 0; }
+@media (max-width: 720px) {
+  .strip { flex-wrap: wrap; }
+  .strip-word { flex: 1 1 100%; }
+  .strip-right { flex: 1 1 100%; max-width: 100%; overflow-x: auto; }
+  .drawer { position: fixed; inset: 0; width: auto; border-radius: 0; }
+  body.drawer-open { overflow: hidden; }
 }
 
 /* Tableau : colonnes et panneaux */
@@ -1073,9 +1104,10 @@ button.k-new:disabled { opacity: .55; cursor: default; }
   <section id="backlog-view" class="glass view" hidden>
     <div id="backlog">
       <header class="hero">
-        <div class="hero-top"><h1>Backlog</h1><button id="backlog-elsewhere" class="k-link" type="button" hidden></button><div id="backlog-pause-select" class="pause-select ctl" role="group" aria-label="Pause du chef"></div><div id="backlog-limit" class="limit-ctl ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><select id="backlog-project" class="ctl" aria-label="Projet"></select><button id="backlog-new-project" class="ctl" type="button" aria-label="Nouveau projet" title="Nouveau projet" aria-expanded="false" aria-controls="backlog-body">+</button></div>
+        <div class="hero-top"><h1 id="backlog-title" tabindex="-1">Backlog</h1><button id="backlog-elsewhere" class="k-link" type="button" hidden></button><div id="backlog-pause-select" class="pause-select ctl" role="group" aria-label="Pause du chef"></div><div id="backlog-limit" class="limit-ctl ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><select id="backlog-project" class="ctl" aria-label="Projet"></select><button id="backlog-new-project" class="ctl" type="button" aria-label="Nouveau projet" title="Nouveau projet" aria-expanded="false" aria-controls="backlog-body">+</button></div>
         <div id="backlog-pause" class="pause-banner" role="status" hidden></div>
         <div id="backlog-figs" class="figs"></div>
+        <div id="strip" class="strip glass" hidden></div>
       </header>
       <div id="backlog-body"><p class="placeholder">Chargement du tableau…</p></div>
     </div>
@@ -1092,6 +1124,11 @@ button.k-new:disabled { opacity: .55; cursor: default; }
     </header>
     <div id="transcript"></div>
   </section>
+  <div id="drawer" class="drawer glass" role="dialog" aria-modal="false" aria-labelledby="drawer-title" hidden>
+    <header class="drawer-head"><h2 id="drawer-title"></h2><button id="drawer-close" type="button" aria-label="Fermer">×</button></header>
+    <div id="drawer-tabs" role="group" aria-label="Onglets du tiroir"></div>
+    <div id="drawer-body"></div>
+  </div>
 </main>
 <script>
 "use strict";
@@ -3467,6 +3504,199 @@ let faviconHref = "/favicon.svg";
 // Jour de Paris du dernier rendu du tableau.
 let boardDay = "";
 
+// Bandeau sous l'en-tête du backlog : le mot du chef et les ressources prises d'un coup d'œil, des
+// boutons qui ouvrent le tiroir sur leur liste.
+const DRAWER_TABS = [["resources", "Ressources"], ["reminders", "Rappels"], ["rules", "Consignes"], ["notes", "Notes"], ["frictions", "Frictions"]];
+// Place minimale du mot du chef avant que le bandeau passe sur deux lignes.
+const STRIP_WORD_MIN = 200;
+
+// "" sans ressource prise ; une seule se nomme, plusieurs se comptent.
+function heldLabel(resources) {
+  const held = resources.filter((r) => r.holder);
+  if (!held.length) return "";
+  return held.length === 1 ? (held[0].name || held[0].id) + " · " + held[0].holder : held.length + " ressources prises";
+}
+
+// Les boutons de listes non vides : « Rappels » sans nombre (texte libre), les autres avec le leur.
+function stripButtons(b) {
+  const lists = [["rules", "Consignes", b.rules], ["notes", "Notes", b.notes], ["frictions", "Frictions", b.frictions]];
+  return [
+    ...(b.chef && b.chef.reminders && b.chef.reminders.trim() ? [["reminders", "Rappels"]] : []),
+    ...lists.filter(([, , l]) => l && l.length).map(([tab, label, l]) => [tab, label + " " + l.length]),
+  ];
+}
+
+// rightWidth est la largeur naturelle de la partie droite, indépendante de la classe wrap : poser
+// ou ôter wrap ne change pas l'entrée du calcul. Sans mot, rien à mettre sur sa ligne.
+const stripWraps = (stripWidth, rightWidth, hasWord) => hasWord && stripWidth - rightWidth < STRIP_WORD_MIN;
+const drawerTop = (stripBottom, mainTop) => Math.max(0, stripBottom - mainTop);
+
+// Ce que le tiroir montre, et le jour de Paris pour que « hier 21:58 » se mette à jour après minuit.
+const drawerKeyOf = (b, now) => JSON.stringify([
+  b.chef && b.chef.word, b.chef && b.chef.wordAt, b.chef && b.chef.reminders, b.resources, b.rules, b.notes, b.frictions,
+  parisDay(new Date(now).toISOString()),
+]);
+
+// tab : l'onglet ouvert, "" fermé ; opener : le data-field du bouton qui l'a ouvert.
+const drawer = { tab: "", opener: "" };
+let drawerKey = "";
+let drawnTab = "";
+let stripKey = "";
+let renderedAt = Date.now();
+
+function measureStrip() {
+  const s = $("strip");
+  const right = s.querySelector && s.querySelector(".strip-right");
+  if (!right || typeof getComputedStyle !== "function") return;
+  const kids = [...right.children];
+  const gap = parseFloat(getComputedStyle(right).columnGap) || 0;
+  const natural = kids.reduce((w, c) => w + c.getBoundingClientRect().width, 0) + gap * Math.max(0, kids.length - 1);
+  s.classList.toggle("wrap", stripWraps(s.clientWidth, natural, !!s.querySelector(".strip-word")));
+}
+
+function updateDrawerTop() {
+  const d = $("drawer");
+  if (!drawer.tab || !d.parentNode) return;
+  // Bandeau caché (liste vidée) : le tiroir reste sous l'en-tête, pas dessus.
+  const ref = $("strip").hidden ? $("backlog-figs") : $("strip");
+  d.style.setProperty("--drawer-top", drawerTop(ref.getBoundingClientRect().bottom, d.parentNode.getBoundingClientRect().top) + "px");
+}
+
+function renderStrip(now) {
+  const s = $("strip");
+  const chef = (board && board.chef) || {};
+  const word = chef.word || "";
+  const held = board ? heldLabel(board.resources) : "";
+  const buttons = board ? stripButtons(board) : [];
+  s.hidden = !(word || held || buttons.length);
+  const key = JSON.stringify([word, chef.wordAt, parisDay(new Date(now).toISOString()), held, buttons, drawer.tab]);
+  if (key === stripKey) return;
+  stripKey = key;
+  const focused = document.activeElement;
+  const field = focused && focused.dataset && within(s, focused) && focused.dataset.field;
+  const button = (cls, text, tab, opener) => {
+    const b = el("button", cls, text);
+    b.type = "button";
+    b.dataset.field = opener;
+    b.setAttribute("aria-expanded", String(drawer.tab === tab));
+    b.setAttribute("aria-controls", "drawer");
+    b.addEventListener("click", () => openDrawer(tab, opener));
+    return b;
+  };
+  const parts = [];
+  if (word) {
+    const w = button("strip-word", word, "reminders", "strip:word");
+    const t = wordWhen(chef.wordAt, now);
+    w.setAttribute("title", word);
+    w.append(el("small", "", t ? "le chef, " + t : "le chef"));
+    parts.push(w);
+  }
+  const right = el("div", "strip-right");
+  if (held) right.append(button("strip-held", held, "resources", "strip:held"));
+  right.append(...buttons.map(([tab, label]) => button("strip-btn", label, tab, "strip:" + tab)));
+  parts.push(right);
+  s.replaceChildren(...parts);
+  if (field) refocus(s, field);
+  measureStrip();
+}
+
+function openDrawer(tab, opener) {
+  if (drawer.tab === tab) {
+    closeDrawer();
+    return;
+  }
+  drawer.tab = tab;
+  drawer.opener = opener;
+  renderStrip(renderedAt);
+  renderDrawer(renderedAt);
+  $("drawer-close").focus();
+}
+
+function closeDrawer(returnFocus = true) {
+  if (!drawer.tab) return;
+  drawer.tab = "";
+  renderStrip(renderedAt);
+  renderDrawer(renderedAt);
+  if (!returnFocus) return;
+  const find = (n) => (n.dataset && n.dataset.field === drawer.opener ? n : [...(n.children || [])].map(find).find(Boolean));
+  // Le bouton qui l'avait ouvert a pu disparaître (liste vidée) : le focus va au titre de la vue.
+  (find($("strip")) || $("backlog-title")).focus();
+}
+
+function drawerContent(tab, now) {
+  const chef = board.chef || {};
+  const empty = (text) => [el("p", "empty-note", text)];
+  const list = (items, row, none) => {
+    if (!items.length) return empty(none);
+    const ul = el("ul", "lst");
+    ul.append(...items.map(row));
+    return [ul];
+  };
+  switch (tab) {
+    case "resources": return list(board.resources, resourceRow, "Aucune ressource suivie.");
+    case "rules": return list(board.rules, (r) => entry("rule:" + r.id, r.title, [when(r.given)], r.text), "Aucune consigne.");
+    case "notes": return list(board.notes, (n) => entry("note:" + n.id, n.title, [], n.text), "Aucune note.");
+    case "frictions": return list(board.frictions, frictionRow, "Aucune friction.");
+    default: {
+      const out = [];
+      if (chef.word) {
+        const p = linkified("p", "word", chef.word);
+        const t = wordWhen(chef.wordAt, now);
+        p.append(el("small", "", t ? "le chef, " + t : "le chef"));
+        out.push(p);
+      }
+      return [...out, ...(chef.reminders && chef.reminders.trim() ? [linkified("p", "drawer-reminders", chef.reminders)] : empty("Aucun rappel."))];
+    }
+  }
+}
+
+function renderDrawer(now) {
+  const d = $("drawer");
+  d.hidden = !drawer.tab || !board;
+  document.body.classList.toggle("drawer-open", !d.hidden);
+  if (d.hidden) {
+    drawerKey = "";
+    return;
+  }
+  const tabs = $("drawer-tabs");
+  if (!tabs.children.length) {
+    tabs.append(...DRAWER_TABS.map(([tab, label]) => {
+      const b = el("button", "", label);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        drawer.tab = tab;
+        renderStrip(renderedAt);
+        renderDrawer(renderedAt);
+      });
+      return b;
+    }));
+  }
+  DRAWER_TABS.forEach(([tab], i) => tabs.children[i].setAttribute("aria-pressed", String(tab === drawer.tab)));
+  $("drawer-title").textContent = DRAWER_TABS.find(([tab]) => tab === drawer.tab)[1];
+  const key = drawer.tab + drawerKeyOf(board, now);
+  if (key !== drawerKey) {
+    drawerKey = key;
+    const body = $("drawer-body");
+    const top = drawnTab === drawer.tab ? body.scrollTop : 0;
+    body.replaceChildren(...drawerContent(drawer.tab, now));
+    body.scrollTop = top;
+    drawnTab = drawer.tab;
+  }
+  updateDrawerTop();
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !drawer.tab) return;
+  const active = document.activeElement;
+  // Dans un champ en cours de saisie, Échap garde son rôle (fermer le formulaire).
+  if (active && (["input", "textarea", "select"].includes((active.tagName || "").toLowerCase()) || active.isContentEditable)) return;
+  // Le focus ne revient au bouton que s'il était dans le tiroir ou le bandeau : ailleurs, il reste où il est.
+  closeDrawer(within($("drawer"), active) || within($("strip"), active));
+});
+$("drawer-close").addEventListener("click", () => closeDrawer());
+$("backlog").addEventListener("scroll", updateDrawerTop);
+if (typeof ResizeObserver === "function") new ResizeObserver(() => { measureStrip(); updateDrawerTop(); }).observe($("strip"));
+
 function renderBoard(now = Date.now()) {
   // Relevé avant tout dessin : le kanban reconstruit peut déplacer le focus.
   const focused = document.activeElement;
@@ -3484,6 +3714,9 @@ function renderBoard(now = Date.now()) {
   renderPause(now);
   renderLimit();
   renderBacklog();
+  renderedAt = now;
+  renderStrip(now);
+  renderDrawer(now);
   if (!board) return;
   boardDay = parisDay(new Date(now).toISOString());
   $("board-title").textContent = headline(n);
@@ -4314,6 +4547,7 @@ function select() {
   clearView();
   $("title-model").textContent = "";
   setConn("");
+  closeDrawer(false);
   const backlog = backlogOpen();
   $("board-view").hidden = Boolean(selected) || backlog;
   $("backlog-view").hidden = !backlog;
