@@ -37,8 +37,9 @@ const (
 	PRMergedEarly ContradictionKind = "pr-merged"
 	AllMerged     ContradictionKind = "all-merged"
 	WorkedBy      ContradictionKind = "worked-by"
-	// ReviewedBy n'est pas une contradiction : la session de revue d'une carte en relecture, que la
-	// page montre sans alerte, là où elle montrerait « travaillée par ».
+	// ReviewedBy n'est pas une contradiction : la session de revue posée sur une carte, quel que soit
+	// son état (une carte à plusieurs PR reste en build pendant la relecture de l'une), que la page
+	// montre sans alerte, là où elle montrerait « travaillée par ».
 	ReviewedBy ContradictionKind = "reviewed-by"
 )
 
@@ -83,7 +84,7 @@ func Contradictions(ctx context.Context, s Snapshot, view SessionView, forge For
 			if view.Known && l.SessionID != "" && sessionEnded(l.SessionID, l, view.Sessions) {
 				continue
 			}
-			if it.State == ItemReview && l.Role == RoleReviewer {
+			if l.Role == RoleReviewer {
 				cs = append(cs, Contradiction{ReviewedBy, "relue par " + string(l.Name)})
 				continue
 			}

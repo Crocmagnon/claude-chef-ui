@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Contradictions : la session de rôle `reviewer` posée sur une carte s'affiche « relue par », sans
+  alerte, quel que soit l'état de la carte (une carte à plusieurs PR reste en implémentation pendant
+  la relecture de l'une) ; elle ne passe plus en « travaillée par » orange.
 - Contradictions : « PR fusionnée » sur une carte en conception ou en implémentation ne se lève plus
   dès qu'une de ses PR est fusionnée, mais quand toutes ses PR (hors fermées sans fusion) le sont ;
   une carte dont une PR est encore ouverte ou en brouillon n'est plus signalée à tort.
