@@ -361,3 +361,13 @@ func (s *failAfterStore) Update(ctx context.Context, fn func(board.Tx) error) er
 	}
 	return s.boardStore.Update(ctx, fn)
 }
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("pas atteint : %s", what)
+}

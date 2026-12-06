@@ -36,7 +36,7 @@ type Command struct {
 	Queue  *[]string
 	// Stdin nomme l'option dont la valeur ("-") se lit sur l'entrée standard.
 	Stdin string
-	// Upto de point forwarded et de gesture done ; Interval de wait replies et de wait board, Quiet
+	// Upto de point forwarded et de gesture done ; Interval de wait board, Quiet
 	// de wait board (0 : celui par défaut).
 	Upto     int
 	Interval time.Duration
@@ -74,6 +74,9 @@ const byItems = "les cartes du backlog les remplacent : chef-board item add|move
 const stepsRemoved = "project step est retiré : les cartes du backlog remplacent les étapes de projet " +
 	"(chef-board item add|move|set|rm…, chef-board list items --project <projet>)"
 
+// waitRepliesRemoved est le message de wait replies, que wait board remplace.
+const waitRepliesRemoved = "wait replies est retirée : wait board la remplace (réponses de Gabriel et gestes de la page)"
+
 // laterRemoved est le message de later, list later, get later et d'un import qui en porte.
 const laterRemoved = "« Plus tard » est retiré : ses entrées sont des cartes du backlog " +
 	"(chef-board item add|set <id> --waiting … --due AAAA-MM-JJ, chef-board list items --due)"
@@ -102,14 +105,10 @@ var specs = map[string]spec{
 		required: []string{"as"},
 	},
 	"point forwarded": {
-		usage:    "point forwarded <id> --upto <n> --as chef (marque transmises les réponses de position < n, celles que wait replies a rendues)",
+		usage:    "point forwarded <id> --upto <n> --as chef (marque transmises les réponses de position < n, celles que wait board a rendues)",
 		args:     []string{"id"},
 		values:   []string{"upto", "as"},
 		required: []string{"upto", "as"},
-	},
-	"wait replies": {
-		usage:  "wait replies [--interval <durée>] (attend une réponse de Gabriel non transmise et l'écrit en JSON ; Ctrl-C l'arrête)",
-		values: []string{"interval"},
 	},
 	"wait board": {
 		usage: "wait board [--interval <durée>] [--quiet <durée>] (attend une réponse de Gabriel ou un geste de la page, " +
@@ -276,6 +275,9 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("commande inconnue ou incomplète : %q\n%s", c.Object, Usage())
 		}
 		c.Verb, key, rest = rest[0], key+" "+rest[0], rest[1:]
+	}
+	if key == "wait replies" {
+		return Command{}, errors.New(waitRepliesRemoved)
 	}
 	if key == "project step" {
 		return Command{}, errors.New(stepsRemoved)

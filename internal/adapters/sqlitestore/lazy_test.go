@@ -65,7 +65,7 @@ func TestLazyAppearsLater(t *testing.T) {
 }
 
 // Read dit « indisponible » comme Update : une base absente ou en migration n'est pas une panne, et
-// `chef-board wait replies` en dépend pour continuer d'attendre ; une base plus récente reste
+// `chef-board wait board` en dépend pour continuer d'attendre ; une base plus récente reste
 // ErrSchemaTooNew, fatale pour lui.
 func TestLazyReadUnavailableWhileMissing(t *testing.T) {
 	path := tempPath(t)
@@ -85,7 +85,7 @@ func TestLazyReadUnavailableWhileMissing(t *testing.T) {
 
 // Une autre connexion qui tient le verrou d'écriture plus longtemps que busy_timeout fait échouer
 // la lecture en SQLITE_BUSY : c'est une indisponibilité passagère, pas une panne, sans quoi
-// `chef-board wait replies` sortirait en erreur au lieu de continuer d'attendre.
+// `chef-board wait board` sortirait en erreur au lieu de continuer d'attendre.
 func TestLazyReadBusyIsUnavailable(t *testing.T) {
 	path := tempPath(t)
 	putNote(t, open(t, path), "n1")

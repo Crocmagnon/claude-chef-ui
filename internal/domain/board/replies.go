@@ -52,7 +52,7 @@ func (s *Service) ReplyPoint(ctx context.Context, id ID, as, text string) error 
 }
 
 // MarkForwarded marque transmises les réponses du point de position < upto (à partir de 0, celles
-// que `wait replies` a rendues) et rend combien ne l'étaient pas encore. Réservé au chef ; il
+// que `wait board` a rendues) et rend combien ne l'étaient pas encore. Réservé au chef ; il
 // marche aussi sur un point fermé. Une réponse arrivée pendant la transmission (position >= upto)
 // reste à transmettre.
 func (s *Service) MarkForwarded(ctx context.Context, id ID, as string, upto int) (int, error) {
@@ -70,7 +70,7 @@ func (s *Service) MarkForwarded(ctx context.Context, id ID, as string, upto int)
 			return err
 		}
 		if upto < 0 || upto > len(p.Replies) {
-			return validate(fmt.Errorf("point %s : --upto %d hors de 0 à %d (les réponses que wait replies a rendues)",
+			return validate(fmt.Errorf("point %s : --upto %d hors de 0 à %d (les réponses que wait board a rendues)",
 				id, upto, len(p.Replies)))
 		}
 		p.Replies = slices.Clone(p.Replies)

@@ -366,7 +366,7 @@ type ChefMeta struct {
 	// PauseAt est posée quand le niveau change, vide à PauseNone.
 	Pause   PauseLevel
 	PauseAt time.Time
-	// ListeningAt : le dernier battement de `wait replies`, qui dit que le chef écoute les réponses
+	// ListeningAt : le dernier battement de `wait board`, qui dit que le chef écoute les réponses
 	// de Gabriel ; nul : aucune attente en cours. Le poser ne touche pas UpdatedAt.
 	ListeningAt time.Time
 	// PageWriteAt : la dernière écriture de la page (acteur Gabriel), geste journalisé ou non ; le

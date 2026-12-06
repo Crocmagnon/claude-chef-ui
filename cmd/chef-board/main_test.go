@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -501,4 +502,18 @@ func TestUnknownGlobalFlagInFrench(t *testing.T) {
 // 0755, que Open refuse.
 func dbPath(t *testing.T, name string) string {
 	return filepath.Join(t.TempDir(), "state", name)
+}
+
+func TestWaitRepliesRemoved(t *testing.T) {
+	b := newBoard(t)
+	// Contexte déjà fini : tant que la commande existe, elle s'arrête aussitôt au lieu d'attendre.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	defer func(old func() (context.Context, context.CancelFunc)) { waitContext = old }(waitContext)
+	waitContext = func() (context.Context, context.CancelFunc) { return ctx, cancel }
+	b.fails("wait board", "wait", "replies")
+	b.fails("wait board", "wait", "replies", "--interval", "100ms")
+	if _, err := os.Stat(b.db); !os.IsNotExist(err) {
+		t.Errorf("wait replies a créé la base (%v)", err)
+	}
 }

@@ -34,7 +34,7 @@ func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader
 	case "import":
 		return importExport(ctx, c.File, svc, stdin, stdout)
 	case "wait":
-		return errors.New("wait replies et wait board se lancent par cmd/chef-board : elles suivent la base sans la créer ni la migrer et n'y écrivent que leurs battements")
+		return errors.New("wait board se lance par cmd/chef-board : elle suit la base sans la créer ni la migrer et n'y écrit que ses battements")
 	case "gesture":
 		return gestureCommand(ctx, c, svc, stdout)
 	case "friction":
