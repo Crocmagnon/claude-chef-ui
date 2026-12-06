@@ -19,9 +19,9 @@ comme tels ; le reste est une proposition de la session.
   le gros du coût : **la maison fait 72 %**, et les options gratuites y sont minces (la carte
   graphique pour les petites tâches, des offres gratuites limitées à quelques centaines de
   requêtes par jour quand la maison en fait ≈ 5 000).
-- **Premier levier, gratuit et sans autre LLM** : au bureau, l'implémentation de la semaine
-  écoulée était à 98 % sur Opus ; la règle « Sonnet pour construire » de `chef.md` date du 05/12,
-  après cette semaine. L'appliquer au bureau dès lundi est immédiat (§ 8, décision de Gabriel).
+- **Premier levier, gratuit et sans autre LLM** : le bureau était à 98 % sur Opus la semaine
+  écoulée ; la règle « Sonnet pour construire » de `chef.md` (choix de Gabriel du 05/12, à l'essai)
+  est entrée après cette semaine. La faire appliquer au bureau dès lundi est immédiat (§ 8).
 - **Ensuite** : un essai au bureau (§ 7), avec l'accord direct de Gabriel dans la session du chef
   du bureau ; puis, si l'essai tient, la même mécanique à la maison avec un modèle local pour les
   petites tâches (§ 8).
@@ -121,7 +121,7 @@ La table des modèles du chef (Sonnet pour construire) est entrée dans `chef.md
 Les dernières constructions sur Opus ont démarré avant 23 h le 05/12 (deux juste avant la
 consigne, une reprise juste après, et leurs relèves) ; **depuis 22 h 30 le 05/12, toutes les
 constructions tournent sur Sonnet**. Relevé séparé, du 05/12 22 h 30 au 06/12 10 h 30 (156 $ en
-tout) :
+tout ; les lignes, arrondies, font 157 $) :
 
 | Nature | Modèle | Coût pondéré | Part |
 |---|---|---|---|
@@ -242,7 +242,7 @@ d'installé) ; les points non confirmés sont dans les risques.
 | Outil | Lancer en fond | Suivre | Lui parler | Format OpenAI | Transcripts et tokens | Garde-fous |
 |---|---|---|---|---|---|---|
 | **Claude Code + autre modèle** | `claude --bg` comme aujourd'hui | `claude agents --json` | SendMessage | Non : `/v1/messages` seulement, natif chez DeepSeek, llama.cpp, Ollama, vLLM ; sinon un traducteur | Transcripts lus par la page et par `chef-board tokens` | Ceux de Claude Code et du mode auto |
-| opencode | `opencode run`, `opencode serve` | API du serveur (`session/active`, journal en flux) | `POST …/prompt` | Oui | SQLite, tokens et coût | Permissions par défaut en `allow`, sauf `.env`, dossiers extérieurs et boucles répétées en `ask` ; en v1, un `ask` sans réponse fait pendre `serve` et les sous-tâches (issues #14473, #36868, #54477) ; la v2 de `opencode run` y répond |
+| opencode | `opencode run`, `opencode serve` | API du serveur (`session/active`, journal en flux) | `POST …/prompt` | Oui | SQLite, tokens et coût | En v1, permissions par défaut en `allow`, sauf `.env`, dossiers extérieurs et boucles répétées en `ask`, et un `ask` sans réponse fait pendre `serve` et les sous-tâches (anomalyco/opencode #14473, #36868) ou `opencode github run` (#54477) ; la v2 autorise les dossiers extérieurs, et son `opencode run` répond aux demandes ; rien de connu sur `serve` en v2 |
 | goose | `goose run --output-format stream-json` | `goose session list`, ACP | ACP (non vérifié), reprise `-r` | Oui | SQLite, tokens non confirmés | `GOOSE_MODE=auto` par défaut, d'après la doc des variables : exécute sans demander |
 | Pi | `pi --mode json` | flux JSONL | `pi --mode rpc` (`prompt`, `steer`, `follow_up`) | Oui | JSONL avec usage | **Aucun** : « ne demande pas d'approbation avant chaque appel d'outil », pas de bac à sable intégré (page sécurité de Pi) |
 | Codex CLI | `codex exec --json` | flux JSONL | `codex exec resume` | **Non** : API `responses` seulement depuis février 2026 | JSONL | Bac à sable par défaut |
@@ -267,8 +267,10 @@ adapter ; le chef parle par l'API et non par SendMessage. Les blocages sur une p
 ils ne disqualifieraient pas B, mais demanderaient un essai.
 
 **C. goose, Pi, Codex, aider : écartés.** Pi n'a aucun garde-fou, sur un serveur qui touche la
-prod ; Codex n'accepte plus que l'API `responses` ; goose ferait comme opencode avec une doc moins
-nette sur la reprise ; aider n'a ni sortie structurée ni session.
+prod ; Codex n'accepte plus que l'API `responses` ; goose, en mode `auto` par défaut, exécute
+sans demander lui aussi, et sa reprise d'une session avec un nouveau message n'est pas documentée,
+là où opencode offre une API de serveur pour parler à une session vivante ; aider n'a ni sortie
+structurée ni session.
 
 ## 5. Conception retenue : l'implémentation du bureau par la voie A
 
@@ -354,18 +356,21 @@ cette session** pour lancer un autre LLM et écrire la configuration.
 3. **Verdict**, sur deux ou trois tâches :
    - **on garde** si les tours de relecture restent comparables à ceux des constructions Sonnet
      de la même période, à relever par `chef-board tokens` pendant l'essai, et que rien ne part
-     sur l'abonnement. La base du 05/12 (1 à 4 tours par PR, moyenne 1,87) vient surtout de
-     constructions Opus d'avant la consigne Sonnet : elle ne sert pas de référence ;
+     sur l'abonnement. La base du 05/12 (1 à 4 tours par PR, moyenne 1,87) a été relevée du 02/12
+     au 05/12 à 12 h 15, avant la consigne Sonnet (Sonnet n'y pèse que 4 % du coût) : elle ne
+     sert pas de référence ;
    - **on essaie B** si la voie A casse sur une fonction de Claude Code (outils, fond, messages) ;
    - **on arrête** si les relectures doublent : l'économie part en tours de relecture Opus.
 
 ## 8. Les leviers gratuits, ensuite
 
-**Au bureau, d'abord, sans autre LLM** : l'implémentation de la semaine écoulée (30/11 → 03/12)
-était à 98 % sur Opus ; la règle « Sonnet pour construire » est entrée dans `chef.md` le 05/12,
-après elle. L'appliquer au chef du bureau dès lundi (`chef.md` lui arrive par chezmoi) divise à
-peu près par deux le prix pondéré de l'implémentation du bureau, sans attendre l'essai DeepSeek,
-qui en prendrait ensuite le reste. Décision de Gabriel.
+**Au bureau, d'abord, sans autre LLM** : le bureau était à 98 % sur Opus la semaine écoulée
+(29/11 → 06/12, toutes tâches confondues) ; la règle « Sonnet pour construire », choix de Gabriel
+du 05/12 à l'essai, est entrée dans `chef.md` après cette semaine. Elle existe déjà : la carte
+`chef-bureau-sonnet` vérifie qu'elle s'applique au chef du bureau (`chef.md` lui arrive par
+chezmoi). À tokens égaux, elle divise par deux le prix pondéré de l'implémentation : Sonnet coûte
+la moitié d'Opus pour chaque type de token (`internal/domain/tokens/price.go`). Elle n'attend pas
+l'essai DeepSeek, qui prendrait ensuite le reste.
 
 **À la maison**, dans l'ordre, chacun sur sa carte :
 
