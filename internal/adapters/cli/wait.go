@@ -85,7 +85,8 @@ func gesturesOut(snap board.Snapshot, gs []board.Gesture) []gestureOut {
 // momentanément indisponible ne l'arrête pas ; une base plus récente que le binaire, si.
 //
 // Au départ elle efface le traitement d'un chef qui ne l'a pas terminé, et pose les battements ;
-// elle les réécrit tous les beat. À la sortie elle note ce qu'elle rend (MarkHandling) : un échec
+// elle les réécrit tous les beat. Si la base manquait au départ, le départ est rejoué à chaque
+// battement jusqu'à ce qu'il passe. À la sortie elle note ce qu'elle rend (MarkHandling) : un échec
 // est journalisé et ne retient pas la sortie. L'arrêt de ctx n'écrit rien sur w et efface les
 // battements ; le retour avec du travail les laisse, le chef relançant l'attente aussitôt.
 func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Context, func()) error, beat, quiet time.Duration, w io.Writer) error {
@@ -121,7 +122,15 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 	}
 	ticker := time.NewTicker(beat)
 	defer ticker.Stop()
-	logBeat(svc.BeginBoardWait(ctx))
+	// Le départ se rejoue à chaque battement tant qu'il n'a pas réussi : sans lui, le vieux
+	// traitement resterait et la page croirait le chef occupé.
+	begun := false
+	begin := func() {
+		err := svc.BeginBoardWait(ctx)
+		begun = err == nil
+		logBeat(err)
+	}
+	begin()
 
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
@@ -157,7 +166,11 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 		case <-wake:
 		case <-quietAt:
 		case <-ticker.C:
-			logBeat(svc.SetBoardListening(ctx, true))
+			if begun {
+				logBeat(svc.SetBoardListening(ctx, true))
+			} else {
+				begin()
+			}
 		case <-ctx.Done():
 			return interrupted()
 		case err := <-watchDone:

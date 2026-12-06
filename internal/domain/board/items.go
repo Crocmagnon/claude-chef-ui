@@ -390,7 +390,7 @@ func (s *Service) SetItemStatus(ctx context.Context, id ID, as string, text stri
 // carte sans rien de nouveau (état effacé) n'a rien à marquer. Ce n'est pas une modification de la
 // carte : UpdatedAt ne bouge pas.
 func (s *Service) MarkItemRead(ctx context.Context, id ID, as string, newAt time.Time) error {
-	if err := validate(checkID(string(id))); err != nil {
+	if err := validate(checkID(string(id)), checkID(as)); err != nil {
 		return err
 	}
 	newAt = newAt.UTC()
