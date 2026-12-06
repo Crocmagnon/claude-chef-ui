@@ -688,6 +688,10 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 }
 .k-act:hover:not(:disabled) { border-color: var(--run); }
 .k-act:disabled { opacity: .55; cursor: default; }
+/* Sur une carte, les boutons sont plus fins (28 px au lieu de 36) : ils prenaient trop de place. */
+.kcard .k-act { min-height: 1.75rem; padding: 0 10px; border-radius: 8px; font-size: 12.5px; }
+.kcard .k-note-input { min-height: 1.75rem; border-radius: 8px; font-size: 12.5px; }
+.kcard .k-acts { gap: 4px 6px; }
 .k-note-input, .k-idea input, .k-idea select, .k-newproj input {
   flex: 1 1 10rem;
   min-width: 0;
