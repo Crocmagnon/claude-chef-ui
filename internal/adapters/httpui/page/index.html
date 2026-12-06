@@ -3557,7 +3557,9 @@ function measureStrip() {
 function updateDrawerTop() {
   const d = $("drawer");
   if (!drawer.tab || !d.parentNode) return;
-  d.style.setProperty("--drawer-top", drawerTop($("strip").getBoundingClientRect().bottom, d.parentNode.getBoundingClientRect().top) + "px");
+  // Bandeau caché (liste vidée) : le tiroir reste sous l'en-tête, pas dessus.
+  const ref = $("strip").hidden ? $("backlog-figs") : $("strip");
+  d.style.setProperty("--drawer-top", drawerTop(ref.getBoundingClientRect().bottom, d.parentNode.getBoundingClientRect().top) + "px");
 }
 
 function renderStrip(now) {
@@ -3686,7 +3688,10 @@ function renderDrawer(now) {
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !drawer.tab) return;
   const active = document.activeElement;
-  if (within($("drawer"), active) || within($("strip"), active)) closeDrawer();
+  // Dans un champ en cours de saisie, Échap garde son rôle (fermer le formulaire).
+  if (active && (["input", "textarea", "select"].includes((active.tagName || "").toLowerCase()) || active.isContentEditable)) return;
+  // Le focus ne revient au bouton que s'il était dans le tiroir ou le bandeau : ailleurs, il reste où il est.
+  closeDrawer(within($("drawer"), active) || within($("strip"), active));
 });
 $("drawer-close").addEventListener("click", () => closeDrawer());
 $("backlog").addEventListener("scroll", updateDrawerTop);

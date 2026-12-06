@@ -4883,6 +4883,39 @@ test("tiroir : Échap le ferme depuis le tiroir ou le bandeau, pas depuis un cha
   assert.equal(p.byId.drawer.hidden, false);
 });
 
+test("tiroir : Échap le ferme aussi depuis la page ou un bouton du kanban, sans voler le focus", async () => {
+  const p = drawerPage();
+  const open = () => click(p, stripOf(p, "strip-btn").find((b) => b.textContent === "Notes 3"));
+  await open();
+  p.doc.activeElement = null;
+  p.docListeners.keydown({ key: "Escape" });
+  assert.equal(p.byId.drawer.hidden, true);
+  await open();
+  const btn = descendants(p.byId["backlog-body"], "k-pfold")[0] || descendants(p.byId["backlog-body"], "k-fold")[0] || descendants(p.byId["backlog-body"], "k-act")[0];
+  btn.focus();
+  p.docListeners.keydown({ key: "Escape" });
+  assert.equal(p.byId.drawer.hidden, true);
+  assert.equal(p.doc.activeElement, btn);
+  // Une zone de texte en cours de saisie garde son Échap.
+  await open();
+  const area = p.get("document").createElement("textarea");
+  area.focus();
+  p.docListeners.keydown({ key: "Escape" });
+  assert.equal(p.byId.drawer.hidden, false);
+});
+
+test("tiroir : son haut suit --drawer-top ; sous l'en-tête quand le bandeau est caché", async () => {
+  assert.match(html.match(/\n\.drawer \{([^}]*)\}/)[1], /top:\s*var\(--drawer-top/);
+  const p = drawerPage();
+  await click(p, stripOf(p, "strip-btn")[0]);
+  p.byId.strip.rect = { bottom: 0 };
+  p.byId["backlog-figs"].rect = { bottom: 150 };
+  p.byId.drawer.parentNode = { getBoundingClientRect: () => ({ top: 10 }) };
+  boardOf(p, { items: [item("a", "ready")], chef: { checkedAt: CHECKED }, rules: [], notes: [], frictions: [], resources: [] });
+  assert.equal(p.byId.strip.hidden, true);
+  assert.equal(p.byId.drawer.style["--drawer-top"], "140px");
+});
+
 test("tiroir : quitter la vue le ferme", async () => {
   const p = drawerPage();
   await click(p, stripOf(p, "strip-btn")[0]);

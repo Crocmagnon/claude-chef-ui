@@ -377,10 +377,21 @@ faux DOM, et le JS pose lui-même tout état qui change.
   avec aussi la liste de toutes les ressources. »
 - [x] Commit, PR en brouillon `vue-unique-bandeau`.
 
+**À traiter en phase 4 (relecture de #188)** : le bandeau se cache sans mot, sans ressource prise et
+sans liste non vide ; l'onglet « Ressources » du tiroir n'a alors aucun bouton pour l'ouvrir dans le
+backlog. Aujourd'hui sans gêne (la vue « Tableau » montre les ressources) ; avant de la retirer, il
+faut un accès aux ressources quand le bandeau est caché (par exemple un bouton « Ressources »
+toujours présent, ou un bandeau qui reste dès qu'une ressource est suivie) : décision de conception
+à prendre, à soumettre à Gabriel si elle change la conception (« Mon choix : une ressource libre ne
+t'apprend rien »).
+
 **Écarts (phase 3)** : l'essai à la main d'un glisser-déposer tiroir ouvert n'a pas été fait (les
 captures vérifient la position et le défilement du tiroir) ; le tiroir a un fond opaque
 (`--glass-cover`) : en verre, le kanban transparaissait dessous ; sur un mot long, « le chef, <heure> »
-est coupé avec lui (le survol et l'onglet « Rappels » le disent en entier).
+est coupé avec lui (le survol et l'onglet « Rappels » le disent en entier). Échap ferme le tiroir partout sauf dans un
+champ de saisie (relecture de #188 ; la conception le limitait au tiroir et au bandeau). Le tiroir
+couvre les colonnes de droite tant qu'il est ouvert : prévu par la conception (§ Tiroir, dernier
+point, « Mon choix »).
 
 ## Phase 4 : une seule vue
 
