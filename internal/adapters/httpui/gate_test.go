@@ -831,7 +831,7 @@ func noInlineCode(t *testing.T, name, body string) {
 
 func TestPagesRunNoInlineCode(t *testing.T) {
 	f := newGateFixture(t, gateOpts{})
-	noInlineCode(t, "index.html", f.do("/").Body.String())
+	noInlineCode(t, "index.html", string(page))
 	w := f.do("/auth/basic?next=%2F", withBasic("gabriel", testPassword))
 	noInlineCode(t, "page de retour", w.Body.String())
 	if !strings.Contains(w.Body.String(), `src="/return.js"`) {
