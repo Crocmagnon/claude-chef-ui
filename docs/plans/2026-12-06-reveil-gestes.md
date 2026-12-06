@@ -638,9 +638,14 @@ geste resté plus de 5 minutes non traité alors que le chef écoutait (`list ge
 démarrage sera levée.
 
 - **Prochaine étape** : la construction commence à la **tâche 1** (branche `reveil-journal`),
-  puis la tâche 2 ; les deux partent dans un seul tag (voir « Couplage de schéma »). Les tâches
-  3 et 4 se construisent ensuite en parallèle ; la page (tâche 3) ne fusionne qu'avec la PR
-  dotfiles (tâche 4) ou après.
+  puis la tâche 2. Les tâches 3 et 4 démarrent une fois la tâche 2 fusionnée, en parallèle ; la
+  tâche 4 attend en plus l'installation du `chef-board` de la tâche 2. La page (tâche 3) ne
+  fusionne qu'avec la PR dotfiles (tâche 4) ou après. La tâche 5 (retrait de `wait replies`)
+  vient après la bascule de la tâche 4.
+- **Couplage de schéma** : les tâches 1 et 2 partent dans un seul tag ; la migration 16 est sans
+  retour, et un binaire plus ancien refuse ensuite la base en version 16. `chef-board` et
+  `claude-chef-ui` s'installent ensemble, le serveur redémarre, et le chef relance son attente
+  avec le nouveau binaire. Aucun tag ne contient la tâche 3 avant la bascule.
 - **Décidé, à ne pas rouvrir** : les décisions de la conception
   (`2026-12-06-reveil-gestes-design.md`, approuvée par Gabriel) ; les « Choix du plan »
   ci-dessus, acceptés par le chef à la relecture, dont le tri de `list items --state` sans
