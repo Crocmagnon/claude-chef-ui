@@ -194,3 +194,37 @@ le « renvoi en cours » (`build`, `noteSendback`, `noteAt === stateAt`).
   vue web), vérifier une carte sur la page.
 - PR dotfiles : `dot_claude/agents/chef.md` et `dot_claude/roles/worker.md`, selon la section
   « Consignes » de la conception, fusionnée par Gabriel.
+
+## Handoff
+
+Session `renvoi-chef` (06/12), carte `chef-autoriser-le-chef-a-renvoyer-une-carte-en-implementation`,
+en `review`.
+
+- **But** : le chef ou la session assignée renvoie une carte de `trial` en `build` sur un retour de
+  Gabriel donné en chat ; approche B choisie par Gabriel (06/12), ouverte à la session assignée.
+- **Fait** :
+  - conception fusionnée (#176) ;
+  - tâches 1 à 4 de ce plan dans la PR https://github.com/Crocmagnon/claude-chef-ui/pull/177,
+    branche `renvoi-chef-code`, worktree `.claude/worktrees/renvoi-chef`, CI verte. Le chef la
+    fait relire (relecteur `review-177`) ;
+  - consignes dans https://github.com/Crocmagnon/dotfiles/pull/53, branche `chef-md-renvoi`,
+    worktree `~/Projects/github.com/Crocmagnon/dotfiles-wt-renvoi-chef`, relue, retouches
+    poussées, marquée prête.
+- **Décisions prises sans Gabriel** (dans l'état de la carte) :
+  - « Note de ‹session› » ;
+  - le rattrapage des renvois de moins de 30 jours ;
+  - la ligne « retenue » en pause complète ;
+  - pas de repli sur le geste pour une carte sans les champs de la note.
+- **Écart avec la relecture de #53** : le chef demandait que le chef écrive aussi le dernier état
+  de la carte avant de transmettre. Ce n'est pas repris, car seule la session vivante écrit cet
+  état (règle de `chef.md`) : le chef déplace la carte, puis transmet dans le même tour.
+- **Fils ouverts** :
+  1. corriger les défauts de la relecture de #177, en commits séparés, puis marquer la PR prête ;
+  2. après la fusion de #177 par le chef : réinstaller et redémarrer le serveur local (accord
+     permanent), vérifier la migration 19 sur la vraie base et une carte renvoyée sur la page ;
+  3. ouvrir un point `pr` pour que Gabriel fusionne #53, une fois #177 déployée ;
+  4. après la fusion de #53, `chezmoi apply` des deux fichiers ;
+  5. proposer à Gabriel de supprimer l'artefact de conception
+     (https://claude.ai/artifact/GHHs4rmnRw37ZWLqLXbYbr).
+- **Ne pas refaire** : la conception, les tests reproducteurs, la vérification de la purge à
+  30 jours et du format des dates (`ts()`).
