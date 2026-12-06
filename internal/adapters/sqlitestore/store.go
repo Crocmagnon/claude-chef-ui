@@ -98,11 +98,54 @@ func connectAndMigrate(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := backupBeforeMigration(context.Background(), s.db, path); err != nil {
+		_ = s.Close()
+		return nil, err
+	}
 	if err := migrate(context.Background(), s.db); err != nil {
 		_ = s.Close()
 		return nil, err
 	}
 	return s, nil
+}
+
+// backupBeforeMigration copie la base à côté d'elle (path.avant-mig<N>-<date>, 0600) quand une
+// migration va l'écrire : une migration ne se défait pas. Une base neuve ou à jour n'est pas
+// copiée ; une base trop récente est laissée à migrate, qui la refuse. Sans copie, pas de
+// migration. VACUUM INTO donne une copie cohérente même si le serveur lit la base.
+func backupBeforeMigration(ctx context.Context, db *sql.DB, path string) error {
+	v, err := readVersion(ctx, db)
+	if err != nil {
+		return err
+	}
+	if v == 0 || v >= schemaVersion {
+		return nil
+	}
+	// Une migration refusée ou en échec laisse la base en l'état : la copie qui la suit suffit, les
+	// appels suivants n'en refont pas. Une copie plus ancienne que la base (restaurée, puis
+	// réécrite par un ancien binaire) ne la couvre plus.
+	if backupCoversBase(fmt.Sprintf("%s.avant-mig%d-*", path, v+1), path) {
+		return nil
+	}
+	dst := fmt.Sprintf("%s.avant-mig%d-%s", path, v+1, time.Now().Format("20060102-150405"))
+	// VACUUM INTO exige un fichier absent ou vide : on le crée en 0600 d'abord. Une copie déjà
+	// là à la seconde près vient d'un autre appel simultané.
+	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("sauvegarde avant migration : %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("sauvegarde avant migration : %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, dst); err != nil {
+		_ = os.Remove(dst)
+		return fmt.Errorf("sauvegarde avant migration vers %s : %w", dst, err)
+	}
+	slog.Info("base copiée avant migration", "copie", dst, "de", v, "vers", schemaVersion)
+	return nil
 }
 
 func isBusy(err error) bool {
@@ -585,4 +628,25 @@ func text(src any) (string, error) {
 		return string(v), nil
 	}
 	return "", fmt.Errorf("texte attendu, lu %T", src)
+}
+
+// backupCoversBase dit si une copie de pattern est plus récente que la dernière écriture de la
+// base, fichier principal ou -wal.
+func backupCoversBase(pattern, path string) bool {
+	copies, err := filepath.Glob(pattern)
+	if err != nil {
+		return false
+	}
+	var newestCopy, lastWrite time.Time
+	for _, c := range copies {
+		if fi, err := os.Stat(c); err == nil && fi.ModTime().After(newestCopy) {
+			newestCopy = fi.ModTime()
+		}
+	}
+	for _, f := range []string{path, path + "-wal"} {
+		if fi, err := os.Stat(f); err == nil && fi.Size() > 0 && fi.ModTime().After(lastWrite) {
+			lastWrite = fi.ModTime()
+		}
+	}
+	return newestCopy.After(lastWrite)
 }
