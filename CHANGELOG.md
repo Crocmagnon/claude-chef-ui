@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.9.0 - 2026-12-06
 
 **Changement de schéma : sauvegarde la base avant de mettre à jour.** Cette version applique la
 migration 16 (le journal des gestes et six colonnes de la ligne du chef), sans retour : un binaire
