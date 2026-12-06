@@ -14,6 +14,10 @@ l'auteur de la création d'une carte (`created_by`), sans retour : installe `che
 - `chef-board wait board` transmet un geste de la page 15 s après sa dernière écriture au lieu de 60 s
   (`--quiet` règle toujours cette durée). La page lit cette durée du serveur (`wakeQuietMs`) pour dater
   le retard d'un geste : une seule source.
+- La carte du backlog est plus légère : la pastille « nouveau » monte à côté de la frise d'étape et
+  marque lu au clic (plus de bouton « Lu »), l'état passe en gris sous le titre, une ligne grise
+  regroupe la session, la durée et les PR, et un point ouvert de la carte reste sur la face. Le Détail
+  se lit en deux onglets, État et Demande (ou Carte).
 - Le rail de navigation n'affiche plus l'icône de pause, replié comme déplié : le bandeau suffit.
 - Le « Détail » d'une carte titre chaque bloc : « Dernier état · session · âge », puis « Carte » (ou
   « Demande de Gabriel »), séparés. « par session » ne semble plus signer le texte de la carte.

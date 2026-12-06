@@ -2148,7 +2148,7 @@ test("backlog : la carte montre l'assigné par son id de session : rôle, état,
     item("b", "build", { assignee: "worker-a", assigneeId: "cccccccc", rank: 2 }),
   ], { sessions: lines });
   const [a, b] = descendants(p.byId["backlog-body"], "kcard");
-  assert.match(a.textContent, /worker-a.*worker.*travaille.*écrit les tests/);
+  assert.match(a.textContent, /worker-a.*travaille.*écrit les tests/);
   assert.doesNotMatch(a.textContent, /autre chose/);
   assert.equal(b.textContent.includes("écrit les tests"), false);
   assert.match(b.textContent, /worker-a/);
@@ -2212,7 +2212,7 @@ test("backlog : PR en liens (http seulement), note, âge de l'état, détail rep
   assert.equal(links[0].textContent, "PR #83");
   assert.deepEqual(plain(links[0].attrs), { href: "https://example.test/web/pull/83", target: "_blank", rel: "noopener noreferrer" });
   assert.equal(descendants(card, "k-note")[0].textContent, "à essayer sur la page");
-  assert.match(descendants(card, "k-since")[0].textContent, /^dans cet état depuis \d+ (j|h)$/);
+  assert.match(descendants(card, "k-since")[0].textContent, /^depuis \d+ (j|h)$/);
   const details = card.children.find((c) => c.tagName === "details");
   assert.equal(details.open, false);
   assert.equal(details.children[0].textContent, "Détail");
@@ -2330,6 +2330,8 @@ const cardOf = (p, id) => descendants(p.byId["backlog-body"], "kcard").find((c) 
 const actsOf = (card) => texts(descendants(card, "k-act"));
 const button = (card, label) => descendants(card, "k-act").find((b) => b.textContent === label);
 const click = async (p, node) => { node.listeners.click(); await p.tick(); await p.tick(); };
+// La pastille « nouveau » d'une carte : c'est elle qui marque lu.
+const pill = (p, id) => descendants(cardOf(p, id), "k-read")[0];
 
 test("backlog : les boutons de chaque carte suivent son état", () => {
   const p = backlogPage([
@@ -3722,7 +3724,7 @@ test("carte : le dernier état remplace la phrase de la session ; sans état, la
   ], { sessions: lines });
   const a = cardOf(p, "a"), b = cardOf(p, "b");
   assert.deepEqual(texts(descendants(a, "k-status-line")), ["Ligne 1"]);
-  assert.equal(descendants(a, "k-status")[0].children.some((c) => c.dataset?.at === T), true);
+  assert.equal(descendants(a, "k-status")[0].children.some((c) => c.dataset?.at === T), false);
   assert.equal(descendants(a, "k-now").length, 0);
   assert.equal(descendants(b, "k-status").length, 0);
   assert.match(texts(descendants(b, "k-now"))[0], /^écrit les tests/);
@@ -3737,12 +3739,13 @@ test("carte : nouveau tant que non lue", () => {
     item("w", "build", { rank: 5, waiting: "la CI", waitingAt: T, newAt: T }),
     item("g", "build", { rank: 6, waitingAt: T, newAt: T }),
   ], {}, "#backlog", false, { storage: { kanban_waiting_open: '{"doing":true}' } });
-  const flags = (id) => [descendants(cardOf(p, id), "k-new").length, !!button(cardOf(p, id), "Lu")];
+  const flags = (id) => [descendants(cardOf(p, id), "k-new").length, !!pill(p, id)];
   assert.deepEqual(flags("n"), [1, true]);
   assert.deepEqual(flags("r"), [0, false]);
   assert.deepEqual(flags("o"), [0, false]);
   assert.deepEqual(flags("v"), [0, false]);
-  assert.deepEqual(texts(descendants(cardOf(p, "n"), "k-new")), ["nouveau"]);
+  assert.deepEqual(texts(descendants(cardOf(p, "n"), "k-new")), ["nouveau ×"]);
+  assert.equal(pill(p, "n").attrs.title, "Marquer comme lu");
   // Mise en attente ou sortie d'attente sans nouvel état : nouvelle, « Lu », la raison dite.
   assert.deepEqual(flags("w"), [1, true]);
   assert.match(texts(descendants(cardOf(p, "w"), "k-status-line"))[0], /en attente de la CI/);
@@ -3750,16 +3753,16 @@ test("carte : nouveau tant que non lue", () => {
   assert.match(texts(descendants(cardOf(p, "g"), "k-status-line"))[0], /plus en attente/);
 });
 
-test("carte : « Lu » envoie l'heure de l'état affiché, pas l'heure courante", async () => {
+test("carte : la pastille « nouveau » envoie l'heure de l'état affiché, pas l'heure courante", async () => {
   const p = backlogPage([statusItem("a", "build")]);
-  await click(p, button(cardOf(p, "a"), "Lu"));
+  await click(p, pill(p, "a"));
   assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [["/api/board/items/a/read", { newAt: T }]]);
 });
 
-test("carte : « Lu » refusé affiche l'erreur et la carte reste nouvelle", async () => {
+test("carte : marquer lu refusé affiche l'erreur et la carte reste nouvelle", async () => {
   const p = backlogPage([statusItem("a", "build")]);
   p.replies.push({ status: 500, body: '{"error":"base indisponible"}' });
-  await click(p, button(cardOf(p, "a"), "Lu"));
+  await click(p, pill(p, "a"));
   assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-error")), ["base indisponible"]);
   assert.equal(descendants(cardOf(p, "a"), "k-new").length, 1);
 });
@@ -3773,24 +3776,45 @@ test("carte : le Détail montre l'état entier, ses liens et son auteur", () => 
   assert.doesNotMatch(detail.textContent, /par sess/);
 });
 
-test("carte : chaque bloc du Détail a son en-tête avant son contenu, séparés", () => {
-  const p = backlogPage([statusItem("a", "build", { text: "Le texte de la carte" })]);
-  const kids = descendants(cardOf(p, "a"), "k-detail")[0].children;
-  const heads = kids.filter((c) => c.classes.has("k-head") || /k-head/.test(c.className || ""));
-  assert.equal(heads.length, 2);
-  assert.match(heads[0].textContent, /^Dernier état · sess · /);
-  assert.equal(heads[1].textContent, "Carte");
-  assert.match(heads[1].className, /k-head-sep/);
-  const at = (cls) => kids.findIndex((c) => (c.className || "").split(" ").includes(cls));
-  assert.ok(kids.indexOf(heads[0]) < at("k-fullstatus") && at("k-fullstatus") < kids.indexOf(heads[1]) && kids.indexOf(heads[1]) < at("k-cardtext"));
+test("carte : « nouveau » est à côté de la frise ; sans frise, seul dans sa ligne ; lu, rien", () => {
+  const p = backlogPage([statusItem("a", "build"), statusItem("b", "ready", { rank: 2 }), statusItem("c", "build", { rank: 3, readAt: T })]);
+  const top = (id) => descendants(cardOf(p, id), "k-top")[0];
+  assert.deepEqual(top("a").children.map((c) => c.className), ["k-steps", "k-new k-read"]);
+  assert.deepEqual(top("b").children.map((c) => c.className), ["k-new k-read"]);
+  assert.deepEqual(top("c").children.map((c) => c.className), ["k-steps"]);
 });
 
-test("carte : demandée par Gabriel, le texte s'intitule « Demande de Gabriel » ; sans état, pas de séparation", () => {
-  const p = backlogPage([item("a", "ready", { text: "Fais ça", requested: "dans le chat" })]);
-  const kids = descendants(cardOf(p, "a"), "k-detail")[0].children;
-  const head = kids.find((c) => /k-head/.test(c.className || ""));
-  assert.equal(head.textContent, "Demande de Gabriel");
-  assert.doesNotMatch(head.className, /k-head-sep/);
+test("carte : l'état est sous le titre, sans âge, et la ligne grise porte la session, la durée et les PR", () => {
+  const p = backlogPage([statusItem("a", "build", { assignee: "w", prs: ["https://example.test/web/pull/8"], stateAt: T })]);
+  const kids = cardOf(p, "a").children.map((c) => c.className);
+  assert.ok(kids.indexOf("k-title") < kids.indexOf("k-status") && kids.indexOf("k-status") < kids.indexOf("k-foot"));
+  assert.deepEqual(descendants(cardOf(p, "a"), "k-foot")[0].children.map((c) => c.className), ["k-who", "k-since", "k-prs"]);
+});
+
+const tabsOf = (p, id) => descendants(cardOf(p, id), "k-tab");
+const headOf = (p, id) => descendants(cardOf(p, id), "k-head")[0].textContent;
+
+test("carte : le Détail a deux onglets, État puis Carte, chacun sous son en-tête", async () => {
+  const p = backlogPage([statusItem("a", "build", { text: "Le texte de la carte" })]);
+  assert.deepEqual(texts(tabsOf(p, "a")), ["État", "Carte"]);
+  assert.match(headOf(p, "a"), /^Dernier état · sess · /);
+  assert.equal(descendants(cardOf(p, "a"), "k-cardtext").length, 0);
+  await click(p, tabsOf(p, "a")[1]);
+  assert.equal(headOf(p, "a"), "Carte");
+  assert.equal(descendants(cardOf(p, "a"), "k-cardtext")[0].textContent, "Le texte de la carte");
+  assert.equal(descendants(cardOf(p, "a"), "k-fullstatus").length, 0);
+  assert.match(tabsOf(p, "a")[1].className, /\bon\b/);
+});
+
+test("carte : demandée par Gabriel, l'onglet et l'en-tête disent « Demande » ; un seul bloc, pas d'onglets", async () => {
+  const p = backlogPage([item("a", "ready", { text: "Fais ça", requested: "dans le chat" }), statusItem("b", "build", { rank: 2 })]);
+  assert.equal(tabsOf(p, "a").length, 0);
+  assert.equal(headOf(p, "a"), "Demande de Gabriel");
+  assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-requested")), ["Demandée par Gabriel : dans le chat"]);
+  assert.equal(tabsOf(p, "b").length, 0);
+  assert.match(headOf(p, "b"), /^Dernier état/);
+  const both = backlogPage([statusItem("c", "build", { text: "Fais ça", requested: "dans le chat" })]);
+  assert.deepEqual(texts(tabsOf(both, "c")), ["État", "Demande"]);
 });
 
 test("point sur sa carte : dans la carte, la carte repliée le dit ; dans « T'attend », avec le titre de la carte", () => {
@@ -3798,18 +3822,18 @@ test("point sur sa carte : dans la carte, la carte repliée le dit ; dans « T'a
     points: [ask("q1", { item: "a" }), ask("q2", { item: "ghost", title: "Orpheline" }), ask("q3", { item: "a", title: "Autre ?" })],
   });
   const a = cardOf(p, "a");
-  const summary = descendants(a, "k-detail")[0].children.find((c) => c.tagName === "summary");
-  assert.match(summary.textContent, /2 points t'attendent/);
+  // Les points sont sur la face, pas dans le détail replié.
+  const detail = descendants(a, "k-detail")[0];
+  assert.equal(detail.children[0].textContent, "Détail");
+  assert.equal(descendants(detail, "pt").length, 0);
   assert.equal(descendants(a, "pt").length, 2);
+  assert.equal(a.children.filter((c) => c.className === "pt").length, 2);
   assert.equal(descendants(cardOf(p, "b"), "pt").length, 0);
-  assert.equal(descendants(cardOf(p, "b"), "k-pts").length, 0);
   const waiting = inBoard(p, "pt");
   assert.equal(waiting.length, 3);
   const by = (title) => waiting.find((pt) => descendants(pt, "t")[0].textContent === title);
   assert.deepEqual(texts(descendants(by("Quelle couleur ?"), "pt-card")), ["Carte a"]);
   assert.deepEqual(texts(descendants(by("Orpheline"), "pt-card")), []);
-  const one = backlogPage([item("a", "build")], { points: [ask("q1", { item: "a" })] });
-  assert.equal(texts(descendants(cardOf(one, "a"), "k-pts"))[0], "1 point t'attend");
 });
 
 test("réponse : une zone et « Envoyer » sous une question, rien sous un accord (son où-répondre reste)", () => {

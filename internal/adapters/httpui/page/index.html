@@ -608,7 +608,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   background: var(--glass);
   font-size: 13.5px;
 }
-.k-title { font-weight: 600; overflow-wrap: anywhere; }
+.k-title { font-weight: 650; font-size: 14.5px; overflow-wrap: anywhere; }
 /* Poignée du glisser-déposer : assez grande pour le doigt ; touch-action la réserve au glisser, le
    reste de la carte fait défiler la page. */
 .k-grip {
@@ -714,13 +714,20 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .k-edit:hover:not(:disabled) { text-decoration: underline; }
 .k-edit:disabled { opacity: .55; cursor: default; }
 .k-error { font-size: 12.5px; color: var(--err); overflow-wrap: anywhere; }
-/* Le dernier état d'une carte, la pastille « nouveau » et « Lu ». */
+/* Le dernier état d'une carte (en retrait, pour ne pas se lire comme le titre) et la pastille « nouveau », qui marque lu. */
 .k-status { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; font-size: 13px; overflow-wrap: anywhere; }
-.k-status-line { font-weight: 600; min-width: 0; }
+.k-status-line { font-weight: 400; color: var(--muted); min-width: 0; }
+button.k-new { border: 0; font-family: inherit; cursor: pointer; }
+button.k-new:disabled { opacity: .55; cursor: default; }
 .k-new, .kcol-new, .kcol-pts { padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--you) 16%, transparent); color: var(--you); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .k-fold .k-new, .k-pfold .k-new { margin-left: 6px; font-style: normal; }
-.k-read { min-height: 2rem; padding: 0 10px; font-size: 12px; }
-.k-pts { color: var(--you); font-weight: 600; }
+.k-top { display: flex; gap: 6px 8px; align-items: center; }
+.k-top .k-read { margin-left: auto; min-height: 1.5rem; }
+/* Un point ouvert sur la face : plus compact que dans « T'attend ». */
+.kcard .pt { margin-bottom: 0; }
+.kcard .pt > summary { padding: 7px 9px; font-size: inherit; color: inherit; }
+.kcard .pt .t { margin-top: 3px; font-size: 13.5px; }
+.kcard .pt-body { padding: 7px 9px 9px; font-size: 13px; }
 .pt-card { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; color: var(--muted); }
 /* Réponses de Gabriel à un point, et leur zone de saisie. */
 .rp { display: grid; gap: 4px; }
@@ -738,15 +745,17 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .k-step.past { background: color-mix(in srgb, var(--run) 60%, transparent); }
 .k-step.on { background: var(--run); }
 .k-step-label { margin-left: 5px; color: var(--run); font-size: 12px; font-weight: 600; }
-.k-who { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
-.k-who .n { font-size: 13px; font-weight: 600; }
-.k-role { font-size: 12px; color: var(--faint); }
-.k-now, .k-note, .k-since, .k-reviewed { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
-.k-prs { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12.5px; }
+.k-foot { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; font-size: 12px; color: var(--faint); }
+.k-who { display: inline-flex; gap: 6px; align-items: center; }
+.k-who .n { font-weight: 500; color: var(--muted); }
+.k-now, .k-note, .k-reviewed { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.k-prs { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; }
 .kcard details > summary { font-size: 12.5px; color: var(--faint); cursor: pointer; }
 .k-head { margin-top: 8px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
 .k-head .age { text-transform: none; letter-spacing: 0; font-weight: 400; }
-.k-head-sep { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.k-tabs { display: flex; gap: 2px; margin-top: 4px; border-bottom: 1px solid var(--line); }
+.k-tab { padding: 4px 10px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--faint); font: inherit; font-size: 12.5px; cursor: pointer; }
+.k-tab.on { color: var(--ink); border-bottom-color: var(--run); font-weight: 600; }
 .k-text { margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .tag { padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--done) 14%, transparent); color: var(--done); font-size: 12px; font-weight: 600; }
 @media (max-width: 1100px) {
@@ -2591,11 +2600,17 @@ function itemCard(it, project = "") {
     li.dataset.id = it.id;
     li.append(grip(it, li));
   }
-  if (IN_PROGRESS.has(it.state)) li.append(stepsOf(it));
+  // La frise d'étape, et à côté d'elle « nouveau » : la pastille se clique pour marquer lu.
+  const top = el("div", "k-top");
+  if (IN_PROGRESS.has(it.state)) top.append(stepsOf(it));
+  if (isNew(it)) top.append(newPill(it));
+  if (top.hasChildNodes()) li.append(top);
   if (project) li.append(el("div", "k-proj", project));
   li.append(el("div", "k-title", it.title));
   const status = statusBlock(it);
   if (status) li.append(status);
+  // Un point ouvert de la carte reste sur la face, déplié au clic pour y répondre.
+  for (const p of openPointsOf(it)) li.append(pointCard(p, true));
   const why = readyReason(it, board) || sendbackLine(it, board);
   if (why) {
     const g = it.state === "ready" ? lastGesture(board, "validate", it.id, true) : lastGesture(board, "sendback", it.id, true);
@@ -2614,26 +2629,26 @@ function itemCard(it, project = "") {
   }
   if (it.waiting) li.append(el("div", "k-wait", "En attente : " + it.waiting));
   if (it.morePrs) li.append(el("div", "k-wait", "D'autres PR à venir"));
-  if (it.requested) li.append(el("div", "k-requested", "Demandée par Gabriel : " + it.requested));
   // « relue par » : la session de revue posée sur la carte, quel que soit son état, sans alerte.
   for (const c of contradictions[it.id] || []) li.append(el("div", c.kind === "reviewed-by" ? "k-reviewed" : "k-contra", c.text));
+  if (it.note) li.append(linkified("div", "k-note", it.note));
+  const who = it.assignee ? assigneeCard(it) : null;
+  // Une ligne grise : la session, depuis quand la carte est dans cet état, ses PR.
+  const foot = el("div", "k-foot");
   if (it.assignee) {
-    const who = assigneeCard(it);
-    const row = el("div", "k-who");
+    const row = el("span", "k-who");
     row.append(el("span", "n", it.assignee));
-    if (who && who.role) row.append(el("span", "k-role", who.role));
     if (who) row.append(chip(who.state));
-    li.append(row);
-    // Le dernier état dit tout : la phrase de la session ne s'y ajoute pas.
-    if (who && who.now && !it.status) {
-      const now = el("div", "k-now", who.now);
-      if (who.nowAt) now.append(document.createTextNode(" "), ageSpan(who.nowAt));
-      li.append(now);
-    }
+    foot.append(row);
+  }
+  if (validDate(it.stateAt)) {
+    const since = el("span", "k-since", "depuis ");
+    since.append(ageSpan(it.stateAt));
+    foot.append(since);
   }
   const prs = (it.prs || []).filter((u) => /^https?:\/\//.test(u));
   if (prs.length) {
-    const box = el("div", "k-prs");
+    const box = el("span", "k-prs");
     for (const u of prs) {
       const a = el("a", "", prLabel(u));
       a.setAttribute("href", u);
@@ -2641,43 +2656,27 @@ function itemCard(it, project = "") {
       a.setAttribute("rel", "noopener noreferrer");
       box.append(a);
     }
-    li.append(box);
+    foot.append(box);
   }
-  if (it.note) li.append(linkified("div", "k-note", it.note));
-  if (validDate(it.stateAt)) {
-    const since = el("div", "k-since", "dans cet état depuis ");
-    since.append(ageSpan(it.stateAt));
-    li.append(since);
+  if (foot.hasChildNodes()) li.append(foot);
+  // Le dernier état dit tout : la phrase de la session ne s'y ajoute pas.
+  if (who && who.now && !it.status) {
+    const now = el("div", "k-now", who.now);
+    if (who.nowAt) now.append(document.createTextNode(" "), ageSpan(who.nowAt));
+    li.append(now);
   }
   const form = gestures.forms.get(it.id);
   if (form && form.kind === "edit") {
     li.append(editForm(it, form));
   } else {
     const d = remembered(el("details", "k-detail"), "item:" + it.id);
-    const points = openPointsOf(it);
-    const summary = el("summary", "", "Détail");
-    if (points.length) summary.append(document.createTextNode(" "), el("span", "k-pts", headline(points.length)));
-    d.append(summary);
-    // Chaque bloc porte son en-tête avant son contenu : sans lui, « par <session> » semblait signer
-    // le texte d'en dessous, qui est la demande de Gabriel.
-    if (it.status) {
-      const head = el("div", "k-head", "Dernier état");
-      if (it.statusBy) head.append(" · " + it.statusBy);
-      if (validDate(it.statusAt)) head.append(" · ", ageSpan(it.statusAt));
-      d.append(head, linkified("div", "k-text k-fullstatus", it.status));
-    }
-    if (it.text) {
-      // « requested » : Gabriel a demandé la carte dans le chat ; la base ne garde pas d'autre auteur.
-      const head = el("div", it.status ? "k-head k-head-sep" : "k-head", it.requested ? "Demande de Gabriel" : "Carte");
-      d.append(head, linkified("div", "k-text k-cardtext", it.text));
-    }
+    d.append(el("summary", "", "Détail"), ...detailBody(it));
     const b = el("button", "k-edit", "Modifier");
     b.type = "button";
     // Une note d'Écarter ou de Renvoyer ouverte serait perdue.
     b.disabled = gestures.pending.has(it.id) || !!form;
     b.addEventListener("click", () => openEdit(it));
     d.append(b);
-    for (const p of points) d.append(pointCard(p, true));
     li.append(d);
     const acts = cardActions(it);
     if (acts) li.append(acts);
@@ -2687,27 +2686,72 @@ function itemCard(it, project = "") {
   return li;
 }
 
-// Le dernier état de la carte : sa première ligne, son âge, « nouveau » et « Lu » tant que Gabriel
-// ne l'a pas lu. Sans état, une carte nouvelle (créée par le chef ou une session, mise en attente ou
-// sortie d'attente) dit pourquoi.
+// Onglet ouvert du détail, par carte : « state » (le dernier état) ou « text » (la demande ou la carte).
+const detailTabs = new Map();
+
+// Le détail d'une carte : le dernier état et la demande en deux onglets (un seul s'il n'y a qu'eux),
+// chacun sous son en-tête qui dit d'où il vient.
+function detailBody(it) {
+  const tabs = [];
+  if (it.status) tabs.push(["state", "État"]);
+  if (it.text || it.requested) tabs.push(["text", it.requested ? "Demande" : "Carte"]);
+  if (!tabs.length) return [];
+  const on = (tabs.find(([k]) => k === detailTabs.get(it.id)) || tabs[0])[0];
+  const out = [];
+  if (tabs.length > 1) {
+    const bar = el("div", "k-tabs");
+    bar.setAttribute("role", "tablist");
+    for (const [k, label] of tabs) {
+      const b = el("button", k === on ? "k-tab on" : "k-tab", label);
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", String(k === on));
+      // Le kanban reconstruit rend le focus au bouton.
+      b.dataset.field = "tab:" + it.id + ":" + k;
+      b.addEventListener("click", () => {
+        detailTabs.set(it.id, k);
+        renderBacklog();
+      });
+      bar.append(b);
+    }
+    out.push(bar);
+  }
+  if (on === "state") {
+    const head = el("div", "k-head", "Dernier état");
+    if (it.statusBy) head.append(" · " + it.statusBy);
+    if (validDate(it.statusAt)) head.append(" · ", ageSpan(it.statusAt));
+    out.push(head, linkified("div", "k-text k-fullstatus", it.status));
+  } else {
+    // « requested » : Gabriel a demandé la carte dans le chat ; la base ne garde pas d'autre auteur.
+    out.push(el("div", "k-head", it.requested ? "Demande de Gabriel" : "Carte"));
+    if (it.requested) out.push(el("div", "k-requested", "Demandée par Gabriel : " + it.requested));
+    if (it.text) out.push(linkified("div", "k-text k-cardtext", it.text));
+  }
+  return out;
+}
+
+// « nouveau » : la pastille est le bouton qui marque la carte lue, tant que Gabriel ne l'a pas lue.
+function newPill(it) {
+  const key = "read:" + it.id;
+  const pill = el("button", "k-new k-read", "nouveau ×");
+  pill.type = "button";
+  pill.setAttribute("title", "Marquer comme lu");
+  pill.setAttribute("aria-label", "Nouveau : marquer comme lu");
+  pill.disabled = gestures.pending.has(key);
+  // L'heure de l'état affiché : un état écrit depuis, que la page n'a pas reçu, reste nouveau.
+  pill.addEventListener("click", () => gesture(key, itemURL(it.id, "read"), { newAt: it.newAt }));
+  return pill;
+}
+
+// Le dernier état de la carte : sa première ligne. Sans état, une carte nouvelle (créée par le chef ou
+// une session, mise en attente ou sortie d'attente) dit pourquoi.
 function statusBlock(it) {
-  const fresh = isNew(it);
-  if (!it.status && !fresh) return null;
+  if (!it.status && !isNew(it)) return null;
   const box = el("div", "k-status");
   const born = it.createdBy && it.newAt === it.createdAt;
   // Une attente, même posée à la création, en dit plus que « nouvelle carte ».
   const first = it.status ? it.status.split("\n")[0] : it.waiting ? "en attente de " + it.waiting : born ? "nouvelle carte" : "plus en attente";
   box.append(linkified("span", "k-status-line", first));
-  if (it.status && validDate(it.statusAt)) box.append(document.createTextNode(" "), ageSpan(it.statusAt));
-  if (fresh) {
-    const key = "read:" + it.id;
-    const read = el("button", "k-act k-read", "Lu");
-    read.type = "button";
-    read.disabled = gestures.pending.has(key);
-    // L'heure de l'état affiché : un état écrit depuis, que la page n'a pas reçu, reste nouveau.
-    read.addEventListener("click", () => gesture(key, itemURL(it.id, "read"), { newAt: it.newAt }));
-    box.append(el("span", "k-new", "nouveau"), read);
-  }
   return box;
 }
 
@@ -2916,7 +2960,7 @@ function renderBacklog() {
     items.map((it) => { const w = assigneeCard(it); return w && [w.role, w.state, w.now, w.nowAt]; }),
     items.map((it) => contradictions[it.id] || null),
     [...gestures.pending], [...gestures.errors], [...gestures.forms].map(([id, f]) => [id, f.kind]),
-    newProject.open, waitingOpen(), projectFold.load(), pauseOf(board.chef),
+    newProject.open, waitingOpen(), projectFold.load(), pauseOf(board.chef), [...detailTabs],
     // Les points rattachés à une carte vivent dans la carte ; le seuil des 5 minutes change leur rendu.
     (board.points || []).filter((p) => p.open && p.item), lateKey(),
     // Les lignes « pourquoi elle ne part pas » : le journal et ce que le chef en a pris (hors battements).
