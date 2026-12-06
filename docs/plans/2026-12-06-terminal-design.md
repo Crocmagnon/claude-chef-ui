@@ -203,8 +203,8 @@ Gabriel.
 - Le cookie de session gagne un champ `auth_at` : l'heure d'authentification chez Authelia,
   lue dans le claim `auth_time` de l'`id_token`. Une session sans `auth_at` (ouverte avant ce
   changement) n'en a pas : elle garde la page, mais le terminal lui demande la reconnexion.
-- Pour ouvrir un terminal, une session `oidc` doit avoir `maintenant − auth_at` inférieur au
-  réglage `-terminal-auth-max-age` (défaut 12 h). Sinon, le WebSocket est refusé avec le code
+- Pour ouvrir un terminal, une session `oidc` doit avoir `maintenant − auth_at` qui ne dépasse
+  pas le réglage `-terminal-auth-max-age` (défaut 12 h). Sinon, le WebSocket est refusé avec le code
   « reconnexion Authelia requise ».
 - **Pendant qu'il est ouvert**, le serveur revérifie chaque minute les champs de la session
   validée à l'ouverture (expiration, plafond de 90 jours, utilisateur admis, empreinte du mot de
@@ -219,7 +219,11 @@ Gabriel.
 - **Preuve du second facteur** (décision de Gabriel) : exiger dans la réponse d'Authelia un
   `amr` ou `acr` montrant un second facteur, en plus de l'âge, si Authelia le rend (mesure de la
   PR 1) ; s'il ne le rend pas, la politique `two_factor` d'Authelia reste la garantie et le
-  serveur journalise l'absence.
+  serveur journalise l'absence. Le contrôle se fait dans `oidcCallback`, pour **tout** retour
+  d'Authelia (connexion ordinaire comme voie du terminal) : `auth_at` n'est posé que si la preuve
+  du second facteur est présente, ou absente parce qu'Authelia ne la fournit pas du tout (ce que
+  la mesure de la PR 1 établit, et que le journal redit à chaque retour). Une réponse qui fournit
+  `amr` ou `acr` sans second facteur laisse `auth_at` vide : la page s'ouvre, pas le terminal.
 - La page, sur ce refus, envoie d'elle-même vers `/auth/login?next=<la vue terminal de la session>&terminal=1`,
   mais seulement quand Gabriel vient de demander le terminal (onglet choisi, bouton d'un point,
   lien direct ouvert). Une réouverture automatique (retour au premier plan, reconnexion après une
@@ -233,8 +237,9 @@ Gabriel.
   plus récente, Authelia revient sans rien demander, avec un `auth_time` qui suffit : pas de
   sollicitation inutile. Le cookie de connexion chiffré (`loginState`, `oidc.go`) note que cette
   voie a été demandée.
-- Retour : `oidcCallback` vérifie que l'`id_token` porte `auth_time` ; il pose `auth_at` à
-  cette valeur, et vérifie lui-même, pour une connexion de la voie du terminal, que
+- Retour : `oidcCallback` vérifie que l'`id_token` porte `auth_time` ; un `auth_time` dans le
+  futur (au-delà d'une minute de décalage d'horloge) est refusé : `auth_at` reste vide et le
+  journal le dit. Sinon il pose `auth_at` à cette valeur (bornée à maintenant), et vérifie lui-même, pour une connexion de la voie du terminal, que
   `maintenant − auth_time` ne dépasse pas le réglage (sinon, `auth_at` reste posé, le terminal
   refusera, et la ligne de journal le dit). Puis il ouvre la session et renvoie vers `next`, la
   vue terminal de la session, qui s'ouvre. Une connexion ordinaire de la page pose aussi
@@ -249,7 +254,9 @@ Gabriel.
   `prompt=login`, `loginState` le note, et **seul** un retour de cette voie peut poser
   `auth_at` à l'heure du retour ; une connexion ordinaire sans `auth_time` laisse `auth_at`
   vide (un retour silencieux d'Authelia, sans mot de passe ni second facteur, ne doit jamais
-  dater une authentification à maintenant).
+  dater une authentification à maintenant). S'il rend `auth_time` mais **ignore `max_age`**
+  (il revient sans redemander, avec un `auth_time` trop vieux, et le terminal ne s'ouvrirait plus
+  jamais après 12 h), la voie du terminal demande aussi `prompt=login`, avec les mêmes règles.
 
 ### Activation
 
@@ -289,7 +296,9 @@ Gabriel.
   métriques (le Firefox de Gabriel peut la masquer). La taille du terminal se recalcule
   (`FitAddon` ou équivalent) quand la vue change de taille, puis le serveur reçoit `resize`.
 - **États**, dans l'en-tête à la place de `#conn` : « connexion… », « connecté »,
-  « déconnecté, reconnexion… » (nouvelle tentative avec délai croissant, plafonné à 30 s), « la
+  « déconnecté, reconnexion… » (nouvelle tentative avec délai croissant, plafonné à 30 s, **seulement**
+  sur une coupure réseau ; aucune nouvelle tentative sur un code applicatif 4xxx : reconnexion
+  requise, session de page plus valide, trop de terminaux, session finie ou inconnue), « la
   session s'est terminée », « terminal fermé, la session continue » (avec « Rouvrir »),
   « reconnexion Authelia requise » (avec un bouton qui mène à la
   reconnexion, quand la page n'y est pas partie d'elle-même : voir « Le verrou »), « trop de
@@ -434,8 +443,10 @@ qu'à partir de la PR 2, qui contient déjà le verrou.
    point `terminal-2fa`), `gate.go` (champs de session dans le contexte), un nouveau fichier du
    terminal dans `httpui` (route, `Accept`, codes de fermeture, revérification, expiration),
    un adaptateur du pseudo-terminal (`internal/adapters/pty` ou équivalent, derrière un port du
-   domaine : lancer, écrire, lire, redimensionner, fermer), `cmd/claude-chef-ui/main.go`
-   (`-terminal`, `-terminal-auth-max-age`, refus avec `-socket`). Tests, avec un faux `claude`
+   domaine : lancer, écrire, lire, redimensionner, fermer), `server.go` (route, dépendances),
+   `cmd/claude-chef-ui/main.go` (`-terminal`, `-terminal-auth-max-age`, refus avec `-socket`).
+   Essai avec le vrai `claude` de la liste blanche d'environnement (`CLAUDE_CONFIG_DIR`,
+   `TMPDIR` et toute variable qu'il lui faudrait). Tests, avec un faux `claude`
    (script qui écrit sa taille et ce qu'il reçoit) et le faux Authelia des tests OIDC : chaque
    refus (inconnue, arrêtée, interactive, sans `shortId`, verrou, plafond, `Origin`, clé) ;
    bornes de `cols`, `rows` et du JSON de contrôle ; liste blanche d'environnement ; processus
