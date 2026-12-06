@@ -87,6 +87,8 @@ func TestContradictions(t *testing.T) {
 			prs: map[string]PRState{pr1: PRMerged}},
 		{name: "PR fusionnée en conception", item: card(ItemDesign, pr1), agents: []sessions.Session{working},
 			prs: map[string]PRState{pr1: PRMerged}, want: []ContradictionKind{PRMergedEarly}},
+		{name: "toutes fusionnées mais d'autres PR à venir", item: func() Item { it := card(ItemBuild, pr1, pr2); it.MorePRs = true; return it }(),
+			agents: []sessions.Session{working}, prs: map[string]PRState{pr1: PRMerged, pr2: PRMerged}},
 		{name: "PR ouverte en implémentation", item: card(ItemBuild, pr1), agents: []sessions.Session{working},
 			prs: map[string]PRState{pr1: PROpen}},
 		{name: "toutes fusionnées en relecture", item: card(ItemReview, pr1, pr2), agents: []sessions.Session{working},

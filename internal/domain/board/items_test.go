@@ -493,6 +493,61 @@ func TestAddItemPR(t *testing.T) {
 	}
 }
 
+// « D'autres PR à venir » se pose et se lève par SetItem, et se lève de lui-même à l'ajout d'une PR.
+func TestMorePRs(t *testing.T) {
+	ctx := context.Background()
+	f := newItems(t)
+	f.put("c", build)
+	f.c.tick()
+	if err := f.s.SetItem(ctx, "c", assignee, board.ItemPatch{MorePRs: new(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if !f.item("c").MorePRs {
+		t.Fatal("drapeau non posé")
+	}
+	if err := f.s.SetItem(ctx, "c", assignee, board.ItemPatch{Title: new(board.Title("T"))}); err != nil || !f.item("c").MorePRs {
+		t.Errorf("un autre champ a levé le drapeau : %v", err)
+	}
+	if err := f.s.AddItemPR(ctx, "c", "https://github.com/o/r/pull/1", assignee); err != nil {
+		t.Fatal(err)
+	}
+	if f.item("c").MorePRs {
+		t.Error("l'ajout d'une PR n'a pas levé le drapeau")
+	}
+	if err := f.s.SetItem(ctx, "c", assignee, board.ItemPatch{MorePRs: new(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.AddItemPR(ctx, "c", "https://github.com/o/r/pull/1", assignee); err != nil || !f.item("c").MorePRs {
+		t.Errorf("une PR déjà listée a levé le drapeau : %v", err)
+	}
+	if err := f.s.SetItem(ctx, "c", assignee, board.ItemPatch{MorePRs: new(false)}); err != nil || f.item("c").MorePRs {
+		t.Errorf("drapeau non levé : %v", err)
+	}
+}
+
+// Une carte qui passe à tester, faite ou écartée n'attend plus de PR ; en relecture, le drapeau reste.
+func TestMoveItemLowersMorePRsWhenFinished(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		from, to board.ItemState
+		by       string
+		wantFlag bool
+	}{
+		{build, review, assignee, true}, {review, build, assignee, true},
+		{build, trial, chef, false}, {review, trial, chef, false},
+		{build, dropped, gabriel, false}, {trial, done, gabriel, false}, {done, dropped, gabriel, false},
+	} {
+		f := newItems(t)
+		f.put("c", tc.from, func(it *board.Item) { it.MorePRs = true })
+		if err := f.s.MoveItem(ctx, "c", tc.to, tc.by, board.MoveOpts{}); err != nil {
+			t.Fatalf("%s → %s : %v", tc.from, tc.to, err)
+		}
+		if got := f.item("c").MorePRs; got != tc.wantFlag {
+			t.Errorf("%s → %s : MorePRs = %v, want %v", tc.from, tc.to, got, tc.wantFlag)
+		}
+	}
+}
+
 func TestRankItem(t *testing.T) {
 	ctx := context.Background()
 	f := newItems(t)

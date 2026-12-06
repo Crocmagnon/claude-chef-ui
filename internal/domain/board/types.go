@@ -271,6 +271,9 @@ type Item struct {
 	Assignee   string
 	AssigneeID sessions.ShortID
 	PRs        []string // dans l'ordre d'ajout
+	// MorePRs : la carte couvre d'autres PR, pas encore ouvertes. Elle coupe l'alerte « PR fusionnée »
+	// jusqu'à la PR suivante : AddItemPR la lève.
+	MorePRs bool
 	// Note est le dernier mot posé avec --note : renvoi ou rejet de Gabriel, où essayer du chef.
 	Note Line
 	// Waiting est la condition attendue, à lire après « en attente de » : tant qu'elle n'est pas

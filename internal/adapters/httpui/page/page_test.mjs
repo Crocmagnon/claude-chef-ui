@@ -3025,6 +3025,12 @@ test("backlog : la carte montre son attente et son échéance, en alerte une foi
   assert.equal(descendants(cardOf(p, "n"), "k-wait").length, 0);
 });
 
+test("backlog : « D'autres PR à venir » se voit discrètement sur la carte", () => {
+  const p = backlogPage([item("m", "build", { morePrs: true }), item("n", "build")]);
+  assert.deepEqual(texts(descendants(cardOf(p, "m"), "k-wait")), ["D'autres PR à venir"]);
+  assert.equal(descendants(cardOf(p, "n"), "k-wait").length, 0);
+});
+
 test("backlog : une carte faite garde son échéance sans alerte", () => {
   const card = cardOf(backlogPage([item("f", "done", { due: "2026-01-02" })]), "f");
   assert.deepEqual(texts(descendants(card, "k-due")), ["Échéance 02/01"]);

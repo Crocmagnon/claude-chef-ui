@@ -2384,7 +2384,8 @@ function itemCard(it, project = "") {
     li.append(row);
   }
   if (it.waiting) li.append(el("div", "k-wait", "En attente : " + it.waiting));
-  // « relue par » : la session de revue d'une carte en relecture, l'état normal, sans alerte.
+  if (it.morePrs) li.append(el("div", "k-wait", "D'autres PR à venir"));
+  // « relue par » : la session de revue posée sur la carte, quel que soit son état, sans alerte.
   for (const c of contradictions[it.id] || []) li.append(el("div", c.kind === "reviewed-by" ? "k-reviewed" : "k-contra", c.text));
   if (it.assignee) {
     const who = assigneeCard(it);
