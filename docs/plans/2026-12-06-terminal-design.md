@@ -138,22 +138,29 @@ Gabriel.
 
 - Une seule commande : le binaire `claude` déjà configuré pour `claude agents` (même chemin),
   avec les arguments `attach <id court>`, sans shell entre les deux.
-- L'id vient de l'URL, mais le serveur ne le passe qu'après l'avoir retrouvé dans la liste
+- L'URL porte l'id long de la session (l'UUID, `sessionId`), comme la route du transcript et le
+  fragment de la page. Le serveur ne lance rien avant d'avoir retrouvé cet id dans la liste
   courante des sessions (`claude agents --json`) : une session **vivante** (`Live()`) et
-  **d'arrière-plan** (`kind` `background`). Il passe alors l'`ShortID` de la liste, pas la
-  chaîne reçue. Sinon : refus « session inconnue », « session arrêtée » ou « session
-  interactive », journalisé (par un code de fermeture, voir « Le WebSocket »).
-- Environnement : celui du serveur, **moins** toute variable `CLAUDE_CHEF_UI_*` (le hash du mot
-  de passe est déjà retiré au démarrage, `os.Unsetenv` dans `main.go` ; la règle garde ce
-  principe pour les variables à venir), plus `TERM=xterm-256color` et `COLORTERM=truecolor`.
-  Dossier de travail : le dossier personnel.
+  **d'arrière-plan** (`kind` `background`). Il passe alors l'`ShortID` de la liste, jamais la
+  chaîne reçue. Une session sans `ShortID` dans la liste n'a pas de terminal (refus « session
+  inconnue »). Autres refus : « session arrêtée », « session interactive », journalisés (par un
+  code de fermeture, voir « Le WebSocket »).
+- Environnement : une **liste blanche** prise dans celui du serveur (`HOME`, `USER`, `LOGNAME`,
+  `PATH`, `SHELL`, `LANG` et `LC_*`, `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`,
+  `XDG_DATA_HOME`, `XDG_CACHE_HOME`), plus `TERM=xterm-256color` et `COLORTERM=truecolor`. Rien
+  d'autre ne passe, ni les variables du serveur ni celles qu'on lui ajoutera ; si `claude attach`
+  en demande une de plus, elle s'ajoute à la liste. Dossier de travail : le dossier personnel.
 - Taille initiale : celle que la page envoie à l'ouverture (colonnes, lignes), puis à chaque
-  redimensionnement (`TIOCSWINSZ`).
+  redimensionnement (`TIOCSWINSZ`). Colonnes et lignes sont des entiers de 1 à 1000 ; une valeur
+  absente, nulle, négative, plus grande ou non entière, ou un message de contrôle JSON mal formé,
+  ferme la connexion (code « erreur de la page », journalisé).
 - Un processus par terminal ouvert, dans sa propre session Unix (le pseudo-terminal comme
   terminal de contrôle). À la fermeture du WebSocket : fermeture du pseudo-terminal (SIGHUP),
-  puis SIGKILL au groupe s'il vit encore après 2 s, et `Wait` pour ne laisser aucun zombie. À la
-  fin du processus (`claude attach` qui se termine seul, par exemple la session arrêtée) : le
-  serveur ferme le WebSocket avec un code et une raison lisibles par la page.
+  puis SIGKILL au groupe s'il vit encore après 2 s, et `Wait` pour ne laisser aucun zombie.
+- Fin du processus `claude attach` de lui-même : ce n'est pas forcément la fin de la session
+  (Ctrl+Z dans `claude attach` le termine, la session continue). Le serveur relit alors la liste
+  des sessions : session encore vivante, code « terminal fermé, la session continue » ; sinon,
+  code « session terminée ». La page dit l'un ou l'autre, jamais « terminée » à tort.
 - Plafond : 4 terminaux ouverts à la fois sur tout le serveur (réglage), au-delà refus « trop de
   terminaux ouverts ». Un onglet oublié ne peut pas en ouvrir cent.
 - Arrêt du serveur : tous les terminaux se ferment comme ci-dessus.
@@ -167,15 +174,21 @@ Gabriel.
   contrôle venu de la page (`{"resize":{"cols":…,"rows":…}}`). Taille d'un message reçu
   plafonnée (64 Kio) ; au-delà, fermeture.
 - Ping du serveur toutes les 30 s ; un client muet 60 s est fermé (téléphone mis en veille sans
-  fermeture propre).
-- Codes de fermeture que la page distingue (codes applicatifs 4xxx) : session terminée, session
-  inconnue, arrêtée ou interactive, reconnexion Authelia requise, trop de terminaux, non local,
-  erreur du serveur. Un refus en HTTP pendant la poignée de main n'arrive à la page que comme une
+  fermeture propre), ce qui libère sa place sous le plafond (testé).
+- `coder/websocket` : `Accept` sans `InsecureSkipVerify` ni `OriginPatterns` (son contrôle
+  d'origine par défaut, même hôte, s'ajoute à celui de `guard`), compression désactivée.
+- Codes de fermeture que la page distingue (codes applicatifs 4xxx) : session terminée, terminal
+  fermé (la session continue), session inconnue, arrêtée ou interactive, reconnexion Authelia
+  requise, session de page plus valide, trop de terminaux, erreur de la page, erreur du serveur. Un refus en HTTP pendant la poignée de main n'arrive à la page que comme une
   fermeture 1006, sans son statut : pour tous ces refus, le serveur **accepte** la connexion puis
   la ferme aussitôt avec son code et une raison lisible. Seuls restent des refus HTTP ceux de
   `guard` (`Origin`) et de la porte d'authentification (session de page absente ou expirée, clé
   fausse) : la page, qui interroge déjà `/api/sessions`, les voit par là. Le verrou des 12 h vit
-  donc dans le gestionnaire du terminal, pas dans la porte.
+  donc dans le gestionnaire du terminal, pas dans la porte : la porte lui passe, par le contexte
+  de la requête, la méthode (`oidc` ou `basic`) et les champs de la session validée.
+- Pas de contrôle « local » propre au terminal : la porte refuse déjà une session `basic` hors
+  de la machine (`refuse`, `basic_not_local`) et n'admet le mot de passe seul qu'en local
+  (`authenticate`). Une requête qui arrive au terminal en `basic` est donc locale.
 - Pas de `WriteTimeout` global ; une écriture vers le client a son propre délai (10 s) pour
   qu'un client bloqué ne retienne pas le processus.
 
@@ -187,28 +200,53 @@ Gabriel.
 - Pour ouvrir un terminal, une session `oidc` doit avoir `maintenant − auth_at` inférieur au
   réglage `-terminal-auth-max-age` (défaut 12 h). Sinon, le WebSocket est refusé avec le code
   « reconnexion Authelia requise ».
-- La page, sur ce refus, envoie d'elle-même vers `/auth/login?next=<la vue terminal de la session>&max_age=<réglage>`,
+- **Pendant qu'il est ouvert**, le serveur revérifie chaque minute les champs de la session
+  validée à l'ouverture (expiration, plafond de 90 jours, utilisateur admis, empreinte du mot de
+  passe pour `basic`) et ferme le terminal (code « session de page plus valide ») s'ils ne
+  passent plus. À l'expiration du verrou lui-même (`auth_at` + réglage) : point
+  `terminal-expiration`, réponse « 1 » relayée par le chef, **à confirmer par Gabriel dans la
+  session** : le terminal est coupé à cette heure exacte (code « reconnexion Authelia requise » ;
+  la page montre l'état et son bouton, sans partir d'elle-même chez Authelia, et rouvre le
+  terminal au retour). L'autre option : une durée maximale par terminal, quel que soit l'âge de
+  la connexion. Une reconnexion dans un autre onglet n'invalide pas un terminal ouvert : la session
+  est sans état côté serveur, l'ancien cookie reste valide jusqu'à ses propres bornes ; les autres
+  onglets relisent la nouvelle clé dans `localStorage` et ne tombent pas en `key_mismatch` au
+  prochain appel ; un terminal ouvert garde la connexion validée avec l'ancienne.
+- **Preuve du second facteur** : point `terminal-2fa`, réponse « 1 » relayée par le chef, **à
+  confirmer par Gabriel dans la session** : exiger dans la réponse d'Authelia un `amr` ou `acr`
+  montrant un second facteur, en plus de l'âge, si Authelia le rend (mesure de la PR 1) ; s'il
+  ne le rend pas, la politique `two_factor` d'Authelia reste la garantie et le serveur journalise
+  l'absence. L'autre option : ne pas l'exiger.
+- La page, sur ce refus, envoie d'elle-même vers `/auth/login?next=<la vue terminal de la session>&terminal=1`,
   mais seulement quand Gabriel vient de demander le terminal (onglet choisi, bouton d'un point,
   lien direct ouvert). Une réouverture automatique (retour au premier plan, reconnexion après une
   coupure) ne redirige jamais : elle montre l'état « reconnexion Authelia requise » avec son
   bouton. Garde-fou anti-boucle, comme `LOGIN_MARK` pour la connexion de la page : si un retour
   d'Authelia de moins de 2 minutes est encore refusé, la page s'arrête sur l'état et son bouton,
   et le serveur journalise l'`auth_time` reçu. *(Choix de la session de conception.)*
-- Le serveur transmet `max_age` à Authelia, qui redemande mot de passe et second facteur si sa
-  propre authentification est plus vieille. Si elle est plus récente, Authelia revient sans rien
-  demander, avec un `auth_time` qui suffit : pas de sollicitation inutile.
-- Retour : `oidcCallback` ouvre la session avec le nouvel `auth_at` et renvoie vers `next`, la
-  vue terminal de la session, qui s'ouvre.
-- Une session `basic` (le lien de secours, réservé à `isLocal`) ouvre un terminal sans ce
-  verrou, mais seulement si la requête du WebSocket est elle-même `isLocal` : depuis la machine,
-  c'est déjà un accès à la machine.
-- Mode mot de passe seul (sans OIDC) : terminal seulement pour une requête `isLocal`.
+- `terminal=1` ne fait que demander la voie du terminal : la valeur de `max_age` n'est **jamais**
+  lue de la requête, le serveur la fixe seul (le réglage). Il l'envoie à Authelia, qui redemande
+  mot de passe et second facteur si sa propre authentification est plus vieille ; si elle est
+  plus récente, Authelia revient sans rien demander, avec un `auth_time` qui suffit : pas de
+  sollicitation inutile. Le cookie de connexion chiffré (`loginState`, `oidc.go`) note que cette
+  voie a été demandée.
+- Retour : `oidcCallback` vérifie que l'`id_token` porte `auth_time` ; il pose `auth_at` à
+  cette valeur, et vérifie lui-même, pour une connexion de la voie du terminal, que
+  `maintenant − auth_time` ne dépasse pas le réglage (sinon, `auth_at` reste posé, le terminal
+  refusera, et la ligne de journal le dit). Puis il ouvre la session et renvoie vers `next`, la
+  vue terminal de la session, qui s'ouvre. Une connexion ordinaire de la page pose aussi
+  `auth_at` depuis `auth_time` quand il est présent.
+- Une session `basic` (le lien de secours, réservé à la machine par la porte) ouvre un terminal
+  sans ce verrou : depuis la machine, c'est déjà un accès à la machine.
 - Mode `-socket` (déprécié, sans TLS ni mot de passe) : le terminal n'existe pas ;
   `-terminal` avec `-socket` refuse de démarrer.
-- **À vérifier à l'implémentation** : qu'Authelia (version de nixos-config) rend `auth_time`
-  dans l'`id_token` et honore `max_age`. S'il ne rend pas `auth_time`, repli : demander
-  `prompt=login` à chaque reconnexion exigée et prendre l'heure du retour comme `auth_at` (une
-  reconnexion forcée au plus toutes les 12 h, toujours avec le second facteur).
+- **À mesurer avant la PR du verrou** (pas pendant) : ce qu'Authelia (version de nixos-config)
+  rend pour ce client : `auth_time` dans l'`id_token`, `amr` et `acr`, et s'il honore `max_age`
+  et `prompt=login`. S'il ne rend pas `auth_time`, repli : la voie du terminal demande
+  `prompt=login`, `loginState` le note, et **seul** un retour de cette voie peut poser
+  `auth_at` à l'heure du retour ; une connexion ordinaire sans `auth_time` laisse `auth_at`
+  vide (un retour silencieux d'Authelia, sans mot de passe ni second facteur, ne doit jamais
+  dater une authentification à maintenant).
 
 ### Activation
 
@@ -226,7 +264,8 @@ Gabriel.
 - Une ligne à la fermeture : durée, octets reçus et envoyés, raison (client parti, session
   terminée, ping manqué, arrêt du serveur), code de sortie de `claude attach`.
 - Chaque refus avec sa raison (session inconnue, arrêtée, interactive, reconnexion requise,
-  plafond, non local).
+  plafond, erreur de la page) ; chaque fermeture par la revérification ou l'expiration du
+  verrou.
 - Jamais le contenu de ce qui se tape ou s'affiche : un mot de passe tapé dans une session
   finirait dans les journaux.
 - Le nombre de terminaux ouverts figure dans chaque ligne d'ouverture et de fermeture.
@@ -248,7 +287,8 @@ Gabriel.
   (`FitAddon` ou équivalent) quand la vue change de taille, puis le serveur reçoit `resize`.
 - **États**, dans l'en-tête à la place de `#conn` : « connexion… », « connecté »,
   « déconnecté, reconnexion… » (nouvelle tentative avec délai croissant, plafonné à 30 s), « la
-  session s'est terminée », « reconnexion Authelia requise » (avec un bouton qui mène à la
+  session s'est terminée », « terminal fermé, la session continue » (avec « Rouvrir »),
+  « reconnexion Authelia requise » (avec un bouton qui mène à la
   reconnexion, quand la page n'y est pas partie d'elle-même : voir « Le verrou »), « trop de
   terminaux ouverts ». Le terminal ne se dit jamais connecté quand le
   WebSocket ne l'est pas.
@@ -281,9 +321,14 @@ Gabriel.
 
 ### Depuis un point du kanban
 
-- Un point ouvert qui porte un `sessionId` dont la session est vivante et d'arrière-plan gagne un
-  bouton « Ouvrir le terminal », à côté de « où répondre ». Il mène à la vue terminal de cette
-  session (lien direct), en passant par Authelia si le verrou l'exige.
+- Un point porte l'id **court** de sa session (`sessionId`, 8 caractères, venu de
+  `--session-id`), alors que la page route sur l'id long (UUID). La page résout l'un en l'autre
+  par la liste des sessions qu'elle interroge déjà (`/api/sessions`, champ `shortId` à côté de
+  `sessionId`). Un point ouvert dont l'id court correspond à une session vivante et
+  d'arrière-plan de cette liste gagne un bouton « Ouvrir le terminal », à côté de « où
+  répondre ». Pas de correspondance (point sans `sessionId`, session absente de la liste,
+  arrêtée, interactive, ou sans `shortId`) : pas de bouton. Le bouton mène à la vue terminal de
+  la session (lien direct, id long), en passant par Authelia si le verrou l'exige.
 - Pour tout type de point (`approval`, `question`, `decision`…) : le bouton dit seulement où
   aller ; répondre sur la page reste possible pour les points qui l'acceptent.
 - Ce rendu est celui des points (`pointCard`) que la vue unique garde tel quel : celle des deux
@@ -318,8 +363,18 @@ aussi. Un script injecté par un défaut d'échappement s'exécuterait.
   (`'sha256-…'`) dans la CSP de cette seule réponse ; le bloc `<script type="application/json">`
   n'est pas exécuté et ne demande rien.
 - `script-src 'self'` sans `'unsafe-inline'` sur toutes les réponses ; le test qui fige la CSP
-  suit. Les gestionnaires d'événements écrits dans le HTML (`onclick="…"`) n'ont plus cours : à
-  vérifier qu'il n'en reste aucun.
+  (`TestSecurityHeaders`, `server_test.go`) suit. Les gestionnaires d'événements écrits dans le
+  HTML (`onclick="…"`) n'ont plus cours : aucun aujourd'hui dans `index.html` (vérifié le 06/12),
+  un test le garde.
+- `isShell` (`gate.go`) laisse passer sans session la page, le favicon et la police : `/app.js`
+  (et plus tard les fichiers de xterm.js) y entrent, sinon une page non connectée reçoit un 401
+  sur son script et reste blanche sans partir vers la connexion. Test : `/app.js` servi sans
+  session.
+- `page_test.mjs` extrait aujourd'hui le script en ligne de `index.html` (ligne 8) : il lit
+  désormais `app.js`.
+- `connect-src 'self'` doit couvrir le `wss://` de même origine (CSP de niveau 3 ; d'anciens
+  Safari ne le faisaient pas) : à essayer sur le téléphone de Gabriel avec la PR de la page ; si
+  le WebSocket y est bloqué, la CSP de la page ajoute `wss://<hôte de la requête>`.
 - `style-src 'unsafe-inline'` reste (xterm.js et la page posent des styles en ligne) : un style
   injecté ne donne pas de shell.
 - Aucun changement visible ; `page_test.mjs` charge le code depuis son nouveau fichier.
@@ -352,18 +407,58 @@ aussi. Un script injecté par un défaut d'échappement s'exécuterait.
 
 ## Laissé à l'implémentation
 
-- Le découpage en PR, sauf la première, fixée : (0) durcir la CSP (voir plus haut). Proposition
-  pour la suite : (1) serveur : route WebSocket, pseudo-terminal, plafond,
-  journaux, option `-terminal`, tests par un faux `claude` ; (2) le verrou : `auth_at`,
-  `max_age`, refus et retour, tests contre le faux Authelia des tests OIDC ; (3) la page : xterm.js
-  embarqué, onglet, thème, états, fermeture automatique, lien direct ; (4) téléphone : rangée de
-  touches et champ de saisie ; (5) bouton sur les points ; (6) déploiement à la maison (chezmoi).
 - Les noms (fragment de la vue terminal, champs, fonctions, codes de fermeture).
-- Les tests : processus enfant tué à la fermeture du WebSocket (pas de zombie), environnement
-  nettoyé, refus de chaque cas (session inconnue, arrêtée, interactive, verrou, non local,
-  plafond, `Origin`, clé), redimensionnement, ping manqué ; côté page, les états et la fermeture
-  automatique dans `page_test.mjs`.
 - La version de xterm.js et la palette ANSI claire et sombre.
-- L'entrée de `CHANGELOG.md`, le README (option `-terminal`, `-terminal-auth-max-age`).
-- Le WebSocket à travers `tailscale serve` et en HTTP/2 : à essayer pour de vrai (la mesure de
-  la bascule n'a couvert que les SSE).
+- Le découpage ci-dessous, sauf la PR 0 (en tête, décision de Gabriel) et la règle « pas de
+  terminal activable sans verrou ».
+
+## Découpage en PR
+
+Dans cet ordre ; chaque PR tient seule, tests d'abord. Le terminal n'est activable (`-terminal`)
+qu'à partir de la PR 2, qui contient déjà le verrou.
+
+0. **Durcir la CSP** (section du même nom). Fichiers : `page/index.html` → `page/app.js`,
+   `server.go` (route, CSP), `gate.go` (`isShell`, page de retour `returnTemplate`),
+   `page_test.mjs`. Tests : `TestSecurityHeaders` sans `'unsafe-inline'` ; `/app.js` servi sans
+   session ; aucun `on…=` dans `index.html` ; la page de retour fonctionne (test OIDC existant).
+   Fini quand la page marche comme avant, servie avec la nouvelle CSP, en local et par le tailnet.
+1. **Mesurer Authelia** (pas une PR de code : une note dans ce document) : `auth_time`, `amr`,
+   `acr`, `max_age`, `prompt=login` pour ce client, avec un `id_token` réel obtenu par Gabriel
+   (le jeton ne passe jamais dans un transcript : seule la liste des claims présents y est
+   notée).
+2. **Le verrou et le serveur du terminal.** Fichiers : `session.go` (`auth_at`), `oidc.go`
+   (`loginState`, `max_age` ou `prompt=login`, `auth_time`, preuve du second facteur selon le
+   point `terminal-2fa`), `gate.go` (champs de session dans le contexte), un nouveau fichier du
+   terminal dans `httpui` (route, `Accept`, codes de fermeture, revérification, expiration),
+   un adaptateur du pseudo-terminal (`internal/adapters/pty` ou équivalent, derrière un port du
+   domaine : lancer, écrire, lire, redimensionner, fermer), `cmd/claude-chef-ui/main.go`
+   (`-terminal`, `-terminal-auth-max-age`, refus avec `-socket`). Tests, avec un faux `claude`
+   (script qui écrit sa taille et ce qu'il reçoit) et le faux Authelia des tests OIDC : chaque
+   refus (inconnue, arrêtée, interactive, sans `shortId`, verrou, plafond, `Origin`, clé) ;
+   bornes de `cols`, `rows` et du JSON de contrôle ; liste blanche d'environnement ; processus
+   tué et attendu à la fermeture (pas de zombie) ; place libérée par un ping manqué ; fin de
+   `claude attach` avec session vivante ou finie ; coupure à l'expiration du verrou et à la
+   revérification ; `auth_at` jamais daté à maintenant hors de la voie `prompt=login` ; `max_age`
+   ignoré s'il vient de la requête. Fini quand un client WebSocket de test tape dans le faux
+   `claude` à travers la porte, et que tous les refus ont leur code.
+3. **La page : terminal de base.** xterm.js et son module d'ajustement embarqués (et dans
+   `isShell`), licence servie, onglet « Transcript | Terminal », WebSocket, états et codes,
+   redirection vers Authelia avec garde-fou. Tests `page_test.mjs` : chaque état, pas de
+   redirection sur une réouverture automatique, garde-fou anti-boucle. Fini quand Gabriel peut,
+   sur le poste, taper dans une session depuis la page (premier essai).
+4. **Thème et police** : palette claire et sombre, bascule avec `prefers-color-scheme`,
+   `"Codelia", monospace`, recalcul de la taille. Fini quand le terminal suit le thème de la page
+   sans recharger.
+5. **Fermeture automatique et lien direct** : fragment de la vue terminal, fermeture en quittant
+   la vue, `visibilitychange`. Tests `page_test.mjs`. Fini quand Herdr retrouve sa largeur dès
+   que le terminal du téléphone se ferme.
+6. **Téléphone** : rangée de touches, champ de saisie (collage puis Entrée). Fini à l'essai sur
+   le téléphone de Gabriel par le tailnet (CSP `wss://` à vérifier là).
+7. **Bouton sur les points** : résolution id court → id long, conditions d'affichage. Tests
+   `page_test.mjs` pour chaque cas sans bouton.
+8. **Déploiement à la maison** (chezmoi, `-terminal`) et essais de Gabriel.
+
+Dans chaque PR visible : son entrée de `CHANGELOG.md` ; le README avec la PR 2 (options
+`-terminal`, `-terminal-auth-max-age`). Le WebSocket à travers `tailscale serve` et en HTTP/2 est
+à essayer pour de vrai avec la PR 3 (la mesure de la bascule n'a couvert que les SSE).
+Non lus pendant la conception : le code de `coder/websocket` et de `creack/pty`.
