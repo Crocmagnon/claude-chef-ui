@@ -153,11 +153,9 @@ func TestRefusedMigrationBacksUpOnce(t *testing.T) {
 			_ = s.Close()
 			t.Fatal("base avec une étape migrée sans erreur")
 		}
-		// Plus que la granularité des dates de fichier : le -wal vide doit être daté après la copie.
-		time.Sleep(20 * time.Millisecond)
-		if err := os.WriteFile(path+"-wal", nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
+		// Le nom de la copie compte les secondes : sans cet écart, un Open qui refait une copie la
+		// nommerait comme la précédente et le test passerait à tort.
+		time.Sleep(1100 * time.Millisecond)
 	}
 	if got := backups(t, path); len(got) != 1 {
 		t.Fatalf("copies %v, want une seule pour trois refus", got)
