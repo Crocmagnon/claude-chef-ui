@@ -21,8 +21,8 @@ l'auteur de la création d'une carte (`created_by`), sans retour : installe `che
   clic dessus marque lu (plus de bouton « Lu »), l'état passe en gris sous le titre, une ligne grise
   regroupe la session, la durée et les PR, et un point ouvert de la carte reste sur la face. Le Détail
   se lit en deux onglets, État et Demande (ou Carte).
-- Sur une carte sans frise (Prêt, À valider, À tester), le point « nouveau » est à droite du titre au lieu
-  d'une ligne à lui. La note du dernier déplacement dit de qui elle est (« À tester : », « Ta note : »
+- Sur une carte sans frise (Prêt, À valider, À tester), le point « nouveau » est à gauche du titre au lieu
+  d'une ligne à lui (à droite il se confondait avec la poignée de glisser). La note du dernier déplacement dit de qui elle est (« À tester : », « Ta note : »
   après un renvoi, « Note du chef : ») et cède la face à un dernier état écrit après elle (elle reste dans
   le Détail). Les alertes de la carte (session arrêtée, PR fusionnée…) tiennent sur une seule ligne.
 - Le rail de navigation n'affiche plus l'icône de pause, replié comme déplié : le bandeau suffit.

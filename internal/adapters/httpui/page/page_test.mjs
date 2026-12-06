@@ -3797,7 +3797,7 @@ test("carte : « nouveau » est à côté de la frise ; sans frise, sur la ligne
   const top = (id) => descendants(cardOf(p, id), "k-top")[0];
   assert.deepEqual(top("a").children.map((c) => c.className), ["k-steps", "k-new k-read"]);
   assert.equal(top("b"), undefined);
-  assert.deepEqual(descendants(cardOf(p, "b"), "k-titlerow")[0].children.map((c) => c.className), ["k-title", "k-new k-read"]);
+  assert.deepEqual(descendants(cardOf(p, "b"), "k-titlerow")[0].children.map((c) => c.className), ["k-new k-read", "k-title"]);
   assert.deepEqual(top("c").children.map((c) => c.className), ["k-steps"]);
 });
 
