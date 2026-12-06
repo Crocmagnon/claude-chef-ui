@@ -652,17 +652,6 @@ function sortPoints(points) {
   return [...points].sort((a, b) => prioRank(a) - prioRank(b) || cmp(timeOr(a.createdAt, Infinity), timeOr(b.createdAt, Infinity)));
 }
 
-// Faits du jour civil de Paris et des jours précédents, les plus récents d'abord ; now : date ISO
-// ou nombre de millisecondes.
-function doneToday(done, now) {
-  const day = parisDay(new Date(now).toISOString());
-  const newest = [...done].sort((a, b) => cmp(timeOr(b.at, -Infinity), timeOr(a.at, -Infinity)));
-  return {
-    today: newest.filter((d) => parisDay(d.at) === day),
-    earlier: newest.filter((d) => parisDay(d.at) !== day),
-  };
-}
-
 function headline(openCount) {
   if (openCount === 0) return "Rien ne t'attend";
   if (openCount === 1) return "1 point t'attend";
@@ -677,20 +666,6 @@ function counters(cards) {
     travaillent: inState("run"),
     attendent: inState("hold"),
   };
-}
-
-// « Fait » au niveau fonctionnalité : les cartes passées en « à tester » ou « fait » (« dispo »,
-// « vu ») et les lignes done qui ne sont pas d'une carte (ménage, diagnostics), rangées par jour de
-// Paris ; les lignes done qui citent l'URL d'une PR de carte restent à part, pour le chef (detail).
-function doneFacts(b, now) {
-  const items = b.items || [];
-  const prs = new Set(items.flatMap((it) => it.prs || []));
-  // Une URL citée par la ligne, comparée en entier : .../pull/8 ne prend pas la ligne de .../pull/83.
-  const ofCard = (d) => urlsIn((d.title || "") + " " + (d.text || "")).some((u) => prs.has(u));
-  const cards = items
-    .filter((it) => (it.state === "trial" || it.state === "done") && validDate(it.stateAt))
-    .map((it) => ({ id: "card:" + it.id, title: it.title, text: it.text || "", at: it.stateAt, tag: it.state === "trial" ? "dispo" : "vu" }));
-  return { ...doneToday([...cards, ...b.done.filter((d) => !ofCard(d))], now), detail: b.done.filter(ofCard) };
 }
 
 // Dépliés et « Voir les N autres » ouverts, gardés d'un tableau reçu au suivant.
@@ -714,28 +689,6 @@ function linkified(tag, cls, text) {
   const e = el(tag, cls);
   linkify(e, text);
   return e;
-}
-
-// Les shown premiers éléments, puis « Voir les N autres » qui déplie le reste sur place.
-function expandable(parent, items, shown, key, row) {
-  const list = el("ul", "lst");
-  parent.append(list);
-  const fill = () => list.replaceChildren(...(boardOpen.has(key) ? items : items.slice(0, shown)).map(row));
-  fill();
-  if (items.length <= shown) return;
-  const more = el("button", "more");
-  more.type = "button";
-  const rest = items.length - shown;
-  const label = () => {
-    more.textContent = boardOpen.has(key) ? "Voir moins" : rest === 1 ? "Voir 1 autre" : "Voir les " + rest + " autres";
-  };
-  label();
-  more.addEventListener("click", () => {
-    setOpen(key, !boardOpen.has(key));
-    fill();
-    label();
-  });
-  parent.append(more);
 }
 
 // Une ligne de liste : titre et repères sur une ligne, texte dépliable s'il y en a un.
@@ -766,14 +719,6 @@ function dueChip(due) {
 const parisWhen = (iso) => (validDate(iso) ? PARIS_DATE.format(new Date(iso)) + " " + parisTime(iso) : "");
 
 const KINDS = new Map([["question", "question"], ["decision", "décision"], ["approval", "accord"], ["pr", "PR"], ["trial", "essai"]]);
-
-function section(cls, title, note) {
-  const s = el("section", "pane " + cls);
-  const h = el("h2", "", title);
-  if (note !== undefined) h.append(el("small", "", String(note)));
-  s.append(h);
-  return s;
-}
 
 function copyButton(text) {
   const b = el("button", "copy", "Copier");
@@ -1033,60 +978,7 @@ function resourceRow(r) {
   return li;
 }
 
-const byUpdatedDesc = (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0);
 
-// Un projet : titre, phase, dépôt, avancement compté sur ses cartes, première carte de « Prêt » et
-// cartes en cours.
-function projectCard(pr) {
-  const li = el("li");
-  const progress = pr.progress || { done: 0, total: 0 };
-  const head = el("div", "proj-head");
-  const top = el("span", "proj-top");
-  top.append(el("span", "proj-title", pr.title || pr.id));
-  if (pr.phase) top.append(el("span", "chip run proj-phase", pr.phase));
-  if (pr.repo) top.append(el("span", "proj-repo", pr.repo));
-  const cards = (board.items || []).filter((it) => it.project === pr.id);
-  const news = cards.filter(isNew).length;
-  if (news) top.append(el("span", "k-new", newLabel(news)));
-  head.append(top);
-  if (progress.total > 0) {
-    const bar = el("span", "proj-bar");
-    const prog = el("progress");
-    prog.setAttribute("value", progress.done);
-    prog.setAttribute("max", progress.total);
-    prog.setAttribute("aria-label", "Avancement : " + progress.done + " fonctionnalités faites sur " + progress.total);
-    const count = el("span", "proj-count", progress.done + "/" + progress.total);
-    count.setAttribute("aria-hidden", "true");
-    bar.append(prog, count);
-    head.append(bar);
-  }
-  const nexts = [];
-  const ready = cards.filter((it) => it.state === "ready" && !it.waiting).sort(inColumn)[0];
-  if (ready) nexts.push(["Ensuite : ", ready.title]);
-  const going = cards.filter((it) => IN_PROGRESS.has(it.state)).sort(byRank);
-  if (going.length) nexts.push(["En cours : ", going.map((it) => it.title).join(", ")]);
-  for (const [label, text] of nexts) {
-    const next = el("span", "proj-next");
-    next.append(el("b", "", label));
-    next.append(document.createTextNode(text));
-    head.append(next);
-  }
-  const card = el("div", "proj");
-  card.append(head);
-  li.append(card);
-  return li;
-}
-
-function foldList(title, items, row) {
-  if (!items.length) return null;
-  const d = remembered(el("details", "fold"), "fold:" + title);
-  const list = el("ul", "lst");
-  list.append(...items.map(row));
-  d.append(el("summary", "", title + " (" + items.length + ")"), list);
-  return d;
-}
-
-const doneRow = (stamp) => (d) => entry("done:" + d.id, d.title, [when(stamp(d.at)), d.tag ? el("span", "tag", d.tag) : null], d.text);
 
 // Une friction : jour de Paris, auteur, texte. Le serveur les envoie la plus récente d'abord.
 function frictionRow(f) {
@@ -2119,50 +2011,6 @@ $("backlog-project").addEventListener("change", () => {
   renderFigs();
 });
 
-function boardBody(now) {
-  const days = doneFacts(board, now);
-  const left = el("div", "col");
-  const waiting = section("waiting", "T'attend", "par priorité");
-  const points = sortPoints(board.points.filter((p) => p.open));
-  if (points.length) waiting.append(...points.map((p) => pointCard(p)));
-  else waiting.append(el("p", "empty-note", "Rien ne t'attend."));
-  const today = section("done-today", "Fait aujourd'hui", days.today.length);
-  if (days.today.length) expandable(today, days.today, 5, "more:done", doneRow(parisTime));
-  else today.append(el("p", "empty-note", "Rien pour l'instant."));
-  left.append(waiting, today);
-
-  const right = el("div", "col");
-  // Aucun projet : pas de bloc, un bloc vide n'apprendrait rien.
-  if (board.projects.length) {
-    const projects = section("projects", "Projets");
-    const list = el("ul", "lst");
-    list.append(...[...board.projects].sort(byUpdatedDesc).map(projectCard));
-    projects.append(list);
-    right.append(projects);
-  }
-  const res = section("resources", "Ressources exclusives");
-  if (board.resources.length) {
-    const list = el("ul", "lst");
-    list.append(...board.resources.map(resourceRow));
-    res.append(list);
-  } else {
-    res.append(el("p", "empty-note", "Aucune ressource suivie."));
-  }
-  right.append(res);
-
-  const grid = el("div", "board-grid");
-  grid.append(left, right);
-  const folds = el("div", "folds");
-  folds.append(...[
-    foldList("Consignes", board.rules, (r) => entry("rule:" + r.id, r.title, [when(r.given)], r.text)),
-    foldList("Notes", board.notes, (n) => entry("note:" + n.id, n.title, [], n.text)),
-    foldList("Frictions", board.frictions, frictionRow),
-    foldList("Jours précédents", days.earlier, doneRow(parisWhen)),
-    foldList("Détail", days.detail, doneRow(parisWhen)),
-  ].filter(Boolean));
-  return [grid, folds];
-}
-
 const fig = (cls, n, one, many) => {
   const s = el("span", cls);
   s.append(el("b", "", String(n)), document.createTextNode(" " + (n === 1 ? one : many)));
@@ -2899,19 +2747,6 @@ function urlAt(t, i) {
   }
   const u = full.slice(0, end);
   return /^https?:\/\/./.test(u) ? u : "";
-}
-
-// urlsIn rend les URL http(s) de t, comme linkify les reconnaît.
-function urlsIn(t) {
-  const out = [];
-  let from = 0;
-  for (let i = t.indexOf("http"); i >= 0; i = t.indexOf("http", i + 1)) {
-    const u = i < from ? "" : urlAt(t, i);
-    if (!u) continue;
-    out.push(u);
-    from = i + u.length;
-  }
-  return out;
 }
 
 // linkify ajoute à parent le texte, avec un <a> pour chaque URL http(s).

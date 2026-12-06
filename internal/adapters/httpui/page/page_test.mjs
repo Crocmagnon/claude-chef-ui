@@ -1224,7 +1224,6 @@ test("vue : #tableau ou rien montre le tableau, un id ouvre le transcript", () =
 });
 
 // Contenu du tableau. Le 5 déc. 2026, Paris est en UTC+1.
-const MIDNIGHT = "2026-12-05T00:10:00+01:00";
 const ids = (xs) => plain(xs.map((x) => x.id));
 
 test("tableau : sortPoints, priorités 1 à 3 puis non triés, à égalité createdAt croissant", () => {
@@ -1241,23 +1240,6 @@ test("tableau : sortPoints, priorités 1 à 3 puis non triés, à égalité crea
   assert.deepEqual(ids(sortPoints(pts)), ["c", "d", "a", "g", "e", "f", "b"]);
   // La liste reçue n'est pas modifiée.
   assert.equal(pts[0].id, "a");
-});
-
-test("tableau : doneToday compte le jour de Paris, plus récents d'abord", () => {
-  const doneToday = fns().get("doneToday");
-  const done = [
-    { id: "x", at: "2026-12-04T23:05:00Z" },
-    { id: "y", at: "2026-12-04T22:50:00Z" },
-    { id: "z", at: "2026-12-04T23:09:00Z" },
-    { id: "w", at: "illisible" },
-    { id: "v" },
-    { id: "u", at: "2026-12-03T10:00:00Z" },
-  ];
-  const got = doneToday(done, MIDNIGHT);
-  assert.deepEqual(ids(got.today), ["z", "x"]);
-  assert.deepEqual(ids(got.earlier), ["y", "u", "w", "v"]);
-  // now peut aussi être un nombre (Date.now()).
-  assert.deepEqual(ids(doneToday(done, Date.parse(MIDNIGHT)).today), ["z", "x"]);
 });
 
 test("tableau : headline", () => {
