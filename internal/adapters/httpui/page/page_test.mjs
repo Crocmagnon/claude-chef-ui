@@ -151,7 +151,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     TextEncoder,
     FitAddon: opts.noTerminal ? undefined : { FitAddon: class { fit() {} } },
     // Seuls les timers de la liste (3 s) vont dans timers ; ceux de /api/usage (60 s) sont ignorés.
-    setTimeout: (f, delay) => { if (delay === 3000) timers.push(f); else if (delay !== 60000) delayed.push({ f, delay }); },
+    setTimeout: (f, delay) => { if (delay === 3000) timers.push(f); else if (delay !== 60000) delayed.push({ f, delay }); return 1; },
     clearTimeout() {},
   };
   // Horloge de la page : la réelle, sauf si le test en fige une (frozen).
@@ -4839,6 +4839,7 @@ for (const [code, text, action] of [
   [4003, "session inconnue", undefined],
   [4004, "session arrêtée", undefined],
   [4005, "pas une session d'arrière-plan : pas de terminal", undefined],
+  [1009, "message trop gros pour le terminal", "Réessayer"],
   [4007, "session de page plus valide", "Recharger"],
   [4008, "trop de terminaux ouverts", "Réessayer"],
   [4009, "erreur de la page (taille ou message refusé)", "Réessayer"],
@@ -4857,6 +4858,44 @@ for (const [code, text, action] of [
     assert.equal(p.sockets.length, 1);
   });
 }
+
+test("terminal : un collage de plus de 64 Kio part en morceaux de 32 Kio, dans l'ordre", async () => {
+  const p = await termPage();
+  const ws = p.sockets[0];
+  ws.readyState = 1;
+  p.terms[0].on.data("a".repeat(32768) + "b".repeat(32768) + "c".repeat(4464));
+  assert.deepEqual(ws.sent.map((m) => m.length), [32768, 32768, 4464]);
+  assert.deepEqual(ws.sent.map((m) => String.fromCharCode(m[0])), ["a", "b", "c"]);
+});
+
+for (const code of [4001, 4003, 4004, 4005, 4008]) {
+  test(`terminal : l'arrière-plan ne touche pas l'état final ${code} et ne reconnecte pas au retour`, async () => {
+    const p = await termPage();
+    connected(p);
+    closeWith(p, code);
+    const text = p.byId.conn.textContent;
+    p.doc.visibilityState = "hidden";
+    p.docListeners.visibilitychange();
+    p.delayed.find((d) => d.delay === 30000).f();
+    assert.equal(p.byId.conn.textContent, text);
+    p.doc.visibilityState = "visible";
+    p.docListeners.visibilitychange();
+    assert.equal(p.sockets.length, 1);
+  });
+}
+
+test("terminal : en arrière-plan pendant une reprise, la reprise est annulée et reprend au retour", async () => {
+  const p = await termPage();
+  connected(p);
+  closeWith(p, 1006);
+  p.doc.visibilityState = "hidden";
+  p.docListeners.visibilitychange();
+  p.delayed.find((d) => d.delay === 30000).f();
+  assert.equal(p.byId.conn.textContent, "terminal fermé, page en arrière-plan");
+  p.doc.visibilityState = "visible";
+  p.docListeners.visibilitychange();
+  assert.equal(p.sockets.length, 2);
+});
 
 test("terminal : « Rouvrir » ouvre un nouveau WebSocket, « Recharger » recharge la page", async () => {
   const p = await termPage();

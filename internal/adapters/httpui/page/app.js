@@ -3227,6 +3227,7 @@ const TERM_CLOSES = {
   4003: { text: "session inconnue" },
   4004: { text: "session arrêtée" },
   4005: { text: "pas une session d'arrière-plan : pas de terminal" },
+  1009: { text: "message trop gros pour le terminal", action: "Réessayer" },
   4007: { text: "session de page plus valide", action: "Recharger" },
   4008: { text: "trop de terminaux ouverts", action: "Réessayer" },
   4009: { text: "erreur de la page (taille ou message refusé)", action: "Réessayer" },
@@ -3292,8 +3293,12 @@ function openTerminal(asked) {
   connectTerminal(asked);
 }
 
+// Le serveur ferme le WebSocket (1009) au-delà de 64 Kio par message : un gros collage part par
+// morceaux.
+const TERM_CHUNK = 32 * 1024;
 function termSend(bytes) {
-  if (tm && tm.ws && tm.ws.readyState === WS_OPEN) tm.ws.send(bytes);
+  if (!tm || !tm.ws || tm.ws.readyState !== WS_OPEN) return;
+  for (let i = 0; i < bytes.length; i += TERM_CHUNK) tm.ws.send(bytes.subarray(i, i + TERM_CHUNK));
 }
 
 function connectTerminal(asked) {
@@ -3410,7 +3415,10 @@ document.addEventListener("visibilitychange", () => {
     clearTimeout(t.hideTimer);
     t.hideTimer = setTimeout(() => {
       if (tm !== t || document.visibilityState !== "hidden") return;
+      // Un état final (session finie, refus…) ou une reprise déjà posée : rien à fermer, rien à rouvrir.
+      if (!t.ws && !t.timer) return;
       clearTimeout(t.timer);
+      t.timer = null;
       if (t.ws) {
         t.ws.onclose = null;
         t.ws.close(1000);
