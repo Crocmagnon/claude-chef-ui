@@ -42,7 +42,7 @@ type Command struct {
 	Interval time.Duration
 	// SessionLimit de chef set ; nil : option absente.
 	SessionLimit *int
-	Quiet    time.Duration
+	Quiet        time.Duration
 	// Due : list items --due, les cartes dont l'échéance est atteinte.
 	JSON, Open, Today, Checked, Due, Resume, Pending bool
 }

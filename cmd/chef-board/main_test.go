@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -378,7 +379,26 @@ var fieldNames = []string{
 	"createdAt", "closedAt", "outcome", "name", "repo", "worktree", "pr", "state", "label", "now",
 	"updatedAt", "holder", "queue", "note", "text", "due", "project", "at", "given", "word",
 	"wordAt", "checkedAt", "chefSessionId", "reminders", "phase", "role",
-	"pause", "pauseAt",
+	"pause", "pauseAt", "sessionLimit", "sessionsActive",
+}
+
+func TestChefSessionLimit(t *testing.T) {
+	b := newBoard(t)
+	b.ok("project", "set", "pj", "--title", "Projet")
+	for i, w := range []string{"w1", "w2", "w3", "w4"} {
+		b.ok("session", "set", w, "--session-id", fmt.Sprintf("0123abc%d", i))
+	}
+	b.ok("import", writeExport(t, `{
+		"items": [{"id": "pj-c", "data": {"project": "pj", "text": "T", "state": "ready", "rank": 1,
+			"createdAt": "2026-12-04T08:00:00Z", "stateAt": "2026-12-04T08:00:00Z"}}]}`))
+	b.fails("limite de 3 sessions atteinte", "item", "move", "pj-c", "build", "--assignee", "w4", "--as", "chef")
+	b.fails("--session-limit", "chef", "set", "--session-limit", "x")
+	b.fails("hors de 1 à 20", "chef", "set", "--session-limit", "21")
+	b.ok("chef", "set", "--session-limit", "4")
+	if c := b.get("chef", ""); c["sessionLimit"] != 4.0 || len(c["sessionsActive"].([]any)) != 4 {
+		t.Errorf("chef : %v", c)
+	}
+	b.ok("item", "move", "pj-c", "build", "--assignee", "w4", "--as", "chef")
 }
 
 func TestChefPause(t *testing.T) {

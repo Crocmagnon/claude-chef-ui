@@ -388,8 +388,16 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .pause-banner > span { flex: 1 1 0; min-width: 0; }
 .pause-banner > span.pause-gesture { flex: 1 1 100%; }
 .pause-err { flex-basis: 100%; margin: 0; color: var(--err); font-weight: 500; }
-.kcol-pause { --pause: var(--pause-start); padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--pause) 16%, transparent); color: var(--pause); font-size: 12px; font-weight: 600; }
+.kcol-pause, .kcol-limit { --pause: var(--pause-start); padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--pause) 16%, transparent); color: var(--pause); font-size: 12px; font-weight: 600; }
 @media (max-width: 720px) { .pause-select { flex-basis: 100%; } .pause-opt { flex: 1 1 auto; } }
+/* Limite de sessions en cours : « n/limite sessions » entre − et +, ambre quand elle est atteinte. */
+.limit-ctl { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--glass-card); }
+.limit-btn { min-width: 2rem; min-height: 2rem; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.limit-btn:hover:not([aria-disabled="true"]) { color: var(--ink); }
+.limit-btn[aria-disabled="true"] { opacity: .55; cursor: default; }
+.limit-count { padding: 0 4px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.limit-ctl.at-limit .limit-count { color: var(--pause-start); }
+.limit-err { flex-basis: 100%; padding: 0 6px; color: var(--err); font-size: 12px; font-weight: 500; }
 
 /* Tableau : en-tête */
 .hero { padding: 1.3rem 1.6rem .3rem; }
@@ -1038,7 +1046,7 @@ button.k-new:disabled { opacity: .55; cursor: default; }
     <div id="board-error" class="error empty"><span id="board-error-msg" role="status"></span><span id="board-error-age"></span></div>
     <div id="board">
       <header class="hero">
-        <div class="hero-top"><h1 id="board-title">Tableau</h1><div id="board-pause-select" class="pause-select" role="group" aria-label="Pause du chef"></div><span id="board-checked"></span></div>
+        <div class="hero-top"><h1 id="board-title">Tableau</h1><div id="board-pause-select" class="pause-select" role="group" aria-label="Pause du chef"></div><div id="board-limit" class="limit-ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><span id="board-checked"></span></div>
         <div id="board-pause" class="pause-banner" role="status" hidden></div>
         <div id="board-figs" class="figs"></div>
         <div id="board-word"></div>
@@ -1049,7 +1057,7 @@ button.k-new:disabled { opacity: .55; cursor: default; }
   <section id="backlog-view" class="glass view" hidden>
     <div id="backlog">
       <header class="hero">
-        <div class="hero-top"><h1>Backlog</h1><div id="backlog-pause-select" class="pause-select" role="group" aria-label="Pause du chef"></div><select id="backlog-project" aria-label="Projet"></select><button id="backlog-new-project" class="k-act" type="button" aria-expanded="false" aria-controls="backlog-body">Nouveau projet</button></div>
+        <div class="hero-top"><h1>Backlog</h1><div id="backlog-pause-select" class="pause-select" role="group" aria-label="Pause du chef"></div><div id="backlog-limit" class="limit-ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><select id="backlog-project" aria-label="Projet"></select><button id="backlog-new-project" class="k-act" type="button" aria-expanded="false" aria-controls="backlog-body">Nouveau projet</button></div>
         <div id="backlog-pause" class="pause-banner" role="status" hidden></div>
         <div id="backlog-figs" class="figs"></div>
       </header>
@@ -2924,6 +2932,7 @@ function kanbanColumn(state, label, list, grouped) {
   // Comme l'en-tête d'un projet : les cartes à lancer, puis à part celles en attente.
   const all = splitWaiting(state, list);
   if (state === "ready" && pauseOf(board.chef)) head.append(el("span", "kcol-pause pause-" + pauseOf(board.chef), "en pause"));
+  else if (state === "ready" && limitReached(board.chef)) head.append(el("span", "kcol-limit", "limite atteinte (" + limitLabel(board.chef) + ")"));
   // Des chiffres seuls, en un bloc qui passe sous le titre d'un coup : le pictogramme dit ce qu'une
   // pastille compte, l'infobulle et l'aria-label le disent en toutes lettres.
   const counts = el("span", "kcol-counts");
@@ -3302,6 +3311,67 @@ function renderPause(now = Date.now()) {
   }
 }
 
+// Limite de sessions en cours : le serveur sert la limite effective et les sessions qu'elle compte
+// (chef.sessionLimit, chef.sessionsActive) ; la page ne refait pas le calcul du domaine.
+const LIMIT_MIN = 1;
+const LIMIT_MAX = 20;
+const LIMIT_DEFAULT = 3;
+const sessionLimitOf = (chef) => (chef && chef.sessionLimit) || LIMIT_DEFAULT;
+const activeSessionsOf = (chef) => (chef && chef.sessionsActive) || [];
+const limitReached = (chef) => activeSessionsOf(chef).length >= sessionLimitOf(chef);
+const limitLabel = (chef) => activeSessionsOf(chef).length + "/" + sessionLimitOf(chef) + " sessions";
+
+let limitPending = false;
+let limitError = "";
+let shownLimit = 0;
+
+async function setSessionLimit(limit) {
+  if (limitPending || limit < LIMIT_MIN || limit > LIMIT_MAX) return;
+  limitPending = true;
+  limitError = "";
+  renderLimit();
+  try {
+    const r = await postJSON("/api/board/session-limit", { limit });
+    if (!r.ok) limitError = (await r.json().then((j) => j.error, () => "")) || "Refusé (" + r.status + ")";
+  } catch (err) {
+    limitError = "Échec réseau : " + err.message;
+  }
+  limitPending = false;
+  renderLimit();
+}
+
+// Compteur et boutons des deux vues, créés une fois et mis à jour sur place, comme la pause.
+function renderLimit() {
+  const chef = board && board.chef;
+  const limit = sessionLimitOf(chef);
+  const active = activeSessionsOf(chef);
+  // Un refus ne vaut que pour la limite où il est tombé : une autre limite reçue l'efface.
+  if (limit !== shownLimit) limitError = "";
+  shownLimit = limit;
+  for (const view of ["board", "backlog"]) {
+    const box = $(view + "-limit");
+    box.hidden = !board;
+    if (!box.children.length) {
+      const btn = (text, label, step) => {
+        const b = el("button", "limit-btn", text);
+        b.type = "button";
+        b.setAttribute("aria-label", label);
+        b.addEventListener("click", () => setSessionLimit(sessionLimitOf(board && board.chef) + step));
+        return b;
+      };
+      box.append(btn("−", "Baisser la limite de sessions", -1), el("span", "limit-count", ""), btn("+", "Monter la limite de sessions", 1));
+    }
+    const [minus, count, plus] = box.children;
+    count.textContent = limitLabel(chef);
+    count.setAttribute("title", active.length ? active.join(", ") : "aucune session en cours");
+    // aria-disabled et non disabled : un bouton désactivé perd le focus clavier.
+    minus.setAttribute("aria-disabled", String(limitPending || limit <= LIMIT_MIN));
+    plus.setAttribute("aria-disabled", String(limitPending || limit >= LIMIT_MAX));
+    box.className = "limit-ctl" + (limitReached(chef) ? " at-limit" : "");
+    box.replaceChildren(minus, count, plus, ...(limitError ? [el("span", "limit-err", limitError)] : []));
+  }
+}
+
 let faviconHref = "/favicon.svg";
 
 // Jour de Paris du dernier rendu du tableau.
@@ -3322,6 +3392,7 @@ function renderBoard(now = Date.now()) {
   if (faviconHref !== icon) $("favicon").href = faviconHref = icon;
   renderFigs(now);
   renderPause(now);
+  renderLimit();
   renderBacklog();
   if (!board) return;
   boardDay = parisDay(new Date(now).toISOString());
