@@ -258,6 +258,12 @@ arrête le serveur (`systemctl --user stop claude-chef-ui` ou ton lanceur), puis
 défait pas : un binaire plus ancien refuse ensuite la base (« base en version N, ce binaire
 connaît M »), le retour arrière est la restauration de cette copie.
 
+Depuis cette version, `chef-board` copie lui-même la base avant d'appliquer une migration, en
+`board.db.avant-mig<N>-<date>` à côté d'elle (`N` : première migration appliquée). Pour restaurer :
+arrête le serveur, supprime `board.db-wal` et `board.db-shm`, puis copie la sauvegarde sur
+`board.db` (`cp board.db.avant-mig<N>-<date> board.db`, droits 0600) et réinstalle le binaire
+d'avant. Ces copies ne sont jamais supprimées : fais le ménage toi-même.
+
 ### 2. Binaires
 
 Go 1.27 vient de mise (`mise exec go@1.27`) ; mise lui-même n'est pas installé par dotfiles (sur

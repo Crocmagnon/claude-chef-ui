@@ -121,6 +121,11 @@ func backupBeforeMigration(ctx context.Context, db *sql.DB, path string) error {
 	if v == 0 || v >= schemaVersion {
 		return nil
 	}
+	// Une migration refusée ou en échec laisse la base en l'état : une copie de cette migration
+	// suffit, les appels suivants n'en refont pas.
+	if m, err := filepath.Glob(fmt.Sprintf("%s.avant-mig%d-*", path, v+1)); err == nil && len(m) > 0 {
+		return nil
+	}
 	dst := fmt.Sprintf("%s.avant-mig%d-%s", path, v+1, time.Now().Format("20060102-150405"))
 	// VACUUM INTO exige un fichier absent ou vide : on le crée en 0600 d'abord. Une copie déjà
 	// là à la seconde près vient d'un autre appel simultané.

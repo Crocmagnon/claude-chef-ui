@@ -11,7 +11,7 @@ serveur.
 - `wait board` rejoue son départ à chaque battement tant que la base était indisponible au lancement :
   le vieux traitement du chef s'efface et la page ne dit plus « le chef s'en occupe » jusqu'à 15 min.
 
-- Avant d'appliquer une migration, `chef-board` copie la base à côté d'elle, en `board.db.avant-mig<N>-<date>` (droits 0600, `N` = première migration appliquée), par exemple au premier appel après une mise à jour. Une base neuve ou déjà à jour n'est pas copiée ; si la copie échoue, la migration n'a pas lieu. Les copies ne sont jamais supprimées.
+- Avant d'appliquer une migration, `chef-board` copie la base à côté d'elle, en `board.db.avant-mig<N>-<date>` (droits 0600, `N` = première migration appliquée), par exemple au premier appel après une mise à jour. Une base neuve ou déjà à jour n'est pas copiée ; si la copie échoue, la migration n'a pas lieu. Les copies ne sont jamais supprimées. Pour restaurer : arrête le serveur, supprime `board.db-wal` et `board.db-shm`, copie la sauvegarde sur `board.db` (`docs/install.md`).
 - Le chef ou la session assignée peut renvoyer une carte « à tester » en construction, sur ton
   retour donné en chat ou dans la session (`item move <carte> build --note "<ton retour>"`, note
   obligatoire). La carte dit qui a relayé : « Ton retour (chat, relayé par le chef) » et « renvoyée
