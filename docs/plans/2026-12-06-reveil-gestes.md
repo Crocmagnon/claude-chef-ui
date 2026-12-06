@@ -633,26 +633,55 @@ geste resté plus de 5 minutes non traité alors que le chef écoutait (`list ge
 
 ## Handoff
 
-État au 06/12 (session `reveil-plan`) : plan relu deux fois par le chef et fusionné (#155,
-`3640abf`). Rien n'est construit. Carte `chef-reveil-gestes-page`, à lancer quand la pause
-démarrage sera levée.
+État au 06/12, 16 h 45 (session `reveil-build`, carte `chef-reveil-gestes-page`). Passation vers une
+session neuve pour la **tâche 5**, qui ne démarre qu'après la bascule.
 
-- **Prochaine étape** : la construction commence à la **tâche 1** (branche `reveil-journal`),
-  puis la tâche 2. Les tâches 3 et 4 démarrent une fois la tâche 2 fusionnée, en parallèle ; la
-  tâche 4 attend en plus l'installation du `chef-board` de la tâche 2. La page (tâche 3) ne
-  fusionne qu'avec la PR dotfiles (tâche 4) ou après. La tâche 5 (retrait de `wait replies`)
-  vient après la bascule de la tâche 4.
-- **Couplage de schéma** : les tâches 1 et 2 partent dans un seul tag ; la migration 16 est sans
-  retour, et un binaire plus ancien refuse ensuite la base en version 16. `chef-board` et
-  `claude-chef-ui` s'installent ensemble, le serveur redémarre, et le chef relance son attente
-  avec le nouveau binaire. Aucun tag ne contient la tâche 3 avant la bascule.
-- **Décidé, à ne pas rouvrir** : les décisions de la conception
-  (`2026-12-06-reveil-gestes-design.md`, approuvée par Gabriel) ; les « Choix du plan »
-  ci-dessus, acceptés par le chef à la relecture, dont le tri de `list items --state` sans
-  `--project` par `CompareItemsInColumn`.
-- **Ce que la relecture a ajouté** (déjà dans le texte) : le couplage de schéma (un tag, deux
-  binaires installés ensemble, serveur redémarré) ; `gesture done` sauté quand `gesturesUpto`
-  vaut 0 ; `SetPause` à niveau identique ne bouge plus `ChefMeta.UpdatedAt` (voulu).
-- **Fils ouverts** : aucun point ouvert par `reveil-plan`.
-- **Page de lecture** : https://claude.ai/artifact/Njny6Fxfs1BXCossTkDHBM (à supprimer sur un
-  oui de Gabriel une fois la lecture finie).
+- **Tâches 1 et 2** : fusionnées (#158, #159), publiées dans **v0.9.0** (tag sur `e88c735`, #161),
+  déployée en local par le chef à 16 h 25 (migration 16 faite, sauvegarde
+  `board.db.avant-v0.9.0-20261206-1625`). La PR dotfiles de montée de version (#48) est fusionnée.
+- **Tâche 3 (la page)** : PR #160 (`reveil-page`), **en brouillon**, tête `fc8b9dc`, relue puis
+  retouchée (D1 renvoi retenu gardé dans le JSON jusqu'au `gesture release`, D2 ligne du geste de
+  pause sur sa propre ligne, D3 tests de `lateKey` isolés). Revérification par `review-160` en
+  cours à la rédaction. **Ne fusionne qu'après la bascule** ; aucun tag ne la contient avant. Son
+  CHANGELOG est dans une section « Unreleased » au-dessus de v0.9.0. Choix de forme fait sans
+  Gabriel : une seule forme d'heure dans le bandeau de pause (« 16:30 »), au lieu de « 16 h 30 »
+  de la conception ; le chef l'accepte.
+- **Tâche 4 (`chef.md`)** : PR dotfiles #49 (`chef-md-wait-board`), tête `2c25d29`, relue et
+  retouchée (relâche en reprise, `--upto` à la passe, un seul `gesture hold`). **Gabriel
+  fusionne**, puis `chezmoi apply ~/.claude/agents/chef.md` si `chezmoi diff` ne montre que ce
+  changement, puis **la bascule par le chef** (étape 4 de la tâche 4, dans l'ordre : dernier `id`
+  du journal, dernière passe à l'ancienne, `gesture done --upto N`, arrêt de `wait replies` et du
+  `Monitor`, `wait board` en fond). Seulement après : fusion de #160 (le chef fusionne sous sa
+  règle).
+- **Tâche 5 (retrait de `wait replies`)** : à faire, branche `reveil-retrait-wait-replies`, après
+  la bascule ; le texte de la tâche ci-dessus fait foi (test `TestWaitRepliesRemoved` rouge puis
+  vert, retrait de `WaitReplies` et de `SetListening`, CHANGELOG, PR en brouillon). Sortira dans un
+  tag ultérieur ; un `chef-board` plus ancien que la bascule n'a plus `wait replies` à lancer.
+- **Remarques laissées, hors périmètre** : (a) `WaitBoard` n'appelle `BeginBoardWait` qu'au départ :
+  base indisponible à ce moment-là, le vieux repère de traitement n'est pas effacé et la page
+  affiche « le chef s'en occupe » jusqu'à 15 minutes ; (b) `MarkItemRead` ne valide pas `as` avec
+  `checkID`. Les deux sont dans la carte `chef-wait-board-base-indispo`, à valider par Gabriel : ne
+  les traite pas dans la tâche 5 sans qu'elle soit prête.
+- **Vérifié pour de vrai** : essai de bout en bout de la page sur une instance séparée (base
+  jetable, `-listen` local avec basic auth) : de « à sa passe » (chef sur `wait replies`) à « le
+  chef la démarre » après `wait board --quiet 10s` ; capture chromium headless du bandeau à 390 et
+  1280 px. **Non vérifié** : Firefox et Safari ; `chef.md` joué par un vrai chef (c'est la bascule).
+- **Décidé, à ne pas rouvrir** : celles de la conception et du plan (voir ci-dessus) ; l'heure du
+  bandeau de pause ; `list items --state` sans `--project` par `CompareItemsInColumn`.
+- **Ce qui est propre à cette machine** : le mode auto refuse la migration de la vraie base, la
+  copie de binaires construits hors du clone et `pkill -f` large (il pouvait tuer le `wait replies`
+  du chef) ; l'exception existante est `go install` depuis un clone sur `origin/main`, arbre
+  propre, puis `chef-board list chef`, puis `systemctl --user restart claude-chef-ui`. Pour
+  essayer le serveur : instance séparée avec `-listen 127.0.0.1:<port>`, `CLAUDE_CHEF_UI_HASH`
+  (bcrypt, coût 10 au moins), `-db` jetable créée d'abord par un `chef-board` (`chef set`), basic
+  auth `gabriel` ; l'option `-socket` n'écrit pas.
+- **Worktrees et branches de cette session** (à retirer une fois les PR fusionnées, avec
+  `git worktree remove`) :
+  - `~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/reveil-build` : worktree de
+    cette session, branches locales `reveil-page` (#160), `reveil-wait-board` (fusionnée, à
+    supprimer), `release-v0.9.0` (fusionnée, à supprimer), `reveil-handoff-tache5` (cette PR) ;
+  - `~/Projects/github.com/Crocmagnon/dotfiles-wt-chef-wait-board` : branche `chef-md-wait-board`
+    (#49).
+- **Points ouverts** : aucun (le point d'approbation du déploiement a été fermé par le chef).
+- **Page de lecture** : https://claude.ai/artifact/Njny6Fxfs1BXCossTkDHBM (à supprimer sur un oui
+  de Gabriel une fois la lecture finie).
