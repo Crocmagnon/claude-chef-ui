@@ -3346,6 +3346,18 @@ test("rail : une pastille par session non terminée, chef compris, avec son éta
   assert.equal(p.get("location.hash"), A2);
 });
 
+test("rail : un nom trop long est coupé par « … » dans le texte, le nom entier reste en infobulle", async () => {
+  const long = "une-session-au-nom-vraiment-trop-long";
+  const mid = "quotas-colonne";
+  const emoji = "🌿".repeat(25);
+  const sessions = [long, mid, emoji].map((name, i) => agent({ sessionId: [A1, A2, A3][i], name, status: "busy" }));
+  const p = page([ok(JSON.stringify(sessions))]);
+  await p.tick();
+  const dots = p.byId.rail.children;
+  assert.deepEqual(dots.map((d) => d.textContent), ["une-session-au-no…", mid, "🌿".repeat(17) + "…"]);
+  assert.deepEqual(dots.map((d) => d.attrs.title), [long, mid, emoji].map((n) => n + " · travaille"));
+});
+
 test("rail : la pastille de la session ouverte est marquée, et suit les changements d'état", async () => {
   const w = agent({ sessionId: A2, name: "worker", status: "busy" });
   const p = page([ok(JSON.stringify([w])), ok(JSON.stringify([{ ...w, status: "waiting" }]))], "#" + A2);

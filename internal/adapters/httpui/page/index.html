@@ -181,7 +181,7 @@ aside {
 }
 div.dot { cursor: default; }
 .dot .pt { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--st); }
-.dot .nm { writing-mode: vertical-rl; transform: rotate(180deg); max-height: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; }
+.dot .nm { writing-mode: vertical-rl; transform: rotate(180deg); max-height: 9.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; }
 /* Sans rotation : un emoji ne s'affiche pas à l'envers. */
 @supports (writing-mode: sideways-lr) { .dot .nm { writing-mode: sideways-lr; transform: none; } }
 .dot.you, .dot.blocked { border-color: var(--st); background: color-mix(in srgb, var(--st) 14%, var(--glass-card)); }
@@ -1530,13 +1530,21 @@ function railOrder(cards, chef) {
   return cards.map((c, i) => ({ c, r: rank(c), i })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.c);
 }
 
+// Le texte est coupé ici par « … » : text-overflow ne montre pas toujours l'ellipse sur un texte
+// vertical, et un nom coupé sans signe se lirait comme un autre nom. Le nom entier reste en infobulle.
+const RAIL_NAME_MAX = 18;
+function railName(name) {
+  const g = Array.from(name);
+  return g.length > RAIL_NAME_MAX ? g.slice(0, RAIL_NAME_MAX - 1).join("") + "…" : name;
+}
+
 // Tuile de la colonne réduite : point d'état et nom ; nom et état en infobulle. Comme la carte,
 // une ligne sans session n'est pas cliquable.
 function railDot(c) {
   const id = c.session && c.session.sessionId;
   const label = c.name + " · " + c.state.label;
   const b = el(id ? "button" : "div", "dot " + c.state.key);
-  b.append(el("span", "pt"), el("span", "nm", c.name));
+  b.append(el("span", "pt"), el("span", "nm", railName(c.name)));
   b.setAttribute("title", label);
   b.setAttribute("aria-label", label);
   if (id) {
