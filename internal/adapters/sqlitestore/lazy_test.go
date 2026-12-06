@@ -3,6 +3,7 @@ package sqlitestore
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -79,6 +80,36 @@ func TestLazyReadUnavailableWhileMissing(t *testing.T) {
 	_, err = l.Read(context.Background())
 	if !errors.Is(err, board.ErrUnavailable) || !errors.Is(err, board.ErrSchemaTooNew) {
 		t.Errorf("base plus récente : %v", err)
+	}
+}
+
+// Une autre connexion qui tient le verrou d'écriture plus longtemps que busy_timeout fait échouer
+// la lecture en SQLITE_BUSY : c'est une indisponibilité passagère, pas une panne, sans quoi
+// `chef-board wait replies` sortirait en erreur au lieu de continuer d'attendre.
+func TestLazyReadBusyIsUnavailable(t *testing.T) {
+	path := tempPath(t)
+	putNote(t, open(t, path), "n1")
+	l := NewLazy(path, time.Hour)
+	t.Cleanup(func() { _ = l.Close() })
+	if _, err := l.Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = holder.Close() })
+	conn, err := holder.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if _, err := conn.ExecContext(context.Background(), "BEGIN EXCLUSIVE"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = l.Read(context.Background())
+	if !errors.Is(err, board.ErrUnavailable) {
+		t.Errorf("lecture pendant un verrou d'écriture tenu : %v, want ErrUnavailable", err)
 	}
 }
 

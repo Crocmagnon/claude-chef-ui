@@ -556,6 +556,12 @@ func (s *Service) RemoveItem(ctx context.Context, id ID, as string) error {
 					id, p.ID, p.ID, p.ID, ErrTransition)
 			}
 		}
+		for _, p := range points { // fermés : détachés, comme la purge le fait
+			p.Item = ""
+			if err := tx.PutPoint(p); err != nil {
+				return err
+			}
+		}
 		found, err := tx.DeleteItem(id)
 		if err == nil && !found {
 			err = fmt.Errorf("carte %s : %w", id, ErrNotFound)

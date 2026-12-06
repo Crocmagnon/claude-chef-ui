@@ -262,6 +262,9 @@ func TestRemoveItemRefusedWhileOpenPointCarriesIt(t *testing.T) {
 	if err := f.s.RemoveItem(ctx, "c", chef); err != nil {
 		t.Errorf("après la fermeture : %v", err)
 	}
+	if got := f.m.d.points["q"]; got.Item != "" {
+		t.Errorf("le point fermé garde la carte retirée : %+v", got)
+	}
 }
 
 func TestImportPointRepliesChecked(t *testing.T) {
