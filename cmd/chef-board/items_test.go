@@ -47,7 +47,9 @@ func TestItemLifecycle(t *testing.T) {
 	if out := b.ok("item", "add", "p-r", "--project", "p", "--title", "Demandée", "--requested", "chat du 6/12", "--as", "chef"); out != "item p-r : ajoutée prête\n" {
 		t.Errorf("confirmation : %q", out)
 	}
-	if r := b.get("items", "p-r"); r["state"] != "ready" || r["requested"] != "chat du 6/12" {
+	// Créée par le chef : nouvelle pour Gabriel depuis sa création.
+	if r := b.get("items", "p-r"); r["state"] != "ready" || r["requested"] != "chat du 6/12" || r["createdBy"] != "chef" ||
+		r["newAt"] != r["createdAt"] {
 		t.Errorf("carte demandée : %v", r)
 	}
 	b.fails("réservé au chef", "item", "add", "p-s", "--project", "p", "--title", "T", "--requested", "chat", "--as", "worker")
@@ -72,8 +74,11 @@ func TestItemMoveAssignRankAndPRs(t *testing.T) {
 	b.ok("import", writeExport(t, `{"items": [
 		{"id": "p-1", "data": {"project": "p", "title": "Un", "state": "ready"}},
 		{"id": "p-2", "data": {"project": "p", "title": "Deux", "state": "ready"}},
-		{"id": "p-3", "data": {"project": "p", "title": "Trois", "state": "ready"}}
+		{"id": "p-3", "data": {"project": "p", "title": "Trois", "state": "ready", "createdBy": "chef"}}
 	]}`))
+	if got := b.get("items", "p-3")["createdBy"]; got != "chef" {
+		t.Errorf("auteur importé : %v", got)
+	}
 	b.fails("--assignee", "item", "move", "p-1", "build", "--as", "chef")
 	b.fails("assigné fantome", "item", "move", "p-1", "build", "--as", "chef", "--assignee", "fantome")
 	b.now = t0.Add(time.Hour)

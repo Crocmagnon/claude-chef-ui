@@ -352,7 +352,7 @@ func entries(snap board.Snapshot, coll string, byColumn bool) []fields {
 				{"note", string(it.Note)}, {"waiting", string(it.Waiting)}, {"due", string(it.Due)},
 				{"createdAt", it.CreatedAt}, {"stateAt", it.StateAt},
 				{"updatedAt", it.UpdatedAt}, {"status", it.Status}, {"statusAt", it.StatusAt},
-				{"statusBy", it.StatusBy}, {"waitingAt", it.WaitingAt}, {"newAt", it.NewAt()}, {"readAt", it.ReadAt}, {"morePrs", it.MorePRs}, {"requested", string(it.Requested)}})
+				{"statusBy", it.StatusBy}, {"waitingAt", it.WaitingAt}, {"newAt", it.NewAt()}, {"readAt", it.ReadAt}, {"morePrs", it.MorePRs}, {"requested", string(it.Requested)}, {"createdBy", it.CreatedBy}})
 		}
 	case "gestures":
 		titles := map[board.ID]board.Title{}

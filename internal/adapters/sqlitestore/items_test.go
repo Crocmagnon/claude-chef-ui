@@ -23,7 +23,8 @@ func someItems() []board.Item {
 			Note: "essaie sur la page Backlog", Waiting: "un retour de Gabriel", Due: "2026-12-07",
 			CreatedAt: itemAt, StateAt: itemAt.Add(time.Minute), UpdatedAt: itemAt.Add(2 * time.Minute),
 			Status: "Relecture en cours\nIl reste le test de migration", StatusAt: itemAt.Add(3 * time.Minute),
-			StatusBy: "backlog-build", WaitingAt: itemAt.Add(4 * time.Minute), ReadAt: itemAt.Add(time.Minute), MorePRs: true, Requested: "demandée dans le chat le 6/12"},
+			StatusBy: "backlog-build", WaitingAt: itemAt.Add(4 * time.Minute), ReadAt: itemAt.Add(time.Minute), MorePRs: true, Requested: "demandée dans le chat le 6/12",
+			CreatedBy: "chef"},
 		{ID: "vue-web-a", Project: "vue-web", Title: "Première", State: board.ItemReady, Rank: 1,
 			CreatedAt: itemAt, StateAt: itemAt, UpdatedAt: itemAt},
 		{ID: "aaa", Project: "autre", Title: "D'un autre projet", State: board.ItemValidate, Rank: 1,
@@ -257,6 +258,31 @@ func TestMigrateKeepsItemsWithoutMorePRs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if snap, err = s.Read(ctx); err != nil || !snap.Items[0].MorePRs {
+		t.Errorf("après écriture : %+v, %v", snap.Items, err)
+	}
+}
+
+// Une carte d'une base v16 passe la migration sans auteur de création, et l'auteur s'écrit ensuite.
+func TestMigrateKeepsItemsWithoutCreatedBy(t *testing.T) {
+	path := tempPath(t)
+	writeOldBase(t, path, 16, func(tx board.Tx) error {
+		_, err := tx.(txn).tx.Exec(`INSERT INTO items (id, project, title, text, state, rank, assignee, assignee_id,
+			note, waiting, due, created_at, state_at, updated_at) VALUES ('p-a', 'p', 'T', '', 'validate', 1, '', '', '', '', '', ?, ?, ?)`,
+			ts(itemAt), ts(itemAt), ts(itemAt))
+		return err
+	})
+	s := open(t, path)
+	ctx := context.Background()
+	snap, err := s.Read(ctx)
+	if err != nil || len(snap.Items) != 1 || snap.Items[0].CreatedBy != "" || snap.Items[0].IsNew() {
+		t.Fatalf("relu : %+v, %v", snap.Items, err)
+	}
+	it := snap.Items[0]
+	it.CreatedBy = "chef"
+	if err := s.Update(ctx, func(tx board.Tx) error { return tx.PutItem(it) }); err != nil {
+		t.Fatal(err)
+	}
+	if snap, err = s.Read(ctx); err != nil || snap.Items[0].CreatedBy != "chef" {
 		t.Errorf("après écriture : %+v, %v", snap.Items, err)
 	}
 }

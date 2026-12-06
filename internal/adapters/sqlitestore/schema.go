@@ -265,6 +265,10 @@ ALTER TABLE chef ADD COLUMN handling_at TEXT NOT NULL DEFAULT '';
 ALTER TABLE chef ADD COLUMN handling_upto INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE chef ADD COLUMN handling_replies_upto TEXT NOT NULL DEFAULT '';
 `,
+	// L'auteur de la création d'une carte, vide par défaut : les cartes d'avant ne naissent pas nouvelles.
+	`
+ALTER TABLE items ADD COLUMN created_by TEXT NOT NULL DEFAULT '';
+`,
 }
 
 // guards[v] vérifie, avant la migration qui mène à la version v, qu'elle ne perd rien.
@@ -513,17 +517,17 @@ var frictionsT = table[board.Friction]{
 var itemsT = table[board.Item]{
 	name: "items",
 	cols: []string{"id", "project", "title", "text", "state", "rank", "assignee", "assignee_id", "note",
-		"waiting", "due", "created_at", "state_at", "updated_at", "status", "status_at", "status_by", "waiting_at", "read_at", "more_prs", "requested"},
+		"waiting", "due", "created_at", "state_at", "updated_at", "status", "status_at", "status_by", "waiting_at", "read_at", "more_prs", "requested", "created_by"},
 	order: "project, rank, created_at, id",
 	values: func(it board.Item) []any {
 		return []any{it.ID, it.Project, it.Title, it.Text, it.State, it.Rank, it.Assignee, it.AssigneeID,
 			it.Note, it.Waiting, it.Due, ts(it.CreatedAt), ts(it.StateAt), ts(it.UpdatedAt),
-			it.Status, ts(it.StatusAt), it.StatusBy, ts(it.WaitingAt), ts(it.ReadAt), it.MorePRs, it.Requested}
+			it.Status, ts(it.StatusAt), it.StatusBy, ts(it.WaitingAt), ts(it.ReadAt), it.MorePRs, it.Requested, it.CreatedBy}
 	},
 	scan: func(scan func(...any) error) (it board.Item, err error) {
 		err = scan(&it.ID, &it.Project, &it.Title, &it.Text, &it.State, &it.Rank, &it.Assignee, &it.AssigneeID,
 			&it.Note, &it.Waiting, &it.Due, textTime{&it.CreatedAt}, textTime{&it.StateAt}, textTime{&it.UpdatedAt},
-			&it.Status, textTime{&it.StatusAt}, &it.StatusBy, textTime{&it.WaitingAt}, textTime{&it.ReadAt}, &it.MorePRs, &it.Requested)
+			&it.Status, textTime{&it.StatusAt}, &it.StatusBy, textTime{&it.WaitingAt}, textTime{&it.ReadAt}, &it.MorePRs, &it.Requested, &it.CreatedBy)
 		return it, err
 	},
 }

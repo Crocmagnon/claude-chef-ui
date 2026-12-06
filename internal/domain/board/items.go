@@ -259,9 +259,12 @@ func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
 	}
 	now := s.nowUTC()
 	it = Item{ID: it.ID, Project: it.Project, Title: it.Title, Text: it.Text, State: born, Requested: it.Requested,
-		Waiting: it.Waiting, Due: it.Due, CreatedAt: now, StateAt: now, UpdatedAt: now}
+		Waiting: it.Waiting, Due: it.Due, CreatedAt: now, StateAt: now, UpdatedAt: now, CreatedBy: as}
 	if it.Waiting != "" {
 		it.WaitingAt = now.Truncate(time.Second)
+	}
+	if as == Gabriel {
+		it.ReadAt = it.NewAt() // ce qu'il vient d'écrire n'est pas du nouveau pour lui
 	}
 	return s.store.Update(ctx, func(tx Tx) error {
 		if _, err := mustGet(tx.Project, "projet", it.Project); err != nil {
@@ -497,6 +500,9 @@ func (s *Service) MoveItem(ctx context.Context, id ID, to ItemState, as string, 
 		it.Rank, it.State, it.StateAt, it.UpdatedAt = nextRank(siblings, to), to, now, now
 		if to == ItemTrial || to == ItemDone || to == ItemDropped {
 			it.MorePRs = false // une carte finie n'attend plus de PR
+		}
+		if as == Gabriel && it.NewAt().After(it.ReadAt) {
+			it.ReadAt = it.NewAt() // agir sur la carte vaut lecture
 		}
 		if err := tx.PutItem(it); err != nil {
 			return err
