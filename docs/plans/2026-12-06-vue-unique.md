@@ -275,8 +275,8 @@ faux DOM, et le JS pose lui-même tout état qui change.
   `ResizeObserver` dans le contexte (la page s'en passe).
 - [ ] **Tests (rouges)** :
   - `bandeau : mot du chef à gauche, coupé, entier au survol` : `chef.word` long ; `#strip` a un
-    bouton `strip-word` dont le `title` est le mot entier et le texte se termine par « le chef,
-    <heure> » (`wordWhen`) ; la règle CSS `.strip-word` a `text-overflow:\s*ellipsis` et
+    bouton `strip-word` dont le `title` est le mot entier et le texte se termine par « le chef, »
+    suivi de l'heure (`wordWhen`) ; la règle CSS `.strip-word` a `text-overflow:\s*ellipsis` et
     `white-space:\s*nowrap`.
   - `bandeau : une ressource prise donne son nom et son détenteur ; deux se résument` :
     `heldLabel` sur 0, 1 et 3 ressources (« », « Stack reader-hub locale · xteink-build »,
