@@ -121,9 +121,10 @@ func backupBeforeMigration(ctx context.Context, db *sql.DB, path string) error {
 	if v == 0 || v >= schemaVersion {
 		return nil
 	}
-	// Une migration refusée ou en échec laisse la base en l'état : une copie de cette migration
-	// suffit, les appels suivants n'en refont pas.
-	if m, err := filepath.Glob(fmt.Sprintf("%s.avant-mig%d-*", path, v+1)); err == nil && len(m) > 0 {
+	// Une migration refusée ou en échec laisse la base en l'état : la copie qui la suit suffit, les
+	// appels suivants n'en refont pas. Une copie plus ancienne que la base (restaurée, puis
+	// réécrite par un ancien binaire) ne la couvre plus.
+	if backupCoversBase(fmt.Sprintf("%s.avant-mig%d-*", path, v+1), path) {
 		return nil
 	}
 	dst := fmt.Sprintf("%s.avant-mig%d-%s", path, v+1, time.Now().Format("20060102-150405"))
@@ -627,4 +628,25 @@ func text(src any) (string, error) {
 		return string(v), nil
 	}
 	return "", fmt.Errorf("texte attendu, lu %T", src)
+}
+
+// backupCoversBase dit si une copie de pattern est plus récente que la dernière écriture de la
+// base, fichier principal ou -wal.
+func backupCoversBase(pattern, path string) bool {
+	copies, err := filepath.Glob(pattern)
+	if err != nil {
+		return false
+	}
+	var newestCopy, lastWrite time.Time
+	for _, c := range copies {
+		if fi, err := os.Stat(c); err == nil && fi.ModTime().After(newestCopy) {
+			newestCopy = fi.ModTime()
+		}
+	}
+	for _, f := range []string{path, path + "-wal"} {
+		if fi, err := os.Stat(f); err == nil && fi.ModTime().After(lastWrite) {
+			lastWrite = fi.ModTime()
+		}
+	}
+	return newestCopy.After(lastWrite)
 }

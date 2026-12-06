@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
@@ -74,11 +75,36 @@ func TestOpenBacksUpOncePerMigration(t *testing.T) {
 	if err := os.WriteFile(prev, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	future := time.Now().Add(time.Hour)
+	if err := os.Chtimes(prev, future, future); err != nil {
+		t.Fatal(err)
+	}
 	if err := open(t, path).Close(); err != nil {
 		t.Fatal(err)
 	}
 	if got := backups(t, path); len(got) != 1 {
 		t.Fatalf("copies %v, want la seule existante", got)
+	}
+}
+
+// Après une restauration, la base a été réécrite : l'ancienne copie ne couvre plus ce qui s'y
+// trouve, la migration en veut une nouvelle.
+func TestOpenBacksUpAgainWhenCopyIsStale(t *testing.T) {
+	path := tempPath(t)
+	writeOldBase(t, path, schemaVersion-1, func(board.Tx) error { return nil })
+	prev := path + ".avant-mig" + strconv.Itoa(schemaVersion) + "-20000101-000000"
+	if err := os.WriteFile(prev, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(prev, past, past); err != nil {
+		t.Fatal(err)
+	}
+	if err := open(t, path).Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := backups(t, path); len(got) != 2 {
+		t.Fatalf("copies %v, want une nouvelle en plus de la périmée", got)
 	}
 }
 
