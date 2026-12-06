@@ -3744,6 +3744,34 @@ test("réponse : non transmise depuis plus de 5 minutes, elle passe en alerte au
   assert.deepEqual(late(), [true, true]);
 });
 
+const deafNote = (p) => [inBoard(p, "rp-deaf")[0], descendants(cardOf(p, "a"), "rp-deaf")[0]];
+const withChef = (listeningAt) => ({ points: [ask("q1", { item: "a" })], chef: listeningAt ? { listeningAt } : {} });
+
+test("écoute : sans battement du chef, la zone de réponse dit qu'il n'écoute pas et renvoie au chat", () => {
+  const p = frozenAt(NOON, () => backlogPage([item("a", "build")], withChef("")));
+  const [inList, onCard] = deafNote(p);
+  for (const n of [inList, onCard]) {
+    assert.ok(n, "note absente");
+    assert.match(n.textContent, /n'écoute pas les réponses/);
+    assert.match(n.textContent, /dis-le-lui dans le chat/);
+  }
+});
+
+test("écoute : un battement de moins de 90 secondes, aucune alerte", () => {
+  const p = frozenAt(NOON, () => backlogPage([item("a", "build")], withChef("2026-12-05T13:01:31Z")));
+  assert.deepEqual(deafNote(p), [undefined, undefined]);
+});
+
+test("écoute : un battement de plus de 90 secondes déclenche l'alerte au seuil franchi, sans nouveau tableau, et un nouveau battement la retire", () => {
+  const p = frozenAt(NOON, () => backlogPage([item("a", "build")], withChef("2026-12-05T13:01:31Z")));
+  assert.deepEqual(deafNote(p), [undefined, undefined]);
+  p.setClock("2026-12-05T13:03:30Z");
+  p.get("updateAges")();
+  assert.ok(deafNote(p)[0] && deafNote(p)[1]);
+  boardOf(p, { items: [item("a", "build")], ...withChef("2026-12-05T13:03:20Z") });
+  assert.deepEqual(deafNote(p), [undefined, undefined]);
+});
+
 test("réponse : un refus du serveur garde le texte dans la zone et montre l'erreur", async () => {
   const p = backlogPage([item("a", "build")], { points: [ask("q1", { item: "a" })] });
   p.replies.push({ status: 409, body: '{"error":"point fermé"}' });

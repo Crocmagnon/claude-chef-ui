@@ -169,6 +169,20 @@ func TestBoardJSONPause(t *testing.T) {
 	}
 }
 
+func TestBoardJSONListeningAt(t *testing.T) {
+	at := time.Date(2026, 12, 6, 10, 30, 0, 0, time.FixedZone("Paris", 3600))
+	snap := board.Snapshot{Chef: board.ChefMeta{ListeningAt: at}}
+	rec := get(t, boardHandler(t, &fakeBoard{snap: snap}), "/api/board", nil)
+	var got struct{ Chef map[string]any }
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"listeningAt": "2026-12-06T09:30:00Z"}
+	if !reflect.DeepEqual(got.Chef, want) {
+		t.Errorf("chef = %#v, want %#v", got.Chef, want)
+	}
+}
+
 func TestBoardError(t *testing.T) {
 	rec := get(t, boardHandler(t, &fakeBoard{err: errors.New("base absente : lance chef-board")}), "/api/board", nil)
 	if rec.Code != http.StatusBadGateway {

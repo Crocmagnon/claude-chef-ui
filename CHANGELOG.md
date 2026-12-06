@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Réponses aux points : la page dit quand le chef n'écoute pas. `chef-board wait replies` écrit un
+  battement en base au départ puis toutes les 30 s (migration 15, colonne `listening_at` de la
+  table `chef`) et l'efface quand on l'arrête (Ctrl-C, SIGTERM) ; sans battement depuis 90 s, ou
+  jamais, chaque zone de réponse affiche « Le chef n'écoute pas les réponses : … dis-le-lui dans le
+  chat » (en rouge, au-dessus du champ), et l'alerte apparaît ou disparaît d'elle-même. Un
+  `wait replies` d'avant cette version ne bat pas : il faut relancer le nouveau binaire.
+
 - Cartes : `chef-board item add … --requested "<date et circonstance>" --as chef` crée directement
   « prête » la carte d'une tâche que Gabriel a demandée explicitement dans le chat (migration 14,
   colonne `requested`). Réservé au chef, mention obligatoire (une ligne), refusé à toute autre

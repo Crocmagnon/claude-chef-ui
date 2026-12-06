@@ -364,9 +364,12 @@ type ChefMeta struct {
 	ChefSessionID     sessions.ShortID
 	Reminders         string
 	// PauseAt est posée quand le niveau change, vide à PauseNone.
-	Pause     PauseLevel
-	PauseAt   time.Time
-	UpdatedAt time.Time
+	Pause   PauseLevel
+	PauseAt time.Time
+	// ListeningAt : le dernier battement de `wait replies`, qui dit que le chef écoute les réponses
+	// de Gabriel ; nul : aucune attente en cours. Le poser ne touche pas UpdatedAt.
+	ListeningAt time.Time
+	UpdatedAt   time.Time
 }
 
 // Snapshot est le tableau entier.

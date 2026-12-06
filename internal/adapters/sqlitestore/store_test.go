@@ -295,6 +295,37 @@ func TestMigrationAddsPauseKeepsChef(t *testing.T) {
 	}
 }
 
+// Une base v14 migre en 15 : le battement de wait replies est vide, puis se relit à la nanoseconde.
+func TestMigrationAddsListeningAt(t *testing.T) {
+	path := tempPath(t)
+	chef := v1Snapshot(t).Chef
+	writeOldBase(t, path, 14, func(tx board.Tx) error { return putV1Chef(tx, chef) })
+	s := open(t, path)
+	ctx := context.Background()
+	got, err := s.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Chef.ListeningAt.IsZero() {
+		t.Fatalf("ListeningAt = %v, want zero", got.Chef.ListeningAt)
+	}
+	at := time.Date(2026, 12, 6, 9, 30, 0, 7, time.UTC)
+	err = s.Update(ctx, func(tx board.Tx) error {
+		c, err := tx.Chef()
+		if err != nil {
+			return err
+		}
+		c.ListeningAt = at
+		return tx.PutChef(c)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err = s.Read(ctx); err != nil || !got.Chef.ListeningAt.Equal(at) {
+		t.Fatalf("ListeningAt = %v (err %v), want %v", got.Chef.ListeningAt, err, at)
+	}
+}
+
 func TestRoundTripAllCollections(t *testing.T) {
 	want := v1Snapshot(t)
 	want.Projects = []board.Project{
