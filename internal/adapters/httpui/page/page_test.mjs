@@ -123,8 +123,8 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     clearTimeout() {},
   };
   // Horloge de la page : la réelle, sauf si le test en fige une (frozen).
+  let at = frozen;
   if (frozen !== null) {
-    const at = frozen;
     ctx.Date = class extends Date {
       constructor(...a) { super(...(a.length ? a : [at])); }
       static now() { return at; }
@@ -134,6 +134,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   vm.runInContext(script, ctx);
   const tick = () => new Promise((r) => setImmediate(r));
   return {
+    setClock: (t) => { at = Date.parse(t); },
     byId, sources, tick, copied, doc, delayed, fetched, assigned, storage, session, posts, replies,
     // Le flux du transcript ouvert en dernier ; celui du tableau s'ouvre aussi au chargement.
     get tx() { return sources.filter((x) => x.url.includes("/transcript")).at(-1); },
@@ -3604,4 +3605,231 @@ test("pause : le refus affiché s'efface quand le flux apporte un autre niveau",
 test("pause : « en pause » de « Prêt » suit le niveau", async () => {
   const p = await pausedBoard({ pause: "full", pauseAt: PAUSE_AT });
   assert.match(descendants(columns(p)[1], "kcol-pause")[0].className, /pause-full/);
+});
+
+// Flux cartes : dernier état, « Lu », points sur la carte, réponses
+const T = "2026-12-05T10:00:00Z";
+const statusItem = (id, state, extra = {}) => item(id, state, { status: "Ligne 1\nLigne 2 https://exemple.org/x", statusAt: T, statusBy: "sess", newAt: T, ...extra });
+const ask = (id, extra = {}) => ({ id, session: "sess", kind: "question", title: "Quelle couleur ?", open: true, priority: 2, createdAt: T, ...extra });
+const NOON = "2026-12-05T13:02:00Z";
+const boardOf = (p, extra) => {
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], ...extra }) });
+  p.get("renderBoard")(NOW5);
+};
+const inBoard = (p, cls) => descendants(p.byId["board-body"], cls);
+const sendReply = async (p, area, text) => {
+  area.value = text;
+  area.listeners.input();
+  await click(p, button(area.parentNode, "Envoyer"));
+};
+
+test("carte : le dernier état remplace la phrase de la session ; sans état, la phrase reste", () => {
+  const lines = [{ name: "w", sessionId: "aaaaaaaa", state: "run", role: "worker", now: "écrit les tests", updatedAt: "2026-12-05T13:00:00Z" }];
+  const p = backlogPage([
+    statusItem("a", "build", { assignee: "w", assigneeId: "aaaaaaaa" }),
+    item("b", "build", { rank: 2, assignee: "w", assigneeId: "aaaaaaaa" }),
+  ], { sessions: lines });
+  const a = cardOf(p, "a"), b = cardOf(p, "b");
+  assert.deepEqual(texts(descendants(a, "k-status-line")), ["Ligne 1"]);
+  assert.equal(descendants(a, "k-status")[0].children.some((c) => c.dataset?.at === T), true);
+  assert.equal(descendants(a, "k-now").length, 0);
+  assert.equal(descendants(b, "k-status").length, 0);
+  assert.match(texts(descendants(b, "k-now"))[0], /^écrit les tests/);
+});
+
+test("carte : nouveau tant que non lue", () => {
+  const p = backlogPage([
+    statusItem("n", "build"),
+    statusItem("r", "build", { rank: 2, readAt: T }),
+    statusItem("o", "build", { rank: 3, readAt: "2026-12-05T11:00:00Z" }),
+    item("v", "build", { rank: 4 }),
+    item("w", "build", { rank: 5, waiting: "la CI", waitingAt: T, newAt: T }),
+    item("g", "build", { rank: 6, waitingAt: T, newAt: T }),
+  ], {}, "#backlog", false, { storage: { kanban_waiting_open: '{"doing":true}' } });
+  const flags = (id) => [descendants(cardOf(p, id), "k-new").length, !!button(cardOf(p, id), "Lu")];
+  assert.deepEqual(flags("n"), [1, true]);
+  assert.deepEqual(flags("r"), [0, false]);
+  assert.deepEqual(flags("o"), [0, false]);
+  assert.deepEqual(flags("v"), [0, false]);
+  assert.deepEqual(texts(descendants(cardOf(p, "n"), "k-new")), ["nouveau"]);
+  // Mise en attente ou sortie d'attente sans nouvel état : nouvelle, « Lu », la raison dite.
+  assert.deepEqual(flags("w"), [1, true]);
+  assert.match(texts(descendants(cardOf(p, "w"), "k-status-line"))[0], /en attente de la CI/);
+  assert.deepEqual(flags("g"), [1, true]);
+  assert.match(texts(descendants(cardOf(p, "g"), "k-status-line"))[0], /plus en attente/);
+});
+
+test("carte : « Lu » envoie l'heure de l'état affiché, pas l'heure courante", async () => {
+  const p = backlogPage([statusItem("a", "build")]);
+  await click(p, button(cardOf(p, "a"), "Lu"));
+  assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [["/api/board/items/a/read", { newAt: T }]]);
+});
+
+test("carte : « Lu » refusé affiche l'erreur et la carte reste nouvelle", async () => {
+  const p = backlogPage([statusItem("a", "build")]);
+  p.replies.push({ status: 500, body: '{"error":"base indisponible"}' });
+  await click(p, button(cardOf(p, "a"), "Lu"));
+  assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-error")), ["base indisponible"]);
+  assert.equal(descendants(cardOf(p, "a"), "k-new").length, 1);
+});
+
+test("carte : le Détail montre l'état entier, ses liens et son auteur", () => {
+  const p = backlogPage([statusItem("a", "build")]);
+  const detail = descendants(cardOf(p, "a"), "k-detail")[0];
+  const full = descendants(detail, "k-fullstatus")[0];
+  assert.match(full.textContent, /Ligne 1[\s\S]*Ligne 2/);
+  assert.equal(full.children.some((c) => c.tagName === "a" && c.attrs.href === "https://exemple.org/x"), true);
+  assert.match(detail.textContent, /par sess/);
+});
+
+test("point sur sa carte : dans la carte, la carte repliée le dit ; dans « T'attend », avec le titre de la carte", () => {
+  const p = backlogPage([item("a", "build"), item("b", "build", { rank: 2 })], {
+    points: [ask("q1", { item: "a" }), ask("q2", { item: "ghost", title: "Orpheline" }), ask("q3", { item: "a", title: "Autre ?" })],
+  });
+  const a = cardOf(p, "a");
+  const summary = descendants(a, "k-detail")[0].children.find((c) => c.tagName === "summary");
+  assert.match(summary.textContent, /2 points t'attendent/);
+  assert.equal(descendants(a, "pt").length, 2);
+  assert.equal(descendants(cardOf(p, "b"), "pt").length, 0);
+  assert.equal(descendants(cardOf(p, "b"), "k-pts").length, 0);
+  const waiting = inBoard(p, "pt");
+  assert.equal(waiting.length, 3);
+  const by = (title) => waiting.find((pt) => descendants(pt, "t")[0].textContent === title);
+  assert.deepEqual(texts(descendants(by("Quelle couleur ?"), "pt-card")), ["Carte a"]);
+  assert.deepEqual(texts(descendants(by("Orpheline"), "pt-card")), []);
+  const one = backlogPage([item("a", "build")], { points: [ask("q1", { item: "a" })] });
+  assert.equal(texts(descendants(cardOf(one, "a"), "k-pts"))[0], "1 point t'attend");
+});
+
+test("réponse : une zone et « Envoyer » sous une question, rien sous un accord (son où-répondre reste)", () => {
+  const p = backlogPage([item("a", "build")], {
+    points: [ask("q1", { item: "a" }), ask("ap", { kind: "approval", title: "Redéployer", where: "claude attach abcd1234", sessionId: "abcd1234" })],
+  });
+  const by = (title) => inBoard(p, "pt").find((pt) => descendants(pt, "t")[0].textContent === title);
+  assert.equal(descendants(by("Quelle couleur ?"), "rp-text").length, 1);
+  assert.deepEqual(texts(descendants(by("Quelle couleur ?"), "k-act")), ["Envoyer"]);
+  assert.equal(descendants(by("Redéployer"), "rp-text").length, 0);
+  assert.equal(descendants(by("Redéployer"), "k-act").length, 0);
+  assert.match(by("Redéployer").textContent, /Où répondre/);
+});
+
+test("réponse : envoyée, elle part vers la route du point, puis s'affiche en attente de transmission, puis transmise", async () => {
+  const p = frozenAt(NOON, () => backlogPage([item("a", "build")], { points: [ask("q1", { item: "a" })] }));
+  const area = inBoard(p, "rp-text")[0];
+  await sendReply(p, area, "  bleu  ");
+  assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [["/api/board/points/q1/reply", { text: "bleu" }]]);
+  assert.equal(inBoard(p, "rp-text")[0].value, "");
+  boardOf(p, { items: [item("a", "build")], points: [ask("q1", { item: "a", replies: [{ pos: 1, at: "2026-12-05T13:00:00Z", text: "bleu" }] })] });
+  assert.deepEqual(texts(inBoard(p, "rp-status")), ["en attente de transmission"]);
+  assert.equal(inBoard(p, "rp-status")[0].className.includes("rp-late"), false);
+  boardOf(p, { items: [item("a", "build")], points: [ask("q1", { item: "a", replies: [{ pos: 1, at: "2026-12-05T13:00:00Z", text: "bleu", forwardedAt: "2026-12-05T13:01:00Z" }] })] });
+  assert.deepEqual(texts(inBoard(p, "rp-status")), ["transmise à sess, 14 h 01"]);
+  assert.equal(texts(descendants(cardOf(p, "a"), "rp-status")).length, 1);
+});
+
+test("réponse : non transmise depuis plus de 5 minutes, elle passe en alerte au seuil franchi, sans nouveau tableau", () => {
+  const p = frozenAt("2026-12-05T14:00:00Z", () => backlogPage([item("a", "build")], {
+    points: [ask("q1", { item: "a", replies: [{ pos: 1, at: "2026-12-05T13:56:00Z", text: "bleu" }] })],
+  }));
+  const late = () => [inBoard(p, "rp-status")[0], descendants(cardOf(p, "a"), "rp-status")[0]].map((n) => n.className.includes("rp-late"));
+  assert.deepEqual(late(), [false, false]);
+  p.setClock("2026-12-05T14:02:00Z");
+  p.get("updateAges")();
+  assert.deepEqual(late(), [true, true]);
+});
+
+test("réponse : un refus du serveur garde le texte dans la zone et montre l'erreur", async () => {
+  const p = backlogPage([item("a", "build")], { points: [ask("q1", { item: "a" })] });
+  p.replies.push({ status: 409, body: '{"error":"point fermé"}' });
+  await sendReply(p, inBoard(p, "rp-text")[0], "bleu");
+  assert.equal(inBoard(p, "rp-text")[0].value, "bleu");
+  assert.deepEqual(texts(inBoard(p, "k-error")), ["point fermé"]);
+  assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-error")), ["point fermé"]);
+});
+
+test("réponse : une réponse vide n'est pas envoyée", async () => {
+  const p = backlogPage([item("a", "build")], { points: [ask("q1", { item: "a" })] });
+  await sendReply(p, inBoard(p, "rp-text")[0], "   ");
+  assert.equal(p.posts.length, 0);
+  assert.equal(texts(inBoard(p, "k-error")).length, 1);
+});
+
+test("T'attend : la réponse en cours survit au flux, avec le focus et le curseur", () => {
+  const p = backlogPage([item("a", "build")], { points: [ask("q1", { item: "a" })] });
+  const area = inBoard(p, "rp-text")[0];
+  area.value = "bleu ciel";
+  area.listeners.input();
+  area.focus();
+  area.setSelectionRange(2, 4);
+  boardOf(p, { items: [item("a", "build")], points: [ask("q1", { item: "a" })], chef: { word: "Autre mot.", checkedAt: CHECKED } });
+  const again = inBoard(p, "rp-text")[0];
+  assert.notEqual(again, area);
+  assert.equal(again.value, "bleu ciel");
+  assert.equal(p.doc.activeElement, again);
+  assert.deepEqual([again.selectionStart, again.selectionEnd], [2, 4]);
+});
+
+test("T'attend : un point sans carte se répond aussi, et son refus s'y affiche", async () => {
+  const p = backlogPage([], { points: [ask("q1")] });
+  p.replies.push({ status: 409, body: '{"error":"point fermé"}' });
+  await sendReply(p, inBoard(p, "rp-text")[0], "oui");
+  assert.deepEqual(texts(inBoard(p, "k-error")), ["point fermé"]);
+});
+
+test("Projets : un projet dit ses cartes nouvelles", () => {
+  const p = backlogPage([statusItem("a", "build"), statusItem("b", "build", { rank: 2 }), statusItem("c", "build", { rank: 3, readAt: T })]);
+  assert.deepEqual(texts(descendants(inBoard(p, "proj")[0], "k-new")), ["2 nouvelles"]);
+  const one = backlogPage([statusItem("a", "build")]);
+  assert.deepEqual(texts(descendants(inBoard(one, "proj")[0], "k-new")), ["1 nouvelle"]);
+  const none = backlogPage([statusItem("a", "build", { readAt: T })]);
+  assert.equal(descendants(inBoard(none, "proj")[0], "k-new").length, 0);
+});
+
+const waitingNew = (id, extra = {}) => item(id, "ready", { waiting: "x", waitingAt: T, newAt: T, ...extra });
+test("En attente : la nouveauté ne se cache pas sous le groupe replié", () => {
+  const items = [item("r1", "ready", { rank: 1 }), waitingNew("w1", { rank: 2 }), waitingNew("w2", { rank: 3 }), waitingNew("w3", { rank: 4, readAt: T })];
+  const p = backlogPage(items);
+  const badge = (pg) => texts(descendants(fold(columns(pg)[1]), "k-new"));
+  assert.equal(fold(columns(p)[1]).children[0].textContent, "En attente (3) ▸");
+  assert.deepEqual(badge(p), ["2 nouvelles"]);
+  // Une seule : le singulier ; lue : elle ne compte plus.
+  boardOf(p, { items: [items[0], items[1], { ...items[2], readAt: T }, items[3]] });
+  assert.deepEqual(badge(p), ["1 nouvelle"]);
+  boardOf(p, { items: [items[0], { ...items[1], readAt: T }, { ...items[2], readAt: T }, items[3]] });
+  assert.deepEqual(badge(p), []);
+  // Le groupe ouvert montre les cartes avec leur pastille, sans pastille de groupe.
+  const open = backlogPage(items, {}, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}' } });
+  assert.deepEqual(badge(open), []);
+  assert.equal(descendants(columns(open)[1], "k-new").length, 2);
+});
+
+test("En attente : un projet replié dit les cartes nouvelles qu'il cache, toutes colonnes confondues", () => {
+  const p = backlogPage([waitingNew("w1"), statusItem("t", "trial", { rank: 2 }), waitingNew("w2", { rank: 3, readAt: T })], {}, "#backlog", false, { storage: { kanban_projects_closed: '{"web":true}' } });
+  const heads = descendants(p.byId["backlog-body"], "k-pfold");
+  assert.ok(heads.length > 0);
+  for (const h of heads) assert.deepEqual(texts(descendants(h, "k-new")), ["2 nouvelles"]);
+  const open = backlogPage([waitingNew("w1")]);
+  for (const h of descendants(open.byId["backlog-body"], "k-pfold")) assert.equal(descendants(h, "k-new").length, 0);
+});
+
+test("kanban : redessiné quand un point change, une réponse arrive ou est transmise", () => {
+  const p = backlogPage([item("a", "build")], { points: [ask("q1", { item: "a" })] });
+  assert.equal(descendants(cardOf(p, "a"), "rp-status").length, 0);
+  boardOf(p, { items: [item("a", "build")], points: [ask("q1", { item: "a", replies: [{ pos: 1, at: T, text: "bleu" }] })] });
+  assert.equal(descendants(cardOf(p, "a"), "rp-status").length, 1);
+  boardOf(p, { items: [item("a", "build")], points: [ask("q1", { item: "a", replies: [{ pos: 1, at: T, text: "bleu", forwardedAt: T }] })] });
+  assert.match(texts(descendants(cardOf(p, "a"), "rp-status"))[0], /^transmise/);
+});
+
+test("T'attend : chaque point garde le titre de sa carte et sa propre clé d'ouverture, distincte de celle de la carte", () => {
+  const p = backlogPage([item("a", "build"), item("b", "build", { rank: 2 })], {
+    points: [ask("q1", { item: "a" }), ask("q2", { item: "b", title: "Autre ?" }), ask("q3", { item: "a", title: "Encore ?" })],
+  });
+  const cards = inBoard(p, "pt").map((pt) => texts(descendants(pt, "pt-card"))[0]);
+  assert.deepEqual(cards.sort(), ["Carte a", "Carte a", "Carte b"]);
+  // Ouvrir le point de « T'attend » n'ouvre pas sa copie dans la carte.
+  const first = inBoard(p, "pt")[0];
+  first.open = true;
+  first.listeners.toggle();
+  assert.equal(descendants(cardOf(p, "a"), "pt").some((d) => d.open), false);
 });
