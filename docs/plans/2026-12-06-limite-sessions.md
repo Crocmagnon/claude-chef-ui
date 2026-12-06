@@ -11,7 +11,7 @@ réglable (3 par défaut), et la page montre « n/limite sessions » avec − et
 ## Contraintes
 
 - Défaut 3, bornes 1 à 20 ; 0 en base veut dire « défaut ».
-- Ne compte que les lignes `run|you|hold` ; jamais la ligne `chef` ; un `reviewer` se rattache à
+- Ne compte que les lignes non `done` (une ligne sans état compte) ; jamais la ligne `chef` ; un `reviewer` se rattache à
   l'assignée de sa carte.
 - Le refus ne vise que `ready → design|build` vers une session qui ne porte aucune autre carte en
   `design|build|review`.

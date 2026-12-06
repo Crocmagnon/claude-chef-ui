@@ -201,14 +201,9 @@ func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
 		if snap.Frictions, err = all(ctx, tx, frictionsT); err != nil {
 			return err
 		}
-		if snap.Items, err = all(ctx, tx, itemsT); err != nil {
+		if snap.Items, err = (txn{ctx, tx}).Items(); err != nil {
 			return err
 		}
-		prs, err := all(ctx, tx, prsT)
-		if err != nil {
-			return err
-		}
-		attachPRs(snap.Items, prs)
 		if snap.Gestures, err = all(ctx, tx, gesturesT); err != nil {
 			return err
 		}
@@ -350,6 +345,7 @@ func (x txn) Session(id board.ID) (board.SessionLine, bool, error) {
 	return get(x.ctx, x.tx, sessionsT, id)
 }
 func (x txn) PutSession(v board.SessionLine) error    { return put(x.ctx, x.tx, sessionsT, v) }
+func (x txn) Sessions() ([]board.SessionLine, error)  { return all(x.ctx, x.tx, sessionsT) }
 func (x txn) DeleteSession(id board.ID) (bool, error) { return del(x.ctx, x.tx, sessionsT, id) }
 func (x txn) Resource(id board.ID) (board.Resource, bool, error) {
 	return get(x.ctx, x.tx, resourcesT, id)
@@ -396,6 +392,19 @@ func (x txn) ItemsOf(project board.ID) ([]board.Item, error) {
 		return nil, err
 	}
 	prs, err := where(x.ctx, x.tx, prsT, "item_id IN (SELECT id FROM items WHERE project = ?)", project)
+	if err != nil {
+		return nil, err
+	}
+	attachPRs(items, prs)
+	return items, nil
+}
+
+func (x txn) Items() ([]board.Item, error) {
+	items, err := all(x.ctx, x.tx, itemsT)
+	if err != nil {
+		return nil, err
+	}
+	prs, err := all(x.ctx, x.tx, prsT)
 	if err != nil {
 		return nil, err
 	}

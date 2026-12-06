@@ -60,6 +60,9 @@ type Tx interface {
 	PutItem(Item) error
 	DeleteItem(ID) (bool, error)
 	ItemsOf(project ID) ([]Item, error)
+	// Items rend toutes les cartes, avec leurs PR ; Sessions, toutes les lignes de session.
+	Items() ([]Item, error)
+	Sessions() ([]SessionLine, error)
 
 	// Le journal des gestes de la page. AddGesture laisse la base poser l'ID (g.ID est ignoré) ; un
 	// ID purgé ne revient jamais. PutGesture remplace par ID. PendingGestures rend les gestes non

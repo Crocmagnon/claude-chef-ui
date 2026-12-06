@@ -22,7 +22,8 @@ base et se règle depuis la page.
 
 ## Règles (validées)
 
-1. **Ce qui compte** : chaque ligne de session non terminée (`run`, `you`, `hold`) compte pour une,
+1. **Ce qui compte** : chaque ligne de session non terminée (tout état sauf `done`, une ligne
+   sans état comprise) compte pour une,
    quel que soit son nombre de cartes ; la ligne du chef n'en est pas. Une ligne de rôle `reviewer`
    se rattache à la session assignée de la carte qu'elle relit (`--item`) : elle ne compte pas en
    plus ; si cette session est déjà terminée, la relecture prend sa place, une seule fois (deux

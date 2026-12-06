@@ -17,6 +17,8 @@ const (
 	GestureSendback GestureKind = "sendback"
 	// GesturePause : le niveau de pause a changé.
 	GesturePause GestureKind = "pause"
+	// GestureLimit : la limite de sessions en cours a monté ; le chef peut démarrer une carte.
+	GestureLimit GestureKind = "limit"
 )
 
 // GestureID est posé par la base, croissant, jamais réutilisé.
@@ -29,7 +31,7 @@ type Gesture struct {
 	ID   GestureID
 	At   time.Time
 	Kind GestureKind
-	// Item : la carte concernée, vide pour une pause.
+	// Item : la carte concernée, vide pour une pause ou une limite.
 	Item ID
 	// Note : la note du renvoi, vide sinon.
 	Note Line

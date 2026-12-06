@@ -159,7 +159,9 @@ func (x *memTx) DeleteItem(id board.ID) (bool, error)       { return del(x.d.ite
 func (x *memTx) ItemsOf(project board.ID) ([]board.Item, error) {
 	return sortedItems(x.d.items, project), nil
 }
-func (x *memTx) PutChef(v board.ChefMeta) error { x.d.chef = &v; return nil }
+func (x *memTx) Items() ([]board.Item, error)           { return sortedItems(x.d.items, ""), nil }
+func (x *memTx) Sessions() ([]board.SessionLine, error) { return values(x.d.sessions), nil }
+func (x *memTx) PutChef(v board.ChefMeta) error         { x.d.chef = &v; return nil }
 func (x *memTx) Chef() (board.ChefMeta, error) {
 	if x.d.chef == nil {
 		return board.ChefMeta{}, nil
