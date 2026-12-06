@@ -108,8 +108,10 @@ func prContradictions(it Item, prs map[string]PRState) []Contradiction {
 			live++
 		}
 	}
+	// Une PR d'état inconnu ou ouverte (brouillon compris) est vivante : la carte n'est signalée que
+	// quand toutes ses PR non abandonnées sont fusionnées.
 	switch {
-	case (it.State == ItemDesign || it.State == ItemBuild) && merged > 0:
+	case (it.State == ItemDesign || it.State == ItemBuild) && merged > 0 && merged == live:
 		return []Contradiction{{PRMergedEarly, "PR fusionnée"}}
 	case it.State == ItemReview && merged > 0 && merged == live:
 		return []Contradiction{{AllMerged, "fusionnée, à passer À tester"}}
