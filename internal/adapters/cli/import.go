@@ -498,7 +498,7 @@ func (e *entry) item() board.Item {
 		Waiting: board.Line(e.str("waiting")), Due: board.Due(e.str("due")),
 		CreatedAt: e.date("createdAt"), StateAt: e.date("stateAt"), UpdatedAt: e.date("updatedAt"),
 		Status: e.str("status"), StatusAt: e.date("statusAt"), StatusBy: e.str("statusBy"), WaitingAt: e.date("waitingAt"), ReadAt: e.date("readAt"),
-		MorePRs: e.boolean("morePrs", false),
+		MorePRs: e.boolean("morePrs", false), Requested: board.Line(e.str("requested")),
 	}
 	e.raw("newAt") // calculé par le serveur : relu pour ne pas être « inconnu », jamais importé
 	it.Title = e.title(it.Text)

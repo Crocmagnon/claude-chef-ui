@@ -47,7 +47,11 @@ func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader
 	if c.ID == "" {
 		what = c.Object
 	}
-	_, err := fmt.Fprintf(stdout, "%s : %s\n", what, done[c.Object+" "+c.Verb])
+	result := done[c.Object+" "+c.Verb]
+	if c.Object == "item" && c.Verb == "add" && c.Values["requested"] != "" {
+		result = "ajoutée prête"
+	}
+	_, err := fmt.Fprintf(stdout, "%s : %s\n", what, result)
 	return err
 }
 
@@ -172,7 +176,8 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 	case "item add":
 		err := svc.AddItem(ctx, c.As, board.Item{ID: id, Project: board.ID(c.Values["project"]),
 			Title: board.Title(c.Values["title"]), Text: c.Values["text"], State: board.ItemState(c.Values["state"]),
-			Waiting: board.Line(c.Values["waiting"]), Due: board.Due(c.Values["due"])})
+			Waiting: board.Line(c.Values["waiting"]), Due: board.Due(c.Values["due"]),
+			Requested: board.Line(c.Values["requested"])})
 		if errors.Is(err, board.ErrExists) {
 			return fmt.Errorf("la carte %s existe déjà : choisis un autre sujet (<projet>-<sujet>)", id)
 		}
@@ -312,7 +317,7 @@ func entries(snap board.Snapshot, coll string) []fields {
 				{"note", string(it.Note)}, {"waiting", string(it.Waiting)}, {"due", string(it.Due)},
 				{"createdAt", it.CreatedAt}, {"stateAt", it.StateAt},
 				{"updatedAt", it.UpdatedAt}, {"status", it.Status}, {"statusAt", it.StatusAt},
-				{"statusBy", it.StatusBy}, {"waitingAt", it.WaitingAt}, {"newAt", it.NewAt()}, {"readAt", it.ReadAt}, {"morePrs", it.MorePRs}})
+				{"statusBy", it.StatusBy}, {"waitingAt", it.WaitingAt}, {"newAt", it.NewAt()}, {"readAt", it.ReadAt}, {"morePrs", it.MorePRs}, {"requested", string(it.Requested)}})
 		}
 	case "chef":
 		c := snap.Chef

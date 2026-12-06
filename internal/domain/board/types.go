@@ -274,6 +274,9 @@ type Item struct {
 	// MorePRs : la carte couvre d'autres PR, pas encore ouvertes. Elle coupe l'alerte « PR fusionnée »
 	// jusqu'à la PR suivante : AddItemPR la lève.
 	MorePRs bool
+	// Requested : comment Gabriel a demandé la carte (« demandée dans le chat le … »). Seul le chef la
+	// pose, à la création, ce qui fait naître la carte « prête » ; vide, la carte est née à valider.
+	Requested Line
 	// Note est le dernier mot posé avec --note : renvoi ou rejet de Gabriel, où essayer du chef.
 	Note Line
 	// Waiting est la condition attendue, à lire après « en attente de » : tant qu'elle n'est pas

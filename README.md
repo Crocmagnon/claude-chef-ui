@@ -125,7 +125,9 @@ Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|pr
   Une autre ligne fait tout refuser, avec son numéro.
 - Le backlog (`docs/plans/2026-12-05-backlog.md`) tient une carte par fonctionnalité d'un projet.
   `item add <id> --project <projet> --title … --as <session>` la crée à valider, en haut de la
-  colonne ; `item move <id> <état> --as <session> [--assignee <session>] [--note …]` la déplace
+  colonne (`--requested "<date et circonstance>"`, réservé à `--as chef`, pour une tâche que Gabriel a
+  demandée explicitement dans le chat : la carte naît prête, la mention reste sur la carte et sur la
+  page ; « Reprendre » la renvoie à valider) ; `item move <id> <état> --as <session> [--assignee <session>] [--note …]` la déplace
   selon la table des
   transitions du plan, qui dit qui a le droit de chacune (le chef lance, la session assignée passe
   de conception à implémentation puis relecture, le chef passe à tester) ; `item set` change titre,

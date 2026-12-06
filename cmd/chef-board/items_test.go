@@ -43,6 +43,17 @@ func TestItemLifecycle(t *testing.T) {
 		t.Errorf("texte lu sur l'entrée standard : %q", got)
 	}
 
+	// Une demande de Gabriel dans le chat : le chef seul crée la carte prête, avec la mention.
+	if out := b.ok("item", "add", "p-r", "--project", "p", "--title", "Demandée", "--requested", "chat du 6/12", "--as", "chef"); out != "item p-r : ajoutée prête\n" {
+		t.Errorf("confirmation : %q", out)
+	}
+	if r := b.get("items", "p-r"); r["state"] != "ready" || r["requested"] != "chat du 6/12" {
+		t.Errorf("carte demandée : %v", r)
+	}
+	b.fails("réservé au chef", "item", "add", "p-s", "--project", "p", "--title", "T", "--requested", "chat", "--as", "worker")
+	b.fails("une seule ligne", "item", "add", "p-s", "--project", "p", "--title", "T", "--requested", "a\nb", "--as", "chef")
+	b.fails("prête seulement sur une demande", "item", "add", "p-s", "--project", "p", "--title", "T", "--state", "ready", "--as", "chef")
+
 	b.fails("existe déjà", "item", "add", "p-a", "--project", "p", "--title", "T", "--as", "chef")
 	b.fails("introuvable", "item", "add", "x", "--project", "nope", "--title", "T", "--as", "chef")
 

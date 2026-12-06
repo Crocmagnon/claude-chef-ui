@@ -160,9 +160,9 @@ var specs = map[string]spec{
 		required: []string{"as"},
 	},
 	"item add": {
-		usage:    "item add <id> --project <projet> --title … [--text …] [--waiting …] [--due AAAA-MM-JJ] [--state validate] --as <session> (naît à valider, en haut de la colonne)",
+		usage:    "item add <id> --project <projet> --title … [--text …] [--waiting …] [--due AAAA-MM-JJ] [--state validate] [--requested \"<date et circonstance>\"] --as <session> (naît à valider, en haut de la colonne ; --requested, réservé à --as chef, pour une tâche que Gabriel a demandée explicitement dans le chat : la carte naît prête, la mention reste sur la carte et sur la page ; jamais à l'initiative du chef)",
 		args:     []string{"id"},
-		values:   []string{"project", "title", "text", "waiting", "due", "state", "as"},
+		values:   []string{"project", "title", "text", "waiting", "due", "state", "requested", "as"},
 		required: []string{"project", "title", "as"},
 	},
 	"item set": {

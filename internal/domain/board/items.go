@@ -226,22 +226,39 @@ func nextRank(items []Item, state ItemState) int {
 }
 
 // AddItem crée une carte « à valider », en haut de sa colonne, au nom de as : le chef, une session
-// ou Gabriel (depuis la page) proposent. Seul l'import crée une carte dans un autre état.
+// ou Gabriel (depuis la page) proposent. Une carte que Gabriel a demandée dans le chat naît « prête »
+// quand le chef la crée avec la mention Requested ; seul l'import crée une carte dans un autre état.
 func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
 	it.Waiting = trimWaiting(it.Waiting)
-	if it.State == "" {
-		it.State = ItemValidate
+	it.Requested = Line(strings.TrimSpace(string(it.Requested)))
+	born := ItemValidate
+	if it.Requested != "" {
+		born = ItemReady
+		if as != Chef {
+			return fmt.Errorf("carte %s : --requested réservé au chef, pas à %s : %w", it.ID, as, ErrForbidden)
+		}
 	}
-	if it.State != ItemValidate {
+	if it.State == "" {
+		it.State = born
+	}
+	if it.State != born {
+		if it.State == ItemReady {
+			return fmt.Errorf("carte %s : une carte naît prête seulement sur une demande de Gabriel (--requested \"…\", chef) : %w",
+				it.ID, ErrTransition)
+		}
+		if it.Requested != "" {
+			return fmt.Errorf("carte %s : --requested fait naître la carte prête : sans --state, ou --state ready, pas %s : %w",
+				it.ID, it.State, ErrTransition)
+		}
 		return fmt.Errorf("carte %s : une carte naît à valider, pas en %s (seul l'import crée dans un autre état) : %w",
 			it.ID, it.State, ErrTransition)
 	}
 	if err := validate(checkID(as), checkItem(Item{ID: it.ID, Project: it.Project, Title: it.Title, State: it.State,
-		Waiting: it.Waiting, Due: it.Due})); err != nil {
+		Waiting: it.Waiting, Due: it.Due}), checkLine("demande", it.Requested)); err != nil {
 		return err
 	}
 	now := s.nowUTC()
-	it = Item{ID: it.ID, Project: it.Project, Title: it.Title, Text: it.Text, State: ItemValidate,
+	it = Item{ID: it.ID, Project: it.Project, Title: it.Title, Text: it.Text, State: born, Requested: it.Requested,
 		Waiting: it.Waiting, Due: it.Due, CreatedAt: now, StateAt: now, UpdatedAt: now}
 	if it.Waiting != "" {
 		it.WaitingAt = now.Truncate(time.Second)
@@ -633,7 +650,7 @@ func (s *Service) importItems(tx Tx, items []Item) error {
 func (s *Service) checkImportedItem(it Item, now time.Time) error {
 	errs := []error{checkItem(Item{ID: it.ID, Project: it.Project, Title: it.Title, State: it.State,
 		Rank: it.Rank, Assignee: it.Assignee, PRs: it.PRs, Note: it.Note, Waiting: it.Waiting, Due: it.Due}),
-		checkStatus(it.Status)}
+		checkStatus(it.Status), checkLine("demande", it.Requested)}
 	if it.Status != "" && (it.StatusAt.IsZero() || it.StatusBy == "") {
 		errs = append(errs, fmt.Errorf("carte %s : un état demande statusAt et statusBy", it.ID))
 	}

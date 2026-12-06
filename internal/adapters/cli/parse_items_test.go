@@ -42,6 +42,13 @@ func TestParseItemMorePRs(t *testing.T) {
 	}
 }
 
+func TestParseItemAddRequested(t *testing.T) {
+	c, err := cli.Parse([]string{"item", "add", "p-a", "--project", "p", "--title", "T", "--requested", "chat du 6/12", "--as", "chef"})
+	if err != nil || c.Values["requested"] != "chat du 6/12" {
+		t.Errorf("item add --requested : %+v, %v", c, err)
+	}
+}
+
 func TestParseItemStatus(t *testing.T) {
 	c, err := cli.Parse([]string{"item", "status", "p-a", "--text", "Ligne 1", "--as", "w"})
 	if err != nil || c.Object != "item" || c.Verb != "status" || c.ID != "p-a" || c.Values["text"] != "Ligne 1" || c.As != "w" {

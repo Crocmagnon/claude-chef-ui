@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Cartes : `chef-board item add … --requested "<date et circonstance>" --as chef` crée directement
+  « prête » la carte d'une tâche que Gabriel a demandée explicitement dans le chat (migration 14,
+  colonne `requested`). Réservé au chef, mention obligatoire (une ligne), refusé à toute autre
+  session et avec `--state` ; la carte affiche « Demandée par Gabriel : … » sur la page et
+  `list|get items --json` rend `requested`. Le reste est inchangé : « Reprendre » la renvoie à
+  valider, le chef la lance ensuite avec `item move … design|build`.
 - Rail des sessions (colonne réduite) : un nom de plus de 18 caractères est coupé par « … » dans le
   texte même (plus de nom tronqué sans signe), et les noms jusqu'à 18 caractères passent en entier
   (quotas-colonne, pause-domaine) ; le nom entier reste en infobulle.
