@@ -126,7 +126,7 @@ func run() error {
 			return err
 		}
 		// Sans mot de passe, la page n'écrit pas : l'acteur gabriel serait à quiconque atteint le socket.
-		deps.Items = nil
+		deps = withoutWrites(deps)
 		srv.Handler = httpui.New(boardCtx, deps)
 		slog.Warn("-socket est déprécié : ni TLS ni mot de passe, un proxy doit les porter ; passer à -listen", "socket", *socket)
 		slog.Info("démarrage", "version", version(), "socket", *socket, "claude", claude, "base", dbPath)
@@ -306,6 +306,14 @@ func stateDir(home string, getenv func(string) string) string {
 // tlsDir : le dossier du certificat auto-signé.
 func tlsDir(home string, getenv func(string) string) string {
 	return filepath.Join(stateDir(home, getenv), "tls")
+}
+
+// withoutWrites retire les écritures de la page (cartes, réponses aux points) : sans mot de passe,
+// elles seraient à quiconque atteint le socket.
+func withoutWrites(d httpui.Deps) httpui.Deps {
+	d.Items = nil
+	d.Points = nil
+	return d
 }
 
 // boardRetention : un point fermé, un fait ou une carte écartée plus anciens sortent du tableau.
