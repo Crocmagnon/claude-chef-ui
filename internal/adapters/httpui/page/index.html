@@ -1558,18 +1558,32 @@ function railName(name) {
 }
 
 // Un nom de moins de RAIL_NAME_MAX caractères peut encore dépasser la pastille (« WWWW… », emoji) et
-// Firefox le coupe alors sans « … » : une fois dans la page, on retire des caractères jusqu'à tenir.
-// Repart du nom entier (dataset.full) : on y revient quand les polices arrivent et changent les largeurs.
+// Firefox le coupe alors sans « … » : on retire des caractères jusqu'à tenir. Chaque lecture force
+// une mise en page : on part d'une estimation proportionnelle, puis on ajuste.
 function fitRailName(nm) {
   const g = Array.from(nm.dataset.full ?? "");
-  nm.textContent = railName(nm.dataset.full);
+  const over = () => nm.scrollHeight > nm.clientHeight + 1;
+  if (!over()) return;
   let n = Math.min(g.length, RAIL_NAME_MAX);
-  while (n > 1 && nm.scrollHeight > nm.clientHeight + 1) {
+  n = Math.max(1, Math.min(n - 1, Math.floor((n * (nm.clientHeight + 1)) / nm.scrollHeight)));
+  nm.textContent = g.slice(0, n).join("") + "…";
+  while (n > 1 && over()) {
     n--;
     nm.textContent = g.slice(0, n).join("") + "…";
   }
 }
-const fitRail = () => { for (const d of $("rail").children) fitRailName(d.children[1]); };
+// Hors rail (colonne dépliée, écran étroit), #rail est en display:none et toute mesure vaut 0 : on ne
+// mesure rien, et on retaille quand le rail apparaît, quand la largeur d'écran change ou que les
+// polices arrivent. Les lectures de toutes les pastilles viennent avant toute écriture.
+function fitRail() {
+  if (!railOn) return;
+  const nms = Array.from($("rail").children, (d) => d.children[1]);
+  for (const nm of nms) {
+    const t = railName(nm.dataset.full);
+    if (nm.textContent !== t) nm.textContent = t;
+  }
+  nms.filter((nm) => nm.scrollHeight > nm.clientHeight + 1).forEach(fitRailName);
+}
 
 // Tuile de la colonne réduite : point d'état et nom ; nom et état en infobulle. Comme la carte,
 // une ligne sans session n'est pas cliquable.
@@ -1616,7 +1630,6 @@ function renderList() {
   $("done-group").hidden = ended.length === 0;
   $("rail").replaceChildren(...railOrder(unfinished(joined), chef).map(railDot));
   fitRail();
-  if (document.fonts) document.fonts.ready.then(fitRail);
   $("empty").hidden = !loaded || live.length + ended.length > 0 || chef !== null;
   // Avant la première liste, un compte serait faux (lignes du tableau prises pour orphelines).
   $("side-toggle").textContent = loaded ? "Sessions (" + unfinished(joined).length + ")" : "Sessions";
@@ -3236,8 +3249,12 @@ function setRail(on) {
   const label = on ? "Déplier la colonne" : "Réduire la colonne";
   t.setAttribute("aria-label", label);
   t.setAttribute("title", label);
+  fitRail();
 }
 setRail(railFold.load().on === true);
+// Une seule fois : les largeurs changent quand les polices arrivent ou que l'écran passe en rail visible.
+if (document.fonts) document.fonts.ready.then(fitRail);
+if (window.matchMedia) window.matchMedia("(min-width: 721px)").addEventListener("change", fitRail);
 $("rail-toggle").addEventListener("click", () => {
   railFold.set("on", !railOn);
   setRail(!railOn);

@@ -88,6 +88,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
       createElement: make,
       createDocumentFragment: () => make("#fragment"),
       createTextNode: (t) => new Text(t),
+      fonts: opts.fonts,
       querySelectorAll: (sel) => all.filter((n) => sel.startsWith(".") && (n.className || "").split(" ").includes(sel.slice(1))),
   };
   const ctx = {
@@ -96,7 +97,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     localStorage: opts.refuseWrites ? { ...store(storage), setItem: () => { throw new Error("QuotaExceededError"); } } : store(storage),
     sessionStorage: store(session),
     navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
-    window: { addEventListener() {}, matchMedia: () => ({ matches: narrow }) },
+    window: { addEventListener() {}, matchMedia: () => ({ matches: narrow, addEventListener: (type, f) => opts.mediaListeners?.push([type, f]) }) },
     fetch: async (url, init) => {
       fetched.push({ url, key: init?.headers?.["X-Chef-Key"] });
       if (init?.method === "POST") {
@@ -3435,6 +3436,47 @@ test("rail : un nom plus haut que la pastille, même de moins de 18 caractères,
   const none = { textContent: "x", dataset: { full: "x" }, clientHeight: undefined, scrollHeight: undefined };
   fit(none);
   assert.equal(none.textContent, "x");
+});
+
+// Colonne dépliée, #rail est en display:none : toute mesure y vaut 0. Le rail doit donc se retailler
+// quand on le montre (chemin normal : charger déplié, puis « Réduire »), et ne rien mesurer avant.
+test("rail : les noms sont retaillés au passage en rail, et rien n'est mesuré colonne dépliée", async () => {
+  const name = "W".repeat(18);
+  const p = page([ok(JSON.stringify([agent({ sessionId: A1, name, status: "busy" })]))]);
+  await p.tick();
+  const nm = p.byId.rail.children[0].children[1];
+  let reads = 0;
+  Object.defineProperty(nm, "scrollHeight", { get() { reads++; return Array.from(nm.textContent).length * 10; } });
+  Object.defineProperty(nm, "clientHeight", { get() { return 152; } });
+  await p.refresh();
+  assert.equal(reads, 0, "mesuré colonne dépliée");
+  assert.equal(nm.textContent, name);
+  p.byId["rail-toggle"].listeners.click();
+  assert.equal(nm.textContent, "W".repeat(14) + "…");
+});
+
+test("rail : un nom qui tient ne coûte qu'une mesure, un nom trop haut en coûte peu", () => {
+  let reads = 0;
+  const nm = (text, full) => ({ textContent: text, dataset: { full }, clientHeight: 152, get scrollHeight() { reads++; return Array.from(this.textContent).length * 10; } });
+  const fit = fns().get("fitRailName");
+  fit(nm("chef", "chef"), "chef");
+  const w = nm("W".repeat(18), "W".repeat(18));
+  reads = 0;
+  fit(w);
+  assert.equal(w.textContent, "W".repeat(14) + "…");
+  assert.ok(reads <= 8, "lectures : " + reads);
+});
+
+test("rail : les polices et la largeur d'écran sont suivies une seule fois, pas à chaque rendu", async () => {
+  let ready = 0;
+  const mediaListeners = [];
+  const fonts = { ready: { then() { ready++; } } };
+  const p = page([ok(JSON.stringify([agent({ sessionId: A1, name: "a", status: "busy" })])), ok("[]"), ok("[]")], "", undefined, false, { fonts, mediaListeners });
+  await p.tick();
+  await p.refresh();
+  await p.refresh();
+  assert.equal(ready, 1);
+  assert.deepEqual(mediaListeners.map(([type]) => type), ["change"]);
 });
 
 test("rail : une ligne sans session n'est pas un bouton, un emoji dans le nom reste entier", async () => {
