@@ -33,8 +33,9 @@ le « renvoi en cours » (`build`, `noteSendback`, `noteAt === stateAt`).
 
 ## Points de vigilance
 
-1. Une carte d'avant la migration, sans les trois champs : libellés et lignes d'aujourd'hui, sans
-   erreur. Test page (tâche 4).
+1. Une carte sans les trois champs (renvoi non rattrapé, son geste purgé) : « Note du chef », pas
+   de ligne de renvoi, sans erreur, même si un geste `sendback` est encore dans le tableau. Test
+   page (tâche 4).
 2. `--note ""` hors renvoi : les trois champs effacés. Test domaine (tâche 1).
 3. Import d'un renvoi à `stateAt` légèrement futur : `noteAt` ramené au même instant. Test
    domaine (tâche 1).
@@ -54,7 +55,7 @@ le « renvoi en cours » (`build`, `noteSendback`, `noteAt === stateAt`).
 
 **Produit :** les champs `Item.NoteBy string`, `Item.NoteAt time.Time` et `Item.NoteSendback bool`.
 
-- [ ] **Étape 1 : tests qui échouent.**
+- [x] **Étape 1 : tests qui échouent.**
   - Dans `allowed`, `{trial, build}: {gabriel, chef, assignee}` : le test de la table échoue.
   - `TestMoveItemSendbackNoteFields` :
     - un renvoi par `chef`, puis par `assignee`, pose `NoteBy` à l'acteur,
@@ -76,17 +77,17 @@ le « renvoi en cours » (`build`, `noteSendback`, `noteAt === stateAt`).
     - accepte une note sans les trois champs ;
     - une carte importée avec `StateAt == NoteAt == now + 1s` (dans la tolérance) ressort avec
       `NoteAt == StateAt`.
-- [ ] **Étape 2 :** `mise run test` : ces tests échouent pour la bonne raison (transition refusée,
+- [x] **Étape 2 :** `mise run test` : ces tests échouent pour la bonne raison (transition refusée,
   champs vides).
-- [ ] **Étape 3 : implémenter.**
+- [x] **Étape 3 : implémenter.**
   - `transitions` : la ligne `trial → build`.
   - `MoveItem`, quand `o.Note != nil` : poser `it.Note`, `it.NoteBy = as`, `it.NoteAt = now` et
     `it.NoteSendback = from == ItemTrial && to == ItemBuild` ; une note vide met les trois à zéro.
   - `now` est calculé avant la pose de la note : déplacer son calcul.
   - `checkImportedItem` : les refus de la conception.
   - `importItems` : ajouter `&it.NoteAt` à la boucle qui ramène les dates futures.
-- [ ] **Étape 4 :** `mise run test` et `mise run lint` sont verts.
-- [ ] **Étape 5 :** commit.
+- [x] **Étape 4 :** `mise run test` et `mise run lint` sont verts.
+- [x] **Étape 5 :** commit.
 
 ### Tâche 2 : base
 
@@ -94,7 +95,7 @@ le « renvoi en cours » (`build`, `noteSendback`, `noteAt === stateAt`).
 - `internal/adapters/sqlitestore/schema.go` (nouvelle migration, `itemsT`) ;
 - test : `internal/adapters/sqlitestore/items_test.go`.
 
-- [ ] **Étape 1 : tests qui échouent.**
+- [x] **Étape 1 : tests qui échouent.**
   - L'aller-retour d'une carte (`TestItemsRoundTrip`, ou le test qui pose tous les champs) inclut
     les trois champs.
   - `TestMigrateBackfillsSendbackNotes` : une base à `schemaVersion-1` (`writeOldBase`) contient :
@@ -104,8 +105,8 @@ le « renvoi en cours » (`build`, `noteSendback`, `noteAt === stateAt`).
     - une carte `b`, note « autre », dont le dernier geste `sendback` porte une autre note :
       champs vides ;
     - une carte `c`, note « n », sans geste (purgé) : champs vides.
-- [ ] **Étape 2 :** les tests échouent (colonnes absentes).
-- [ ] **Étape 3 : implémenter.** Ajouter une migration à la fin de `migrations` :
+- [x] **Étape 2 :** les tests échouent (colonnes absentes).
+- [x] **Étape 3 : implémenter.** Ajouter une migration à la fin de `migrations` :
   - trois `ALTER TABLE items ADD COLUMN` : `note_by TEXT`, `note_at TEXT`,
     `note_sendback INTEGER`, `NOT NULL DEFAULT ''` (ou `0` pour le booléen) ;
   - un `UPDATE items SET note_by = 'gabriel', note_sendback = 1, note_at = (at du dernier geste
@@ -113,8 +114,8 @@ le « renvoi en cours » (`build`, `noteSendback`, `noteAt === stateAt`).
     geste étant celui de plus grand `id` ;
   - les colonnes s'ajoutent à `itemsT` (`cols`, `values`, `scan`), `note_at` par `ts` et
     `textTime`.
-- [ ] **Étape 4 :** `mise run test` est vert.
-- [ ] **Étape 5 :** commit.
+- [x] **Étape 4 :** `mise run test` est vert.
+- [x] **Étape 5 :** commit.
 
 ### Tâche 3 : CLI et JSON
 
@@ -126,17 +127,17 @@ le « renvoi en cours » (`build`, `noteSendback`, `noteAt === stateAt`).
 - tests : ceux de ces paquets qui figent la sortie (`board_test.go`, les tests d'import et
   d'export de `cli`).
 
-- [ ] **Étape 1 : tests qui échouent.**
+- [x] **Étape 1 : tests qui échouent.**
   - `get items --json` sort `noteBy`, `noteAt` et `noteSendback`, que l'import relit
     (aller-retour export puis import).
   - Le JSON de la page contient `noteBy`, `noteAt` et `noteSendback`, omis quand ils sont vides.
-- [ ] **Étape 2 :** les tests échouent.
-- [ ] **Étape 3 : implémenter.**
+- [x] **Étape 2 :** les tests échouent.
+- [x] **Étape 3 : implémenter.**
   - Les champs, nommés comme ci-dessus.
   - L'usage de `item move` ajoute : « trial → build (renvoi) : --note obligatoire ; par le chef
     ou la session assignée sur un retour de Gabriel, jamais à leur initiative ».
-- [ ] **Étape 4 :** `mise run test` est vert.
-- [ ] **Étape 5 :** commit.
+- [x] **Étape 4 :** `mise run test` est vert.
+- [x] **Étape 5 :** commit.
 
 ### Tâche 4 : page
 
@@ -147,7 +148,7 @@ le « renvoi en cours » (`build`, `noteSendback`, `noteAt === stateAt`).
 
 **Utilise :** `noteBy`, `noteAt` et `noteSendback` du JSON de la tâche 3.
 
-- [ ] **Étape 1 : tests qui échouent.** Les deux reproducteurs d'abord :
+- [x] **Étape 1 : tests qui échouent.** Les deux reproducteurs d'abord :
   - **défaut d'une heure** : la carte `build`, `note: "n"`, `noteBy: "gabriel"`,
     `noteSendback: true`, `noteAt = stateAt`, aucun geste dans le tableau. Libellé
     « Ta note : n », note sur la face malgré un `statusAt` postérieur. Échoue aujourd'hui avec
@@ -170,20 +171,20 @@ le « renvoi en cours » (`build`, `noteSendback`, `noteAt === stateAt`).
     - en pause complète : la forme « retenue » pour le chef, et pas pour `worker-a` ;
     - plus de ligne après un `statusAt` postérieur à `noteAt` ;
     - jamais de `k-late` ;
-  - vigilance 1 : une carte `build` sans les trois champs, avec un geste `sendback` : les lignes
-    d'aujourd'hui (le test existant « Ta note après un renvoi » est adapté pour porter les champs,
-    et un second garde la carte sans champs, libellé « Note du chef »).
+  - vigilance 1 : une carte `build` sans les trois champs, avec un geste `sendback` : « Note du
+    chef », pas de ligne de renvoi (le test existant « Ta note après un renvoi » porte désormais
+    les champs).
   - Les tests existants de `back_` reçoivent une carte en renvoi en cours de Gabriel (`noteBy`,
     `noteSendback`, `noteAt = stateAt`).
-- [ ] **Étape 2 :** `mise run test-js` : les reproducteurs échouent pour la bonne raison.
-- [ ] **Étape 3 : implémenter.**
+- [x] **Étape 2 :** `mise run test-js` : les reproducteurs échouent pour la bonne raison.
+- [x] **Étape 3 : implémenter.**
   - `sendingBack(it)` (le nouveau `sentBack`) : `it.state === "build" && it.noteSendback &&
     it.noteAt === it.stateAt`.
   - `noteLabel` suit le tableau de la conception.
   - `sendbackLine` : rien hors renvoi en cours ; avec `noteBy` `gabriel`, la logique du geste
     d'aujourd'hui ; sinon la ligne relayée.
-- [ ] **Étape 4 :** `mise run test-js`, `mise run test` et `mise run lint` sont verts.
-- [ ] **Étape 5 :** commit avec l'entrée de `CHANGELOG.md` : « Le chef ou la session assignée peut
+- [x] **Étape 4 :** `mise run test-js`, `mise run test` et `mise run lint` sont verts.
+- [x] **Étape 5 :** commit avec l'entrée de `CHANGELOG.md` : « Le chef ou la session assignée peut
   renvoyer une carte à tester sur ton retour donné en chat ; la carte dit qui l'a relayé. Ta note
   de renvoi ne devient plus « Note du chef » au bout d'une heure. »
 

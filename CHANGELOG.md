@@ -14,7 +14,7 @@ serveur.
   par le chef à 10 h 12 », « retenue pendant la pause complète » en pause complète ; aucun geste
   n'est écrit, le chef n'est pas réveillé. Ta note de renvoi ne devient plus « Note du chef » au
   bout d'une heure, et ne reste plus sur la face quand la carte est repassée en construction par la
-  relecture. Une note posée par une session dit « Note de <session> ». La migration rattrape les
+  relecture. Une note posée par une session dit « Note de ‹session› ». La migration rattrape les
   renvois faits depuis la page de moins de 30 jours ; `get items --json` sert `noteBy`, `noteAt` et
   `noteSendback`, que l'import relit.
 
