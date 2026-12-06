@@ -3411,6 +3411,32 @@ test("rail : la liste défile seule entre les icônes et le pied, les pastilles 
   assert.match(rule(html, ".dot"), /flex:\s*none/);
 });
 
+// Mesuré dans Chromium avec ses barres de défilement classiques : la barre de #rail (10 px) poussait
+// les pastilles 5 px à gauche des icônes et du bouton, restés centrés. Sans barre, rien à centrer.
+test("rail : la liste n'a pas de barre de défilement qui décentre les pastilles", () => {
+  const wide = html.match(/@media \(min-width: 721px\) \{([\s\S]*?)\n\}\n/)[1];
+  assert.match(wide.match(/\n\s*#side\.rail #rail \{([^}]*)\}/)[1], /scrollbar-width:\s*none/);
+});
+
+// « WWWWWWWWWWWWWWWWWW » (18 caractères) est plus haut que la pastille : Firefox le coupe net, sans « … ».
+// Le faux DOM n'a pas de mise en page : la hauteur est simulée à 10 px par caractère.
+test("rail : un nom plus haut que la pastille, même de moins de 18 caractères, perd des caractères jusqu'à tenir, avec « … »", () => {
+  const nm = (text, room, full) => ({ textContent: text, dataset: { full }, clientHeight: room, get scrollHeight() { return Array.from(this.textContent).length * 10; } });
+  const fit = fns().get("fitRailName");
+  const w = nm("W".repeat(18), 152, "W".repeat(18));
+  fit(w);
+  assert.equal(w.textContent, "W".repeat(14) + "…");
+  const short = nm("chef", 152, "chef");
+  fit(short);
+  assert.equal(short.textContent, "chef");
+  const emoji = nm("🌿".repeat(17) + "…", 60, "🌿".repeat(25));
+  fit(emoji);
+  assert.equal(emoji.textContent, "🌿".repeat(5) + "…");
+  const none = { textContent: "x", dataset: { full: "x" }, clientHeight: undefined, scrollHeight: undefined };
+  fit(none);
+  assert.equal(none.textContent, "x");
+});
+
 test("rail : une ligne sans session n'est pas un bouton, un emoji dans le nom reste entier", async () => {
   const w = agent({ sessionId: A2, name: "🌿 jardin", status: "busy" });
   const p = page([ok(JSON.stringify([w]))]);
