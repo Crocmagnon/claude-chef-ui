@@ -36,6 +36,7 @@ const (
 	SessionEnded  ContradictionKind = "session-ended"
 	PRMergedEarly ContradictionKind = "pr-merged"
 	AllMerged     ContradictionKind = "all-merged"
+	AllClosed     ContradictionKind = "all-closed"
 	WorkedBy      ContradictionKind = "worked-by"
 	// ReviewedBy n'est pas une contradiction : la session de revue posée sur une carte, quel que soit
 	// son état (une carte à plusieurs PR reste en build pendant la relecture de l'une), que la page
@@ -98,13 +99,14 @@ func Contradictions(ctx context.Context, s Snapshot, view SessionView, forge For
 }
 
 func prContradictions(it Item, prs map[string]PRState) []Contradiction {
-	merged, live := 0, 0
+	merged, live, closed := 0, 0, 0
 	for _, u := range it.PRs {
 		switch prs[u] {
 		case PRMerged:
 			merged++
 			live++
 		case PRClosed: // abandonnée : ne compte pas
+			closed++
 		default:
 			live++
 		}
@@ -116,6 +118,8 @@ func prContradictions(it Item, prs map[string]PRState) []Contradiction {
 		return []Contradiction{{PRMergedEarly, "PR fusionnée"}}
 	case it.State == ItemReview && merged > 0 && merged == live:
 		return []Contradiction{{AllMerged, "fusionnée, à passer À tester"}}
+	case it.State == ItemReview && closed > 0 && closed == len(it.PRs):
+		return []Contradiction{{AllClosed, "PR fermée sans fusion"}}
 	}
 	return nil
 }
