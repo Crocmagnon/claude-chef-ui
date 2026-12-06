@@ -285,6 +285,9 @@ type Item struct {
 	Due     Due
 	// StateAt dit depuis quand l'état tient ; un changement de rang ou de texte ne le touche pas.
 	CreatedAt, StateAt, UpdatedAt time.Time
+	// CreatedBy est l'auteur de la création : une carte créée par le chef ou une session naît
+	// nouvelle pour Gabriel. Vide pour les cartes d'avant ce champ, qui ne le deviennent pas.
+	CreatedBy string
 	// Status est le dernier état de la carte, réécrit en entier par la session assignée (le chef
 	// sans session vivante) : tout ce que Gabriel doit savoir. StatusAt, à la seconde, et StatusBy
 	// disent quand et par qui ; tous trois sont vides quand l'état l'est.
@@ -298,13 +301,20 @@ type Item struct {
 	ReadAt time.Time
 }
 
-// NewAt dit depuis quand la carte a du nouveau pour Gabriel : le plus récent de l'état et de
-// l'attente ; zéro quand elle n'a ni l'un ni l'autre.
+// NewAt dit depuis quand la carte a du nouveau pour Gabriel : le plus récent de l'état, de
+// l'attente et, quand un autre que lui l'a créée, de la création à la seconde (la page renvoie
+// newAt à la seconde avec « Lu ») ; zéro quand elle n'a rien de tout cela.
 func (it Item) NewAt() time.Time {
-	if it.WaitingAt.After(it.StatusAt) {
-		return it.WaitingAt
+	at := it.StatusAt
+	if it.WaitingAt.After(at) {
+		at = it.WaitingAt
 	}
-	return it.StatusAt
+	if it.CreatedBy != "" && it.CreatedBy != Gabriel {
+		if born := it.CreatedAt.Truncate(time.Second); born.After(at) {
+			at = born
+		}
+	}
+	return at
 }
 
 // IsNew dit si la carte porte du nouveau que Gabriel n'a pas encore lu.

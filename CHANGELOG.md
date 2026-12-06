@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**Changement de schéma : sauvegarde la base avant de mettre à jour.** La migration 17 ajoute
+l'auteur de la création d'une carte (`created_by`), sans retour : installe `chef-board` et
+`claude-chef-ui` ensemble et redémarre le serveur.
+
+- Une carte créée par le chef ou une session naît « nouvelle » (pastille et « Lu »), à valider comme
+  prête ; celles que Gabriel crée depuis la page, et les cartes d'avant la mise à jour, ne le sont
+  pas. Un déplacement par Gabriel (Valider, Écarter, Vu, Renvoyer…) vaut lecture.
+- L'en-tête de chaque colonne du kanban compte ses cartes nouvelles et les points de ses cartes qui
+  attendent la réponse de Gabriel.
 - `chef-board wait board` transmet un geste de la page 15 s après sa dernière écriture au lieu de 60 s
   (`--quiet` règle toujours cette durée). La page lit cette durée du serveur (`wakeQuietMs`) pour dater
   le retard d'un geste : une seule source.
