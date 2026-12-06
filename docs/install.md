@@ -8,7 +8,7 @@ règles (dotfiles), le dépôt du board et Herdr. Deux cas :
 2. [une machine qui a déjà un chef](#cas-2--machine-qui-a-déjà-un-chef-le-serveur-du-travail) :
    le serveur du travail, avec un ancien `BOARD.md` et un fichier de frictions à migrer.
 
-Il décrit l'état du 05/12/2026 (binaires jusqu'à `v0.6.0`). Les commandes ont été essayées en lecture
+Il décrit l'état du 06/12/2026 (binaires jusqu'à `v0.8.0`). Les commandes ont été essayées en lecture
 seule sur le desktop perso ; ce qui n'a pas pu l'être est dit dans
 [Ce qui n'a pas été vérifié](#ce-qui-na-pas-été-vérifié).
 
@@ -266,7 +266,7 @@ manque, par le moyen habituel de la machine). `GOBIN` fixe, parce que le dossier
 version de Go :
 
 ```bash
-v=v0.5.4   # la version épinglée dans dotfiles, .chezmoidata/claude-chef-ui.yaml, ou plus récente
+v=v0.8.0   # la version épinglée dans dotfiles, .chezmoidata/claude-chef-ui.yaml, ou plus récente
 GOBIN="$HOME/.local/bin" mise exec go@1.27 -- go install github.com/Crocmagnon/claude-chef-ui/cmd/claude-chef-ui@$v
 GOBIN="$HOME/.local/bin" mise exec go@1.27 -- go install github.com/Crocmagnon/claude-chef-ui/cmd/chef-board@$v
 ```
@@ -336,7 +336,7 @@ collection à l'export, puis supprime l'export. Il faut les outils `claude-artif
 (`ToolSearch` les trouve) : sinon il s'arrête et te le dit.
 
 *Cas C (base d'une version plus ancienne)* : après la sauvegarde et l'installation des binaires,
-le premier appel de `chef-board` migre (v0.3.0 : schéma 1 ; v0.4.0 : 3 ; v0.5.0 : 4 ; v0.5.2 : 5 ; v0.5.3 : 6).
+le premier appel de `chef-board` migre (v0.3.0 : schéma 1 ; v0.4.0 : 3 ; v0.5.0 : 4 ; v0.5.2 : 5 ; v0.5.3 : 6 ; v0.6.0 : 6 ; v0.7.0 : 9 ; v0.8.0 : 15).
 Les lignes de session existantes gardent un rôle vide ; les projets passent de « fait / reste »
 en étapes. Rien d'autre à faire. Seules exceptions : la migration qui retire les étapes de projet
 (schéma 7) et celle qui retire « Plus tard » (schéma 9) refusent une base qui en a encore, sans la
