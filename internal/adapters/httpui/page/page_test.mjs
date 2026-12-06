@@ -4514,3 +4514,35 @@ test("limite : un refus du serveur reste affiché à côté du compteur", async 
   assert.doesNotMatch(limitBox(p, "board").textContent, /limite hors bornes/);
   assert.equal(limitCount(p, "board").textContent, "0/5 sessions");
 });
+
+test("en-tête : les contrôles partagent la classe ctl", () => {
+  for (const id of ["board-pause-select", "backlog-pause-select", "board-limit", "backlog-limit", "backlog-project", "backlog-new-project"]) {
+    assert.match(html, new RegExp(`id="${id}"[^>]*class="[^"]*\\bctl\\b`), id);
+  }
+  // Le JS réécrit la classe de la limite : elle garde ctl.
+  assert.match(script, /box\.className = "limit-ctl ctl/);
+});
+
+test("en-tête : ctl a la hauteur, la bordure et le rayon communs", () => {
+  assert.match(html.match(/\n:root \{([^}]*)\}/)[1], /--ctl-h:\s*36px/);
+  const rule = html.match(/\n\.ctl \{([^}]*)\}/)[1];
+  assert.match(rule, /min-height:\s*var\(--ctl-h\)/);
+  assert.match(rule, /border:\s*1px solid var\(--line\)/);
+  assert.match(rule, /border-radius:\s*10px/);
+  assert.match(rule, /box-sizing:\s*border-box/);
+});
+
+test("en-tête : le sélecteur de projet n'a pas la flèche du système", () => {
+  const rule = html.match(/\n#backlog-project \{([^}]*)\}/)[1];
+  assert.match(rule, /appearance:\s*none/);
+  assert.doesNotMatch(rule, /url\(/);
+});
+
+test("en-tête : « Nouveau projet » est un bouton « + »", async () => {
+  assert.match(html, /<button id="backlog-new-project"[^>]*aria-label="Nouveau projet"[^>]*title="Nouveau projet"[^>]*>\+<\/button>/);
+  const p = backlogPage([item("v", "validate")]);
+  assert.equal(p.byId["backlog-new-project"].attrs["aria-expanded"], "false");
+  await click(p, p.byId["backlog-new-project"]);
+  assert.equal(p.byId["backlog-new-project"].attrs["aria-expanded"], "true");
+  assert.equal(p.doc.activeElement, descendants(p.byId["backlog-body"], "k-np-id")[0]);
+});

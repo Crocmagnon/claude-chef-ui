@@ -15,6 +15,7 @@
 }
 :root {
   color-scheme: light;
+  --ctl-h: 36px;
   /* Verre dépoli et fond : réglages à l'essai. backdrop-filter n'est jamais animé. */
   --glass: rgb(255 255 255 / .5);
   --glass-card: rgb(255 255 255 / .58);
@@ -376,8 +377,10 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .placeholder { margin: 0; padding: 0 1.6rem; color: var(--muted); }
 
 /* Pause du chef : sélecteur à trois positions et bandeau, dans le Tableau et le Backlog. */
-.pause-select { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--glass-card); }
-.pause-opt { min-height: 2rem; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+/* Contrôles de l'en-tête : même hauteur (min-height : une erreur de la limite peut l'agrandir), même bordure, même texte. */
+.ctl { min-height: var(--ctl-h); border: 1px solid var(--line); border-radius: 10px; box-sizing: border-box; background: var(--glass-card); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; }
+.pause-select { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 2px; }
+.pause-opt { min-height: calc(var(--ctl-h) - 6px); padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .pause-opt:hover:not([aria-disabled="true"]) { color: var(--ink); }
 .pause-opt[aria-pressed="true"] { border-color: var(--line); background: var(--glass-cover); color: var(--ink); }
 .pause-opt[aria-disabled="true"] { opacity: .55; cursor: default; }
@@ -391,8 +394,8 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .kcol-pause { --pause: var(--pause-start); padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--pause) 16%, transparent); color: var(--pause); font-size: 12px; font-weight: 600; }
 @media (max-width: 720px) { .pause-select { flex-basis: 100%; } .pause-opt { flex: 1 1 auto; } }
 /* Limite de sessions en cours : « n/limite sessions » entre − et +, ambre quand elle est atteinte. */
-.limit-ctl { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--glass-card); }
-.limit-btn { min-width: 2rem; min-height: 2rem; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.limit-ctl { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 2px; }
+.limit-btn { min-width: calc(var(--ctl-h) - 6px); min-height: calc(var(--ctl-h) - 6px); border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .limit-btn:hover:not([aria-disabled="true"]) { color: var(--ink); }
 .limit-btn[aria-disabled="true"] { opacity: .55; cursor: default; }
 .limit-count { padding: 0 4px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -401,7 +404,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 
 /* Tableau : en-tête */
 .hero { padding: 1.3rem 1.6rem .3rem; }
-.hero-top { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.hero-top { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
 .hero h1 { margin: 0; font-size: clamp(24px, 2.6vw, 32px); line-height: 1.15; letter-spacing: -.02em; }
 #board-checked { margin-left: auto; font-size: 12.5px; color: var(--faint); white-space: nowrap; }
 .figs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: 14.5px; color: var(--muted); }
@@ -560,14 +563,15 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .fold > .lst { padding: 4px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--glass-card); }
 /* Backlog */
 #backlog { flex: 1; min-height: 0; padding-bottom: 1.5rem; overflow-y: auto; }
+/* La flèche se dessine en dégradés : la CSP interdit une image data:. */
 #backlog-project {
-  padding: 3px 8px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--glass-card);
-  color: var(--ink);
-  font: inherit;
-  font-size: 14px;
+  appearance: none;
+  padding: 0 30px 0 12px;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%) calc(100% - 17px) 50% / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--muted) 50%) calc(100% - 12px) 50% / 5px 5px no-repeat,
+    var(--glass-card);
+  cursor: pointer;
 }
 .figs .you b { color: var(--you); }
 /* Pas de défilement horizontal. Le DOM suit le flux (À valider, Prêt, En cours, À tester) : grand
@@ -673,7 +677,9 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .k-idea { margin: 8px 0 0; }
 .k-newproj { margin: 1rem 1.6rem 0; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass-card); }
 .k-newproj .k-error { flex-basis: 100%; }
-#backlog-new-project { align-self: center; }
+#backlog-new-project { width: var(--ctl-h); padding: 0; font-size: 18px; line-height: 1; cursor: pointer; }
+#backlog-new-project:hover:not(:disabled) { border-color: var(--run); }
+#backlog-new-project:disabled { opacity: .55; cursor: default; }
 .k-act {
   min-height: 2.25rem;
   padding: 0 12px;
@@ -1050,7 +1056,7 @@ button.k-new:disabled { opacity: .55; cursor: default; }
     <div id="board-error" class="error empty"><span id="board-error-msg" role="status"></span><span id="board-error-age"></span></div>
     <div id="board">
       <header class="hero">
-        <div class="hero-top"><h1 id="board-title">Tableau</h1><div id="board-pause-select" class="pause-select" role="group" aria-label="Pause du chef"></div><div id="board-limit" class="limit-ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><span id="board-checked"></span></div>
+        <div class="hero-top"><h1 id="board-title">Tableau</h1><div id="board-pause-select" class="pause-select ctl" role="group" aria-label="Pause du chef"></div><div id="board-limit" class="limit-ctl ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><span id="board-checked"></span></div>
         <div id="board-pause" class="pause-banner" role="status" hidden></div>
         <div id="board-figs" class="figs"></div>
         <div id="board-word"></div>
@@ -1061,7 +1067,7 @@ button.k-new:disabled { opacity: .55; cursor: default; }
   <section id="backlog-view" class="glass view" hidden>
     <div id="backlog">
       <header class="hero">
-        <div class="hero-top"><h1>Backlog</h1><div id="backlog-pause-select" class="pause-select" role="group" aria-label="Pause du chef"></div><div id="backlog-limit" class="limit-ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><select id="backlog-project" aria-label="Projet"></select><button id="backlog-new-project" class="k-act" type="button" aria-expanded="false" aria-controls="backlog-body">Nouveau projet</button></div>
+        <div class="hero-top"><h1>Backlog</h1><div id="backlog-pause-select" class="pause-select ctl" role="group" aria-label="Pause du chef"></div><div id="backlog-limit" class="limit-ctl ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><select id="backlog-project" class="ctl" aria-label="Projet"></select><button id="backlog-new-project" class="ctl" type="button" aria-label="Nouveau projet" title="Nouveau projet" aria-expanded="false" aria-controls="backlog-body">+</button></div>
         <div id="backlog-pause" class="pause-banner" role="status" hidden></div>
         <div id="backlog-figs" class="figs"></div>
       </header>
@@ -3389,7 +3395,7 @@ function renderLimit() {
     // aria-disabled et non disabled : un bouton désactivé perd le focus clavier.
     minus.setAttribute("aria-disabled", String(limitPending || limit <= LIMIT_MIN));
     plus.setAttribute("aria-disabled", String(limitPending || limit >= LIMIT_MAX));
-    box.className = "limit-ctl" + (limitReached(chef) ? " at-limit" : "");
+    box.className = "limit-ctl ctl" + (limitReached(chef) ? " at-limit" : "");
     box.replaceChildren(minus, count, plus, ...(limitError ? [el("span", "limit-err", limitError)] : []));
   }
 }
