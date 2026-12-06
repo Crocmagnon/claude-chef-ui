@@ -32,6 +32,8 @@ func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader
 		return get(ctx, c, svc, stdout)
 	case "import":
 		return importExport(ctx, c.File, svc, stdin, stdout)
+	case "wait":
+		return errors.New("wait replies se lance par cmd/chef-board : il suit la base sans l'ouvrir en écriture")
 	case "friction":
 		if c.Verb == "import" {
 			return importFrictions(ctx, c, svc, stdin, stdout)
@@ -49,7 +51,7 @@ func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader
 }
 
 var done = map[string]string{
-	"point open": "ouvert", "point close": "fermé", "point priority": "priorité posée", "point edit": "corrigé",
+	"point open": "ouvert", "point close": "fermé", "point priority": "priorité posée", "point edit": "corrigé", "point forwarded": "réponses marquées transmises",
 	"session set": "à jour", "session rm": "supprimée", "resource set": "à jour", "resource rm": "supprimée",
 	"note set": "à jour",
 	"note rm":  "supprimée", "done add": "ajouté", "rule set": "à jour", "rule rm": "supprimée",
@@ -84,7 +86,8 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 	switch c.Object + " " + c.Verb {
 	case "point open":
 		p := board.Point{ID: id, Session: c.Values["session"], Kind: board.PointKind(c.Values["kind"]),
-			Title: board.Title(c.Values["title"]), Context: c.Values["context"], Where: c.Values["where"]}
+			Title: board.Title(c.Values["title"]), Context: c.Values["context"], Where: c.Values["where"],
+			Item: board.ID(c.Values["item"])}
 		if shortID != nil {
 			p.SessionID = *shortID
 		}
@@ -98,7 +101,14 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 	case "point priority":
 		return svc.SetPriority(ctx, id, board.Priority(c.Priority))
 	case "point edit":
-		return svc.EditPoint(ctx, id, c.As, board.PointEdit{Title: title(), Context: v("context"), Where: v("where")})
+		var item *board.ID
+		if s := v("item"); s != nil {
+			item = new(board.ID(*s))
+		}
+		return svc.EditPoint(ctx, id, c.As, board.PointEdit{Title: title(), Context: v("context"), Where: v("where"), Item: item})
+	case "point forwarded":
+		_, err := svc.MarkForwarded(ctx, id, c.As, c.Upto)
+		return err
 	case "session set":
 		var state *board.SessionState
 		if s := v("state"); s != nil {
@@ -245,7 +255,7 @@ func entries(snap board.Snapshot, coll string) []fields {
 				{"sessionId", string(p.SessionID)}, {"kind", string(p.Kind)}, {"title", string(p.Title)},
 				{"context", p.Context}, {"where", p.Where}, {"priority", int(p.Priority)}, {"open", p.Open},
 				{"createdAt", p.CreatedAt}, {"closedAt", p.ClosedAt}, {"outcome", p.Outcome},
-				{"updatedAt", p.UpdatedAt}})
+				{"updatedAt", p.UpdatedAt}, {"item", string(p.Item)}, {"replies", repliesOut(p.Replies, 0)}})
 		}
 	case "sessions":
 		for _, s := range snap.Sessions {
@@ -294,7 +304,7 @@ func entries(snap board.Snapshot, coll string) []fields {
 				{"note", string(it.Note)}, {"waiting", string(it.Waiting)}, {"due", string(it.Due)},
 				{"createdAt", it.CreatedAt}, {"stateAt", it.StateAt},
 				{"updatedAt", it.UpdatedAt}, {"status", it.Status}, {"statusAt", it.StatusAt},
-				{"statusBy", it.StatusBy}, {"waitingAt", it.WaitingAt}, {"readAt", it.ReadAt}})
+				{"statusBy", it.StatusBy}, {"waitingAt", it.WaitingAt}, {"newAt", it.NewAt()}, {"readAt", it.ReadAt}})
 		}
 	case "chef":
 		c := snap.Chef
@@ -320,7 +330,7 @@ func dueReached(fs fields, today string) bool {
 
 // summary : les champs de la ligne de list en texte, par collection.
 var summary = map[string][]string{
-	"points":    {"id", "open", "kind", "priority", "title", "session", "createdAt"},
+	"points":    {"id", "open", "kind", "priority", "title", "session", "item", "createdAt"},
 	"sessions":  {"name", "state", "role", "item", "label", "now", "pr", "updatedAt"},
 	"resources": {"id", "name", "holder", "queue", "note"},
 	"notes":     {"id", "title"},
@@ -426,6 +436,8 @@ func empty(name string, v any) bool {
 		return v == 0
 	case []string:
 		return len(v) == 0
+	case []replyOut:
+		return len(v) == 0
 	case time.Time:
 		return v.IsZero()
 	case bool:
@@ -453,6 +465,28 @@ func text(name string, v any) string {
 		return fmt.Sprint(v)
 	}
 	return fmt.Sprint(v)
+}
+
+// replyOut est une réponse telle que le JSON la sert : pos est sa position dans le point, celle que
+// point forwarded --upto compte.
+type replyOut struct {
+	Pos         int    `json:"pos"`
+	At          string `json:"at"`
+	Text        string `json:"text"`
+	ForwardedAt string `json:"forwardedAt,omitempty"`
+}
+
+// repliesOut sert les réponses, la première à la position first.
+func repliesOut(rs []board.Reply, first int) []replyOut {
+	var out []replyOut
+	for i, r := range rs {
+		o := replyOut{Pos: first + i, At: r.At.UTC().Format(time.RFC3339), Text: r.Text}
+		if !r.ForwardedAt.IsZero() {
+			o.ForwardedAt = r.ForwardedAt.UTC().Format(time.RFC3339)
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 // json rend l'objet JSON des champs non vides, dates en RFC 3339 UTC.

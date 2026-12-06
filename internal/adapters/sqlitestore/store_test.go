@@ -234,10 +234,20 @@ func putV1Session(tx board.Tx, l board.SessionLine) error {
 	return err
 }
 
+// putV1Point écrit un point avec les colonnes des versions 1 à 11, sans item ni réponses.
+func putV1Point(tx board.Tx, p board.Point) error {
+	_, err := tx.(txn).tx.Exec(`INSERT INTO points (id, author, session, session_id, kind, title, context,
+		"where", priority, open, created_at, closed_at, outcome, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, p.Author, p.Session, p.SessionID, p.Kind, p.Title, p.Context, p.Where,
+		p.Priority, p.Open, ts(p.CreatedAt), ts(p.ClosedAt), p.Outcome, ts(p.UpdatedAt))
+	return err
+}
+
 // putV1 écrit les lignes des tables de la version 1.
 func putV1(tx board.Tx, snap board.Snapshot) error {
 	return errors.Join(
-		tx.PutPoint(snap.Points[0]), tx.PutPoint(snap.Points[1]),
+		putV1Point(tx, snap.Points[0]), putV1Point(tx, snap.Points[1]),
 		putV1Session(tx, snap.Sessions[0]), tx.PutResource(snap.Resources[0]),
 		tx.PutNote(snap.Notes[0]), tx.PutDone(snap.Done[0]),
 		tx.PutRule(snap.Rules[0]), putV1Chef(tx, snap.Chef),

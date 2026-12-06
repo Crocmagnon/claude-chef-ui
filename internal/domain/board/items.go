@@ -241,6 +241,9 @@ func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
 	now := s.nowUTC()
 	it = Item{ID: it.ID, Project: it.Project, Title: it.Title, Text: it.Text, State: ItemValidate,
 		Waiting: it.Waiting, Due: it.Due, CreatedAt: now, StateAt: now, UpdatedAt: now}
+	if it.Waiting != "" {
+		it.WaitingAt = now.Truncate(time.Second)
+	}
 	return s.store.Update(ctx, func(tx Tx) error {
 		if _, err := mustGet(tx.Project, "projet", it.Project); err != nil {
 			return err
@@ -542,7 +545,29 @@ func (s *Service) RemoveItem(ctx context.Context, id ID, as string) error {
 	if as != Chef {
 		return fmt.Errorf("carte %s : retrait réservé au chef, pas à %s : %w", id, as, ErrForbidden)
 	}
-	return s.remove(ctx, "carte", id, Tx.DeleteItem)
+	return s.store.Update(ctx, func(tx Tx) error {
+		points, err := tx.PointsOf(id)
+		if err != nil {
+			return err
+		}
+		for _, p := range points {
+			if p.Open {
+				return fmt.Errorf("carte %s : le point ouvert %s la porte, ferme-le d'abord (chef-board point close %s ou point edit %s --item \"\") : %w",
+					id, p.ID, p.ID, p.ID, ErrTransition)
+			}
+		}
+		for _, p := range points { // fermés : détachés, comme la purge le fait
+			p.Item = ""
+			if err := tx.PutPoint(p); err != nil {
+				return err
+			}
+		}
+		found, err := tx.DeleteItem(id)
+		if err == nil && !found {
+			err = fmt.Errorf("carte %s : %w", id, ErrNotFound)
+		}
+		return err
+	})
 }
 
 // importItems verse les cartes de l'import dans tx : projet existant, identifiant libre, assigné

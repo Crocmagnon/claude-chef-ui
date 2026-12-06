@@ -3,6 +3,7 @@ package sqlitestore
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -54,13 +55,62 @@ func TestLazyAppearsLater(t *testing.T) {
 	l, ch := newLazy(t, path)
 	_, err := l.Read(context.Background())
 	want := "base absente (" + path + ") : elle naît au premier appel de chef-board"
-	if !errors.Is(err, fs.ErrNotExist) || err.Error() != want {
+	if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), want) {
 		t.Fatalf("got %v, want %q", err, want)
 	}
 
 	cli := open(t, path)
 	putNote(t, cli, "n1")
 	eventually(t, l, ch, "base apparue", hasNote("n1"))
+}
+
+// Read dit « indisponible » comme Update : une base absente ou en migration n'est pas une panne, et
+// `chef-board wait replies` en dépend pour continuer d'attendre ; une base plus récente reste
+// ErrSchemaTooNew, fatale pour lui.
+func TestLazyReadUnavailableWhileMissing(t *testing.T) {
+	path := tempPath(t)
+	l := NewLazy(path, time.Hour)
+	t.Cleanup(func() { _ = l.Close() })
+	_, err := l.Read(context.Background())
+	if !errors.Is(err, board.ErrUnavailable) || errors.Is(err, board.ErrSchemaTooNew) {
+		t.Errorf("base absente : %v", err)
+	}
+	putNote(t, open(t, path), "n1")
+	setVersion(t, path, 99)
+	_, err = l.Read(context.Background())
+	if !errors.Is(err, board.ErrUnavailable) || !errors.Is(err, board.ErrSchemaTooNew) {
+		t.Errorf("base plus récente : %v", err)
+	}
+}
+
+// Une autre connexion qui tient le verrou d'écriture plus longtemps que busy_timeout fait échouer
+// la lecture en SQLITE_BUSY : c'est une indisponibilité passagère, pas une panne, sans quoi
+// `chef-board wait replies` sortirait en erreur au lieu de continuer d'attendre.
+func TestLazyReadBusyIsUnavailable(t *testing.T) {
+	path := tempPath(t)
+	putNote(t, open(t, path), "n1")
+	l := NewLazy(path, time.Hour)
+	t.Cleanup(func() { _ = l.Close() })
+	if _, err := l.Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = holder.Close() })
+	conn, err := holder.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if _, err := conn.ExecContext(context.Background(), "BEGIN EXCLUSIVE"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = l.Read(context.Background())
+	if !errors.Is(err, board.ErrUnavailable) {
+		t.Errorf("lecture pendant un verrou d'écriture tenu : %v, want ErrUnavailable", err)
+	}
 }
 
 func TestLazySeesDeletion(t *testing.T) {

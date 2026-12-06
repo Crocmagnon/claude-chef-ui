@@ -5,6 +5,11 @@
 - Pause du chef depuis la page : sélecteur Normal, Pause démarrage, Pause complète sur le Tableau et
   le Backlog, bandeau qui dit depuis quand et ce qui tourne encore, « en pause » sur la colonne
   « Prêt », icône pause sur les liens de navigation.
+- Points : rattachés à leur carte (`chef-board point open|edit --item <carte>`) ; Gabriel peut y
+  répondre depuis la page (sauf aux accords, qui se donnent dans la session) ; le chef attend les
+  réponses avec `chef-board wait replies` et les marque transmises par `chef-board point
+  forwarded <point> --upto <n>`. Une carte portée par un point ouvert ne se retire pas
+  (`item rm`). `list items --json` et `get items` servent aussi `newAt`.
 - Cartes : un dernier état, écrit en entier par `chef-board item status <carte> --text … --as …`
   (1 200 caractères au plus, 120 pour la première ligne), avec son heure et son auteur ; poser ou
   lever l'attente d'une carte la rend aussi nouvelle ; la page pourra la marquer lue.

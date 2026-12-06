@@ -175,6 +175,11 @@ func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
 		if snap.Points, err = all(ctx, tx, pointsT); err != nil {
 			return err
 		}
+		replies, err := all(ctx, tx, repliesT)
+		if err != nil {
+			return err
+		}
+		attachReplies(snap.Points, replies)
 		if snap.Sessions, err = all(ctx, tx, sessionsT); err != nil {
 			return err
 		}
@@ -214,8 +219,8 @@ func (s *Store) Update(ctx context.Context, fn func(board.Tx) error) error {
 	return s.inTx(ctx, func(t *sql.Tx) error { return fn(txn{ctx, t}) })
 }
 
-// Purge supprime les points fermés avant before, les lignes faites avant before et les cartes
-// écartées (avec leurs PR) dont l'état tient depuis avant before.
+// Purge supprime les points fermés avant before (avec leurs réponses), les lignes faites avant
+// before et les cartes écartées (avec leurs PR ; les points qu'elles portaient sont détachés) dont l'état tient depuis avant before.
 func (s *Store) Purge(ctx context.Context, before time.Time) (points, done, items int, err error) {
 	b := ts(before)
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
@@ -228,13 +233,20 @@ func (s *Store) Purge(ctx context.Context, before time.Time) (points, done, item
 			return int(n), err
 		}
 		var err error
-		if points, err = exec(`DELETE FROM points WHERE open = 0 AND closed_at <> '' AND closed_at < ?`); err != nil {
+		const closedPoints = `open = 0 AND closed_at <> '' AND closed_at < ?`
+		if _, err = exec(`DELETE FROM point_replies WHERE point_id IN (SELECT id FROM points WHERE ` + closedPoints + `)`); err != nil {
+			return err
+		}
+		if points, err = exec(`DELETE FROM points WHERE ` + closedPoints); err != nil {
 			return err
 		}
 		if done, err = exec(`DELETE FROM done WHERE at <> '' AND at < ?`); err != nil {
 			return err
 		}
 		const dropped = `state = 'dropped' AND state_at <> '' AND state_at < ?`
+		if _, err = exec(`UPDATE points SET item = '' WHERE item IN (SELECT id FROM items WHERE ` + dropped + `)`); err != nil {
+			return err
+		}
 		if _, err = exec(`DELETE FROM item_prs WHERE item_id IN (SELECT id FROM items WHERE ` + dropped + `)`); err != nil {
 			return err
 		}
@@ -253,8 +265,75 @@ type txn struct {
 	tx  *sql.Tx
 }
 
-func (x txn) Point(id board.ID) (board.Point, bool, error) { return get(x.ctx, x.tx, pointsT, id) }
-func (x txn) PutPoint(v board.Point) error                 { return put(x.ctx, x.tx, pointsT, v) }
+func (x txn) Point(id board.ID) (board.Point, bool, error) {
+	p, found, err := get(x.ctx, x.tx, pointsT, id)
+	if err != nil || !found {
+		return p, found, err
+	}
+	rows, err := where(x.ctx, x.tx, repliesT, "point_id = ?", id)
+	if err != nil {
+		return p, false, err
+	}
+	p.Replies = repliesOf(rows)
+	return p, true, nil
+}
+
+func (x txn) PointsOf(item board.ID) ([]board.Point, error) {
+	points, err := where(x.ctx, x.tx, pointsT, "item = ?", item)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := where(x.ctx, x.tx, repliesT, "point_id IN (SELECT id FROM points WHERE item = ?)", item)
+	if err != nil {
+		return nil, err
+	}
+	attachReplies(points, rows)
+	return points, nil
+}
+
+// PutPoint écrit le point et remplace ses réponses.
+func (x txn) PutPoint(v board.Point) error {
+	if err := put(x.ctx, x.tx, pointsT, v); err != nil {
+		return err
+	}
+	if err := x.deleteReplies(v.ID); err != nil {
+		return err
+	}
+	for i, r := range v.Replies {
+		if err := put(x.ctx, x.tx, repliesT, replyRow{v.ID, i, r}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (x txn) deleteReplies(point board.ID) error {
+	if _, err := x.tx.ExecContext(x.ctx, `DELETE FROM point_replies WHERE point_id = ?`, point); err != nil {
+		return fmt.Errorf("point_replies : %w", err)
+	}
+	return nil
+}
+
+// attachReplies range chaque réponse, lue par point puis par position, dans son point ; une
+// réponse sans point est ignorée.
+func attachReplies(points []board.Point, rows []replyRow) {
+	byPoint := map[board.ID][]replyRow{}
+	for _, r := range rows {
+		byPoint[r.point] = append(byPoint[r.point], r)
+	}
+	for i := range points {
+		points[i].Replies = repliesOf(byPoint[points[i].ID])
+	}
+}
+
+// repliesOf rend nil sans réponse, comme un point qui n'en a jamais eu.
+func repliesOf(rows []replyRow) []board.Reply {
+	var out []board.Reply
+	for _, r := range rows {
+		out = append(out, r.Reply)
+	}
+	return out
+}
 func (x txn) Session(id board.ID) (board.SessionLine, bool, error) {
 	return get(x.ctx, x.tx, sessionsT, id)
 }

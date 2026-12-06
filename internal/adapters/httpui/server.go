@@ -55,6 +55,7 @@ type server struct {
 	backlog     int
 	board       BoardSource
 	items       ItemWriter
+	points      PointWriter
 	forge       board.Forge
 	boards      *broadcaster
 	// contradictions : le dernier calcul des contradictions, poussé sur le flux du tableau.
@@ -81,6 +82,8 @@ type Deps struct {
 	Protect func(http.Handler) http.Handler
 	// Items nil, ou Board nil : pas de routes d'écriture des cartes (404).
 	Items ItemWriter
+	// Points nil, ou Board nil : pas de route de réponse aux points (404).
+	Points PointWriter
 	// Forge nil : aucune contradiction tirée des PR.
 	Forge board.Forge
 	// ContradictionsEvery : rythme de relecture des contradictions ; zéro : 30 s.
@@ -92,7 +95,7 @@ type Deps struct {
 // New rend le gestionnaire HTTP, origine vérifiée puis authentifié par Deps.Protect : la page, la police, la liste des sessions, les quotas d'usage,
 // le flux d'un transcript et le tableau du chef, suivi jusqu'à la fin de ctx.
 func New(ctx context.Context, d Deps) http.Handler {
-	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board, items: d.Items, forge: d.Forge}
+	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board, items: d.Items, points: d.Points, forge: d.Forge}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.page)
 	mux.HandleFunc("GET /api/sessions", s.sessions)
@@ -111,6 +114,9 @@ func New(ctx context.Context, d Deps) http.Handler {
 		go s.watchContradictions(ctx, every)
 		mux.HandleFunc("GET /api/board", s.boardSnapshot)
 		mux.HandleFunc("GET /api/board/stream", s.boardStream)
+		if s.points != nil {
+			mux.HandleFunc("POST /api/board/points/{id}/reply", s.pointReply)
+		}
 		if s.items != nil {
 			mux.HandleFunc("POST /api/board/items", s.itemAdd)
 			mux.HandleFunc("POST /api/board/items/{id}/move", s.itemMove)

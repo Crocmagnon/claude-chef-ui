@@ -111,6 +111,15 @@ func del[V any](m map[board.ID]V, id board.ID) (bool, error) {
 
 func (x *memTx) Point(id board.ID) (board.Point, bool, error) { return get(x.d.points, id) }
 func (x *memTx) PutPoint(v board.Point) error                 { x.d.points[v.ID] = v; return nil }
+func (x *memTx) PointsOf(item board.ID) ([]board.Point, error) {
+	var out []board.Point
+	for _, p := range x.d.points {
+		if p.Item == item {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
 func (x *memTx) Session(id board.ID) (board.SessionLine, bool, error) {
 	return get(x.d.sessions, id)
 }

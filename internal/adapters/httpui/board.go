@@ -33,6 +33,17 @@ type pointJSON struct {
 	ClosedAt  string `json:"closedAt,omitempty"`
 	Outcome   string `json:"outcome,omitempty"`
 	UpdatedAt string `json:"updatedAt,omitempty"`
+	// Item : la carte du point ; Replies : les réponses de Gabriel, pos étant la position que
+	// point forwarded --upto compte.
+	Item    string      `json:"item,omitempty"`
+	Replies []replyJSON `json:"replies,omitempty"`
+}
+
+type replyJSON struct {
+	Pos         int    `json:"pos"`
+	At          string `json:"at"`
+	Text        string `json:"text"`
+	ForwardedAt string `json:"forwardedAt,omitempty"`
 }
 
 type sessionLineJSON struct {
@@ -165,6 +176,14 @@ func stamp(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
+func repliesJSON(rs []board.Reply) []replyJSON {
+	var out []replyJSON
+	for i, r := range rs {
+		out = append(out, replyJSON{Pos: i, At: stamp(r.At), Text: r.Text, ForwardedAt: stamp(r.ForwardedAt)})
+	}
+	return out
+}
+
 func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 	out := boardJSON{
 		Points:    []pointJSON{},
@@ -192,6 +211,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 			Kind: string(p.Kind), Title: string(p.Title), Context: p.Context, Where: p.Where,
 			Priority: int(p.Priority), Open: p.Open, CreatedAt: stamp(p.CreatedAt),
 			ClosedAt: stamp(p.ClosedAt), Outcome: p.Outcome, UpdatedAt: stamp(p.UpdatedAt),
+			Item: string(p.Item), Replies: repliesJSON(p.Replies),
 		})
 	}
 	for _, x := range s.Sessions {

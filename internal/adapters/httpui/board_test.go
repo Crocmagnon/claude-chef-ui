@@ -54,7 +54,9 @@ func TestBoardJSON(t *testing.T) {
 	t0 := time.Date(2026, 12, 4, 9, 0, 0, 0, time.FixedZone("Paris", 3600))
 	snap := board.Snapshot{
 		Points: []board.Point{
-			{ID: "essai-q", Author: "essai", Session: "essai", SessionID: "abcd1234", Kind: "question", Title: "Quel nom ?", Context: "a ou b", Where: "claude attach abcd1234", Priority: 2, Open: true, CreatedAt: t0, UpdatedAt: t0},
+			{ID: "essai-q", Author: "essai", Session: "essai", SessionID: "abcd1234", Kind: "question", Title: "Quel nom ?", Context: "a ou b", Where: "claude attach abcd1234", Priority: 2, Open: true, CreatedAt: t0, UpdatedAt: t0,
+				Item: "debut-carte", Replies: []board.Reply{
+					{At: t0, Text: "a", ForwardedAt: t0.Add(time.Minute)}, {At: t0.Add(2 * time.Minute), Text: "b\nc"}}},
 			{ID: "essai-libre", Author: "chef", Session: "essai", Kind: "decision", Title: "Sans priorité", Open: true, CreatedAt: t0},
 			{ID: "essai-ferme", Author: "essai", Session: "essai", Kind: "pr", Title: "Fermé", Open: false, CreatedAt: t0, ClosedAt: t0, Outcome: "fusionnée"},
 		},
@@ -98,7 +100,10 @@ func TestBoardJSON(t *testing.T) {
 	at := "2026-12-04T08:00:00Z"
 	want := map[string]any{
 		"points": []any{
-			map[string]any{"id": "essai-q", "author": "essai", "session": "essai", "sessionId": "abcd1234", "kind": "question", "title": "Quel nom ?", "context": "a ou b", "where": "claude attach abcd1234", "priority": 2.0, "open": true, "createdAt": at, "updatedAt": at},
+			map[string]any{"id": "essai-q", "author": "essai", "session": "essai", "sessionId": "abcd1234", "kind": "question", "title": "Quel nom ?", "context": "a ou b", "where": "claude attach abcd1234", "priority": 2.0, "open": true, "createdAt": at, "updatedAt": at,
+				"item": "debut-carte", "replies": []any{
+					map[string]any{"pos": 0.0, "at": at, "text": "a", "forwardedAt": "2026-12-04T08:01:00Z"},
+					map[string]any{"pos": 1.0, "at": "2026-12-04T08:02:00Z", "text": "b\nc"}}},
 			map[string]any{"id": "essai-libre", "author": "chef", "session": "essai", "kind": "decision", "title": "Sans priorité", "open": true, "createdAt": at},
 		},
 		"sessions":  []any{map[string]any{"name": "essai", "sessionId": "abcd1234", "repo": "depot", "worktree": "/tmp/arbre", "pr": "https://example.test/pr/1", "state": "run", "role": "worker", "label": "travaille", "now": "écrit les tests", "item": "debut-carte", "updatedAt": at}},
