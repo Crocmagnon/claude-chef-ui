@@ -1878,7 +1878,10 @@ const PASS = "(h13, h43)";
 function readyReason(it, b, now = Date.now()) {
   if (!b || it.state !== "ready" || it.waiting) return "";
   const chef = b.chef || {};
-  if (pauseOf(chef)) return "en pause";
+  if (pauseOf(chef)) {
+    const g = lastGesture(b, "validate", it.id, true);
+    return g && lateGesture(g, b, now) ? "en pause — ton geste de " + wordWhen(g.at, now) + " n'est pas encore pris" : "en pause";
+  }
   if (chefDeaf(chef, now)) return "le chef n'écoute pas : dis-le-lui dans le chat";
   if (!hearsGestures(chef, now)) return "le chef la démarre à sa passe " + PASS;
   const g = lastGesture(b, "validate", it.id, true);
@@ -2606,8 +2609,10 @@ function itemCard(it, project = "") {
   const why = readyReason(it, board) || sendbackLine(it, board);
   if (why) {
     const g = it.state === "ready" ? lastGesture(board, "validate", it.id, true) : lastGesture(board, "sendback", it.id, true);
-    // « en pause » ne dit rien du geste : pas d'alerte rouge sans dire ce qui est en retard.
-    li.append(el("div", g && lateGesture(g, board) && !pauseOf(board.chef) ? "k-why k-late" : "k-why", why));
+    // Sur une carte prête en pause, la ligne dit déjà quel geste est en retard : la pause explique
+    // l'attente, pas d'alerte rouge. Un renvoi, lui, reste à prendre.
+    const paused = it.state === "ready" && pauseOf(board.chef);
+    li.append(el("div", g && lateGesture(g, board) && !paused ? "k-why k-late" : "k-why", why));
   }
   const due = dueChip(it.due);
   if (due) {

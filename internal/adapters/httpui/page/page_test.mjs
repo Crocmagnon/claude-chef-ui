@@ -4221,11 +4221,27 @@ test("redessin : handlingOn seul change lateKey, les deux battements restant fra
   assert.doesNotMatch(after, /traite;/);
 });
 
-test("carte prête : en pause avec un geste en retard, la ligne « en pause » ne passe pas en alerte", () => {
+test("carte prête : en pause avec un geste en retard, la ligne dit lequel sans passer en alerte", () => {
   const items = [item("a", "ready")];
   const b = { items, chef: quietEnded(301, { pause: "start" }), gestures: [gesture_(1, "validate")] };
   const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
   const why = descendants(cardOf(p, "a"), "k-why");
-  assert.deepEqual(texts(why), ["en pause"]);
+  assert.deepEqual(texts(why), ["en pause — ton geste de 09:31 n'est pas encore pris"]);
   assert.ok(!why[0].className.includes("k-late"));
+});
+
+test("carte prête : en pause sans geste en retard, la ligne reste « en pause »", () => {
+  const items = [item("a", "ready")];
+  const b = { items, chef: quietEnded(299, { pause: "start" }), gestures: [gesture_(1, "validate")] };
+  const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
+  assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-why")), ["en pause"]);
+});
+
+test("renvoi en pause démarrage en retard → k-late", () => {
+  const items = [item("c", "build", { rank: 2 })];
+  const b = { items, chef: quietEnded(301, { pause: "start" }), gestures: [gesture_(2, "sendback", { item: "c" })] };
+  const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
+  const why = descendants(cardOf(p, "c"), "k-why");
+  assert.deepEqual(texts(why), ["renvoi en attente du chef depuis 9 h 31"]);
+  assert.ok(why[0].className.includes("k-late"));
 });
