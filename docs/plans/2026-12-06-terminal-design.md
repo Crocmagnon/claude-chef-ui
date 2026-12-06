@@ -21,7 +21,7 @@ n'est pas un relais, c'est la session.
 > [!IMPORTANT]
 > - **Verrou** (point `terminal-securite`, option 2) : ouvrir un terminal exige une connexion
 >   Authelia de moins de 12 h (réglable). Au-delà, la page renvoie à Authelia (mot de passe et
->   second facteur), puis revient au terminal. Le reste de la page ne change pas. Le lien de
+>   second facteur), puis revient au terminal : **à trancher**, la mesure du 06/12 montre qu'Authelia peut ne redemander que le mot de passe (« Mesure d'Authelia », point `terminal-2fa-frais`). Le reste de la page ne change pas. Le lien de
 >   secours par mot de passe, réservé à la machine elle-même, n'est pas concerné. Écartés : rien
 >   de plus que la session de la page (30 jours glissants) ; un second facteur à chaque terminal.
 > - **Placement** (point `terminal-placement`, option A) : un onglet « Transcript | Terminal »
@@ -232,7 +232,9 @@ Gabriel.
   d'Authelia de moins de 2 minutes est encore refusé, la page s'arrête sur l'état et son bouton,
   et le serveur journalise l'`auth_time` reçu. *(Choix de la session de conception.)*
 - `terminal=1` ne fait que demander la voie du terminal : la valeur de `max_age` n'est **jamais**
-  lue de la requête, le serveur la fixe seul (le réglage). Il l'envoie à Authelia, qui redemande
+  lue de la requête, le serveur la fixe seul (le réglage). *(Mesure du 06/12 : `max_age=0` a échoué
+  chez Authelia, un `max_age` positif n'est pas essayé ; la PR 2 envoie `prompt=login` à la place,
+  voir « Mesure d'Authelia ».)* Dans la forme prévue au départ, il l'envoie à Authelia, qui redemande
   mot de passe et second facteur si sa propre authentification est plus vieille ; si elle est
   plus récente, Authelia revient sans rien demander, avec un `auth_time` qui suffit : pas de
   sollicitation inutile. Le cookie de connexion chiffré (`loginState`, `oidc.go`) note que cette
@@ -248,7 +250,8 @@ Gabriel.
   sans ce verrou : depuis la machine, c'est déjà un accès à la machine.
 - Mode `-socket` (déprécié, sans TLS ni mot de passe) : le terminal n'existe pas ;
   `-terminal` avec `-socket` refuse de démarrer.
-- **À mesurer avant la PR du verrou** (pas pendant) : ce qu'Authelia (version de nixos-config)
+- **Mesuré avant la PR du verrou** (résultat : « Mesure d'Authelia » ci-dessous ; ce qui suit est
+  la grille de lecture prévue) : ce qu'Authelia (version de nixos-config)
   rend pour ce client : `auth_time` dans l'`id_token`, `amr` et `acr`, et s'il honore `max_age`
   et `prompt=login`. S'il ne rend pas `auth_time`, repli : la voie du terminal demande
   `prompt=login`, `loginState` le note, et **seul** un retour de cette voie peut poser
@@ -262,33 +265,43 @@ Gabriel.
 
 Un binaire d'essai jetable (supprimé depuis ; il ne journalisait que les noms des claims, `amr`,
 `acr` et l'âge d'`auth_time`) a fait trois connexions réelles de Gabriel, par l'URL tailnet, avec
-le client `claude-chef-ui-desktop-gab`.
+le client `claude-chef-ui-desktop-gab`. Les observations d'Authelia viennent de la réponse de
+Gabriel (« a rien, b mot de passe mais fail, c mot de passe et ok ») ; le reste, du journal de la
+sonde, lu par la session.
 
-| Connexion | Ce qu'Authelia a demandé | Résultat |
+| Connexion | Ce qu'Authelia a demandé (réponse de Gabriel) | Résultat (journal de la sonde) |
 | --- | --- | --- |
-| ordinaire | rien (session Authelia déjà ouverte) | `id_token` reçu, `auth_time` vieux de 1 min 2 s |
-| `max_age=0` | le mot de passe | **échec chez Authelia** : aucun retour n'est arrivé au serveur (cause non relevée) |
-| `prompt=login` | le mot de passe seul | `id_token` reçu, `auth_time` de 2 s |
+| ordinaire | rien | `id_token` reçu, `auth_time` vieux de 1 min 2 s |
+| `max_age=0` | le mot de passe, puis un échec (cause non relevée) | aucun retour n'est arrivé au serveur |
+| `prompt=login` | le mot de passe, puis « ok » ; **non établi** : s'il a aussi saisi un second facteur | `id_token` reçu, `auth_time` de 2 s |
 
 - Claims de l'`id_token` : `amr at_hash aud auth_time azp exp iat iss jti nonce sub`. Pas d'`acr`
-  (la découverte n'annonce aucune `acr_values_supported`) ; `auth_time` et `amr` sont rendus.
+  dans le jeton ; la découverte n'annonce aucune `acr_values_supported`. `auth_time` et `amr` sont
+  rendus.
 - `auth_time` suit l'authentification réelle : il reste vieux quand Authelia revient sans rien
   demander, et repart à l'heure du mot de passe après `prompt=login`.
-- `amr` vaut `[pwd kba pop swk user pin mfa]` dans les deux retours, dont celui où Gabriel n'a
-  retapé que le mot de passe : il porte les méthodes de la **session Authelia**, pas seulement de
-  la dernière saisie. `mfa` y prouve que cette session a eu un second facteur, pas qu'il vient
-  d'être redonné. Le verrou combine donc un mot de passe de moins de 12 h (`auth_time`) et un
-  second facteur déjà présent dans la session Authelia (`amr` contient `mfa`) : l'exigence de
-  Gabriel (« preuve du second facteur si Authelia la rend ») est tenue sur ces termes, et le
-  contrôle d'`amr` se fait sur la valeur `mfa`.
+- `amr` vaut `[pwd kba pop swk user pin mfa]` dans les deux retours. Il **semble** porter les
+  méthodes de la session Authelia plutôt que de la dernière saisie (rien ne l'établit : le second
+  facteur n'a pas été mesuré après son expiration). Si c'est le cas, `mfa` prouve qu'un second
+  facteur a eu lieu dans la session Authelia en cours, pas qu'il vient d'être redonné.
 - `prompt_values_supported` : `consent login none select_account`. `max_age` avec une valeur
-  positive (celle du réglage) n'a pas été essayé ; `max_age=0` échoue.
+  positive (celle du réglage) n'a pas été essayé ; `max_age=0` a échoué.
 
-Conséquence pour la PR 2 : le repli prévu s'applique. `auth_time` existe, donc `auth_at` en vient ;
-la voie du terminal (`terminal=1`) demande `prompt=login` et non `max_age` ; seul un retour de cette
-voie, dont l'`auth_time` est dans le réglage, ouvre le verrou ; une connexion ordinaire garde son
-`auth_at` tiré d'`auth_time` (un retour silencieux d'Authelia donne un `auth_time` vieux, jamais
-« maintenant »).
+**La décision de Gabriel sur le second facteur n'est pas tenue telle quelle** : elle disait
+« mot de passe et second facteur » au-delà de 12 h. Si `amr` décrit la session Authelia, `prompt=login`
+ne redemande que le mot de passe et le `mfa` de `amr` peut dater de bien plus de 12 h. C'est un
+changement de portée à trancher par Gabriel (point `terminal-2fa-frais`) : option 1, mot de passe
+de moins de 12 h et second facteur déjà présent dans la session Authelia ; option 2, second
+facteur frais à chaque ouverture, ce qu'Authelia n'offre pas par la requête (aucune
+`acr_values_supported`) et qui demande soit sa configuration, soit un second facteur propre à ce
+serveur. La PR 2 se construit sur l'option 1 en attendant.
+
+Conséquence pour la PR 2 : `auth_time` existe, donc `auth_at` en vient. La voie du terminal
+(`terminal=1`) demande `prompt=login`, **par défaut** et faute de mesure d'un `max_age` positif
+(`max_age=0` a échoué : le repli du document pour un `max_age` ignoré n'est pas ce qui a été
+observé, mais il mène au même choix). Seul un retour de cette voie peut rafraîchir `auth_at` au-delà
+de 12 h ; une connexion ordinaire de moins de 12 h l'ouvre aussi, avec l'`auth_at` tiré de son
+`auth_time` (un retour silencieux d'Authelia donne un `auth_time` vieux, jamais « maintenant »).
 
 ### Activation
 
@@ -383,8 +396,8 @@ voie, dont l'`auth_time` est dans le réglage, ouvre le verrou ; une connexion o
 | Qui | Avec quoi | Peut-il ouvrir un terminal ? |
 |---|---|---|
 | Gabriel, page ouverte depuis moins de 12 h d'authentification Authelia | session + clé | Oui |
-| Gabriel, authentification Authelia plus vieille | session + clé | Après Authelia (mot de passe et second facteur si Authelia les redemande) |
-| Quelqu'un avec le téléphone déverrouillé de Gabriel, page ouverte | session + clé | Seulement dans les 12 h qui suivent la dernière authentification de Gabriel ; au-delà, il lui faut son mot de passe et son second facteur |
+| Gabriel, authentification Authelia plus vieille | session + clé | Après Authelia (le mot de passe ; le second facteur seulement si Authelia le redemande : voir « Mesure d'Authelia ») |
+| Quelqu'un avec le téléphone déverrouillé de Gabriel, page ouverte | session + clé | Seulement dans les 12 h qui suivent la dernière authentification de Gabriel ; au-delà, il lui faut son mot de passe, et son second facteur seulement si celui de la session Authelia a expiré (à trancher : voir « Mesure d'Authelia ») |
 | Un service sur un autre port du même hôte (bureau, `localhost`) | le cookie | Non : sans la clé de page, refusé (comme toute l'API) |
 | Un script injecté dans la page | la clé, la session | Ne devrait plus s'exécuter : la CSP n'admet plus de script en ligne (voir « Durcir la CSP »). S'il s'exécutait quand même, oui, tant que le verrou est ouvert. Autres défenses : textes des données en `textContent` (aucun `innerHTML` de données aujourd'hui, vérifié par la relecture), `connect-src 'self'` (pas de WebSocket ailleurs) |
 | Une autre page web | rien | Non : `Origin` refusée, cookie `SameSite=Lax`, clé absente |
