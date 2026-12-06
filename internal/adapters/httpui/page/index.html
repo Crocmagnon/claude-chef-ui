@@ -733,6 +733,8 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .rp-item { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; font-size: 13px; overflow-wrap: anywhere; }
 .rp-status { font-size: 12px; color: var(--muted); }
 .rp-status.rp-late { color: var(--err); font-weight: 600; }
+.k-why { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.k-why.k-late, .pause-gesture.k-late { color: var(--err); font-weight: 600; }
 .rp-deaf { font-size: 12.5px; color: var(--err); font-weight: 600; }
 .rp-form { display: grid; gap: 6px; justify-items: start; }
 .rp-text { box-sizing: border-box; width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); color: var(--ink); font: inherit; resize: vertical; }
@@ -1642,8 +1644,12 @@ function updateAges() {
   for (const a of document.querySelectorAll(".ago")) a.textContent = a.dataset.prefix + ago(a.dataset.at);
   // Minuit à Paris : « Fait aujourd'hui » change de jour sans que le serveur envoie rien.
   if (board && boardDay !== parisDay(new Date().toISOString())) renderBoard();
-  // Une réponse qui vient de passer les 5 minutes sans transmission passe en alerte.
-  else if (board && lateKey() !== drawnLate) renderBoard();
+  // Une réponse ou un geste qui vient de passer les 5 minutes sans transmission passe en alerte, et
+  // le chef qui cesse d'écouter change les lignes des gestes.
+  else if (board && lateKey() !== drawnLate) {
+    renderBoard();
+    renderPause();
+  }
 }
 
 // La liste n'est reconstruite que si elle a changé : la reconstruire perdrait un clic en cours
@@ -1840,18 +1846,112 @@ function copyButton(text) {
 const isNew = (it) => !!it.newAt && timeOr(it.newAt, 0) > timeOr(it.readAt, 0);
 const newLabel = (n) => (n === 1 ? "1 nouvelle" : n + " nouvelles");
 
-// Une réponse non transmise depuis plus de 5 minutes : le chef ne la relaie pas.
+// Une réponse ou un geste dus mais pas transmis depuis plus de 5 minutes : le chef ne les relaie pas.
 const REPLY_LATE_MS = 5 * 60 * 1000;
-const lateReply = (r, now = Date.now()) => !r.forwardedAt && now - timeOr(r.at, now) > REPLY_LATE_MS;
+const GESTURE_LATE_MS = REPLY_LATE_MS;
+// Le calme par défaut de `chef-board wait board`, écrit en dur : un chef lancé avec un autre
+// --quiet (essais) fausse la fin du calme que la page calcule, donc son alerte de retard.
+const QUIET_MS = 60 * 1000;
+// Au-delà, un traitement sans battement est celui d'un chef bloqué ou arrêté.
+const HANDLING_MAX_MS = 15 * 60 * 1000;
 // `chef-board wait replies` écrit un battement toutes les 30 s (chef.listeningAt) ; sans battement
 // depuis trois intervalles, ou jamais, le chef n'écoute pas les réponses.
 const LISTENING_TIMEOUT_MS = 90 * 1000;
 const deafAt = (listeningAt, now = Date.now()) => now - timeOr(listeningAt, 0) > LISTENING_TIMEOUT_MS;
-const chefDeaf = () => deafAt(board && board.chef && board.chef.listeningAt);
-// Les alertes des points ouverts, réponses en retard et chef sourd : change quand l'une apparaît ou
-// disparaît.
-const lateKey = () => (chefDeaf() ? "sourd;" : "") + (board ? board.points : []).filter((p) => p.open)
-  .flatMap((p) => (p.replies || []).filter((r) => lateReply(r)).map((r) => p.id + ":" + r.pos)).join(",");
+// Le chef s'occupe de ce que `wait board` lui a rendu : son battement est alors arrêté.
+const handlingOn = (chef, now = Date.now()) => !!chef && validDate(chef.handlingAt) && now - Date.parse(chef.handlingAt) < HANDLING_MAX_MS;
+const chefDeaf = (chef = board && board.chef, now = Date.now()) => deafAt(chef && chef.listeningAt, now) && !handlingOn(chef, now);
+// Il écoute les gestes : battement de `wait board` récent, ou traitement en cours. Un chef sur
+// `wait replies` écoute les réponses, pas les gestes.
+const hearsGestures = (chef, now = Date.now()) => (!!chef && !deafAt(chef.gesturesListeningAt, now)) || handlingOn(chef, now);
+// Le geste fait partie de ce que `wait board` a rendu au chef.
+const renderedGesture = (g, chef) => !!chef && validDate(chef.handlingAt) && g.id <= (chef.handlingUpto || 0);
+
+const gestureList = (b) => (b && b.gestures) || [];
+// Le geste du genre kind de plus grand id (sur la carte item, si donnée), traité ou non.
+const lastGesture = (b, kind, item, pendingOnly = false) => gestureList(b)
+  .filter((g) => g.kind === kind && (item === undefined || g.item === item) && (!pendingOnly || !validDate(g.handledAt)))
+  .reduce((best, g) => (!best || g.id > best.id ? g : best), null);
+// « 9 h 31 », précédé de « hier » ou de la date hors d'aujourd'hui.
+const gestureWhen = (iso, now) => wordWhen(iso, now).replace(/\b0?(\d{1,2}):(\d{2})$/, "$1 h $2");
+const PASS = "(h13, h43)";
+
+// Pourquoi une carte prête sans attente ne part pas encore, au premier cas qui s'applique.
+function readyReason(it, b, now = Date.now()) {
+  if (!b || it.state !== "ready" || it.waiting) return "";
+  const chef = b.chef || {};
+  if (pauseOf(chef)) return "en pause";
+  if (chefDeaf(chef, now)) return "le chef n'écoute pas : dis-le-lui dans le chat";
+  if (!hearsGestures(chef, now)) return "le chef la démarre à sa passe " + PASS;
+  const g = lastGesture(b, "validate", it.id, true);
+  if (g && renderedGesture(g, chef)) {
+    const ahead = (b.items || []).filter((x) => x.state === "ready" && !x.waiting).sort(inColumn);
+    const before = ahead[ahead.findIndex((x) => x.id === it.id) - 1];
+    return "le chef la démarre" + (before ? ", après « " + before.title + " »" : "");
+  }
+  if (g) return "le chef la démarre bientôt (ton geste de " + gestureWhen(g.at, now) + ")";
+  return "le chef la démarre à son prochain réveil ou à sa passe " + PASS;
+}
+
+// Où en est le renvoi d'une carte en construction, au premier cas qui s'applique ; "" sans ligne.
+function sendbackLine(it, b, now = Date.now()) {
+  if (!b || it.state !== "build") return "";
+  const g = lastGesture(b, "sendback", it.id);
+  if (!g) return "";
+  const chef = b.chef || {};
+  const handled = validDate(g.handledAt);
+  if (g.held || (pauseOf(chef) === "full" && !handled)) return "renvoi retenu pendant la pause complète";
+  if (!handled) {
+    if (!hearsGestures(chef, now)) return "le chef prendra le renvoi à sa passe " + PASS;
+    if (renderedGesture(g, chef)) return "le chef s'en occupe";
+    return "renvoi en attente du chef depuis " + gestureWhen(g.at, now);
+  }
+  // Un nouvel état écrit sur la carte après la prise en compte : le renvoi est de l'histoire.
+  if (timeOr(it.statusAt, 0) > timeOr(g.handledAt, 0)) return "";
+  return "renvoi pris par le chef à " + gestureWhen(g.handledAt, now);
+}
+
+// Le geste de pause que le chef n'a pas encore traité.
+const pendingPauseGesture = (b) => lastGesture(b, "pause", undefined, true);
+
+// Ce que le bandeau de pause ajoute tant que le geste de pause n'est pas traité ; "" sans lui.
+function pauseGestureLine(b, now = Date.now()) {
+  const g = pendingPauseGesture(b);
+  if (!g) return "";
+  const chef = b.chef || {};
+  if (!hearsGestures(chef, now)) return "le chef prendra la pause à sa passe " + PASS;
+  if (renderedGesture(g, chef)) return "le chef prend la pause en compte";
+  return "le chef n'a pas encore pris la pause (depuis " + gestureWhen(g.at, now) + ")";
+}
+
+// Une écriture de la page à l'heure at, pas encore rendue au chef : `wait board` aurait dû sortir
+// 5 minutes après la plus tardive de la fin du calme et de sa reprise d'écoute. Pendant un
+// traitement, seule compte l'alerte des 15 minutes (le chef sourd) ; sans écoute des gestes, la
+// ligne du geste dit déjà « à sa passe ».
+function gestureOverdue(at, b, now) {
+  const chef = b && b.chef;
+  if (!chef || handlingOn(chef, now) || !hearsGestures(chef, now)) return false;
+  const calmEnd = Math.max(timeOr(chef.pageWriteAt, 0), timeOr(at, 0)) + QUIET_MS;
+  return now - Math.max(calmEnd, timeOr(chef.gesturesListeningSince, 0)) > GESTURE_LATE_MS;
+}
+const lateGesture = (g, b = board, now = Date.now()) => !validDate(g.handledAt) && gestureOverdue(g.at, b, now);
+function lateReply(r, b = board, now = Date.now()) {
+  if (r.forwardedAt) return false;
+  const chef = b && b.chef;
+  if (handlingOn(chef, now)) return false;
+  // Sans écoute des gestes, un chef sur `wait replies` transmet sans calme : l'ancienne mesure.
+  if (!hearsGestures(chef, now)) return now - timeOr(r.at, now) > REPLY_LATE_MS;
+  return gestureOverdue(r.at, b, now);
+}
+// Les alertes des points ouverts et des gestes : chef sourd, écoute des gestes, traitement en cours,
+// réponses et gestes en retard ; change quand l'une apparaît ou disparaît.
+const lateKey = (now = Date.now()) => {
+  const chef = board && board.chef;
+  return (chefDeaf(chef, now) ? "sourd;" : "") + (hearsGestures(chef, now) ? "ecoute;" : "") + (handlingOn(chef, now) ? "traite;" : "")
+    + gestureList(board).filter((g) => lateGesture(g, board, now)).map((g) => "g" + g.id).join(",") + ";"
+    + (board ? board.points : []).filter((p) => p.open)
+      .flatMap((p) => (p.replies || []).filter((r) => lateReply(r, board, now)).map((r) => p.id + ":" + r.pos)).join(",");
+};
 // Dernier jeu d'alertes dessiné : updateAges redessine le tableau quand il change.
 let drawnLate = "";
 
@@ -1865,7 +1965,7 @@ function replyList(p) {
     const sent = r.forwardedAt
       ? "transmise à " + (p.session || "la session") + ", " + parisTime(r.forwardedAt).replace(":", " h ")
       : "en attente de transmission";
-    row.append(linkified("span", "rp-sent", r.text), el("span", lateReply(r) ? "rp-status rp-late" : "rp-status", sent));
+    row.append(linkified("span", "rp-sent", r.text), el("span", lateReply(r, board) ? "rp-status rp-late" : "rp-status", sent));
     box.append(row);
   }
   return box;
@@ -2505,6 +2605,11 @@ function itemCard(it, project = "") {
   li.append(el("div", "k-title", it.title));
   const status = statusBlock(it);
   if (status) li.append(status);
+  const why = readyReason(it, board) || sendbackLine(it, board);
+  if (why) {
+    const g = it.state === "ready" ? lastGesture(board, "validate", it.id, true) : lastGesture(board, "sendback", it.id, true);
+    li.append(el("div", g && lateGesture(g, board) ? "k-why k-late" : "k-why", why));
+  }
   const due = dueChip(it.due);
   if (due) {
     const reached = it.state !== "done" && it.due <= parisDay(new Date().toISOString());
@@ -2803,6 +2908,8 @@ function renderBacklog() {
     newProject.open, waitingOpen(), projectFold.load(), pauseOf(board.chef),
     // Les points rattachés à une carte vivent dans la carte ; le seuil des 5 minutes change leur rendu.
     (board.points || []).filter((p) => p.open && p.item), lateKey(),
+    // Les lignes « pourquoi elle ne part pas » : le journal et ce que le chef en a pris (hors battements).
+    board.gestures, board.chef && [board.chef.handlingAt, board.chef.handlingUpto, board.chef.pageWriteAt, board.chef.gesturesListeningSince],
   ]);
   if (key === backlogKey) return;
   backlogKey = key;
@@ -3032,6 +3139,10 @@ function renderPause(now = Date.now()) {
   if (level !== shownPause) pauseError = "";
   shownPause = level;
   const text = pauseBanner(board && board.chef, pauseTeam(joined), loaded, now);
+  // La ligne du geste de pause ne s'ajoute qu'à un bandeau : en normal, il n'y en a pas.
+  const gestureLine = text ? pauseGestureLine(board, now) : "";
+  const pauseGesture = gestureLine && pendingPauseGesture(board);
+  const gestureLate = !!pauseGesture && lateGesture(pauseGesture, board, now);
   for (const view of ["board", "backlog"]) {
     const select = $(view + "-pause-select");
     if (!select.children.length) {
@@ -3049,7 +3160,7 @@ function renderPause(now = Date.now()) {
     });
     const box = $(view + "-pause");
     box.className = "pause-banner" + (level ? " pause-" + level : "");
-    box.replaceChildren(...(text ? [el("span", "", text)] : []), ...(pauseError ? [el("p", "pause-err", pauseError)] : []));
+    box.replaceChildren(...(text ? [el("span", "", text)] : []), ...(gestureLine ? [el("span", gestureLate ? "pause-gesture k-late" : "pause-gesture", " — " + gestureLine)] : []), ...(pauseError ? [el("p", "pause-err", pauseError)] : []));
     box.hidden = !text && !pauseError;
   }
   for (const [id, title] of [["nav-board", "Tableau"], ["nav-backlog", "Backlog"]]) {
@@ -3114,8 +3225,10 @@ let boardProblem = "";
 let boardKey = "";
 // Le battement du chef (chef.listeningAt) change toutes les 30 s : il n'entre pas dans la clé, qui
 // ne porte que l'état sourd ou à l'écoute (updateAges gère la bascule entre deux tableaux).
+// Le battement des gestes aussi, mais le passage d'écoute à sourd reste dans la clé.
 const boardKeyOf = (b) => parisDay(new Date().toISOString()) + (deafAt(b.chef && b.chef.listeningAt) ? "sourd;" : "")
-  + JSON.stringify({ ...b, readAt: "", chef: { ...b.chef, listeningAt: "" } });
+  + (hearsGestures(b.chef) ? "ecoute;" : "")
+  + JSON.stringify({ ...b, readAt: "", chef: { ...b.chef, listeningAt: "", gesturesListeningAt: "" } });
 
 const COLLECTIONS = ["points", "sessions", "resources", "notes", "done", "rules", "projects", "frictions"];
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -3193,7 +3306,7 @@ function openBoard() {
       }
     } else if (board) {
       // Seul le battement a changé : sans redessin, updateAges lit le nouveau (chefDeaf).
-      board.chef = { ...board.chef, listeningAt: b.chef && b.chef.listeningAt };
+      board.chef = { ...board.chef, listeningAt: b.chef && b.chef.listeningAt, gesturesListeningAt: b.chef && b.chef.gesturesListeningAt };
     }
     renderBoardProblem();
   });

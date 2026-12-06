@@ -12,6 +12,8 @@ le serveur.
   `gesture release` et `list gestures` tiennent le journal des gestes. `list items --state <état>`
   sans `--project` range désormais les cartes comme la colonne de la page, tous projets mêlés
   (avant : par projet, puis par colonne) ; avec `--project`, ou sans `--state`, rien ne change.
+- La page dit pourquoi une carte prête ne part pas encore, où en est un renvoi, et si le chef a pris
+  la pause ; un geste resté plus de 5 minutes sans être pris passe en alerte.
 
 - Rail des sessions : les noms ne sont plus coupés net. Le rail est une liste qui défile seule, entre
   les icônes Tableau/Backlog et le bouton Déplier ; avant, toute la colonne défilait et le haut ou le
