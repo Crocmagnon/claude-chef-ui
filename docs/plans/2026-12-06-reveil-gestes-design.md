@@ -81,7 +81,8 @@ attende *(choix de la session, après la relecture : sinon un rangement de plus 
 réveillerait le chef au milieu)*. Les réponses aux points ne sont pas
 regroupées : elles réveillent le chef tout de suite, comme aujourd'hui *(choix de la session : une
 conversation de conception se fait maintenant par les points, et une minute de plus à chaque
-échange la ralentirait)*.
+échange la ralentirait)*. Ce qu'une réponse emporte des gestes encore dans leur calme attend une
+décision de Gabriel (§ 2).
 
 ## Approches
 
@@ -108,6 +109,7 @@ Une nouvelle collection du tableau : `Gesture`.
 | `Note` | la note de renvoi pour `sendback` ; vide sinon |
 | `Pause` | pour `pause`, le niveau d'avant et le niveau d'après (`""`, `start`, `full`) |
 | `HandledAt` | vide tant que le chef ne l'a pas traité |
+| `Held` | vrai pour un renvoi que le chef a retenu pendant une pause complète (§ 3) ; faux sinon |
 
 **Qui écrit une ligne** : le domaine, dans la même transaction que le geste, et seulement quand
 l'acteur est Gabriel (`board.Gabriel`, c'est-à-dire la page) :
@@ -116,8 +118,7 @@ l'acteur est Gabriel (`board.Gabriel`, c'est-à-dire la page) :
 - `MoveItem` `trial → build` : `sendback`, avec la note ;
 - l'écriture de la pause depuis la page (`POST /api/board/pause`), quand le niveau change : `pause`.
   La pause posée par le chef avec `chef set --pause` (sur demande de Gabriel dans le chat) n'écrit
-  rien : le chef sait ce qu'il vient de faire. Le port d'écriture de la page porte donc l'acteur,
-  ou une méthode à part ; le choix revient au plan.
+  rien : le chef sait ce qu'il vient de faire.
 
 Une écriture de la CLI n'écrit jamais de ligne : le chef et les sessions ne se réveillent pas eux-mêmes.
 
@@ -126,14 +127,28 @@ posé par le domaine à chaque écriture dont l'acteur est Gabriel, qu'elle écr
 journal ou non (valider, reprendre, ranger, modifier, écarter, ajouter, Vu, renvoyer, pause,
 répondre, Lu). C'est lui qui fait courir le délai de calme (§ 2).
 
+**Les ports d'écriture de la page n'ont pas tous un acteur aujourd'hui** (`MarkItemRead`,
+`ReplyPoint`, `AddProject`, `SetPause`) : ils doivent en gagner un, ou passer par une méthode
+propre à la page, pour que le domaine pose `PageWriteAt` et journalise la pause. La forme revient
+au plan.
+
 **Le journal dit seulement où regarder ; c'est l'état qui dit quoi faire.** Au réveil, le chef relit
 l'état en cours de chaque carte citée et agit selon lui. Si Gabriel valide puis reprend une carte
 dans la même minute, la ligne `validate` reste, le chef se réveille, voit que la carte est
 redevenue « à valider », ne fait rien et marque la ligne traitée. Le journal n'a donc pas à
 s'annuler lui-même.
 
+C'est vrai pour `validate` et `pause`, qui se relisent dans l'état sans risque de faire deux fois
+la même chose. **Ce n'est pas vrai pour `sendback`** : transmettre deux fois la note de renvoi
+dérange la session. **Le journal est donc le seul repère d'un renvoi** *(retouche de la
+relecture)* : le chef ne transmet une note de renvoi que depuis un geste `sendback` non traité,
+jamais en la lisant sur la carte, et il marque le geste traité aussitôt après. La passe de
+30 minutes traite les gestes en attente de la même façon (§ 3), et le chef relit
+`list gestures --pending` avant d'agir sur ce que `wait board` lui a rendu : un geste déjà traité
+par la passe entre-temps est sauté.
+
 **Purge** *(choix de la session)* : les lignes traitées depuis plus de 30 jours disparaissent avec
-la purge qui retire déjà les points fermés et les lignes `done`.
+la purge qui retire déjà les points fermés et les lignes `done` (sa signature change : au plan).
 
 ### 2. L'attente du chef : `chef-board wait board`
 
@@ -144,15 +159,28 @@ Elle remplace `wait replies` et le `Monitor` de pause.
   - ou **au moins un geste non traité existe, et la dernière écriture de la page a au moins
     60 s** : sortie après le calme.
 
-  Dans les deux cas, elle rend **tout** ce qui attend (réponses et gestes), en JSON, et sort avec 0.
-  Elle ne marque rien comme traité ; elle note seulement qu'elle a rendu des gestes au chef (voir
-  « Le chef s'en occupe » ci-dessous).
+  Ce qu'elle rend quand une réponse arrive pendant la fenêtre de calme d'un geste est une décision
+  de Gabriel, en attente (point `reveil-gestes-reponse-calme`) : soit la réponse sort seule et les
+  gestes attendent leur calme (recommandé), soit tout sort ensemble.
+
+  Elle rend en JSON ce qui est dû et sort avec 0. Elle ne marque aucun geste traité ; elle note
+  seulement qu'elle a rendu des gestes au chef (voir « Le chef s'en occupe » ci-dessous).
+- **Pas de borne haute au calme** *(choix de la session)* : tant que Gabriel écrit sur la page à
+  moins de 60 s d'intervalle, le chef ne se réveille pas. C'est voulu : Gabriel est là, en train
+  de ranger ; le chef se réveille une minute après qu'il s'est arrêté.
+- Le calme demande à `wait board` un minuteur à elle, en plus de la sonde de la base : un geste
+  devient dû 60 s après la dernière écriture, même si rien ne s'écrit plus (au plan).
 - JSON : les réponses dans la forme actuelle de `wait replies` (point, carte, session, `sessionId`,
   `upto`, réponses), et les gestes (`id`, `at`, `kind`, carte et son titre, note, niveaux de pause),
   avec `gesturesUpto`, l'`ID` du dernier geste rendu.
 - Elle sonde la base comme `wait replies` (`PRAGMA data_version`, toutes les 2 s, sans le serveur),
   et garde son battement `chef.listening_at` (toutes les 30 s ; effacé à l'arrêt) : l'alerte « le
   chef n'écoute pas » de la page la couvre telle quelle.
+- **Un battement à elle pour les gestes** *(retouche de la relecture)* : elle écrit aussi
+  `GesturesListeningAt` (même rythme, même effacement), que `wait replies` n'écrit pas. Tant qu'un
+  chef tourne encore avec `wait replies` (après le déploiement de la page, avant la PR dotfiles),
+  la page sait donc qu'il écoute les réponses mais pas les gestes, et ne promet pas « le chef la
+  démarre bientôt » (§ 4).
 - **Base indisponible ou en migration** : elle attend, comme `wait replies`. **Base plus récente
   que le binaire** : elle s'arrête en erreur.
 - **Le délai de calme** : 60 s par défaut, réglable par une option (`--quiet <durée>`), pour les
@@ -163,12 +191,20 @@ Elle remplace `wait replies` et le `Monitor` de pause.
 carte) et cela dure souvent plus de 90 s. Or le battement s'arrête à la sortie : la page croirait
 le chef sourd et n'aurait rien à dire entre « en attente » et « pris ». À sa sortie, `wait board`
 écrit donc dans la ligne `chef` l'heure de sa sortie et le `gesturesUpto` rendu (par exemple
-`HandlingAt`, `HandlingUpto`) ; elle les efface à son prochain démarrage, quand elle reprend son
-battement. La page en tire :
+`HandlingAt`, `HandlingUpto`). **Ils s'effacent dès que plus rien de rendu n'est en cours**
+*(retouche de la relecture)* : `gesture done` et `point forwarded` les effacent quand plus aucun
+geste d'`ID ≤ HandlingUpto` n'est non traité et plus aucune réponse n'attend sa transmission ;
+`wait board` les efface aussi à son démarrage. Un chef qui oublie de relancer `wait board` après
+son traitement redevient donc sourd pour la page au bout de 90 s, comme avec #151, et non au
+bout de 15 minutes. Un échec d'écriture de ces champs est journalisé et n'arrête ni `wait board`
+ni la commande qui marque.
+
+La page en tire :
 
 - un geste d'`ID ≤ HandlingUpto` non traité : « le chef s'en occupe » ;
-- le chef n'est pas sourd tant que `HandlingAt` a moins de 15 minutes, même sans battement : au-delà,
-  la règle de #151 reprend (le chef est bloqué ou arrêté en plein traitement).
+- le chef n'est pas sourd tant que `HandlingAt` est posé et a moins de 15 minutes, même sans
+  battement : au-delà, la règle de #151 reprend (le chef est bloqué ou arrêté en plein
+  traitement).
 
 La même règle vaut pour une sortie sur des réponses : `HandlingAt` est posé, `HandlingUpto` reste
 celui des gestes (vide s'il n'y en avait pas).
@@ -195,13 +231,24 @@ fusionne :
   elle sort, dans cet ordre :
   1. les réponses, comme aujourd'hui (transmettre, puis `point forwarded`) ;
   2. les gestes : relire l'état en cours (`get chef --json`, les cartes citées), puis agir :
+     - en premier, sauter les gestes déjà traités entre-temps (par la passe) : relire
+       `list gestures --pending` ;
      - `validate` : démarrer **toutes** les cartes prêtes sans attente, dans l'ordre de la page,
-       l'une après l'autre, hors pause (voir ci-dessous) ;
+       l'une après l'autre, hors pause. La règle de `chef.md` sur la course avec la pause compte
+       d'autant plus avec « toutes » : relire la pause (`get chef --json`) juste avant **chaque**
+       lancement ; si l'`item move` est refusé pour pause, arrêter la session qu'on vient de lancer,
+       supprimer sa ligne, et laisser la carte « Prête » ;
      - `sendback` : transmettre la note à la session assignée si elle vit, sinon la réassigner et
-       relancer une session (comme aujourd'hui, mais tout de suite) ;
+       relancer une session (comme aujourd'hui, mais tout de suite). En pause démarrage, reprendre
+       une carte commencée reste permis (conception du mode pause). **En pause complète**, rien ne
+       se relance et rien ne se transmet : le renvoi va dans la liste de `## Passation` de
+       `BOARD.md` (les rapports retenus de la pause), le geste est marqué traité avec la mention
+       « retenu » (`Held`), et la reprise le transmet avec le reste ;
      - `pause` : relayer la pause ou la reprise aux sessions, comme le décrit la conception du mode
-       pause (`2026-12-05-mode-pause-design.md`) ;
-  3. `gesture done --upto <gesturesUpto> --as chef` ;
+       pause (`2026-12-05-mode-pause-design.md`). Un passage vers normal (depuis la pause démarrage
+       ou complète) démarre aussi **toutes** les cartes prêtes sans attente, dans le même tour ;
+  3. `gesture done --upto <gesturesUpto> --as chef` (et la mention « retenu » pour un renvoi
+     retenu) ;
   4. relancer `wait board`.
 
   Le tour se termine sans texte dans le chat (règle du flux du chef).
@@ -216,7 +263,12 @@ fusionne :
   pause à chaque tour et à chaque reprise de passation reste tel quel.
 - **La passe de 30 minutes reste**, en filet : un geste que le chef aurait manqué (chef arrêté, puis
   repris) est rendu par `wait board` dès qu'elle redémarre, et la passe démarre les cartes prêtes
-  de toute façon.
+  de toute façon. **La passe traite aussi les gestes en attente** (`list gestures --pending`),
+  par la même procédure que le réveil, et les marque traités : un renvoi n'a qu'un repère.
+- **Sections de `chef.md` à modifier** : « Page replies » (devient l'attente `wait board`),
+  « Starting work » (toutes les cartes prêtes), « Pause » (le `Monitor` disparaît ; un passage
+  vers normal démarre toutes les cartes prêtes ; un renvoi pendant la pause complète est retenu),
+  « Waiting » (l'exception à « Never wait unbounded » passe du `Monitor` à `wait board`).
 - **Un chef qui démarre** (passation, redémarrage) lance `wait board`, qui rend aussitôt les gestes
   restés non traités, s'ils ont plus de 60 s : rien ne se perd entre deux chefs.
 
@@ -229,6 +281,7 @@ cas qui s'applique :
 |---|---|
 | pause démarrage ou complète | « en pause » |
 | le chef n'écoute pas (règle de #151, sauf pendant qu'il s'occupe des gestes, § 2) | « le chef n'écoute pas : dis-le-lui dans le chat » |
+| le chef écoute les réponses mais pas les gestes (`GesturesListeningAt` absent ou de plus de 90 s) | « le chef la démarre à sa passe (h13, h43) » |
 | un geste `validate` non traité porte la carte, rendu au chef | « le chef la démarre », ou « le chef la démarre, après « <titre de la carte prête qui la précède> » » quand une autre la précède |
 | un geste `validate` non traité porte la carte, pas encore rendu | « le chef la démarre bientôt (ton geste de 9 h 31) » |
 | sinon (une carte rendue à « Prête » par le chef, par exemple) | « le chef la démarre à son prochain réveil ou à sa passe (h13, h43) » |
@@ -237,14 +290,19 @@ Une fois la carte démarrée, elle passe « En cours », comme aujourd'hui.
 
 **Une carte renvoyée** (en construction, avec un geste `sendback`) montre « renvoi en attente du
 chef depuis 9 h 31 » tant que le geste n'est pas rendu, « le chef s'en occupe » une fois rendu, puis « renvoi pris par le chef à 9 h 32 »
-jusqu'au prochain dernier état écrit sur la carte.
+(ou « renvoi retenu pendant la pause complète » pour un geste `Held`) jusqu'au prochain dernier
+état écrit sur la carte.
 
 **Le bandeau de pause** ajoute « le chef n'a pas encore pris la pause (depuis 23 h 10) » tant que le
 geste `pause` n'est pas traité.
 
-**Un geste en retard** : un geste non traité depuis plus de 5 minutes, alors que le chef écoute,
-passe en alerte, comme une réponse non transmise. Avec le regroupement à 60 s, 5 minutes disent
-que le chef est bloqué ou occupé à autre chose.
+**Un geste en retard** *(retouche de la relecture)* : l'alerte ne se mesure pas depuis l'heure du
+geste, que le calme peut repousser longtemps si Gabriel continue d'écrire :
+
+- un geste dû (calme passé) mais pas encore rendu, alors que le chef écoute les gestes, passe en
+  alerte 5 minutes après la fin de son calme : `wait board` aurait dû sortir ;
+- un geste rendu mais pas traité passe en alerte quand `HandlingAt` dépasse 15 minutes : le chef
+  est bloqué en plein traitement.
 
 Le JSON du tableau porte les gestes non traités, et les traités depuis moins d'une heure (pour
 « pris à »). La page les relie aux cartes par `Item`.
@@ -267,8 +325,15 @@ Chaque tâche est livrable seule, dans cet ordre :
 2. **Page** : la ligne « pourquoi elle ne part pas » des cartes prêtes, le renvoi en attente ou pris,
    le bandeau de pause, l'alerte des 5 minutes.
 3. **`chef.md`** (PR dotfiles fusionnée par Gabriel) : `wait board` à la place de `wait replies` et
-   du `Monitor` de pause (§ 3). Elle ne fusionne qu'une fois la tâche 1 déployée.
+   du `Monitor` de pause (§ 3). Elle ne fusionne qu'une fois la tâche 1 déployée. **L'arriéré** :
+   le journal se remplit dès le déploiement de la tâche 1, alors que le chef traite encore les
+   renvois par la passe. Le premier chef qui passe à `wait board` marque d'abord tout l'arriéré
+   traité, une seule fois (`gesture done --upto <dernier ID> --as chef`), puis lance `wait board` :
+   sinon les renvois déjà transmis par la passe le seraient une seconde fois.
 4. **Retrait de `wait replies`**, une fois la PR dotfiles fusionnée et le chef passé à `wait board`.
+
+L'ordre entre la tâche 2 et la tâche 3 n'importe pas : le battement propre aux gestes
+(`GesturesListeningAt`, § 2) dit à la page si le chef écoute déjà le journal.
 
 ## Mesure du succès
 
@@ -283,7 +348,9 @@ Une semaine après la PR dotfiles :
 
 - Les noms exacts des champs, routes, options et types, la migration de schéma.
 - La forme exacte du JSON de `wait board`.
-- Comment le port d'écriture de la page porte l'acteur pour la pause.
+- Comment les ports d'écriture de la page portent l'acteur (§ 1).
+- Le minuteur du calme dans `wait board`, la nouvelle signature de la purge.
+- La forme CLI de la mention « retenu » (`gesture done --held <id>`, ou une commande à part).
 - Si l'export et l'import du tableau emportent le journal (recommandation : oui, comme les autres
   collections).
 - La mise en forme de la page, dans le style existant.
@@ -293,12 +360,18 @@ Une semaine après la PR dotfiles :
 - **Décisions de Gabriel (06/12)** : les gestes qui réveillent et le regroupement d'environ une
   minute (« ok pour ta proposition ») ; le journal des gestes, approche B (« B ») ; toutes les
   cartes prêtes démarrées à chaque réveil (« toutes »).
+- **Retouches de la relecture du chef (#153)** : le journal, seul repère d'un renvoi, et la passe
+  qui traite aussi les gestes en attente ; le renvoi retenu en pause complète ; un battement propre
+  aux gestes ; l'arriéré marqué traité au passage à `wait board` ; l'alerte des gestes mesurée
+  depuis la fin du calme ou la sortie de `wait board`.
 - **Choix de la session, à corriger si besoin** :
   - « lever une attente » retiré des gestes : la page n'écrit pas l'attente (décision du 05/12) ;
   - toute écriture de la page repousse le réveil de 60 s ;
-  - l'état « le chef s'en occupe » (`HandlingAt`, `HandlingUpto`), et le chef tenu pour à
-    l'écoute pendant au plus 15 minutes de traitement ;
-  - les réponses aux points ne sont pas regroupées ;
+  - l'état « le chef s'en occupe » (`HandlingAt`, `HandlingUpto`), effacé dès que plus rien de
+    rendu n'est en cours, et le chef tenu pour à l'écoute pendant au plus 15 minutes de traitement ;
+  - pas de borne haute au calme ;
+  - les réponses aux points ne sont pas regroupées ; ce qu'elles emportent des gestes encore dans
+    leur calme attend Gabriel (point `reveil-gestes-reponse-calme`) ;
   - le délai de calme réglable (`--quiet`) ;
   - purge des gestes traités après 30 jours ;
   - `wait replies` gardée jusqu'au passage de `chef.md` à `wait board`.
