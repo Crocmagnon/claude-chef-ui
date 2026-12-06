@@ -85,19 +85,21 @@ version me convient bien »).
 ## La vue unique
 
 ```
-┌ barre latérale ┐ ┌──────────────────────────────────────────────────────────────────────────┐
-│ ▥ Tableau  (1) │ │ 1 point t'attend [Normal|Pause démarrage|Pause complète] [– 1/2 sessions +] │
-│ chef           │ │                  [Tous les projets ▾] [+]          sessions vues il y a 2 min │
-│ autres sessions│ │ 11 à valider  0 à tester  1 en cours  2 sessions  2 travaillent  0 attendent │
-│ vue-fusion     │ │ (bandeau de pause, s'il y a une pause)                                       │
-│ …              │ │ « mot du chef, coupé par … »  [● Stack reader-hub xteink-build] │ [Rappels]   │
-│                │ │                                       [Consignes 29] [Notes 23] [Frictions 92]│
-│                │ │ (Hors carte : seulement s'il y a un point ouvert sans carte)                 │
-│ usage          │ │ À valider │ Prêt │ En cours │ À tester │ Fait          ← kanban inchangé      │
-└────────────────┘ └──────────────────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────┐
+│ 1 point t'attend  [Normal|Pause démarrage|Pause complète]     │
+│ [– 1/2 sessions +]  [Tous les projets ▾]  [+]   vues il y a 2 min │
+│ 11 à valider  0 à tester  1 en cours  2 sessions  2 travaillent │
+│ (bandeau de pause, s'il y a une pause)                        │
+│ « mot du chef, coupé par … »  [● Stack reader-hub xteink-build]│
+│      [Rappels] [Consignes 29] [Notes 23] [Frictions 92]       │
+│ (Hors carte : seulement s'il y a un point ouvert sans carte)  │
+│ À valider │ Prêt │ En cours │ À tester │ Fait  (kanban inchangé)│
+└───────────────────────────────────────────────────────────────┘
 ```
 
-Sur grand écran, le bandeau tient sur une ligne : le schéma le coupe en deux faute de largeur.
+La zone principale, à droite de la barre latérale, qui ne change pas sauf la fusion de ses deux
+entrées. Sur grand écran, chacune des lignes d'en-tête et le bandeau tiennent sur une ligne : le
+schéma les coupe en deux faute de largeur.
 
 ### Ce qui disparaît
 
