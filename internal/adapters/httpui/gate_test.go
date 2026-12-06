@@ -366,7 +366,7 @@ func TestSessionRenewedAfter24HoursCappedAt90Days(t *testing.T) {
 
 func TestGatePublicShellAndProtectedAPI(t *testing.T) {
 	f := newGateFixture(t, gateOpts{})
-	for _, p := range []string{"/", "/favicon.svg?n=3", "/fonts/inter.woff2", "/fonts/LICENSE.txt"} {
+	for _, p := range []string{"/", "/app.js", "/return.js", "/favicon.svg?n=3", "/fonts/inter.woff2", "/fonts/LICENSE.txt"} {
 		if w := f.do(p); w.Code != 200 {
 			t.Errorf("%s public : %d", p, w.Code)
 		}
@@ -805,5 +805,36 @@ func TestInvalidHostPortIs400WithoutCookie(t *testing.T) {
 		if w := f.do("/", withHost(host)); w.Code != 200 {
 			t.Errorf("%s : %d", host, w.Code)
 		}
+	}
+}
+
+var (
+	inlineScript = regexp.MustCompile(`(?is)<script(?:\s[^>]*)?>`)
+	scriptType   = regexp.MustCompile(`(?i)\stype\s*=\s*["']?application/json`)
+	scriptSrc    = regexp.MustCompile(`(?i)\ssrc\s*=`)
+	eventHandler = regexp.MustCompile(`(?i)\son[a-z]+\s*=`)
+)
+
+// noInlineCode : la CSP n'admet que script-src 'self' ; un script sans src (hors JSON) ou un
+// gestionnaire on…= resterait muet, donc la page ne marcherait plus.
+func noInlineCode(t *testing.T, name, body string) {
+	t.Helper()
+	for _, tag := range inlineScript.FindAllString(body, -1) {
+		if !scriptSrc.MatchString(tag) && !scriptType.MatchString(tag) {
+			t.Errorf("%s : script en ligne %q", name, tag)
+		}
+	}
+	if m := eventHandler.FindString(body); m != "" {
+		t.Errorf("%s : gestionnaire d'événement en ligne %q", name, m)
+	}
+}
+
+func TestPagesRunNoInlineCode(t *testing.T) {
+	f := newGateFixture(t, gateOpts{})
+	noInlineCode(t, "index.html", string(page))
+	w := f.do("/auth/basic?next=%2F", withBasic("gabriel", testPassword))
+	noInlineCode(t, "page de retour", w.Body.String())
+	if !strings.Contains(w.Body.String(), `src="/return.js"`) {
+		t.Errorf("page de retour sans /return.js :\n%s", w.Body.String())
 	}
 }

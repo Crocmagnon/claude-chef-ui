@@ -16,6 +16,7 @@ serveur.
   qui n'ont pas de carte affichée, une pastille « N points » sur un groupe « En attente » ou un
   projet replié, et, avec un projet choisi, un lien « N dans d'autres projets ».
 
+- La page ne contient plus de script en ligne : son code est servi par `/app.js` (et celui de la page de retour de connexion par `/return.js`), et la CSP n'admet plus `'unsafe-inline'` pour les scripts.
 - Les contrôles de l'en-tête (pause, limite de sessions, projet) ont la même hauteur et la même
   allure ; « Nouveau projet » devient un bouton « + ».
 

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
-const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
+const script = readFileSync(new URL("./app.js", import.meta.url), "utf8");
 const ID = "11111111-1111-4111-8111-111111111111";
 // Instant figé pour la page chargée par page() ; null : l'horloge réelle. Un test qui suppose que
 // l'horloge n'est pas un jour des fixtures fige un instant loin d'elles avec farFromFixtures,

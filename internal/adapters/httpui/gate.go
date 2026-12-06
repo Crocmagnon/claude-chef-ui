@@ -174,7 +174,7 @@ func isShell(r *http.Request) bool {
 		return false
 	}
 	switch r.URL.Path {
-	case "/", "/favicon.svg", "/fonts/inter.woff2", "/fonts/LICENSE.txt":
+	case "/", "/app.js", "/return.js", "/favicon.svg", "/fonts/inter.woff2", "/fonts/LICENSE.txt":
 		return true
 	}
 	return false
@@ -418,11 +418,7 @@ var returnTemplate = template.Must(template.New("retour").Parse(`<!doctype html>
 <meta charset="utf-8">
 <title>Connexion</title>
 <script type="application/json" id="data">{{.}}</script>
-<script>
-const d = JSON.parse(document.getElementById("data").textContent);
-localStorage.setItem("chef_key", d.key);
-location.replace(d.next);
-</script>
+<script src="/return.js"></script>
 <noscript>JavaScript est nécessaire pour terminer la connexion.</noscript>
 </html>
 `))

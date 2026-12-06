@@ -282,7 +282,7 @@ func TestOriginComparisonIsASCIIOnly(t *testing.T) {
 
 func TestSecurityHeaders(t *testing.T) {
 	want := map[string]string{
-		"Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+		"Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'",
 		"X-Frame-Options":         "DENY",
 		"Cache-Control":           "no-store",
 		"Referrer-Policy":         "no-referrer",
@@ -295,6 +295,8 @@ func TestSecurityHeaders(t *testing.T) {
 		code   int
 	}{
 		{"/", nil, http.StatusOK},
+		{"/app.js", nil, http.StatusOK},
+		{"/return.js", nil, http.StatusOK},
 		{"/api/sessions", nil, http.StatusOK},
 		{"/api/usage", nil, http.StatusNoContent},
 		{"/api/sessions/" + validID + "/transcript", nil, http.StatusOK},

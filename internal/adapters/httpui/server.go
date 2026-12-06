@@ -28,6 +28,12 @@ import (
 //go:embed page/index.html
 var page []byte
 
+//go:embed page/app.js
+var appJS []byte
+
+//go:embed page/return.js
+var returnJS []byte
+
 //go:embed page/favicon.svg
 var favicon []byte
 
@@ -40,7 +46,7 @@ var interLicense []byte
 const pingInterval = 15 * time.Second
 
 var securityHeaders = map[string]string{
-	"Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+	"Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'",
 	"X-Frame-Options":         "DENY",
 	"Cache-Control":           "no-store",
 	"Referrer-Policy":         "no-referrer",
@@ -101,6 +107,8 @@ func New(ctx context.Context, d Deps) http.Handler {
 	mux.HandleFunc("GET /api/sessions", s.sessions)
 	mux.HandleFunc("GET /api/usage", s.usageHandler)
 	mux.HandleFunc("GET /api/sessions/{id}/transcript", s.transcript)
+	mux.HandleFunc("GET /app.js", script(appJS))
+	mux.HandleFunc("GET /return.js", script(returnJS))
 	mux.HandleFunc("GET /favicon.svg", faviconHandler)
 	mux.HandleFunc("GET /fonts/inter.woff2", static("font/woff2", interFont))
 	mux.HandleFunc("GET /fonts/LICENSE.txt", static("text/plain; charset=utf-8", interLicense))
@@ -139,6 +147,15 @@ func static(contentType string, body []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", contentType)
 		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write(body)
+	}
+}
+
+// script sert un script embarqué sans cache (celui de guard) : il change avec le binaire et doit
+// rester celui de la page servie en même temps.
+func script(body []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		_, _ = w.Write(body)
 	}
 }
