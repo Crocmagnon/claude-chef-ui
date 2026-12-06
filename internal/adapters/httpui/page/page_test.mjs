@@ -3972,3 +3972,276 @@ test("T'attend : chaque point garde le titre de sa carte et sa propre clé d'ouv
   first.listeners.toggle();
   assert.equal(descendants(cardOf(p, "a"), "pt").some((d) => d.open), false);
 });
+
+// Les gestes de la page : ce que la page dit du journal (heures de Paris, hiver : UTC + 1).
+const GNOW = Date.parse("2026-12-06T08:40:00Z"); // 9 h 40 à Paris
+const gago = (s) => new Date(GNOW - s * 1000).toISOString();
+const gfn = (name, ...args) => fns().get(name)(...args);
+// Un chef à l'écoute des gestes ; over le change.
+const hearing = (over = {}) => ({ listeningAt: gago(10), gesturesListeningAt: gago(10), ...over });
+const gesture_ = (id, kind, over = {}) => ({ id, at: "2026-12-06T08:31:00Z", kind, item: "a", ...over });
+const gboard = (chef, gestures = [], items = [item("a", "ready")]) => ({ chef, gestures, items, points: [] });
+const ready_ = (b, it = b.items[0]) => gfn("readyReason", it, b, GNOW);
+const SA = "le chef la démarre à sa passe (h13, h43)";
+
+test("prête : en pause", () => {
+  for (const pause of ["start", "full"]) assert.equal(ready_(gboard(hearing({ pause }))), "en pause");
+});
+
+test("prête : le chef n'écoute pas", () => {
+  assert.equal(ready_(gboard({})), "le chef n'écoute pas : dis-le-lui dans le chat");
+  assert.equal(ready_(gboard({ listeningAt: gago(100), gesturesListeningAt: gago(100) })), "le chef n'écoute pas : dis-le-lui dans le chat");
+});
+
+test("prête : chef sur wait replies → à sa passe", () => {
+  assert.equal(ready_(gboard({ listeningAt: gago(10) })), SA);
+});
+
+test("prête : geste rendu → le chef la démarre", () => {
+  const chef = hearing({ handlingAt: gago(20), handlingUpto: 1 });
+  assert.equal(ready_(gboard(chef, [gesture_(1, "validate")])), "le chef la démarre");
+});
+
+test("prête : geste rendu, une carte la précède → après « … »", () => {
+  const items = [item("a", "ready", { rank: 1 }), item("b", "ready", { rank: 2 })];
+  const chef = hearing({ handlingAt: gago(20), handlingUpto: 2 });
+  const b = gboard(chef, [gesture_(1, "validate", { item: "b" }), gesture_(2, "validate")], items);
+  assert.equal(ready_(b, items[1]), "le chef la démarre, après « Carte a »");
+  assert.equal(ready_(b, items[0]), "le chef la démarre");
+});
+
+test("prête : la carte qui précède n'est pas une carte en attente", () => {
+  const items = [item("w", "ready", { rank: 1, waiting: "x" }), item("b", "ready", { rank: 2 })];
+  const chef = hearing({ handlingAt: gago(20), handlingUpto: 1 });
+  assert.equal(ready_(gboard(chef, [gesture_(1, "validate", { item: "b" })], items), items[1]), "le chef la démarre");
+});
+
+test("prête : geste non rendu → bientôt (ton geste de 9 h 31)", () => {
+  assert.equal(ready_(gboard(hearing(), [gesture_(1, "validate")])), "le chef la démarre bientôt (ton geste de 9 h 31)");
+});
+
+test("prête : un geste traité ou d'une autre carte ne compte pas", () => {
+  const done = gesture_(1, "validate", { handledAt: gago(60) });
+  assert.match(ready_(gboard(hearing(), [done])), /prochain réveil/);
+  assert.match(ready_(gboard(hearing(), [gesture_(1, "validate", { item: "z" })])), /prochain réveil/);
+});
+
+test("prête : sans geste → prochain réveil ou passe", () => {
+  assert.equal(ready_(gboard(hearing())), "le chef la démarre à son prochain réveil ou à sa passe (h13, h43)");
+});
+
+test("prête : traitement de plus de 15 minutes sans battement → le chef n'écoute pas", () => {
+  const chef = { handlingAt: gago(15 * 60 + 1), handlingUpto: 1 };
+  assert.equal(ready_(gboard(chef, [gesture_(1, "validate")])), "le chef n'écoute pas : dis-le-lui dans le chat");
+  const recent = { handlingAt: gago(14 * 60), handlingUpto: 1 };
+  assert.equal(ready_(gboard(recent, [gesture_(1, "validate")])), "le chef la démarre");
+});
+
+test("prête : une carte qui n'est pas prête, ou en attente, n'a pas de ligne", () => {
+  assert.equal(ready_(gboard(hearing(), [], [item("a", "build")])), "");
+  assert.equal(ready_(gboard(hearing(), [], [item("a", "ready", { waiting: "x" })])), "");
+});
+
+const back_ = (b, it = item("a", "build")) => gfn("sendbackLine", it, b, GNOW);
+const sb = (id = 1, over = {}) => gesture_(id, "sendback", over);
+
+test("renvoi : Held → retenu", () => {
+  assert.equal(back_(gboard(hearing(), [sb(1, { handledAt: gago(30), held: true })])), "renvoi retenu pendant la pause complète");
+});
+
+test("renvoi : pause complète et non traité → retenu", () => {
+  assert.equal(back_(gboard(hearing({ pause: "full" }), [sb()])), "renvoi retenu pendant la pause complète");
+});
+
+test("renvoi : chef sourd aux gestes → à sa passe", () => {
+  assert.equal(back_(gboard({ listeningAt: gago(10) }, [sb()])), "le chef prendra le renvoi à sa passe (h13, h43)");
+});
+
+test("renvoi : rendu → le chef s'en occupe", () => {
+  assert.equal(back_(gboard(hearing({ handlingAt: gago(20), handlingUpto: 1 }), [sb()])), "le chef s'en occupe");
+});
+
+test("renvoi : non rendu → en attente depuis 9 h 31", () => {
+  assert.equal(back_(gboard(hearing(), [sb()])), "renvoi en attente du chef depuis 9 h 31");
+});
+
+test("renvoi : traité → pris à 9 h 32", () => {
+  assert.equal(back_(gboard(hearing(), [sb(1, { handledAt: "2026-12-06T08:32:10Z" })])), "renvoi pris par le chef à 9 h 32");
+});
+
+test("renvoi : nouvel état écrit après → plus de ligne", () => {
+  const it = item("a", "build", { statusAt: "2026-12-06T08:35:00Z" });
+  assert.equal(back_(gboard(hearing(), [sb(1, { handledAt: "2026-12-06T08:32:10Z" })]), it), "");
+});
+
+test("renvoi : le geste de plus grand id, et seulement pour une carte en construction", () => {
+  const b = gboard(hearing(), [sb(1, { handledAt: "2026-12-06T08:32:10Z" }), sb(2, { at: "2026-12-06T08:38:00Z" })]);
+  assert.equal(back_(b), "renvoi en attente du chef depuis 9 h 38");
+  assert.equal(back_(b, item("a", "trial")), "");
+  assert.equal(back_(gboard(hearing(), []), item("a", "build")), "");
+});
+
+const bandeau_ = (b) => gfn("pauseGestureLine", b, GNOW);
+const pg = (id = 1, over = {}) => ({ id, at: "2026-12-05T22:10:00Z", kind: "pause", pauseFrom: "", pauseTo: "full", ...over });
+
+test("bandeau : geste pause non rendu → pas encore pris (depuis 23:10, le format du bandeau)", () => {
+  assert.equal(bandeau_(gboard(hearing({ pause: "full" }), [pg()])), "le chef n'a pas encore pris la pause (depuis hier 23:10)");
+  assert.equal(bandeau_(gboard(hearing({ pause: "full" }), [pg(1, { at: "2026-12-06T08:10:00Z" })])), "le chef n'a pas encore pris la pause (depuis 09:10)");
+});
+
+test("bandeau : rendu → le chef prend la pause en compte", () => {
+  assert.equal(bandeau_(gboard(hearing({ pause: "full", handlingAt: gago(20), handlingUpto: 1 }), [pg()])), "le chef prend la pause en compte");
+});
+
+test("bandeau : sourd aux gestes → à sa passe", () => {
+  assert.equal(bandeau_(gboard({ pause: "full" }, [pg()])), "le chef prendra la pause à sa passe (h13, h43)");
+});
+
+test("bandeau : geste traité → texte d'avant", () => {
+  assert.equal(bandeau_(gboard(hearing({ pause: "full" }), [pg(1, { handledAt: gago(30) })])), "");
+  assert.equal(bandeau_(gboard(hearing({ pause: "full" }), [])), "");
+  assert.equal(bandeau_(null), "");
+});
+
+test("bandeau : la ligne du geste s'ajoute au texte, seulement s'il n'est pas vide", () => {
+  const b = gboard(hearing({ pause: "start", pauseAt: PAUSE_AT }), [pg(1, { at: PAUSE_AT, pauseTo: "start" })]);
+  const p = frozenAt("2026-12-05T22:30:00Z", () => {
+    const pageP = page([ok("[]")]);
+    pageP.board.on.board({ data: JSON.stringify({ ...sampleBoard(), ...b }) });
+    pageP.get("renderPause")(NIGHT);
+    return pageP;
+  });
+  const text = p.byId["board-pause"].textContent;
+  assert.match(text, /^Pause démarrage depuis 23:10 : le chef ne démarre aucune carte\./);
+  assert.match(text, /le chef n'a pas encore pris la pause \(depuis 23:10\)$/);
+  // Sur sa propre ligne : un enfant du bandeau avec sa classe, sans tiret, et la règle qui le dit.
+  const line = p.byId["board-pause"].children[1];
+  assert.ok(line.className.includes("pause-gesture"));
+  assert.equal(line.textContent, "le chef n'a pas encore pris la pause (depuis 23:10)");
+  assert.match(html, /\.pause-banner > span\.pause-gesture \{[^}]*flex: 1 1 100%/);
+  const normal = frozenAt("2026-12-05T22:30:00Z", () => {
+    const pageP = page([ok("[]")]);
+    pageP.board.on.board({ data: JSON.stringify({ ...sampleBoard(), ...gboard(hearing(), [pg(1, { at: PAUSE_AT, pauseTo: "" })]) }) });
+    pageP.get("renderPause")(NIGHT);
+    return pageP;
+  });
+  assert.equal(normal.byId["board-pause"].textContent, "");
+});
+
+const lateG = (g, b) => gfn("lateGesture", g, b, GNOW);
+const lateR = (r, b) => gfn("lateReply", r, b, GNOW);
+// Le calme de la dernière écriture de la page est fini depuis `s` secondes à GNOW.
+const quietEnded = (s, over = {}) => hearing({ pageWriteAt: gago(60 + s), ...over });
+
+test("retard : pendant un traitement, aucune alerte de geste ni de réponse", () => {
+  const chef = quietEnded(3600, { handlingAt: gago(60), handlingUpto: 0 });
+  assert.equal(lateG(gesture_(1, "validate"), gboard(chef)), false);
+  assert.equal(lateR({ at: gago(7200) }, gboard(chef)), false);
+});
+
+test("retard : écoute, calme fini il y a 5 min 1 s → alerte", () => {
+  assert.equal(lateG(gesture_(1, "validate"), gboard(quietEnded(301))), true);
+  assert.equal(lateG(gesture_(1, "validate"), gboard(quietEnded(299))), false);
+  assert.equal(lateR({ at: gago(400) }, gboard(quietEnded(301))), true);
+});
+
+test("retard : calme fini il y a 6 min mais wait board relancée il y a 4 min → pas d'alerte", () => {
+  const chef = quietEnded(360, { gesturesListeningSince: gago(240) });
+  assert.equal(lateG(gesture_(1, "validate"), gboard(chef)), false);
+  assert.equal(lateR({ at: gago(400) }, gboard(chef)), false);
+  assert.equal(lateG(gesture_(1, "validate"), gboard({ ...chef, gesturesListeningSince: gago(301) })), true);
+});
+
+test("retard : un geste traité n'est jamais en retard, une réponse transmise non plus", () => {
+  assert.equal(lateG(gesture_(1, "validate", { handledAt: gago(10) }), gboard(quietEnded(3600))), false);
+  assert.equal(lateR({ at: gago(7200), forwardedAt: gago(10) }, gboard(quietEnded(3600))), false);
+});
+
+test("retard : sourd aux gestes → pas d'alerte de geste, réponse mesurée depuis son heure", () => {
+  const chef = { listeningAt: gago(10), pageWriteAt: gago(3600) };
+  assert.equal(lateG(gesture_(1, "validate"), gboard(chef)), false);
+  assert.equal(lateR({ at: gago(301) }, gboard(chef)), true);
+  assert.equal(lateR({ at: gago(299) }, gboard(chef)), false);
+});
+
+test("redessin : hearsGestures qui bascule après 90 s sans battement change lateKey", () => {
+  const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage([item("a", "ready")], { chef: hearing({ listeningAt: gago(0), gesturesListeningAt: gago(0) }) }));
+  const before = p.get("lateKey")();
+  p.setClock("2026-12-06T08:41:31Z");
+  assert.notEqual(p.get("lateKey")(), before);
+});
+
+test("redessin : handlingOn qui bascule après 15 minutes change lateKey", () => {
+  const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage([item("a", "ready")], { chef: { handlingAt: gago(0), handlingUpto: 1 } }));
+  const before = p.get("lateKey")();
+  p.setClock("2026-12-06T08:55:01Z");
+  assert.notEqual(p.get("lateKey")(), before);
+});
+
+test("redessin : un battement des gestes seul ne reconstruit pas le tableau", () => {
+  const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage([item("a", "ready")], { chef: hearing() }));
+  const area = descendants(p.byId["backlog-body"], "kcard")[0];
+  p.setClock("2026-12-06T08:40:30Z");
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "kobo", title: "Liseuse" }], items: [item("a", "ready")], chef: hearing({ gesturesListeningAt: gago(-20), listeningAt: gago(-20) }) }) });
+  assert.equal(descendants(p.byId["backlog-body"], "kcard")[0], area);
+});
+
+test("carte : la ligne de la carte prête et du renvoi s'affiche, en alerte quand le geste est en retard", () => {
+  const items = [item("a", "ready"), item("c", "build", { rank: 2 })];
+  const b = { items, chef: quietEnded(301), gestures: [gesture_(1, "validate"), gesture_(2, "sendback", { item: "c" })] };
+  const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
+  const why = (id) => descendants(cardOf(p, id), "k-why");
+  assert.deepEqual(texts(why("a")), ["le chef la démarre bientôt (ton geste de 9 h 31)"]);
+  assert.deepEqual(texts(why("c")), ["renvoi en attente du chef depuis 9 h 31"]);
+  assert.ok(why("a")[0].className.includes("k-late"));
+  assert.ok(why("c")[0].className.includes("k-late"));
+});
+
+// Les battements dans le futur gardent le chef « à l'écoute » (listeningAt) : seule la bascule testée
+// change lateKey, sans que chefDeaf bascule en même temps.
+const lateKeyAfter = (chef, from, to) => {
+  const p = frozenAt(from, () => backlogPage([item("a", "ready")], { chef }));
+  const before = p.get("lateKey")();
+  p.setClock(to);
+  return [before, p.get("lateKey")()];
+};
+
+test("redessin : hearsGestures seul change lateKey, listeningAt restant frais", () => {
+  const [before, after] = lateKeyAfter({ listeningAt: "2026-12-06T08:42:00Z", gesturesListeningAt: "2026-12-06T08:40:00Z" }, "2026-12-06T08:40:00Z", "2026-12-06T08:41:31Z");
+  assert.notEqual(before, after);
+  assert.doesNotMatch(before + after, /sourd;/);
+});
+
+test("redessin : handlingOn seul change lateKey, les deux battements restant frais", () => {
+  const beat = "2026-12-06T08:56:00Z";
+  const [before, after] = lateKeyAfter({ listeningAt: beat, gesturesListeningAt: beat, handlingAt: "2026-12-06T08:40:00Z", handlingUpto: 1 }, "2026-12-06T08:40:00Z", "2026-12-06T08:55:01Z");
+  assert.notEqual(before, after);
+  assert.doesNotMatch(before + after, /sourd;/);
+  assert.match(before, /traite;/);
+  assert.doesNotMatch(after, /traite;/);
+});
+
+test("carte prête : en pause avec un geste en retard, la ligne dit lequel sans passer en alerte", () => {
+  const items = [item("a", "ready")];
+  const b = { items, chef: quietEnded(301, { pause: "start" }), gestures: [gesture_(1, "validate")] };
+  const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
+  const why = descendants(cardOf(p, "a"), "k-why");
+  assert.deepEqual(texts(why), ["en pause — ton geste de 9 h 31 n'est pas encore pris"]);
+  assert.ok(!why[0].className.includes("k-late"));
+});
+
+test("carte prête : en pause sans geste en retard, la ligne reste « en pause »", () => {
+  const items = [item("a", "ready")];
+  const b = { items, chef: quietEnded(299, { pause: "start" }), gestures: [gesture_(1, "validate")] };
+  const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
+  assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-why")), ["en pause"]);
+});
+
+test("renvoi en pause démarrage en retard → k-late", () => {
+  const items = [item("c", "build", { rank: 2 })];
+  const b = { items, chef: quietEnded(301, { pause: "start" }), gestures: [gesture_(2, "sendback", { item: "c" })] };
+  const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
+  const why = descendants(cardOf(p, "c"), "k-why");
+  assert.deepEqual(texts(why), ["renvoi en attente du chef depuis 9 h 31"]);
+  assert.ok(why[0].className.includes("k-late"));
+});

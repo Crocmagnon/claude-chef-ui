@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- La page dit pourquoi une carte prête ne part pas encore, où en est un renvoi, et si le chef a pris
+  la pause ; un geste resté plus de 5 minutes sans être pris passe en alerte.
+
 ## v0.9.0 - 2026-12-06
 
 **Changement de schéma : sauvegarde la base avant de mettre à jour.** Cette version applique la

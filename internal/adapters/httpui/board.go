@@ -153,7 +153,32 @@ type chefJSON struct {
 	PauseAt       string `json:"pauseAt,omitempty"`
 	ListeningAt   string `json:"listeningAt,omitempty"`
 	UpdatedAt     string `json:"updatedAt,omitempty"`
+	// Ce que la page dit des gestes : la dernière écriture de la page, les battements de
+	// `wait board`, et ce qu'elle a rendu au chef (le traitement en cours).
+	PageWriteAt            string `json:"pageWriteAt,omitempty"`
+	GesturesListeningAt    string `json:"gesturesListeningAt,omitempty"`
+	GesturesListeningSince string `json:"gesturesListeningSince,omitempty"`
+	HandlingAt             string `json:"handlingAt,omitempty"`
+	HandlingUpto           int64  `json:"handlingUpto,omitempty"`
+	HandlingRepliesUpto    string `json:"handlingRepliesUpto,omitempty"`
 }
+
+// gestureJSON : une ligne du journal des gestes de la page.
+type gestureJSON struct {
+	ID        int64  `json:"id"`
+	At        string `json:"at"`
+	Kind      string `json:"kind"`
+	Item      string `json:"item,omitempty"`
+	Note      string `json:"note,omitempty"`
+	PauseFrom string `json:"pauseFrom,omitempty"`
+	PauseTo   string `json:"pauseTo,omitempty"`
+	HandledAt string `json:"handledAt,omitempty"`
+	Held      bool   `json:"held,omitempty"`
+}
+
+// gestureWindow : un geste traité depuis plus longtemps ne sert plus à dire « pris à » ; un renvoi
+// retenu reste jusqu'à son gesture release.
+const gestureWindow = time.Hour
 
 // boardJSON : les collections sont toujours des listes, vides plutôt qu'absentes.
 type boardJSON struct {
@@ -168,7 +193,9 @@ type boardJSON struct {
 	// Frictions : de la plus récente à la plus ancienne, l'ordre de la lecture.
 	Frictions []frictionJSON `json:"frictions"`
 	Chef      chefJSON       `json:"chef"`
-	ReadAt    string         `json:"readAt"`
+	// Gestures : les gestes non traités, les renvois retenus et les traités depuis moins d'une heure, par ID.
+	Gestures []gestureJSON `json:"gestures"`
+	ReadAt   string        `json:"readAt"`
 }
 
 // stamp rend une date RFC 3339 en UTC, vide pour la date zéro (le champ est alors omis).
@@ -198,11 +225,15 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		Projects:  make([]projectJSON, 0, len(s.Projects)),
 		Items:     make([]itemJSON, 0, len(s.Items)),
 		Frictions: make([]frictionJSON, 0, len(s.Frictions)),
+		Gestures:  []gestureJSON{},
 		Chef: chefJSON{
 			Word: s.Chef.Word, WordAt: stamp(s.Chef.WordAt), CheckedAt: stamp(s.Chef.CheckedAt),
 			ChefSessionID: string(s.Chef.ChefSessionID), Reminders: s.Chef.Reminders,
 			Pause: string(s.Chef.Pause), PauseAt: stamp(s.Chef.PauseAt),
 			ListeningAt: stamp(s.Chef.ListeningAt), UpdatedAt: stamp(s.Chef.UpdatedAt),
+			PageWriteAt: stamp(s.Chef.PageWriteAt), GesturesListeningAt: stamp(s.Chef.GesturesListeningAt),
+			GesturesListeningSince: stamp(s.Chef.GesturesListeningSince), HandlingAt: stamp(s.Chef.HandlingAt),
+			HandlingUpto: int64(s.Chef.HandlingUpto), HandlingRepliesUpto: stamp(s.Chef.HandlingRepliesUpto),
 		},
 		ReadAt: stamp(readAt),
 	}
@@ -272,6 +303,15 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		out.Frictions = append(out.Frictions, frictionJSON{
 			ID: string(f.ID), At: stamp(f.At), Author: f.Author, Text: f.Text, CreatedAt: stamp(f.CreatedAt),
 			UpdatedAt: stamp(f.UpdatedAt),
+		})
+	}
+	for _, g := range s.Gestures {
+		if !g.Pending() && !g.Held && readAt.Sub(g.HandledAt) >= gestureWindow {
+			continue
+		}
+		out.Gestures = append(out.Gestures, gestureJSON{
+			ID: int64(g.ID), At: stamp(g.At), Kind: string(g.Kind), Item: string(g.Item), Note: string(g.Note),
+			PauseFrom: string(g.PauseFrom), PauseTo: string(g.PauseTo), HandledAt: stamp(g.HandledAt), Held: g.Held,
 		})
 	}
 	return out

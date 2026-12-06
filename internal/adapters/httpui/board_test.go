@@ -125,6 +125,7 @@ func TestBoardJSON(t *testing.T) {
 			map[string]any{"id": "debut-vide", "project": "debut", "title": "Sans rien", "state": "validate", "rank": 0.0, "prs": []any{}},
 		},
 		"frictions": []any{map[string]any{"id": "fr", "at": at, "author": "essai", "text": "Le hook relance tout", "createdAt": at, "updatedAt": at}},
+		"gestures":  []any{},
 		"chef":      map[string]any{"word": "Bonjour", "wordAt": at, "checkedAt": at, "chefSessionId": "ffff0000", "reminders": "18 h : relance", "updatedAt": at},
 	}
 	for k, w := range want {
@@ -145,7 +146,7 @@ func TestBoardJSONEmptyCollections(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"points", "sessions", "resources", "notes", "done", "rules", "projects", "items", "frictions"} {
+	for _, k := range []string{"points", "sessions", "resources", "notes", "done", "rules", "projects", "items", "frictions", "gestures"} {
 		if l, ok := got[k].([]any); !ok || len(l) != 0 {
 			t.Errorf("%s = %#v, attendu une liste vide", k, got[k])
 		}
@@ -180,6 +181,76 @@ func TestBoardJSONListeningAt(t *testing.T) {
 	want := map[string]any{"listeningAt": "2026-12-06T09:30:00Z"}
 	if !reflect.DeepEqual(got.Chef, want) {
 		t.Errorf("chef = %#v, want %#v", got.Chef, want)
+	}
+}
+
+func TestBoardJSONGestures(t *testing.T) {
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	handled := func(ago time.Duration) time.Time { return now.Add(-ago) }
+	snap := board.Snapshot{
+		Gestures: []board.Gesture{
+			{ID: 1, At: now.Add(-3 * time.Hour), Kind: board.GestureValidate, Item: "a", HandledAt: handled(61 * time.Minute)},
+			{ID: 2, At: now.Add(-2 * time.Hour), Kind: board.GestureSendback, Item: "b", Note: "refais", HandledAt: handled(59 * time.Minute), Held: true},
+			{ID: 3, At: now.Add(-time.Minute), Kind: board.GesturePause, PauseFrom: board.PauseNone, PauseTo: board.PauseFull},
+		},
+		Chef: board.ChefMeta{
+			PageWriteAt: now.Add(-30 * time.Second), GesturesListeningAt: now.Add(-10 * time.Second),
+			GesturesListeningSince: now.Add(-time.Hour), HandlingAt: now.Add(-20 * time.Second),
+			HandlingUpto: 3, HandlingRepliesUpto: now.Add(-5 * time.Minute),
+		},
+	}
+	raw, err := json.Marshal(toBoardJSON(snap, now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Gestures []map[string]any
+		Chef     map[string]any
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	wantGestures := []map[string]any{
+		{"id": 2.0, "at": "2026-12-06T10:00:00Z", "kind": "sendback", "item": "b", "note": "refais", "handledAt": "2026-12-06T11:01:00Z", "held": true},
+		{"id": 3.0, "at": "2026-12-06T11:59:00Z", "kind": "pause", "pauseTo": "full"},
+	}
+	if !reflect.DeepEqual(got.Gestures, wantGestures) {
+		t.Errorf("gestures = %#v, want %#v", got.Gestures, wantGestures)
+	}
+	wantChef := map[string]any{
+		"pageWriteAt": "2026-12-06T11:59:30Z", "gesturesListeningAt": "2026-12-06T11:59:50Z",
+		"gesturesListeningSince": "2026-12-06T11:00:00Z", "handlingAt": "2026-12-06T11:59:40Z",
+		"handlingUpto": 3.0, "handlingRepliesUpto": "2026-12-06T11:55:00Z",
+	}
+	if !reflect.DeepEqual(got.Chef, wantChef) {
+		t.Errorf("chef = %#v, want %#v", got.Chef, wantChef)
+	}
+}
+
+// Un renvoi retenu est traité dès sa retenue, mais la page doit le dire « retenu » jusqu'au
+// gesture release : il ne sort pas du JSON avec la fenêtre d'une heure.
+func TestBoardJSONKeepsHeldGestures(t *testing.T) {
+	now := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	snap := board.Snapshot{Gestures: []board.Gesture{
+		{ID: 1, At: now.Add(-3 * time.Hour), Kind: board.GestureSendback, Item: "a", Note: "refais", HandledAt: now.Add(-2 * time.Hour), Held: true},
+		{ID: 2, At: now.Add(-3 * time.Hour), Kind: board.GestureSendback, Item: "b", Note: "refais", HandledAt: now.Add(-2 * time.Hour)},
+	}}
+	got := toBoardJSON(snap, now).Gestures
+	if len(got) != 1 || got[0].ID != 1 || !got[0].Held {
+		t.Errorf("gestures = %#v, attendu le seul renvoi retenu", got)
+	}
+}
+
+func TestBoardJSONGesturePauseFrom(t *testing.T) {
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	snap := board.Snapshot{Gestures: []board.Gesture{{ID: 1, At: now, Kind: board.GesturePause, PauseFrom: board.PauseStart, PauseTo: board.PauseNone}}}
+	raw, _ := json.Marshal(toBoardJSON(snap, now))
+	var got struct{ Gestures []map[string]any }
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if g := got.Gestures[0]; g["pauseFrom"] != "start" || g["pauseTo"] != nil {
+		t.Errorf("gesture = %#v", g)
 	}
 }
 
