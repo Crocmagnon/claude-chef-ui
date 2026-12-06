@@ -23,7 +23,8 @@ La vue unique est donc le kanban, avec ces éléments en plus, dans un en-tête 
   - Une seule vue pour le tableau du chef : le kanban en pleine largeur, comme aujourd'hui.
   - Le mot du chef et les ressources prises se voient d'un coup d'œil, sur une seule ligne.
   - Les rappels, consignes, notes, frictions et la liste des ressources sont à un clic, dans un
-    tiroir, sans pousser les cartes vers le bas.
+    tiroir, sans pousser les cartes vers le bas. Seul un point ouvert hors du kanban les pousse
+    (bloc « Hors carte », plus bas) : il doit se voir.
   - Un en-tête aux contrôles harmonisés : même hauteur, même bordure ; « Nouveau projet » devient
     un bouton « + ».
 - **Non-objectifs**
@@ -56,9 +57,17 @@ La vue unique est donc le kanban, avec ces éléments en plus, dans un en-tête 
   « Ressources exclusives » et les plis « Consignes », « Notes », « Frictions », « Jours
   précédents » et « Détail » (les lignes « fait » qui citent la PR d'une carte, mises à part pour
   le chef).
-- Depuis le 06/12, tous les points ouverts sont rattachés à une carte (0 point sans carte sur 32,
-  contre 89 sur 89 la veille) et s'affichent sur elle dans le kanban : la liste « T'attend » les
-  répète.
+- Depuis le 06/12, les points sont rattachés à une carte et s'affichent sur elle dans le kanban :
+  la liste « T'attend » les répète. Compte fait sur une copie de la base du 06/12 à 21 h 42, par
+  jour de création, points ouverts et fermés : 32 points créés le 06/12, aucun sans carte ; 89 le
+  05/12, tous sans carte.
+- Le serveur n'envoie pas à la page les cartes écartées (`internal/adapters/httpui/board.go`) :
+  un point ouvert sur une carte écartée a, pour la page, une carte inconnue. Écarter une carte ne
+  ferme pas ses points ; seul le retrait par le chef l'exige.
+- Les plis du kanban cachent des cartes : le groupe « En attente » de chaque colonne (replié par
+  défaut), un projet replié sous « Tous les projets », une colonne repliée (« Fait » sur grand
+  écran ; toutes sauf « À valider » et « À tester » sur téléphone). Un pli replié montre déjà la
+  pastille « N nouvelles » des cartes qu'il cache.
 - Les contrôles de l'en-tête ont chacun leur hauteur et leur marge (capture de Gabriel, 06/12).
 
 ## Approches considérées
@@ -88,32 +97,42 @@ version me convient bien »).
 ┌───────────────────────────────────────────────────────────────────┐
 │ 1 point t'attend  [Normal|Pause démarrage|Pause complète]         │
 │ [– 1/2 sessions +]  [Tous les projets ▾]  [+]   vues il y a 2 min │
-│ 11 à valider  0 à tester  1 en cours  2 sessions  2 travaillent   │
+│ 11 à valider  0 à tester  1 en cours                              │
+│ 2 sessions  2 travaillent  0 attendent                            │
 │ (bandeau de pause, s'il y a une pause)                            │
 │ « mot du chef, coupé par … »  [● Stack reader-hub xteink-build]   │
 │      [Rappels] [Consignes 29] [Notes 23] [Frictions 92]           │
-│ (Hors carte : seulement s'il y a un point ouvert sans carte)      │
+│ (Hors carte : seulement s'il y a un point ouvert hors du kanban)  │
 │ À valider │ Prêt │ En cours │ À tester │ Fait  (kanban inchangé)  │
 └───────────────────────────────────────────────────────────────────┘
 ```
 
-La zone principale, à droite de la barre latérale, qui ne change pas sauf la fusion de ses deux
-entrées. Sur grand écran, chacune des lignes d'en-tête et le bandeau tiennent sur une ligne : le
-schéma les coupe en deux faute de largeur.
+Le schéma montre la zone principale, à droite de la barre latérale ; la barre ne change que par
+la fusion de ses deux entrées. Sur grand écran, la première ligne d'en-tête, celle des chiffres et
+le bandeau tiennent chacun sur une ligne : le schéma les coupe faute de largeur.
 
 ### Ce qui disparaît
 
 - Les sections « T'attend », « Fait aujourd'hui », « Projets », « Ressources exclusives » (comme
   bloc), et les plis « Jours précédents » et « Détail ».
-- La vue `#board-view` comme vue à part, et l'entrée « Backlog » de la barre latérale.
+- Les lignes « fait » qui ne sont pas d'une carte (ménage, diagnostics : `doneFacts`) ne
+  s'affichent plus nulle part dans la page ; elles restent dans la base, pour le chef. Pour les
+  cartes, la colonne « Fait » du kanban remplace « Fait aujourd'hui ».
+- Ce que montrait la carte d'un projet (`projectCard`) : sa phase, son dépôt, son avancement
+  (barre et « 65/75 »), « Ensuite : » (première carte de « Prêt ») et « En cours : ». Le projet ne
+  reste que par son nom, dans le sélecteur et les groupes du kanban.
+- La vue `#board-view` comme vue à part, et l'entrée « Backlog » de la barre latérale avec sa
+  pastille « à tester ».
 - Le chiffre « faits aujourd'hui » de l'en-tête.
 
 ### Navigation
 
 - Une seule entrée dans la barre latérale, « Tableau ». Sa pastille : le nombre de points ouverts,
-  comme la pastille actuelle du tableau et le favicon. *(Mon choix : « à tester » reste lisible
-  dans les chiffres de l'en-tête ; la pastille « à tester » de l'entrée Backlog disparaît avec
-  elle.)*
+  tous projets confondus, comme la pastille actuelle du tableau et le favicon. Son infobulle garde
+  l'état de pause (« Tableau — pause complète »), comme aujourd'hui (`renderPause`). *(Mon choix :
+  la pastille « à tester » de l'entrée Backlog disparaît avec elle ; depuis la vue d'une session,
+  les cartes à tester ne se signalent plus dans la barre, seulement dans les chiffres de
+  l'en-tête, une fois revenu au tableau.)*
 - Fragment : `#tableau`, par défaut, désigne la vue unique. `#backlog` reste accepté et se
   remplace par `#tableau` (`history.replaceState`), pour que les liens et favoris existants
   marchent. *(Mon choix : la connexion OIDC et l'authentification basique renvoient déjà vers
@@ -124,15 +143,21 @@ schéma les coupe en deux faute de largeur.
 
 - Première ligne, de gauche à droite : le titre (« Rien ne t'attend », « 1 point t'attend »,
   « N points t'attendent », comme le tableau aujourd'hui), le sélecteur de pause, la limite de
-  sessions, le sélecteur de projet, le bouton « + », et à droite « sessions vues il y a … ». Elle
-  va à la ligne quand la largeur manque, comme aujourd'hui.
+  sessions, le sélecteur de projet, le bouton « + », et à droite « sessions vues il y a … »
+  (seulement quand `chef.checkedAt` est une date lisible, `validDate`, comme aujourd'hui). Elle va
+  à la ligne quand la largeur manque, comme aujourd'hui.
+- Le titre compte tous les points ouverts, quel que soit le projet choisi, comme la pastille.
+  Sans tableau reçu (écran de reconnexion), il dit « Tableau », comme aujourd'hui.
 - Tous ces contrôles ont la même hauteur (36 px), la même bordure, le même rayon, la même taille
   et graisse de texte. Le sélecteur de projet a l'allure d'un bouton de la même famille (flèche
   dessinée, pas celle du système). « Nouveau projet » devient un bouton carré « + », avec
-  `aria-label` et `title` « Nouveau projet » ; il ouvre le même formulaire qu'aujourd'hui.
+  `aria-label` et `title` « Nouveau projet » ; il ouvre le même formulaire qu'aujourd'hui, à la
+  même place : en tête du kanban, au-dessus des colonnes (`projectForm`).
 - Deuxième ligne, les chiffres : « à valider », « à tester », « en cours » (comptés sur le projet
   choisi, comme dans le backlog aujourd'hui), puis « sessions », « travaillent », « attendent »
-  (toutes les sessions, comme dans le tableau aujourd'hui). Aucun n'est cliquable.
+  (toutes les sessions, comme dans le tableau aujourd'hui). Aucun n'est cliquable. Ils
+  s'affichent aux mêmes conditions qu'aujourd'hui : ceux des cartes quand le tableau en a, ceux
+  des sessions une fois la première liste des sessions reçue (`renderFigs`, `loaded`).
 - Le bandeau de pause reste sous les chiffres, tel quel.
 - L'erreur de flux du tableau (`#board-error`) garde sa place et son comportement.
 
@@ -154,36 +179,74 @@ grand écran :
     d'entrées. Un bouton dont la liste est vide n'apparaît pas, comme les plis d'aujourd'hui.
     « Rappels » apparaît quand `chef.reminders` n'est pas vide, sans nombre : les rappels sont un
     texte libre, pas une liste. *(Mon choix : la maquette montrait « Rappels 2 ».)*
-- Sans mot du chef, sans ressource prise et sans aucune liste, le bandeau n'apparaît pas.
+- Sans mot du chef, sans ressource prise et sans aucune liste, le bandeau n'apparaît pas ; le
+  tiroir n'a alors pas de bouton pour s'ouvrir, et il n'a rien à montrer d'autre que des ressources
+  libres. *(Mon choix : une ressource libre ne t'apprend rien, c'est la variante retenue.)*
+- Toutes libres, les ressources n'ont pas de bouton dans le bandeau : leur liste s'atteint par
+  l'onglet « Ressources » du tiroir ouvert par un autre bouton.
 - Le nom long d'une ressource prise se coupe lui aussi par « … » au-delà d'une largeur maximale
   (environ 260 px), pour que la ligne tienne. *(Mon choix.)*
 
 ### Tiroir
 
 - Un panneau à droite, par-dessus le kanban, d'environ 380 px. Onglets : « Ressources »,
-  « Rappels », « Consignes », « Notes », « Frictions ». Un bouton du bandeau l'ouvre sur son
-  onglet ; recliquer sur le bouton de l'onglet affiché, × ou Échap le ferme.
+  « Rappels », « Consignes », « Notes », « Frictions », toujours les cinq, même vides. Un bouton
+  du bandeau (ou le mot du chef) l'ouvre sur son onglet ; recliquer sur le bouton de l'onglet
+  affiché, × ou Échap le ferme.
 - Contenu, avec les rendus d'aujourd'hui :
-  - « Ressources » : toutes les ressources suivies, nom et pastille (détenteur ou « libre »), file
-    et note dépliables (`resourceRow`) ; « Aucune ressource suivie. » sinon ;
+  - « Ressources » : toutes les ressources suivies, libres comprises, nom et pastille (détenteur ou
+    « libre »), file et note dépliables (`resourceRow`) ; « Aucune ressource suivie. » sinon ;
   - « Rappels » : le mot du chef en entier avec son heure, puis les rappels (`chef.reminders`) ;
+    « Aucun rappel. » quand il n'y en a pas, si bien que le clic sur le mot du chef a toujours un
+    onglet où aller ;
   - « Consignes », « Notes », « Frictions » : les entrées des plis d'aujourd'hui (`entry`,
-    `frictionRow`).
-- Le tiroir reste ouvert, sur son onglet, quand un nouveau tableau arrive ; ses dépliés sont
-  gardés comme ceux des plis (`remembered`).
+    `frictionRow`) ; « Aucune consigne. », « Aucune note. », « Aucune friction. » quand la liste
+    est vide.
+  *(Mon choix : des onglets fixes, plutôt que masqués quand ils sont vides ; un onglet ouvert qui se
+  vide montre son message vide au lieu de disparaître sous les yeux.)*
+- Le tiroir reste ouvert, sur son onglet, quand un nouveau tableau arrive. Il a sa propre clé de
+  rendu, faite de ce qu'il montre (`chef.word`, `chef.wordAt`, `chef.reminders`, `resources`,
+  `rules`, `notes`, `frictions`) : la clé du kanban (`backlogKey`) ne les contient pas. Clé
+  inchangée, rien n'est reconstruit ; clé changée, l'onglet est redessiné en gardant son défilement
+  et ses dépliés (`remembered`). *(Mon choix.)*
 - Accessibilité : panneau non modal (`role="dialog"`, `aria-modal="false"`, titré par l'onglet) ;
   les boutons du bandeau portent `aria-expanded` et `aria-controls` ; à l'ouverture le focus va
   dans le tiroir, à la fermeture il revient au bouton qui l'a ouvert. *(Mon choix.)*
 - Le kanban reste utilisable sous le tiroir : ses colonnes de droite sont couvertes tant qu'il est
-  ouvert. *(Mon choix : un tiroir non modal ne bloque rien ; le fermer est à un clic.)*
+  ouvert. Le glisser-déposer range une carte dans sa propre colonne, à la verticale
+  (`dropIndex`, `showDrop`) : une carte d'une colonne couverte ne peut pas être saisie, une carte
+  d'une colonne visible se range comme aujourd'hui. Le tiroir ne défile pas avec la page et
+  n'entre pas dans le calcul du défilement pendant un glisser (`scrolled`, `autoScroll`). *(Mon
+  choix : un tiroir non modal ne bloque rien ; le fermer est à un clic.)*
 
 ### Point hors carte
 
-Un point ouvert sans carte (`item` vide ou carte inconnue) n'a plus de place dans le kanban. Pour
-ne pas le cacher, un bloc « Hors carte » apparaît entre le bandeau et le kanban, en pleine
-largeur, seulement s'il y en a : les points par priorité (`sortPoints`), avec le rendu complet
-d'aujourd'hui (`pointCard` : contexte, où répondre, réponses, formulaire de réponse). *(Mon choix,
-présenté à Gabriel avec les maquettes.)*
+Un point ouvert dont la carte n'est pas dans le kanban n'a pas d'autre place : sans carte (`item`
+vide), carte inconnue de la page, ce qui comprend une carte écartée (le serveur ne l'envoie pas).
+Pour ne pas le cacher, un bloc « Hors carte » apparaît entre le bandeau et le kanban, en pleine
+largeur, seulement s'il y en a. Il pousse le kanban vers le bas, exprès : c'est rare et ça doit se
+voir. Il montre les points par priorité (`sortPoints`), avec le rendu complet d'aujourd'hui
+(`pointCard` : contexte, où répondre, réponses, formulaire de réponse). *(Mon choix, présenté à
+Gabriel avec les maquettes.)*
+
+- Le bloc n'est pas filtré par le projet choisi : un point sans carte n'a pas de projet.
+- Le focus et la position du curseur d'un formulaire de réponse sont gardés quand un nouveau
+  tableau arrive, comme aujourd'hui dans « T'attend » (`renderBoard`, `refocus`).
+
+### Point sur une carte cachée
+
+Un point ouvert sur une carte du kanban se voit sur sa carte. Mais la carte peut être cachée : dans
+un pli replié (groupe « En attente », projet replié sous « Tous les projets », colonne repliée,
+voir « Aujourd'hui »), ou derrière un autre projet choisi dans le sélecteur. Le titre et la
+pastille comptent pourtant ce point.
+
+> [!WARNING]
+> En attente de Gabriel (point « Vue unique : comment garder visible un point ouvert dont la carte
+> est cachée (pli replié, autre projet choisi) ? »). Ma recommandation : une pastille orange
+> « 1 point » sur le pli qui cache la carte, comme la pastille « N nouvelles » ; avec un projet
+> choisi, un lien « N dans d'autres projets » à côté du titre, qui remet « Tous les projets ».
+> Autres options proposées : ouvrir d'office le pli qui contient un point ouvert, ou ne rien
+> ajouter.
 
 ### Téléphone et écran étroit (`max-width: 720px`)
 
@@ -202,7 +265,9 @@ présenté à Gabriel avec les maquettes.)*
   `renderBacklog` (une seule fonction de rendu, ou l'une qui absorbe l'autre).
 - Le retrait du code devenu mort (`projectCard`, `doneFacts` pour la page, `boardBody`, les styles
   de `.board-grid`, `.folds`), et des tests de `page_test.mjs` qui le couvrent ; les tests des
-  éléments qui changent de place sont adaptés, pas supprimés.
+  éléments qui changent de place sont adaptés, pas supprimés. `renderPause` et l'écran de
+  reconnexion visent aujourd'hui les deux vues (`board-…`, `backlog-…`) : ils n'en visent plus
+  qu'une.
 - L'entrée de `CHANGELOG.md`.
 - Après la fusion, le chef met à jour `docs/vision.md` (« tableau ou transcript à droite » reste
   vrai ; une ligne de décision du 06/12 sur la vue unique) : Gabriel décide de ce document, le chef
