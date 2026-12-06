@@ -5,6 +5,10 @@
 - Rail des sessions (colonne réduite) : un nom de plus de 18 caractères est coupé par « … » dans le
   texte même (plus de nom tronqué sans signe), et les noms jusqu'à 18 caractères passent en entier
   (quotas-colonne, pause-domaine) ; le nom entier reste en infobulle.
+- Cartes : « d'autres PR à venir » (`chef-board item set <carte> --more-prs true|false`, migration 13)
+  pour une carte qui couvre plusieurs PR : tant qu'il est posé, la carte n'est pas signalée « PR
+  fusionnée » quand les PR listées sont toutes fusionnées ; ajouter une nouvelle PR le lève. La
+  carte le dit discrètement sur la page, `list|get items --json` le rend (`morePrs`).
 - Contradictions : la session de rôle `reviewer` posée sur une carte s'affiche « relue par », sans
   alerte, quel que soit l'état de la carte (une carte à plusieurs PR reste en implémentation pendant
   la relecture de l'une) ; elle ne passe plus en « travaillée par » orange.

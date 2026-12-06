@@ -32,6 +32,16 @@ func TestParseItemCommands(t *testing.T) {
 	}
 }
 
+func TestParseItemMorePRs(t *testing.T) {
+	c, err := cli.Parse([]string{"item", "set", "p-a", "--more-prs", "false", "--as", "w"})
+	if err != nil || c.Values["more-prs"] != "false" {
+		t.Errorf("item set --more-prs : %+v, %v", c, err)
+	}
+	if c, err = cli.Parse([]string{"item", "set", "p-a", "--more-prs=true", "--as", "w"}); err != nil || c.Values["more-prs"] != "true" {
+		t.Errorf("item set --more-prs=true : %+v, %v", c, err)
+	}
+}
+
 func TestParseItemStatus(t *testing.T) {
 	c, err := cli.Parse([]string{"item", "status", "p-a", "--text", "Ligne 1", "--as", "w"})
 	if err != nil || c.Object != "item" || c.Verb != "status" || c.ID != "p-a" || c.Values["text"] != "Ligne 1" || c.As != "w" {

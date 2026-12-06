@@ -493,6 +493,38 @@ func TestAddItemPR(t *testing.T) {
 	}
 }
 
+// « D'autres PR à venir » se pose et se lève par SetItem, et se lève de lui-même à l'ajout d'une PR.
+func TestMorePRs(t *testing.T) {
+	ctx := context.Background()
+	f := newItems(t)
+	f.put("c", build)
+	f.c.tick()
+	if err := f.s.SetItem(ctx, "c", assignee, board.ItemPatch{MorePRs: new(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if !f.item("c").MorePRs {
+		t.Fatal("drapeau non posé")
+	}
+	if err := f.s.SetItem(ctx, "c", assignee, board.ItemPatch{Title: new(board.Title("T"))}); err != nil || !f.item("c").MorePRs {
+		t.Errorf("un autre champ a levé le drapeau : %v", err)
+	}
+	if err := f.s.AddItemPR(ctx, "c", "https://github.com/o/r/pull/1", assignee); err != nil {
+		t.Fatal(err)
+	}
+	if f.item("c").MorePRs {
+		t.Error("l'ajout d'une PR n'a pas levé le drapeau")
+	}
+	if err := f.s.SetItem(ctx, "c", assignee, board.ItemPatch{MorePRs: new(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.AddItemPR(ctx, "c", "https://github.com/o/r/pull/1", assignee); err != nil || !f.item("c").MorePRs {
+		t.Errorf("une PR déjà listée a levé le drapeau : %v", err)
+	}
+	if err := f.s.SetItem(ctx, "c", assignee, board.ItemPatch{MorePRs: new(false)}); err != nil || f.item("c").MorePRs {
+		t.Errorf("drapeau non levé : %v", err)
+	}
+}
+
 func TestRankItem(t *testing.T) {
 	ctx := context.Background()
 	f := newItems(t)

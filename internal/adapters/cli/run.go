@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -184,6 +185,13 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 		if d := v("due"); d != nil {
 			p.Due = new(board.Due(*d))
 		}
+		if m := v("more-prs"); m != nil {
+			b, err := strconv.ParseBool(*m)
+			if err != nil {
+				return fmt.Errorf("--more-prs %q : true ou false", *m)
+			}
+			p.MorePRs = &b
+		}
 		return svc.SetItem(ctx, id, c.As, p)
 	case "item status":
 		return svc.SetItemStatus(ctx, id, c.As, c.Values["text"])
@@ -304,7 +312,7 @@ func entries(snap board.Snapshot, coll string) []fields {
 				{"note", string(it.Note)}, {"waiting", string(it.Waiting)}, {"due", string(it.Due)},
 				{"createdAt", it.CreatedAt}, {"stateAt", it.StateAt},
 				{"updatedAt", it.UpdatedAt}, {"status", it.Status}, {"statusAt", it.StatusAt},
-				{"statusBy", it.StatusBy}, {"waitingAt", it.WaitingAt}, {"newAt", it.NewAt()}, {"readAt", it.ReadAt}})
+				{"statusBy", it.StatusBy}, {"waitingAt", it.WaitingAt}, {"newAt", it.NewAt()}, {"readAt", it.ReadAt}, {"morePrs", it.MorePRs}})
 		}
 	case "chef":
 		c := snap.Chef

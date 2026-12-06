@@ -166,9 +166,9 @@ var specs = map[string]spec{
 		required: []string{"project", "title", "as"},
 	},
 	"item set": {
-		usage:    "item set <id> [--title …] [--text …] [--waiting …] [--due AAAA-MM-JJ] [--assignee <session>] --as <session> (--waiting : ce qu'attend la carte, \"\" la lève ; --assignee : le chef, en design, build ou review)",
+		usage:    "item set <id> [--title …] [--text …] [--waiting …] [--due AAAA-MM-JJ] [--assignee <session>] [--more-prs true|false] --as <session> (--waiting : ce qu'attend la carte, \"\" la lève ; --assignee : le chef, en design, build ou review ; --more-prs true : d'autres PR à venir, coupe l'alerte « PR fusionnée » jusqu'à la prochaine `item pr add`)",
 		args:     []string{"id"},
-		values:   []string{"title", "text", "waiting", "due", "assignee", "as"},
+		values:   []string{"title", "text", "waiting", "due", "assignee", "more-prs", "as"},
 		required: []string{"as"},
 	},
 	"item status": {

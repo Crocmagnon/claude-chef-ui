@@ -25,6 +25,8 @@ type ItemPatch struct {
 	// Waiting et Due : vides, ils lèvent l'attente et l'échéance.
 	Waiting *Line
 	Due     *Due
+	// MorePRs pose ou lève « d'autres PR à venir ».
+	MorePRs *bool
 }
 
 // MoveOpts : ce qu'un déplacement peut changer en plus de l'état.
@@ -312,6 +314,9 @@ func (s *Service) SetItem(ctx context.Context, id ID, as string, p ItemPatch) er
 		}
 		set(&it.Waiting, p.Waiting)
 		set(&it.Due, p.Due)
+		if p.MorePRs != nil {
+			it.MorePRs = *p.MorePRs
+		}
 		return nil
 	})
 }
@@ -478,6 +483,7 @@ func (s *Service) AddItemPR(ctx context.Context, id ID, prURL, as string) error 
 	return s.editItem(ctx, id, func(_ Tx, it *Item) error {
 		if !slices.Contains(it.PRs, prURL) {
 			it.PRs = append(slices.Clone(it.PRs), prURL)
+			it.MorePRs = false
 		}
 		return nil
 	})
