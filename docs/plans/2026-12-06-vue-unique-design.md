@@ -326,6 +326,51 @@ pastille comptent pourtant ce point.
   reconnexion visent aujourd'hui les deux vues (`board-…`, `backlog-…`) : ils n'en visent plus
   qu'une.
 - L'entrée de `CHANGELOG.md`.
-- Après la fusion, le chef met à jour `docs/vision.md` (« tableau ou transcript à droite » reste
-  vrai ; une ligne de décision du 06/12 sur la vue unique) : Gabriel décide de ce document, le chef
-  le tient.
+- `docs/vision.md` : la ligne de décision du 06/12 sur la vue unique est entrée avec le plan
+  d'implémentation (PR #183) ; « tableau ou transcript à droite » reste vrai.
+
+## Handoff
+
+Passation de la session de conception `vue-fusion` (06/12, soir) vers la session qui écrit le plan
+d'implémentation.
+
+- **But suivant** : écrire `docs/plans/2026-12-06-vue-unique.md`, le plan d'implémentation de ce
+  document, en phases relisables chacune, une PR par phase ; et mettre à jour `docs/vision.md`
+  (ligne de décision du 06/12 : une seule vue, le kanban avec mot du chef, ressources prises,
+  tiroir ; la disposition « tableau ou transcript à droite » reste vraie). Les deux dans une PR de
+  doc, que le chef fait relire puis fusionne. Demande du chef, 06/12.
+- **Carte** : `chef-fusionner-la-vue-tableau-et-backlog`, assignée à la session `vue-fusion`. Elle
+  reste en `design` jusqu'à la fusion du plan ; tenir son dernier état
+  (`chef-board item status … --as vue-fusion`). PR de la conception, fusionnée : #181.
+- **Branche et worktree** : `vue-unique-plan`, partie de `origin/main` (0de788b), dans le worktree
+  `.claude/worktrees/vue-fusion`. Cette passation y est le premier commit.
+- **Points** : aucun ouvert. Les six points de la conception sont fermés.
+- **Décisions de Gabriel** : toutes dans ce document (approches, variante 2 sur une ligne, en-tête
+  harmonisé, pastille « 1 point » sur les plis et lien « N dans d'autres projets »). Ne pas les lui
+  redemander. Les « Mon choix » ont passé trois tours de relecture du chef ; ne pas les rouvrir
+  sans raison nouvelle.
+- **Pages** (artifacts, privés) : document
+  <https://claude.ai/artifact/My2NNpJzbpZ4orsJk1EmQj>, maquettes
+  <https://claude.ai/artifact/5jxqAsN1D7bmbGTdZjeqYP>. Une fois le plan fusionné, proposer à
+  Gabriel de les supprimer (une à la fois, sur son oui). Le plan aura sa propre page
+  (`claude-chef-ui: docs/plans/2026-12-06-vue-unique.md`, skill `md2page`).
+- **Pistes pour le plan** :
+  - découpage proposé : d'abord l'en-tête harmonisé et le « + » (seul, petit, visible tout de
+    suite) ; puis la vue unique (navigation, fusion des deux sections, suppressions) ; puis le
+    bandeau et le tiroir ; enfin la pastille des plis et le lien « dans d'autres projets ». À
+    juger : chaque phase doit laisser une page qui ne ment pas (ne pas retirer « T'attend » avant
+    que « Hors carte » et la pastille des plis existent, ou les livrer ensemble) ;
+  - tout le code touché est dans `internal/adapters/httpui/page/index.html` (environ 4 300 lignes)
+    et ses tests `page_test.mjs` (environ 4 500 lignes) ; le serveur et l'API ne changent pas ;
+  - les fonctions citées dans ce document (`renderBoard`, `renderBacklog`, `boardBody`,
+    `renderFigs`, `renderPause`, `waitingGroup`, `projectHead`, `kanbanColumn`, `pointCard`,
+    `refocus`) sont celles de `main` au 06/12.
+- **Voir la page avec les vraies données, sans toucher au service** : copier la base
+  (`sqlite3 ~/.local/state/claude-chef-ui/board.db ".backup <tmp>/board.db"`), construire
+  `./cmd/claude-chef-ui`, le lancer avec `-socket <tmp>/sock/s -db <tmp>/board.db` (dossier en
+  0700, sans TLS ni mot de passe), relayer en TCP par
+  `socat TCP-LISTEN:<port>,bind=127.0.0.1,fork UNIX-CONNECT:<tmp>/sock/s`, puis capturer avec
+  Playwright (Python, `uv run --with playwright==1.57.0`) en lançant le chromium du système
+  (`executable_path="/usr/bin/chromium"`). `chromium --headless --screenshot` ne rend jamais la
+  main : le flux SSE garde le temps virtuel ouvert. Arrêter le serveur et socat par leur PID, pas
+  par `pkill -f` sur un motif présent dans la commande (il tue le shell qui l'exécute).
