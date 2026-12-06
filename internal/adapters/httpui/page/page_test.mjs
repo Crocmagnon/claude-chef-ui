@@ -3346,6 +3346,18 @@ test("rail : une pastille par session non terminée, chef compris, avec son éta
   assert.equal(p.get("location.hash"), A2);
 });
 
+test("rail : un nom trop long est coupé par « … » dans le texte, le nom entier reste en infobulle", async () => {
+  const long = "une-session-au-nom-vraiment-trop-long";
+  const mid = "quotas-colonne";
+  const emoji = "🌿".repeat(25);
+  const sessions = [long, mid, emoji].map((name, i) => agent({ sessionId: [A1, A2, A3][i], name, status: "busy" }));
+  const p = page([ok(JSON.stringify(sessions))]);
+  await p.tick();
+  const dots = p.byId.rail.children;
+  assert.deepEqual(dots.map((d) => d.textContent), ["une-session-au-no…", mid, "🌿".repeat(17) + "…"]);
+  assert.deepEqual(dots.map((d) => d.attrs.title), [long, mid, emoji].map((n) => n + " · travaille"));
+});
+
 test("rail : la pastille de la session ouverte est marquée, et suit les changements d'état", async () => {
   const w = agent({ sessionId: A2, name: "worker", status: "busy" });
   const p = page([ok(JSON.stringify([w])), ok(JSON.stringify([{ ...w, status: "waiting" }]))], "#" + A2);
@@ -3377,6 +3389,16 @@ test("rail : une ligne sans session n'est pas un bouton, un emoji dans le nom re
   assert.deepEqual(dots.map((d) => d.textContent), ["🌿 jardin", "fantome"]);
   assert.deepEqual(dots.map((d) => d.tagName), ["button", "div"]);
   assert.equal(dots[1].listeners.click, undefined);
+});
+
+test("rail : une ligne sans nom ne fait pas planter le rail", async () => {
+  const w = agent({ sessionId: A2, name: "worker", status: "busy" });
+  const p = page([ok(JSON.stringify([w]))]);
+  const b = sampleBoard();
+  b.sessions = [{ state: "hold", now: "x", updatedAt: "2026-12-05T09:00:00Z" }];
+  p.board.on.board({ data: JSON.stringify(b) });
+  await p.tick();
+  assert.deepEqual(p.byId.rail.children.map((d) => d.textContent), ["worker", ""]);
 });
 
 test("rail : l'erreur de la liste est aussi en infobulle, et disparaît avec elle", async () => {

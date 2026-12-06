@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Rail des sessions (colonne réduite) : un nom de plus de 18 caractères est coupé par « … » dans le
+  texte même (plus de nom tronqué sans signe), et les noms jusqu'à 18 caractères passent en entier
+  (quotas-colonne, pause-domaine) ; le nom entier reste en infobulle.
 - Contradictions : la session de rôle `reviewer` posée sur une carte s'affiche « relue par », sans
   alerte, quel que soit l'état de la carte (une carte à plusieurs PR reste en implémentation pendant
   la relecture de l'une) ; elle ne passe plus en « travaillée par » orange.
