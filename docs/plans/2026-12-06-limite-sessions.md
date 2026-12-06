@@ -40,45 +40,48 @@ réglable (3 par défaut), et la page montre « n/limite sessions » avec − et
 - `func (s *Service) SetSessionLimit(ctx, as string, n int) error` ; `ChefPatch.SessionLimit *int`.
 - `GestureLimit GestureKind = "limit"`.
 
-- [ ] Tests : `ActiveSessions` (lignes done et chef exclues ; relecteur rattaché ; deux relecteurs
+- [x] Tests : `ActiveSessions` (lignes done et chef exclues ; relecteur rattaché ; deux relecteurs
   d'une carte à l'assignée finie → 1 ; relecteur sans assignée → lui-même) ; `MoveItem` refusé
   (`ErrTransition`, message avec « limite de 3 sessions atteinte » et les noms) quand 3 autres
   sessions vivent et la ligne neuve fait 4 ; accepté à 3 ; accepté vers une session qui porte déjà
   une carte même au-delà ; `trial → build` jamais refusé ; `SetSessionLimit` hors 1..20 →
   `ErrInvalid` ; geste `limit` journalisé seulement à la hausse et seulement pour Gabriel ;
   `Limit()` vaut 3 à 0 ; import d'une limite hors bornes refusé.
-- [ ] Les voir échouer (`go test ./internal/domain/board/`).
-- [ ] Implémenter, `mise run test` et `mise run lint` verts, commit.
+- [x] Les voir échouer (`go test ./internal/domain/board/`).
+- [x] Implémenter, `mise run test` et `mise run lint` verts ; commit avec la tâche 2, pour que
+  chaque commit compile.
 
 ### Tâche 2 : stockage SQLite
 
 **Fichiers :** `internal/adapters/sqlitestore/schema.go`, `store.go` ; test `store_test.go`.
 
-- [ ] Test : la limite posée se relit ; `Sessions()` et `Items()` (PR comprises) rendent toutes
+- [x] Test : la limite posée se relit ; `Sessions()` et `Items()` (PR comprises) rendent toutes
   les lignes ; une base migrée depuis la version précédente lit 0.
-- [ ] Migration `ALTER TABLE chef ADD COLUMN session_limit INTEGER NOT NULL DEFAULT 0;`, colonne
+- [x] Migration `ALTER TABLE chef ADD COLUMN session_limit INTEGER NOT NULL DEFAULT 0;`, colonne
   dans `chefT`, `txn.Sessions`, `txn.Items`. Commit.
 
 ### Tâche 3 : CLI
 
-**Fichiers :** `internal/adapters/cli/parse.go`, `run.go`, `import.go` ; tests à côté.
+**Fichiers :** `internal/adapters/cli/parse.go`, `run.go` ; tests à côté et `cmd/chef-board/main_test.go`.
+L'import (`import.go`) ne lit que l'export de l'ancienne page artifact, qui n'a pas de limite : il
+n'est pas touché ; `Import` refuse quand même une limite hors bornes.
 
-- [ ] Tests : `chef set --session-limit 4` pose 4 ; `--session-limit x` refusé ; `get chef --json`
-  rend `sessionLimit` et `sessionsActive` ; l'export garde `sessionLimit` et l'import le relit.
-- [ ] Implémenter, commit.
+- [x] Tests : `chef set --session-limit 4` pose 4 ; `--session-limit x` refusé ; `get chef --json`
+  rend `sessionLimit` et `sessionsActive`.
+- [x] Implémenter, commit.
 
 ### Tâche 4 : serveur et page
 
 **Fichiers :** `internal/adapters/httpui/server.go`, `items.go`, `board.go` ;
 `internal/adapters/httpui/page/index.html`, `page_test.mjs` ; `CHANGELOG.md`.
 
-- [ ] Tests Go : `POST /api/board/session-limit {"limit": 4}` pose 4 au nom de Gabriel ; valeur
+- [x] Tests Go : `POST /api/board/session-limit {"limit": 4}` pose 4 au nom de Gabriel ; valeur
   absente ou hors bornes → 400 ; le JSON du tableau porte `chef.sessionLimit` (effective) et
   `chef.sessionsActive` (noms).
-- [ ] Tests page : compteur « 2/3 sessions », infobulle avec les noms ; − désactivé à 1, + à 20 ;
+- [x] Tests page : compteur « 2/3 sessions », infobulle avec les noms ; − désactivé à 1, + à 20 ;
   un clic poste la nouvelle valeur ; puce « limite atteinte (3/3 sessions) » sur « Prêt » à 3/3,
   absente à 2/3 et en pause.
-- [ ] Implémenter, `CHANGELOG.md`, commit.
+- [x] Implémenter, `CHANGELOG.md`, commit.
 
 ### Tâche 5 : chef.md (PR dotfiles)
 
