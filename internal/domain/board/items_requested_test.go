@@ -3,6 +3,7 @@ package board_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
@@ -48,6 +49,10 @@ func TestAddItemRequestedIsRefused(t *testing.T) {
 		if err := f.s.AddItem(ctx, chef, it); err == nil {
 			t.Errorf("%s : accepté", name)
 		}
+	}
+	err := f.s.AddItem(ctx, chef, board.Item{ID: "p-g", Project: "p", Title: "T", Requested: mention, State: validate})
+	if err == nil || !strings.Contains(err.Error(), "sans --state, ou --state ready") {
+		t.Errorf("--requested avec --state validate : %v, want un message qui dit quoi faire", err)
 	}
 	for _, id := range []string{"p-a", "p-b", "p-c", "p-d", "p-e", "p-f"} {
 		if _, found := f.m.d.items[board.ID(id)]; found {

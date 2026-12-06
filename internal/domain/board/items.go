@@ -246,8 +246,12 @@ func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
 			return fmt.Errorf("carte %s : une carte naît prête seulement sur une demande de Gabriel (--requested \"…\", chef) : %w",
 				it.ID, ErrTransition)
 		}
-		return fmt.Errorf("carte %s : une carte naît à valider, ou prête sur une demande (--requested), pas en %s "+
-			"(seul l'import crée dans un autre état) : %w", it.ID, it.State, ErrTransition)
+		if it.Requested != "" {
+			return fmt.Errorf("carte %s : --requested fait naître la carte prête : sans --state, ou --state ready, pas %s : %w",
+				it.ID, it.State, ErrTransition)
+		}
+		return fmt.Errorf("carte %s : une carte naît à valider, pas en %s (seul l'import crée dans un autre état) : %w",
+			it.ID, it.State, ErrTransition)
 	}
 	if err := validate(checkID(as), checkItem(Item{ID: it.ID, Project: it.Project, Title: it.Title, State: it.State,
 		Waiting: it.Waiting, Due: it.Due}), checkLine("demande", it.Requested)); err != nil {
@@ -646,7 +650,7 @@ func (s *Service) importItems(tx Tx, items []Item) error {
 func (s *Service) checkImportedItem(it Item, now time.Time) error {
 	errs := []error{checkItem(Item{ID: it.ID, Project: it.Project, Title: it.Title, State: it.State,
 		Rank: it.Rank, Assignee: it.Assignee, PRs: it.PRs, Note: it.Note, Waiting: it.Waiting, Due: it.Due}),
-		checkStatus(it.Status)}
+		checkStatus(it.Status), checkLine("demande", it.Requested)}
 	if it.Status != "" && (it.StatusAt.IsZero() || it.StatusBy == "") {
 		errs = append(errs, fmt.Errorf("carte %s : un état demande statusAt et statusBy", it.ID))
 	}

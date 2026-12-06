@@ -805,6 +805,7 @@ func TestImportItemsValidation(t *testing.T) {
 		"projet avec une barre":      {ID: "n", Project: "a/b", Title: "T", State: ready},
 		"attente sur deux lignes":    {ID: "q", Project: "p", Title: "T", State: ready, Waiting: "a\nb"},
 		"échéance invalide":          {ID: "r", Project: "p", Title: "T", State: ready, Due: "7/12"},
+		"demande sur deux lignes":    {ID: "s", Project: "p", Title: "T", State: ready, Requested: "a\nb"},
 	}
 	for name, it := range cases {
 		if err := f.s.Import(ctx, importSnap(it)); err == nil {
