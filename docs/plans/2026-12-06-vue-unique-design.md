@@ -85,16 +85,16 @@ version me convient bien »).
 ## La vue unique
 
 ```
-┌───────────────────────────────────────────────────────────────┐
-│ 1 point t'attend  [Normal|Pause démarrage|Pause complète]     │
+┌───────────────────────────────────────────────────────────────────┐
+│ 1 point t'attend  [Normal|Pause démarrage|Pause complète]         │
 │ [– 1/2 sessions +]  [Tous les projets ▾]  [+]   vues il y a 2 min │
-│ 11 à valider  0 à tester  1 en cours  2 sessions  2 travaillent │
-│ (bandeau de pause, s'il y a une pause)                        │
-│ « mot du chef, coupé par … »  [● Stack reader-hub xteink-build]│
-│      [Rappels] [Consignes 29] [Notes 23] [Frictions 92]       │
-│ (Hors carte : seulement s'il y a un point ouvert sans carte)  │
-│ À valider │ Prêt │ En cours │ À tester │ Fait  (kanban inchangé)│
-└───────────────────────────────────────────────────────────────┘
+│ 11 à valider  0 à tester  1 en cours  2 sessions  2 travaillent   │
+│ (bandeau de pause, s'il y a une pause)                            │
+│ « mot du chef, coupé par … »  [● Stack reader-hub xteink-build]   │
+│      [Rappels] [Consignes 29] [Notes 23] [Frictions 92]           │
+│ (Hors carte : seulement s'il y a un point ouvert sans carte)      │
+│ À valider │ Prêt │ En cours │ À tester │ Fait  (kanban inchangé)  │
+└───────────────────────────────────────────────────────────────────┘
 ```
 
 La zone principale, à droite de la barre latérale, qui ne change pas sauf la fusion de ses deux
