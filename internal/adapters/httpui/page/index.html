@@ -3167,8 +3167,9 @@ function renderBacklog() {
   const view = $("backlog"), viewTop = view.scrollTop, pageTop = window.scrollY;
   const oldOff = byClass($("backlog-body"), "offcard")[0], offTop = oldOff ? oldOff.scrollTop : 0;
   const off = offCardBlock();
-  if (off) off.scrollTop = offTop;
   $("backlog-body").replaceChildren(...(off ? [off] : []), ...(form ? [form] : []), empty ? el("p", "placeholder", "Aucune carte pour l'instant.") : body);
+  // Après le rattachement : un élément détaché ignore scrollTop.
+  if (off) off.scrollTop = offTop;
   const now = lists(body);
   if (backlogProject === drawnProject) for (const [k, top] of tops) if (top && now.get(k)) now.get(k).scrollTop = top;
   drawnProject = backlogProject;
