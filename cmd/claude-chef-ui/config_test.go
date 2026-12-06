@@ -174,19 +174,21 @@ func TestCheckTerminal(t *testing.T) {
 		name   string
 		on     bool
 		socket string
+		oidc   bool
 		age    time.Duration
 		max    int
 		want   string
 	}{
-		{"désactivé par défaut", false, "", 12 * time.Hour, 4, ""},
-		{"activé", true, "", 12 * time.Hour, 4, ""},
-		{"refusé avec -socket", true, "/run/x.sock", 12 * time.Hour, 4, "-socket"},
-		{"âge nul", true, "", 0, 4, "-terminal-auth-max-age"},
-		{"âge négatif", true, "", -time.Hour, 4, "-terminal-auth-max-age"},
-		{"aucun terminal permis", true, "", time.Hour, 0, "-terminal-max"},
+		{"désactivé par défaut", false, "", false, 12 * time.Hour, 4, ""},
+		{"activé", true, "", true, 12 * time.Hour, 4, ""},
+		{"refusé avec -socket", true, "/run/x.sock", true, 12 * time.Hour, 4, "-socket"},
+		{"refusé sans OIDC", true, "", false, time.Hour, 4, "-oidc-issuer"},
+		{"âge nul", true, "", true, 0, 4, "-terminal-auth-max-age"},
+		{"âge négatif", true, "", true, -time.Hour, 4, "-terminal-auth-max-age"},
+		{"aucun terminal permis", true, "", true, time.Hour, 0, "-terminal-max"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			err := checkTerminal(c.on, c.socket, c.age, c.max)
+			err := checkTerminal(c.on, c.socket, c.oidc, c.age, c.max)
 			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 				t.Fatalf("erreur %v, %q attendu", err, c.want)
 			}

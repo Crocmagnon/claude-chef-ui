@@ -67,7 +67,7 @@ func run() error {
 	terminalAuthMaxAge := flag.Duration("terminal-auth-max-age", httpui.DefaultTerminalAuthMaxAge, "âge maximal de la connexion Authelia pour ouvrir un terminal")
 	terminalMax := flag.Int("terminal-max", 4, "terminaux ouverts en même temps")
 	flag.Parse()
-	if err := checkTerminal(*terminalOn, *socket, *terminalAuthMaxAge, *terminalMax); err != nil {
+	if err := checkTerminal(*terminalOn, *socket, *oidcIssuer != "", *terminalAuthMaxAge, *terminalMax); err != nil {
 		return err
 	}
 	addrs, err := resolveListen(listens, *socket)
@@ -284,10 +284,12 @@ func waitTerminals(wg *sync.WaitGroup, d time.Duration) {
 }
 
 // checkTerminal refuse les réglages du terminal incohérents : -socket n'a ni TLS ni mot de passe.
-func checkTerminal(on bool, socket string, authMaxAge time.Duration, max int) error {
+func checkTerminal(on bool, socket string, oidc bool, authMaxAge time.Duration, max int) error {
 	switch {
 	case on && socket != "":
 		return errors.New("-terminal et -socket s'excluent : le terminal exige la connexion par TLS et mot de passe")
+	case on && !oidc:
+		return errors.New("-terminal exige -oidc-issuer : sans OIDC, la porte ne sait pas dater la connexion et chaque terminal serait refusé")
 	case authMaxAge <= 0:
 		return errors.New("-terminal-auth-max-age doit être positif")
 	case max < 1:
