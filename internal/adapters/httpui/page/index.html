@@ -2695,7 +2695,8 @@ function statusBlock(it) {
   if (!it.status && !fresh) return null;
   const box = el("div", "k-status");
   const born = it.createdBy && it.newAt === it.createdAt;
-  const first = it.status ? it.status.split("\n")[0] : born ? "nouvelle carte" : it.waiting ? "en attente de " + it.waiting : "plus en attente";
+  // Une attente, même posée à la création, en dit plus que « nouvelle carte ».
+  const first = it.status ? it.status.split("\n")[0] : it.waiting ? "en attente de " + it.waiting : born ? "nouvelle carte" : "plus en attente";
   box.append(linkified("span", "k-status-line", first));
   if (it.status && validDate(it.statusAt)) box.append(document.createTextNode(" "), ageSpan(it.statusAt));
   if (fresh) {

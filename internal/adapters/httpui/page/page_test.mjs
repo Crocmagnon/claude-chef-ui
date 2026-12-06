@@ -3974,6 +3974,11 @@ test("carte : nouvelle par sa création, sans état, elle le dit ; lue, plus rie
   assert.deepEqual(texts(descendants(cardOf(p, "n"), "k-status-line")), ["nouvelle carte"]);
   assert.ok(button(cardOf(p, "n"), "Lu"));
   assert.equal(descendants(cardOf(p, "l"), "k-status").length, 0);
+  // Née nouvelle avec une attente (WaitingAt = création) : l'attente est dite, la pastille reste.
+  const waiting = backlogPage([item("w", "validate", { createdBy: "chef", waiting: "la CI", waitingAt: "2026-12-05T08:00:00Z", newAt: "2026-12-05T08:00:00Z" })],
+    {}, "#backlog", false, { storage: { kanban_waiting_open: '{"validate":true}' } });
+  assert.deepEqual(texts(descendants(cardOf(waiting, "w"), "k-status-line")), ["en attente de la CI"]);
+  assert.deepEqual(texts(descendants(cardOf(waiting, "w"), "k-new")), ["nouveau"]);
 });
 
 test("colonne : l'en-tête compte les cartes nouvelles et les points sans réponse", () => {
