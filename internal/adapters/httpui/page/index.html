@@ -388,7 +388,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .pause-banner > span { flex: 1 1 0; min-width: 0; }
 .pause-banner > span.pause-gesture { flex: 1 1 100%; }
 .pause-err { flex-basis: 100%; margin: 0; color: var(--err); font-weight: 500; }
-.kcol-pause, .kcol-limit { --pause: var(--pause-start); padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--pause) 16%, transparent); color: var(--pause); font-size: 12px; font-weight: 600; }
+.kcol-pause { --pause: var(--pause-start); padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--pause) 16%, transparent); color: var(--pause); font-size: 12px; font-weight: 600; }
 @media (max-width: 720px) { .pause-select { flex-basis: 100%; } .pause-opt { flex: 1 1 auto; } }
 /* Limite de sessions en cours : « n/limite sessions » entre − et +, ambre quand elle est atteinte. */
 .limit-ctl { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--glass-card); }
@@ -2931,7 +2931,6 @@ function kanbanColumn(state, label, list, grouped) {
   // Comme l'en-tête d'un projet : les cartes à lancer, puis à part celles en attente.
   const all = splitWaiting(state, list);
   if (state === "ready" && pauseOf(board.chef)) head.append(el("span", "kcol-pause pause-" + pauseOf(board.chef), "en pause"));
-  else if (state === "ready" && limitReached(board.chef)) head.append(el("span", "kcol-limit", "limite atteinte (" + limitLabel(board.chef) + ")"));
   // Des chiffres seuls, en un bloc qui passe sous le titre d'un coup : le pictogramme dit ce qu'une
   // pastille compte, l'infobulle et l'aria-label le disent en toutes lettres.
   const counts = el("span", "kcol-counts");

@@ -11,8 +11,8 @@ serveur.
   session neuve quand la limite est atteinte (`item move` refusé, comme pendant la pause) ; une carte
   donnée à une session qui en porte déjà une passe toujours. Chaque session non terminée compte pour
   une, un relecteur pour la session de la carte qu'il relit. La page montre « n/limite sessions »
-  avec − et + à côté de la pause (les sessions comptées en infobulle), et « limite atteinte » sur
-  « Prêt » ; monter la limite réveille le chef. `chef-board chef set --session-limit <n>` la règle
+  avec − et + à côté de la pause (les sessions comptées en infobulle, ambre à la limite), et
+  « limite atteinte » sur chaque carte prête qu'elle retient ; monter la limite réveille le chef. `chef-board chef set --session-limit <n>` la règle
   aussi, `chef-board get chef --json` sert `sessionLimit` et `sessionsActive`.
 
 - Une carte créée par le chef ou une session naît « nouvelle » (pastille et « Lu »), à valider comme

@@ -14,7 +14,7 @@ base et se règle depuis la page.
 ## Objectifs, non-objectifs, anti-objectifs
 
 - Objectifs : le chef ne démarre pas de session au-delà de la limite ; Gabriel voit « 2/3 sessions »
-  et règle la limite en un geste ; quand la limite bloque, la colonne « Prêt » le dit.
+  et règle la limite en un geste ; quand la limite bloque, chaque carte prête le dit.
 - Non-objectifs : arrêter des sessions quand la limite baisse (elles finissent, rien de neuf ne
   démarre) ; une limite par projet ; limiter les relectures, les renvois d'essai ou les passations.
 - Anti-objectifs : une page qui ment (compteur faux, carte prête qui ne démarre pas sans qu'on sache
@@ -35,8 +35,10 @@ base et se règle depuis la page.
    session avant le `item move` : le compte l'inclut déjà, et le refus tombe quand il dépasse la
    limite. Les renvois d'essai (`trial → build`) et les passations (`item set --assignee`) passent.
 3. **Sur la page** : à côté du sélecteur de pause (Tableau et Backlog), « 2/3 sessions » avec − et
-   + ; la liste des sessions comptées en infobulle. Quand le compte atteint la limite, la colonne
-   « Prêt » porte « limite atteinte (3/3 sessions) » (la pause, quand il y en a une, prime).
+   + ; la liste des sessions comptées en infobulle, le compteur en ambre à la limite. Quand le
+   compte atteint la limite, chaque carte prête dit « limite atteinte (3/3 sessions) » (la pause,
+   quand il y en a une, prime). L'en-tête de « Prêt » ne le répète pas : le compteur du haut le
+   couvre (Gabriel, 06/12, après déploiement).
 4. **Valeur** : 3 par défaut (décision de Gabriel), de 1 à 20 ; 0 ferait doublon avec la pause
    démarrage.
 
