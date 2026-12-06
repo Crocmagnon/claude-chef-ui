@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## v0.8.0 - 2026-12-06
+
+**Changement de schéma : sauvegarde la base avant de mettre à jour.** Cette version applique cinq
+migrations (11 à 15, de la version 10 à la 15), toutes additives (colonnes et table
+`point_replies` ajoutées, rien de supprimé), mais sans retour en arrière : un `chef-board` ou un
+serveur plus ancien refuse ensuite la base. Copie le fichier SQLite du tableau avant le premier
+lancement du nouveau binaire.
+
 
 - Réponses aux points : la page dit quand le chef n'écoute pas. `chef-board wait replies` écrit un
   battement en base au départ puis toutes les 30 s (migration 15, colonne `listening_at` de la

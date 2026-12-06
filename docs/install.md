@@ -266,7 +266,7 @@ manque, par le moyen habituel de la machine). `GOBIN` fixe, parce que le dossier
 version de Go :
 
 ```bash
-v=v0.5.4   # la version épinglée dans dotfiles, .chezmoidata/claude-chef-ui.yaml, ou plus récente
+v=v0.8.0   # la version épinglée dans dotfiles, .chezmoidata/claude-chef-ui.yaml, ou plus récente
 GOBIN="$HOME/.local/bin" mise exec go@1.27 -- go install github.com/Crocmagnon/claude-chef-ui/cmd/claude-chef-ui@$v
 GOBIN="$HOME/.local/bin" mise exec go@1.27 -- go install github.com/Crocmagnon/claude-chef-ui/cmd/chef-board@$v
 ```
