@@ -377,13 +377,11 @@ faux DOM, et le JS pose lui-même tout état qui change.
   avec aussi la liste de toutes les ressources. »
 - [x] Commit, PR en brouillon `vue-unique-bandeau`.
 
-**À traiter en phase 4 (relecture de #188)** : le bandeau se cache sans mot, sans ressource prise et
-sans liste non vide ; l'onglet « Ressources » du tiroir n'a alors aucun bouton pour l'ouvrir dans le
-backlog. Aujourd'hui sans gêne (la vue « Tableau » montre les ressources) ; avant de la retirer, il
-faut un accès aux ressources quand le bandeau est caché (par exemple un bouton « Ressources »
-toujours présent, ou un bandeau qui reste dès qu'une ressource est suivie) : décision de conception
-à prendre, à soumettre à Gabriel si elle change la conception (« Mon choix : une ressource libre ne
-t'apprend rien »).
+**Note pour la phase 4 (relecture de #188)** : le bandeau se cache sans mot, sans ressource prise et
+sans liste non vide ; l'onglet « Ressources » n'a alors aucun bouton. La conception le prévoit (§ Bandeau :
+« le tiroir n'a alors pas de bouton pour s'ouvrir, et il n'a rien à montrer d'autre que des ressources
+libres », *Mon choix*) ; la vue « Tableau » montrait ces ressources libres, la phase 4 les retire :
+le dire dans la description de la PR, sans changer la conception.
 
 **Écarts (phase 3)** : l'essai à la main d'un glisser-déposer tiroir ouvert n'a pas été fait (les
 captures vérifient la position et le défilement du tiroir) ; le tiroir a un fond opaque
