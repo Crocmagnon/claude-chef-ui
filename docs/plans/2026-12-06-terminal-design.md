@@ -30,6 +30,12 @@ n'est pas un relais, c'est la session.
 > - **Scripts injectés** (point `terminal-csp`, « durcir ») : avant d'activer le terminal, la CSP
 >   n'admet plus de script en ligne (`'unsafe-inline'` retiré de `script-src`). Écarté : garder
 >   la politique actuelle et ne compter que sur l'échappement des textes.
+> - **Expiration pendant un terminal ouvert** (point `terminal-expiration`, option 1, confirmée
+>   dans la session) : le terminal est coupé à l'heure exacte où les 12 h expirent, avec
+>   « reconnexion Authelia requise ». Écartée : une durée maximale par terminal.
+> - **Preuve du second facteur** (point `terminal-2fa`, option 1, confirmée dans la session) :
+>   exiger `amr` ou `acr` montrant un second facteur, si Authelia le rend. Écarté : se fier à la
+>   seule politique d'Authelia.
 > - **Accepté avec le placement** (« ok pour le reste ») : sur téléphone, le terminal en plein
 >   écran avec une rangée de touches et un champ de saisie où dicter avec le clavier du
 >   téléphone ; un bouton « Ouvrir le terminal » sur un point qui porte l'id de sa session ; le
@@ -203,20 +209,17 @@ Gabriel.
 - **Pendant qu'il est ouvert**, le serveur revérifie chaque minute les champs de la session
   validée à l'ouverture (expiration, plafond de 90 jours, utilisateur admis, empreinte du mot de
   passe pour `basic`) et ferme le terminal (code « session de page plus valide ») s'ils ne
-  passent plus. À l'expiration du verrou lui-même (`auth_at` + réglage) : point
-  `terminal-expiration`, réponse « 1 » relayée par le chef, **à confirmer par Gabriel dans la
-  session** : le terminal est coupé à cette heure exacte (code « reconnexion Authelia requise » ;
+  passent plus. À l'expiration du verrou lui-même (`auth_at` + réglage), le terminal est
+  **coupé à cette heure exacte** (décision de Gabriel) : code « reconnexion Authelia requise » ;
   la page montre l'état et son bouton, sans partir d'elle-même chez Authelia, et rouvre le
-  terminal au retour). L'autre option : une durée maximale par terminal, quel que soit l'âge de
-  la connexion. Une reconnexion dans un autre onglet n'invalide pas un terminal ouvert : la session
+  terminal au retour. Une reconnexion dans un autre onglet n'invalide pas un terminal ouvert : la session
   est sans état côté serveur, l'ancien cookie reste valide jusqu'à ses propres bornes ; les autres
   onglets relisent la nouvelle clé dans `localStorage` et ne tombent pas en `key_mismatch` au
   prochain appel ; un terminal ouvert garde la connexion validée avec l'ancienne.
-- **Preuve du second facteur** : point `terminal-2fa`, réponse « 1 » relayée par le chef, **à
-  confirmer par Gabriel dans la session** : exiger dans la réponse d'Authelia un `amr` ou `acr`
-  montrant un second facteur, en plus de l'âge, si Authelia le rend (mesure de la PR 1) ; s'il
-  ne le rend pas, la politique `two_factor` d'Authelia reste la garantie et le serveur journalise
-  l'absence. L'autre option : ne pas l'exiger.
+- **Preuve du second facteur** (décision de Gabriel) : exiger dans la réponse d'Authelia un
+  `amr` ou `acr` montrant un second facteur, en plus de l'âge, si Authelia le rend (mesure de la
+  PR 1) ; s'il ne le rend pas, la politique `two_factor` d'Authelia reste la garantie et le
+  serveur journalise l'absence.
 - La page, sur ce refus, envoie d'elle-même vers `/auth/login?next=<la vue terminal de la session>&terminal=1`,
   mais seulement quand Gabriel vient de demander le terminal (onglet choisi, bouton d'un point,
   lien direct ouvert). Une réouverture automatique (retour au premier plan, reconnexion après une
