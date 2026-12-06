@@ -10,7 +10,7 @@ import (
 // PointWriter : la réponse de Gabriel à un point, que le domaine vérifie (point ouvert, pas un
 // accord, texte non vide et borné).
 type PointWriter interface {
-	ReplyPoint(ctx context.Context, id board.ID, text string) error
+	ReplyPoint(ctx context.Context, id board.ID, as, text string) error
 }
 
 // pointReply ajoute la réponse de Gabriel au point. Le chef la transmet à la session : la page ne
@@ -21,6 +21,6 @@ func (s *server) pointReply(w http.ResponseWriter, r *http.Request) {
 	}
 	id := board.ID(r.PathValue("id"))
 	s.write(w, r, "réponse", &id, &body, func(ctx context.Context) error {
-		return s.points.ReplyPoint(ctx, id, body.Text)
+		return s.points.ReplyPoint(ctx, id, board.Gabriel, body.Text)
 	})
 }

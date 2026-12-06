@@ -71,16 +71,16 @@ func (f *fakeItems) SetItem(_ context.Context, id board.ID, as string, p board.I
 		p.Assignee != nil || p.Waiting != nil || p.Due != nil))
 }
 
-func (f *fakeItems) MarkItemRead(_ context.Context, id board.ID, newAt time.Time) error {
-	return f.record(fmt.Sprintf("read %s %s", id, newAt.UTC().Format(time.RFC3339)))
+func (f *fakeItems) MarkItemRead(_ context.Context, id board.ID, as string, newAt time.Time) error {
+	return f.record(fmt.Sprintf("read %s %s %s", id, as, newAt.UTC().Format(time.RFC3339)))
 }
 
-func (f *fakeItems) AddProject(_ context.Context, p board.Project) error {
-	return f.record(fmt.Sprintf("project %s %q %q", p.ID, p.Title, p.Repo))
+func (f *fakeItems) AddProject(_ context.Context, as string, p board.Project) error {
+	return f.record(fmt.Sprintf("project %s %s %q %q", as, p.ID, p.Title, p.Repo))
 }
 
-func (f *fakeItems) SetPause(_ context.Context, p board.PauseLevel) error {
-	return f.record(fmt.Sprintf("pause %q", p))
+func (f *fakeItems) SetPause(_ context.Context, as string, p board.PauseLevel) error {
+	return f.record(fmt.Sprintf("pause %s %q", as, p))
 }
 
 func (f *fakeItems) got() []string {
@@ -126,13 +126,13 @@ func TestItemWritesAsGabriel(t *testing.T) {
 			[]string{`set web-a gabriel title="T" text="" other=false`}},
 		{"ordonner", "/api/board/items/web-a/rank", `{"rank":3}`, []string{"rank web-a gabriel 3"}},
 		{"marquer lu", "/api/board/items/web-a/read", `{"newAt":"2026-12-05T21:07:03+01:00"}`,
-			[]string{"read web-a 2026-12-05T20:07:03Z"}},
+			[]string{"read web-a gabriel 2026-12-05T20:07:03Z"}},
 		{"nouvelle idée", "/api/board/items", `{"project":"web","title":"Glisser-déposer les cartes !","text":"au téléphone aussi"}`,
 			[]string{`add gabriel web-glisser-deposer-les-cartes web "Glisser-déposer les cartes !" "au téléphone aussi"`}},
 		{"nouveau projet", "/api/board/projects", `{"id":"liseuses","title":"Liseuses","repo":"Crocmagnon/reader-hub"}`,
-			[]string{`project liseuses "Liseuses" "Crocmagnon/reader-hub"`}},
+			[]string{`project gabriel liseuses "Liseuses" "Crocmagnon/reader-hub"`}},
 		{"nouveau projet sans dépôt", "/api/board/projects", `{"id":"maison","title":"Maison"}`,
-			[]string{`project maison "Maison" ""`}},
+			[]string{`project gabriel maison "Maison" ""`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -412,7 +412,7 @@ func TestPauseWriteCallsDomain(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("statut %d (%s), want 204", rec.Code, rec.Body)
 	}
-	if got, want := items.got(), []string{`pause "full"`}; !reflect.DeepEqual(got, want) {
+	if got, want := items.got(), []string{`pause gabriel "full"`}; !reflect.DeepEqual(got, want) {
 		t.Errorf("appels %q, want %q", got, want)
 	}
 }

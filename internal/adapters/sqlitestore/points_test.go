@@ -141,7 +141,8 @@ func TestPurgeRemovesRepliesOfPurgedPoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	points, _, _, err := s.Purge(ctx, itemAt.Add(-30*24*time.Hour))
+	counts, err := s.Purge(ctx, itemAt.Add(-30*24*time.Hour))
+	points := counts.Points
 	if err != nil || points != 1 {
 		t.Fatalf("Purge : %d points, %v", points, err)
 	}
@@ -175,8 +176,8 @@ func TestPurgeDetachesPointsOfPurgedItems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, items, err := s.Purge(ctx, itemAt.Add(-30*24*time.Hour)); err != nil || items != 1 {
-		t.Fatalf("Purge : %d cartes, %v", items, err)
+	if counts, err := s.Purge(ctx, itemAt.Add(-30*24*time.Hour)); err != nil || counts.Items != 1 {
+		t.Fatalf("Purge : %d cartes, %v", counts.Items, err)
 	}
 	snap, err := s.Read(ctx)
 	if err != nil {

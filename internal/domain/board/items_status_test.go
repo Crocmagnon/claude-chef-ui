@@ -89,7 +89,7 @@ func TestMarkItemReadKeepsNewerStatusNew(t *testing.T) {
 	if err := f.s.SetItemStatus(ctx, "c", assignee, "premier"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.MarkItemRead(ctx, "c", t1); err != nil {
+	if err := f.s.MarkItemRead(ctx, "c", board.Gabriel, t1); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.item("c"); got.IsNew() || !got.ReadAt.Equal(t1) {
@@ -99,7 +99,7 @@ func TestMarkItemReadKeepsNewerStatusNew(t *testing.T) {
 	if err := f.s.SetItemStatus(ctx, "c", assignee, "second"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.MarkItemRead(ctx, "c", t1); err != nil {
+	if err := f.s.MarkItemRead(ctx, "c", board.Gabriel, t1); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.item("c"); !got.IsNew() || !got.ReadAt.Equal(t1) {
@@ -123,7 +123,7 @@ func TestStatusAtIsWholeSeconds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.MarkItemRead(ctx, "c", served); err != nil {
+	if err := f.s.MarkItemRead(ctx, "c", board.Gabriel, served); err != nil {
 		t.Fatal(err)
 	}
 	if f.item("c").IsNew() {
@@ -134,11 +134,11 @@ func TestStatusAtIsWholeSeconds(t *testing.T) {
 func TestMarkItemReadRefusesDropped(t *testing.T) {
 	f := newItems(t)
 	f.put("c", dropped, func(it *board.Item) { it.Status, it.StatusAt = "x", t0 })
-	err := f.s.MarkItemRead(context.Background(), "c", t0)
+	err := f.s.MarkItemRead(context.Background(), "c", board.Gabriel, t0)
 	if !errors.Is(err, board.ErrTransition) || !f.item("c").ReadAt.IsZero() {
 		t.Errorf("err = %v, carte %+v", err, f.item("c"))
 	}
-	if err := f.s.MarkItemRead(context.Background(), "absente", t0); !errors.Is(err, board.ErrNotFound) {
+	if err := f.s.MarkItemRead(context.Background(), "absente", board.Gabriel, t0); !errors.Is(err, board.ErrNotFound) {
 		t.Errorf("carte absente : %v", err)
 	}
 }
@@ -148,10 +148,10 @@ func TestMarkItemReadIgnoresFutureAndOlder(t *testing.T) {
 	t1, t2 := t0.Add(time.Minute), t0.Add(2*time.Minute)
 	f.put("c", build, func(it *board.Item) { it.Status, it.StatusAt, it.StatusBy, it.ReadAt = "x", t1, assignee, t1 })
 	ctx := context.Background()
-	if err := f.s.MarkItemRead(ctx, "c", t2); !errors.Is(err, board.ErrInvalid) {
+	if err := f.s.MarkItemRead(ctx, "c", board.Gabriel, t2); !errors.Is(err, board.ErrInvalid) {
 		t.Errorf("statusAt après celui de l'état : %v", err)
 	}
-	if err := f.s.MarkItemRead(ctx, "c", t0); err != nil || !f.item("c").ReadAt.Equal(t1) {
+	if err := f.s.MarkItemRead(ctx, "c", board.Gabriel, t0); err != nil || !f.item("c").ReadAt.Equal(t1) {
 		t.Errorf("statusAt plus ancien : err %v, ReadAt %v", err, f.item("c").ReadAt)
 	}
 	if !f.item("c").UpdatedAt.Equal(t0) {
@@ -190,7 +190,7 @@ func TestMarkItemReadOnStaleStatusNeverReadKeepsCardNew(t *testing.T) {
 	if err := f.s.SetItemStatus(ctx, "c", assignee, "s2"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.MarkItemRead(ctx, "c", t1); err != nil {
+	if err := f.s.MarkItemRead(ctx, "c", board.Gabriel, t1); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.item("c"); !got.IsNew() || !got.ReadAt.Equal(t1) {
@@ -205,7 +205,7 @@ func TestMarkItemReadAfterClearIsHarmless(t *testing.T) {
 	if err := f.s.SetItemStatus(ctx, "c", assignee, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.MarkItemRead(ctx, "c", t0); err != nil || !f.item("c").ReadAt.IsZero() {
+	if err := f.s.MarkItemRead(ctx, "c", board.Gabriel, t0); err != nil || !f.item("c").ReadAt.IsZero() {
 		t.Errorf("« Lu » sur un état effacé : %v, %+v", err, f.item("c"))
 	}
 }
@@ -213,7 +213,7 @@ func TestMarkItemReadAfterClearIsHarmless(t *testing.T) {
 func TestMarkItemReadErrorIsReadable(t *testing.T) {
 	f := newItems(t)
 	f.put("c", build, func(it *board.Item) { it.Status, it.StatusAt, it.StatusBy = "x", t0, assignee })
-	err := f.s.MarkItemRead(context.Background(), "c", t0.Add(time.Hour))
+	err := f.s.MarkItemRead(context.Background(), "c", board.Gabriel, t0.Add(time.Hour))
 	if !errors.Is(err, board.ErrInvalid) || !strings.Contains(err.Error(), "2026-12-04T10:00:00Z") {
 		t.Errorf("err = %v", err)
 	}
@@ -231,7 +231,7 @@ func TestSetItemWaitingChangeMakesCardNew(t *testing.T) {
 	if !got.WaitingAt.Equal(t0.Add(time.Second)) || !got.IsNew() || got.Status != "" || !got.StatusAt.IsZero() {
 		t.Fatalf("après pose : %+v (WaitingAt à la seconde, état intact)", got)
 	}
-	if err := f.s.MarkItemRead(ctx, "c", got.NewAt()); err != nil || f.item("c").IsNew() {
+	if err := f.s.MarkItemRead(ctx, "c", board.Gabriel, got.NewAt()); err != nil || f.item("c").IsNew() {
 		t.Fatalf("« Lu » : %v, %+v", err, f.item("c"))
 	}
 	// Même attente reposée : rien ne change.
@@ -244,7 +244,7 @@ func TestSetItemWaitingChangeMakesCardNew(t *testing.T) {
 		t.Errorf("attente levée : %v, %+v", err, f.item("c"))
 	}
 	// Un autre champ ne touche pas WaitingAt.
-	if err := f.s.MarkItemRead(ctx, "c", f.item("c").NewAt()); err != nil {
+	if err := f.s.MarkItemRead(ctx, "c", board.Gabriel, f.item("c").NewAt()); err != nil {
 		t.Fatal(err)
 	}
 	f.c.tick()

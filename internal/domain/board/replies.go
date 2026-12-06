@@ -14,7 +14,7 @@ const maxReplyRunes = 2000
 
 // ReplyPoint ajoute la réponse de Gabriel (depuis la page) à un point ouvert qui n'est pas un
 // accord. Le texte est rogné ; vide ou trop long, il est refusé.
-func (s *Service) ReplyPoint(ctx context.Context, id ID, text string) error {
+func (s *Service) ReplyPoint(ctx context.Context, id ID, as, text string) error {
 	text = strings.TrimSpace(text)
 	var bad error
 	switch n := utf8.RuneCountInString(text); {
@@ -23,7 +23,7 @@ func (s *Service) ReplyPoint(ctx context.Context, id ID, text string) error {
 	case n > maxReplyRunes:
 		bad = fmt.Errorf("réponse de %d caractères, au plus %d : écris le reste dans la session", n, maxReplyRunes)
 	}
-	if err := validate(checkID(string(id)), bad); err != nil {
+	if err := validate(checkID(string(id)), checkID(as), bad); err != nil {
 		return err
 	}
 	return s.store.Update(ctx, func(tx Tx) error {
@@ -44,7 +44,10 @@ func (s *Service) ReplyPoint(ctx context.Context, id ID, text string) error {
 		now := s.nowUTC()
 		p.Replies = append(slices.Clone(p.Replies), Reply{At: now, Text: text})
 		p.UpdatedAt = now
-		return tx.PutPoint(p)
+		if err := tx.PutPoint(p); err != nil {
+			return err
+		}
+		return pageWrite(tx, as, now)
 	})
 }
 
@@ -78,10 +81,12 @@ func (s *Service) MarkForwarded(ctx context.Context, id ID, as string, upto int)
 				marked++
 			}
 		}
-		if marked == 0 {
-			return nil
+		if marked > 0 {
+			if err := tx.PutPoint(p); err != nil {
+				return err
+			}
 		}
-		return tx.PutPoint(p)
+		return clearHandlingIfDone(tx)
 	})
 	if err != nil {
 		return 0, err

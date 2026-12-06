@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/sqlitestore"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -75,12 +76,12 @@ type fakePurger struct {
 	before chan time.Time
 }
 
-func (f *fakePurger) Purge(_ context.Context, before time.Time) (int, int, int, error) {
+func (f *fakePurger) Purge(_ context.Context, before time.Time) (sqlitestore.PurgeCounts, error) {
 	f.before <- before
 	if f.err != nil {
-		return 0, 0, 0, f.err
+		return sqlitestore.PurgeCounts{}, f.err
 	}
-	return 2, 1, 3, nil
+	return sqlitestore.PurgeCounts{Points: 2, Done: 1, Items: 3, Gestures: 4}, nil
 }
 
 func capturedLogs(t *testing.T) *bytes.Buffer {
@@ -135,7 +136,7 @@ func TestPurgeEveryPurgesAtOnceThenPeriodically(t *testing.T) {
 	}()
 	waitStopped(t, cancel, done)
 	close(p.before)
-	if !strings.Contains(logs.String(), `msg="purge du tableau" points=2 faits=1 cartes=3`) {
+	if !strings.Contains(logs.String(), `msg="purge du tableau" points=2 faits=1 cartes=3 gestes=4`) {
 		t.Errorf("journal %q", logs.String())
 	}
 }

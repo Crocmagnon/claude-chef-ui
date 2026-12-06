@@ -20,12 +20,12 @@ import (
 // vérifie (transitions, acteur, identifiant libre).
 type ItemWriter interface {
 	AddItem(ctx context.Context, as string, it board.Item) error
-	AddProject(ctx context.Context, p board.Project) error
+	AddProject(ctx context.Context, as string, p board.Project) error
 	MoveItem(ctx context.Context, id board.ID, to board.ItemState, as string, o board.MoveOpts) error
 	RankItem(ctx context.Context, id board.ID, as string, pos int) error
 	SetItem(ctx context.Context, id board.ID, as string, p board.ItemPatch) error
-	MarkItemRead(ctx context.Context, id board.ID, newAt time.Time) error
-	SetPause(ctx context.Context, p board.PauseLevel) error
+	MarkItemRead(ctx context.Context, id board.ID, as string, newAt time.Time) error
+	SetPause(ctx context.Context, as string, p board.PauseLevel) error
 }
 
 const maxWriteBody = 16 << 10
@@ -66,7 +66,7 @@ func (s *server) itemRead(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return fmt.Errorf("carte %s : newAt illisible (RFC 3339 attendu) : %v : %w", id, err, board.ErrInvalid)
 		}
-		return s.items.MarkItemRead(ctx, id, at)
+		return s.items.MarkItemRead(ctx, id, board.Gabriel, at)
 	})
 }
 
@@ -80,7 +80,7 @@ func (s *server) pauseSet(w http.ResponseWriter, r *http.Request) {
 		if body.Pause == nil {
 			return fmt.Errorf("pause : niveau attendu (\"\", \"start\" ou \"full\") : %w", board.ErrInvalid)
 		}
-		return s.items.SetPause(ctx, board.PauseLevel(*body.Pause))
+		return s.items.SetPause(ctx, board.Gabriel, board.PauseLevel(*body.Pause))
 	})
 }
 
@@ -145,7 +145,7 @@ func (s *server) projectAdd(w http.ResponseWriter, r *http.Request) {
 	var id board.ID
 	s.write(w, r, "nouveau projet", &id, &body, func(ctx context.Context) error {
 		id = board.ID(body.ID)
-		return s.items.AddProject(ctx, board.Project{ID: id, Title: board.Title(body.Title), Repo: body.Repo})
+		return s.items.AddProject(ctx, board.Gabriel, board.Project{ID: id, Title: board.Title(body.Title), Repo: body.Repo})
 	})
 }
 

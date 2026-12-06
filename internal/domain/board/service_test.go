@@ -32,6 +32,8 @@ type memData struct {
 	projects  map[board.ID]board.Project
 	frictions map[board.ID]board.Friction
 	items     map[board.ID]board.Item
+	gestures  []board.Gesture
+	lastGest  board.GestureID // jamais réutilisé, comme AUTOINCREMENT
 	chef      *board.ChefMeta
 }
 
@@ -51,6 +53,7 @@ func (m *memStore) Read(context.Context) (board.Snapshot, error) {
 		Resources: values(m.d.resources), Notes: values(m.d.notes),
 		Done: values(m.d.done), Rules: values(m.d.rules), Projects: values(m.d.projects),
 		Frictions: values(m.d.frictions), Items: sortedItems(m.d.items, ""),
+		Gestures: slices.Clone(m.d.gestures),
 	}
 	if m.d.chef != nil {
 		s.Chef = *m.d.chef
@@ -88,6 +91,7 @@ func (m *memStore) Update(_ context.Context, fn func(board.Tx) error) error {
 		resources: maps.Clone(m.d.resources),
 		notes:     maps.Clone(m.d.notes), done: maps.Clone(m.d.done), rules: maps.Clone(m.d.rules),
 		projects: maps.Clone(m.d.projects), frictions: maps.Clone(m.d.frictions), items: maps.Clone(m.d.items), chef: m.d.chef,
+		gestures: slices.Clone(m.d.gestures), lastGest: m.d.lastGest,
 	}
 	if err := fn(&memTx{&c}); err != nil {
 		return err
@@ -163,8 +167,53 @@ func (x *memTx) Chef() (board.ChefMeta, error) {
 	return *x.d.chef, nil
 }
 func (x *memTx) Empty() (bool, error) {
-	return len(x.d.points)+len(x.d.sessions)+len(x.d.resources)+
-		len(x.d.notes)+len(x.d.done)+len(x.d.rules)+len(x.d.projects)+len(x.d.frictions)+len(x.d.items) == 0 && x.d.chef == nil, nil
+	return len(x.d.points)+len(x.d.sessions)+len(x.d.resources)+len(x.d.notes)+len(x.d.done)+
+		len(x.d.rules)+len(x.d.projects)+len(x.d.frictions)+len(x.d.items)+len(x.d.gestures) == 0 && x.d.chef == nil, nil
+}
+func (x *memTx) AddGesture(g board.Gesture) (board.GestureID, error) {
+	x.d.lastGest++
+	g.ID = x.d.lastGest
+	x.d.gestures = append(x.d.gestures, g)
+	return g.ID, nil
+}
+func (x *memTx) Gesture(id board.GestureID) (board.Gesture, bool, error) {
+	for _, g := range x.d.gestures {
+		if g.ID == id {
+			return g, true, nil
+		}
+	}
+	return board.Gesture{}, false, nil
+}
+func (x *memTx) PutGesture(g board.Gesture) error {
+	for i := range x.d.gestures {
+		if x.d.gestures[i].ID == g.ID {
+			x.d.gestures[i] = g
+		}
+	}
+	return nil
+}
+func (x *memTx) PendingGestures() ([]board.Gesture, error) {
+	var out []board.Gesture
+	for _, g := range x.d.gestures {
+		if g.Pending() {
+			out = append(out, g)
+		}
+	}
+	return out, nil
+}
+func (x *memTx) LastGestureID() (board.GestureID, error) { return x.d.lastGest, nil }
+func (x *memTx) AnyUnforwardedReplyUpTo(at time.Time) (bool, error) {
+	if at.IsZero() {
+		return false, nil
+	}
+	for _, p := range x.d.points {
+		for _, r := range p.Replies {
+			if r.ForwardedAt.IsZero() && !r.At.After(at) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // clock est l'horloge du service : elle n'avance que par tick.
@@ -432,7 +481,7 @@ func TestSetPauseRejectsUnknown(t *testing.T) {
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	start, stop := board.PauseStart, board.PauseLevel("stop")
-	if err := s.SetPause(ctx, start); err != nil {
+	if err := s.SetPause(ctx, board.Gabriel, start); err != nil {
 		t.Fatal(err)
 	}
 	before := *m.d.chef
@@ -446,7 +495,7 @@ func TestSetPauseRejectsUnknown(t *testing.T) {
 
 func TestSetPauseOnEmptyBase(t *testing.T) {
 	s, m, _ := newService(t)
-	if err := s.SetPause(context.Background(), board.PauseStart); err != nil {
+	if err := s.SetPause(context.Background(), board.Gabriel, board.PauseStart); err != nil {
 		t.Fatal(err)
 	}
 	if m.d.chef == nil || m.d.chef.Pause != board.PauseStart {
@@ -574,14 +623,14 @@ func TestSetProjectCreatesThenMerges(t *testing.T) {
 func TestAddProject(t *testing.T) {
 	s, m, c := newService(t)
 	ctx := context.Background()
-	if err := s.AddProject(ctx, board.Project{ID: "liseuses", Title: "Liseuses", Repo: "Crocmagnon/reader-hub"}); err != nil {
+	if err := s.AddProject(ctx, board.Gabriel, board.Project{ID: "liseuses", Title: "Liseuses", Repo: "Crocmagnon/reader-hub"}); err != nil {
 		t.Fatal(err)
 	}
 	want := board.Project{ID: "liseuses", Title: "Liseuses", Repo: "Crocmagnon/reader-hub", UpdatedAt: c.now}
 	if got := m.d.projects["liseuses"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("projet = %+v\nwant %+v", got, want)
 	}
-	if err := s.AddProject(ctx, board.Project{ID: "sans-depot", Title: "Sans dépôt"}); err != nil {
+	if err := s.AddProject(ctx, board.Gabriel, board.Project{ID: "sans-depot", Title: "Sans dépôt"}); err != nil {
 		t.Errorf("dépôt facultatif : %v", err)
 	}
 	cases := map[string]struct {
@@ -596,7 +645,7 @@ func TestAddProject(t *testing.T) {
 		"phase 2 lignes": {board.Project{ID: "x3", Title: "T", Phase: "a\nb"}, board.ErrInvalid},
 	}
 	for name, tc := range cases {
-		if err := s.AddProject(ctx, tc.p); !errors.Is(err, tc.want) {
+		if err := s.AddProject(ctx, board.Gabriel, tc.p); !errors.Is(err, tc.want) {
 			t.Errorf("%s : %v, want %v", name, err, tc.want)
 		}
 	}

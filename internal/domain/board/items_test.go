@@ -1002,7 +1002,7 @@ func TestCompareItems(t *testing.T) {
 func pausedItems(t *testing.T, level board.PauseLevel) itemFixture {
 	t.Helper()
 	f := newItems(t)
-	if err := f.s.SetPause(context.Background(), level); err != nil {
+	if err := f.s.SetPause(context.Background(), board.Gabriel, level); err != nil {
 		t.Fatal(err)
 	}
 	return f

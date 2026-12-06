@@ -369,7 +369,21 @@ type ChefMeta struct {
 	// ListeningAt : le dernier battement de `wait replies`, qui dit que le chef écoute les réponses
 	// de Gabriel ; nul : aucune attente en cours. Le poser ne touche pas UpdatedAt.
 	ListeningAt time.Time
-	UpdatedAt   time.Time
+	// PageWriteAt : la dernière écriture de la page (acteur Gabriel), geste journalisé ou non ; le
+	// calme de `wait board` se compte depuis elle.
+	PageWriteAt time.Time
+	// GesturesListeningAt : le battement de `wait board`, qui dit que le chef écoute les gestes (et
+	// pas seulement les réponses). GesturesListeningSince : depuis quand elle écoute, gardé à
+	// l'arrêt.
+	GesturesListeningAt, GesturesListeningSince time.Time
+	// Le traitement : ce que `wait board` a rendu au chef, tant qu'il ne l'a pas marqué traité.
+	// HandlingUpto est le dernier ID de geste rendu, HandlingRepliesUpto la plus récente At des
+	// réponses rendues.
+	HandlingAt          time.Time
+	HandlingUpto        GestureID
+	HandlingRepliesUpto time.Time
+	// UpdatedAt : aucun des champs de battement, de page ou de traitement ci-dessus n'y touche.
+	UpdatedAt time.Time
 }
 
 // Snapshot est le tableau entier.
@@ -382,6 +396,7 @@ type Snapshot struct {
 	Rules     []Rule
 	Projects  []Project
 	Frictions []Friction
-	Items     []Item // par projet, puis rang croissant
+	Items     []Item    // par projet, puis rang croissant
+	Gestures  []Gesture // tout le journal, par ID croissant
 	Chef      ChefMeta
 }

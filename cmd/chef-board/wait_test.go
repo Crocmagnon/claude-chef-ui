@@ -38,7 +38,7 @@ func (b *fixture) reply(id, text string) {
 		b.t.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
-	if err := board.New(st, func() time.Time { return b.now }).ReplyPoint(context.Background(), board.ID(id), text); err != nil {
+	if err := board.New(st, func() time.Time { return b.now }).ReplyPoint(context.Background(), board.ID(id), board.Gabriel, text); err != nil {
 		b.t.Fatal(err)
 	}
 }

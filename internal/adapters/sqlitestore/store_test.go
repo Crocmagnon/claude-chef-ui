@@ -886,12 +886,12 @@ func TestPurge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	points, done, items, err := s.Purge(ctx, days(30))
+	counts, err := s.Purge(ctx, days(30))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if points != 1 || done != 1 || items != 1 {
-		t.Errorf("purge : %d points, %d faits, %d cartes, want 1, 1, 1", points, done, items)
+	if want := (PurgeCounts{Points: 1, Done: 1, Items: 1}); counts != want {
+		t.Errorf("purge : %+v, want %+v", counts, want)
 	}
 	snap, err := s.Read(ctx)
 	if err != nil {
