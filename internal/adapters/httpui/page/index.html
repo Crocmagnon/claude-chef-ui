@@ -1534,7 +1534,7 @@ function railOrder(cards, chef) {
 // vertical, et un nom coupé sans signe se lirait comme un autre nom. Le nom entier reste en infobulle.
 const RAIL_NAME_MAX = 18;
 function railName(name) {
-  const g = Array.from(name);
+  const g = Array.from(name ?? "");
   return g.length > RAIL_NAME_MAX ? g.slice(0, RAIL_NAME_MAX - 1).join("") + "…" : name;
 }
 
