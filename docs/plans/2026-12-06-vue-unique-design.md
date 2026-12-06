@@ -240,13 +240,28 @@ un pli replié (groupe « En attente », projet replié sous « Tous les projets
 voir « Aujourd'hui »), ou derrière un autre projet choisi dans le sélecteur. Le titre et la
 pastille comptent pourtant ce point.
 
-> [!WARNING]
-> En attente de Gabriel (point « Vue unique : comment garder visible un point ouvert dont la carte
-> est cachée (pli replié, autre projet choisi) ? »). Ma recommandation : une pastille orange
-> « 1 point » sur le pli qui cache la carte, comme la pastille « N nouvelles » ; avec un projet
-> choisi, un lien « N dans d'autres projets » à côté du titre, qui remet « Tous les projets ».
-> Autres options proposées : ouvrir d'office le pli qui contient un point ouvert, ou ne rien
-> ajouter.
+> [!IMPORTANT]
+> Décision de Gabriel (06/12, sur maquettes, section « Nouveau : un point sur une carte cachée »
+> de la page des maquettes) : un pli replié qui cache une carte portant un point le dit par une
+> pastille ; avec un projet choisi, un lien à côté du titre dit combien de points sont ailleurs.
+> Ses replis restent comme il les a laissés. Écartés : ouvrir d'office le pli qui contient un
+> point, ou ne rien ajouter.
+
+- L'en-tête de colonne le fait déjà, replié ou non, sur téléphone aussi : la pastille orange
+  (icône `i-ask` et nombre, `kcol-pts`) compte les points ouverts sans réponse de Gabriel de la
+  colonne. Rien ne change là.
+- La même pastille, avec le texte « 1 point », « N points », s'ajoute aux deux plis qui ne l'ont
+  pas, à côté de la pastille « N nouvelles » quand elle y est :
+  - le bouton du groupe « En attente (N) ▸ » replié (`waitingGroup`), pour les cartes du groupe ;
+  - le bouton d'un projet replié « Chef (N) ▸ » sous « Tous les projets » (`projectHead`), dans
+    chaque colonne où ce projet cache une carte portant un point.
+- Ce qu'elle compte : comme la pastille de colonne, les points ouverts sans réponse de Gabriel.
+  Un point auquel il a répondu reste sur sa carte, sans pastille sur le pli.
+- Avec un projet choisi dans le sélecteur : quand des points ouverts sont sur des cartes d'autres
+  projets, un lien « 1 dans d'autres projets », « N dans d'autres projets » suit le titre. Il
+  compte tous les points ouverts hors du projet choisi, comme le titre ; son clic remet « Tous les
+  projets ». Les points du bloc « Hors carte » n'y entrent pas : le bloc reste affiché quel que
+  soit le projet.
 
 ### Téléphone et écran étroit (`max-width: 720px`)
 
