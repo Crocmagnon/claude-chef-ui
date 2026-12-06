@@ -76,12 +76,19 @@ donc ouvert au chef et à la session assignée.
   obligatoire vaut pour tous.
 - `Item` gagne trois champs, posés ensemble par chaque `MoveItem` qui reçoit une note :
   - `NoteBy string` : qui a posé la note (`gabriel`, `chef` ou le nom de la session) ;
-  - `NoteAt time.Time` : quand, à la seconde ;
+  - `NoteAt time.Time` : quand, le même instant que le `StateAt` posé par ce déplacement ;
   - `NoteSendback bool` : la note vient d'un passage `trial → build`, c'est donc le retour de
     Gabriel, écrit par lui depuis la page (`NoteBy == gabriel`) ou relayé par `NoteBy`.
 
-  Une note posée par un autre déplacement les réécrit tous trois (`NoteSendback` faux) : ils
-  décrivent toujours la note en place. Une carte sans note les a vides.
+  Une note posée par un autre déplacement les réécrit tous trois (`NoteSendback` faux). Un
+  déplacement sans note ne les touche pas, pas plus que la note : ils décrivent toujours la note
+  en place, qui reste le retour de Gabriel après `build → review → build`. Une carte sans note les
+  a vides.
+- **Renvoi en cours** : la carte est en construction, `NoteSendback` est vrai et `NoteAt` est égal
+  à `StateAt`. Le renvoi est donc le dernier passage en construction. Après `build → review →
+  build` ou `build → ready → build` sans note, `StateAt` avance et le renvoi n'est plus en cours :
+  la note garde son libellé (c'est toujours le retour de Gabriel), mais elle n'est plus traitée
+  comme un renvoi sur la face (voir la page). La page calcule ce prédicat ; aucun champ de plus.
 - **Aucun geste** pour un renvoi du chef ou de la session : `journal` n'écrit déjà qu'au nom de
   Gabriel, rien à changer. Le chef n'est pas réveillé, et il ne retransmet pas un retour qu'il a
   lui-même relayé, ou que la session tient de Gabriel.
@@ -101,12 +108,24 @@ donc ouvert au chef et à la session assignée.
   dernier geste `sendback`, poser `note_by = 'gabriel'`, `note_sendback = 1` et `note_at` à la date
   de ce geste. Les renvois faits depuis la page avant la migration gardent ainsi « Ta note ». Les
   autres notes restent sans auteur, et la page les traite comme aujourd'hui.
+- Limite du rattrapage : la table `gestures` est purgée après 30 jours. Une carte renvoyée il y a
+  plus longtemps n'a plus son geste, n'est pas rattrapée et garde « Note du chef », comme
+  aujourd'hui.
+- `note_at` se compare à `state_at` : tous deux viennent du même instant, écrits au même format.
 
 ### Export, import, JSON
 
 - Les trois champs suivent les autres champs de la carte dans l'export et l'import du tableau
   (`Import`, `checkImportedItem`), et dans le JSON de la page (`noteBy`, `noteAt`, `noteSendback`,
   omis quand ils sont vides).
+- Ce que `checkImportedItem` refuse :
+  - une note vide avec l'un des trois champs posé ;
+  - `NoteSendback` vrai sans `NoteBy` ;
+  - un `NoteBy` qui ne passe pas `checkID` ;
+  - un `NoteBy` posé avec un `NoteAt` nul, ou un `NoteAt` futur (`checkNotFuture`, comme les
+    autres dates).
+
+  Une note sans aucun des trois champs reste acceptée : c'est une carte d'avant ce changement.
 
 ### Page
 
@@ -135,16 +154,27 @@ Sketch d'une carte relayée, en construction :
   | `noteBy` une session | « Note de ‹session› » |
   | sinon (`chef`, ou note d'avant la migration) | « Note du chef » (inchangé) |
 
-  `sentBack(it)` devient `it.state === "build" && it.noteSendback` : il ne dépend plus du geste, ce
-  qui corrige le défaut d'une heure. Le titre « Ta note » / « Note du chef » du Détail suit le même
-  libellé.
-- **Sur la face** (`noteOnFace`) : la note d'un renvoi, relayé ou non, reste sur la face tant que
-  la carte est en construction, comme aujourd'hui.
-- **Ligne du renvoi** (`sendbackLine`) : un renvoi de la page garde ses lignes d'aujourd'hui,
-  tirées du geste. Un renvoi relayé (`noteSendback`, `noteBy` autre que `gabriel`, carte en
-  construction) affiche « renvoyée par le chef à 10 h 12 » (ou « par ‹session› »), l'heure tirée
-  de `noteAt`, jusqu'au prochain état écrit sur la carte après `noteAt` : la même règle que
-  « renvoi pris par le chef à … ». Pas d'alerte de retard : il n'y a rien à prendre.
+  Le libellé ne dépend que des champs de la note, pas de l'état : il dit de qui sont les mots.
+  `sentBack(it)` devient le prédicat du renvoi en cours :
+  `it.state === "build" && it.noteSendback && it.noteAt === it.stateAt`. Il ne dépend plus du
+  geste, ce qui corrige le défaut d'une heure. Le titre « Ta note » / « Note du chef » du Détail
+  suit le même libellé.
+- **Sur la face** (`noteOnFace`) : la note d'un renvoi en cours, relayé ou non, reste sur la face
+  comme aujourd'hui. Hors renvoi en cours, elle suit la règle des autres notes : elle s'efface
+  devant un état écrit après le dernier changement d'état.
+- **Ligne du renvoi** (`sendbackLine`), seulement pendant un renvoi en cours :
+  - un renvoi de la page garde ses lignes d'aujourd'hui, tirées du geste ;
+  - un renvoi relayé (`noteBy` autre que `gabriel`) affiche « renvoyée par le chef à 10 h 12 » (ou
+    « par ‹session› »), l'heure tirée de `noteAt`, jusqu'au prochain état écrit sur la carte après
+    `noteAt` : la même règle que « renvoi pris par le chef à … ». Pas d'alerte de retard : il n'y
+    a rien à prendre ;
+  - en pause complète, un renvoi relayé par le chef affiche « renvoyée par le chef à 10 h 12,
+    retenue pendant la pause complète », comme « renvoi retenu » pour un renvoi de la page. Un
+    renvoi relayé par une session n'est pas retenu : Gabriel lui a parlé directement, elle
+    travaille.
+  - Limite assumée : sans geste, la page ne sait pas quand le chef a transmis un renvoi retenu.
+    Après la reprise, la ligne redevient « renvoyée par le chef à … » ; la transmission repose
+    sur la consigne de reprise du chef.
 - Le point « nouveau » ne change pas : un renvoi relayé n'apprend rien à Gabriel, qui a donné le
   retour.
 
@@ -156,8 +186,10 @@ Sketch d'une carte relayée, en construction :
 
 ### Consignes (dotfiles, source chezmoi)
 
-Le code ne peut pas savoir si Gabriel a vraiment donné un retour : le garde-fou est une consigne,
-et la page montre qui a renvoyé.
+> [!WARNING]
+> Rien n'empêche une session de se renvoyer sa propre carte sans retour de Gabriel. Le code ne
+> peut pas savoir si Gabriel a vraiment donné un retour : le garde-fou est une consigne, et la
+> page montre qui a renvoyé.
 
 - **`dot_claude/agents/chef.md`**
   - Le passage « Only the user takes a card out of `validate` and out of `trial` » devient : seul
@@ -186,15 +218,25 @@ Deux PR, dans cet ordre :
 
 1. **Code** (ce dépôt) : domaine, migration avec rattrapage, export et import, JSON, page, usage de
    la CLI, entrée de `CHANGELOG.md`.
-   - Tests d'abord, dont un test qui reproduit le défaut d'une heure et échoue avant la
-     correction : page avec un renvoi de Gabriel dont le geste est sorti du tableau, libellé
-     attendu « Ta note ».
-   - Tests du domaine : le chef et la session assignée renvoient ; une autre session est refusée ;
-     la note reste obligatoire pour tous ; aucun geste au nom du chef ou de la session ; le renvoi
-     de la page écrit toujours son geste ; les trois champs sont posés, puis réécrits par la note
-     suivante.
+   - Tests d'abord, dont deux qui reproduisent un défaut et échouent avant la correction :
+     - le défaut d'une heure : page avec un renvoi de Gabriel dont le geste est sorti du tableau,
+       libellé attendu « Ta note » ;
+     - le renvoi collant : un renvoi de Gabriel, puis `build → review → build` sans note, en moins
+       d'une heure. Aujourd'hui le geste est encore dans le tableau, et la note reste sur la face
+       comme un renvoi. Attendu : aucune ligne de renvoi, et la note suit la règle des autres notes.
+   - Tests du domaine :
+     - le chef et la session assignée renvoient ; une autre session est refusée ;
+     - la note reste obligatoire pour tous ;
+     - aucun geste au nom du chef ou de la session ; le renvoi de la page écrit toujours son
+       geste ;
+     - les trois champs sont posés avec `NoteAt == StateAt`, gardés par un déplacement sans note,
+       réécrits par la note suivante ;
+     - les refus de l'import.
    - Tests de la base : la migration et le rattrapage.
-   - Tests de la page : le tableau des libellés et la ligne « renvoyée par ».
+   - Tests de la page :
+     - le tableau des libellés ;
+     - la ligne « renvoyée par », sa forme « retenue » en pause complète ;
+     - le renvoi qui n'est plus en cours (`noteAt` différent de `stateAt`).
 2. **Consignes** (dépôt dotfiles) : `chef.md` et `roles/worker.md`. À fusionner par Gabriel, après
    le déploiement de la première : sinon le chef essaierait une commande que le serveur refuse.
 
@@ -212,4 +254,6 @@ une seule fois.
     serait faux ;
   - « Ton retour (relayé par ‹session›) », sans « chat », quand la session relaie ;
   - le rattrapage des renvois d'avant la migration ;
-  - la conduite en pause complète.
+  - la conduite en pause complète, et la ligne « retenue » qui ne sait pas quand le chef a transmis ;
+  - un renvoi n'est plus en cours dès que la carte repasse en construction par un autre chemin,
+    alors que la note garde son libellé.
