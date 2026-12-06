@@ -3617,7 +3617,7 @@ const pausedBoard = async (chef, items = [item("r1", "ready")], opts = {}) => {
   return p;
 };
 
-test("pause : le bandeau, « Prêt » et la navigation le disent dans les deux vues", async () => {
+test("pause : le bandeau et « Prêt » le disent dans les deux vues, la navigation seulement en infobulle, sans icône", async () => {
   const p = await frozenAt("2026-12-05T22:30:00Z", () => pausedBoard({ pause: "start", pauseAt: PAUSE_AT }));
   const text = "Pause démarrage depuis 23:10 : le chef ne démarre aucune carte.";
   assert.equal(p.byId["board-pause"].textContent, text);
@@ -3625,19 +3625,16 @@ test("pause : le bandeau, « Prêt » et la navigation le disent dans les deux v
   assert.equal(p.byId["board-pause"].hidden, false);
   assert.match(colHead(columns(p)[1]), /^Prêten pause/);
   assert.doesNotMatch(colHead(columns(p)[0]), /en pause/);
-  assert.equal(p.byId["nav-board"].classes.has("paused"), true);
-  assert.equal(p.byId["nav-backlog"].classes.has("paused"), true);
+  assert.doesNotMatch(html, /pause-mark|i-pause/);
   assert.match(p.byId["nav-board"].attrs.title, /pause démarrage/i);
 });
 
-test("pause : en normal, ni bandeau, ni « en pause », ni icône", async () => {
+test("pause : en normal, ni bandeau, ni « en pause »", async () => {
   const p = await pausedBoard({});
   assert.equal(p.byId["board-pause"].textContent, "");
   assert.equal(p.byId["board-pause"].hidden, true);
   assert.equal(p.byId["backlog-pause"].hidden, true);
   assert.doesNotMatch(colHead(columns(p)[1]), /en pause/);
-  assert.equal(p.byId["nav-board"].classes.has("paused"), false);
-  assert.equal(p.byId["nav-backlog"].classes.has("paused"), false);
   assert.equal(p.byId["nav-board"].attrs.title, "Tableau");
 });
 

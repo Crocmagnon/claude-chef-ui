@@ -128,12 +128,6 @@ aside {
 }
 .nav { position: relative; }
 .nav:hover { background: var(--glass-card); }
-.nav:not(.paused) .pause-mark { display: none; }
-.nav .pause-mark { flex: none; width: 14px; height: 14px; margin-left: auto; }
-.nav.paused .pause-mark { display: block; }
-.nav.paused.pause-start .pause-mark { color: var(--pause-start); }
-.nav.paused.pause-full .pause-mark { color: var(--pause-full); }
-.nav .badge + .pause-mark { margin-left: 6px; }
 .nav[aria-current="true"] { background: var(--glass-card); border-color: var(--line); }
 .badge {
   margin-left: auto;
@@ -978,18 +972,17 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></symbol>
-  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.2"/></symbol>
   <symbol id="i-cols" viewBox="0 0 24 24"><rect x="3.5" y="4" width="4.5" height="16" rx="1.2"/><rect x="9.8" y="4" width="4.5" height="10" rx="1.2"/><rect x="16" y="4" width="4.5" height="13" rx="1.2"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="M13 6l-6 6 6 6M19 6l-6 6 6 6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M11 6l6 6-6 6M5 6l6 6-6 6"/></symbol>
 </svg>
 <aside id="side" class="glass">
   <div class="side-head">
-    <a id="nav-board" class="nav" href="#tableau" title="Tableau"><svg class="ico" aria-hidden="true"><use href="#i-pulse"/></svg><span class="lbl">Tableau</span><span id="board-badge" class="badge" hidden></span><svg class="ico pause-mark" aria-hidden="true"><use href="#i-pause"/></svg></a>
+    <a id="nav-board" class="nav" href="#tableau" title="Tableau"><svg class="ico" aria-hidden="true"><use href="#i-pulse"/></svg><span class="lbl">Tableau</span><span id="board-badge" class="badge" hidden></span></a>
     <button id="side-toggle" type="button" aria-expanded="true" aria-controls="side">Sessions</button>
   </div>
   <div class="side-head">
-    <a id="nav-backlog" class="nav" href="#backlog" title="Backlog"><svg class="ico" aria-hidden="true"><use href="#i-cols"/></svg><span class="lbl">Backlog</span><span id="backlog-badge" class="badge" hidden></span><svg class="ico pause-mark" aria-hidden="true"><use href="#i-pause"/></svg></a>
+    <a id="nav-backlog" class="nav" href="#backlog" title="Backlog"><svg class="ico" aria-hidden="true"><use href="#i-cols"/></svg><span class="lbl">Backlog</span><span id="backlog-badge" class="badge" hidden></span></a>
   </div>
   <div id="list-error" class="error"></div>
   <div id="login-error" class="error" role="alert" hidden></div>
@@ -3167,8 +3160,6 @@ function renderPause(now = Date.now()) {
   }
   for (const [id, title] of [["nav-board", "Tableau"], ["nav-backlog", "Backlog"]]) {
     const nav = $(id);
-    nav.classList.toggle("paused", Boolean(level));
-    for (const [value] of PAUSE_LEVELS) if (value) nav.classList.toggle("pause-" + value, value === level);
     nav.setAttribute("title", level ? title + " — " + PAUSE_LEVELS.find(([v]) => v === level)[1].toLowerCase() : title);
   }
 }
