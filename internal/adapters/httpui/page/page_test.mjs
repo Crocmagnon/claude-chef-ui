@@ -4226,7 +4226,7 @@ test("carte prête : en pause avec un geste en retard, la ligne dit lequel sans 
   const b = { items, chef: quietEnded(301, { pause: "start" }), gestures: [gesture_(1, "validate")] };
   const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
   const why = descendants(cardOf(p, "a"), "k-why");
-  assert.deepEqual(texts(why), ["en pause — ton geste de 09:31 n'est pas encore pris"]);
+  assert.deepEqual(texts(why), ["en pause — ton geste de 9 h 31 n'est pas encore pris"]);
   assert.ok(!why[0].className.includes("k-late"));
 });
 

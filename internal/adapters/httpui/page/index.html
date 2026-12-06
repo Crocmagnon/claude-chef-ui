@@ -1880,7 +1880,7 @@ function readyReason(it, b, now = Date.now()) {
   const chef = b.chef || {};
   if (pauseOf(chef)) {
     const g = lastGesture(b, "validate", it.id, true);
-    return g && lateGesture(g, b, now) ? "en pause — ton geste de " + wordWhen(g.at, now) + " n'est pas encore pris" : "en pause";
+    return g && lateGesture(g, b, now) ? "en pause — ton geste de " + gestureWhen(g.at, now) + " n'est pas encore pris" : "en pause";
   }
   if (chefDeaf(chef, now)) return "le chef n'écoute pas : dis-le-lui dans le chat";
   if (!hearsGestures(chef, now)) return "le chef la démarre à sa passe " + PASS;
