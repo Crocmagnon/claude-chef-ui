@@ -88,6 +88,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
       createElement: make,
       createDocumentFragment: () => make("#fragment"),
       createTextNode: (t) => new Text(t),
+      fonts: opts.fonts,
       querySelectorAll: (sel) => all.filter((n) => sel.startsWith(".") && (n.className || "").split(" ").includes(sel.slice(1))),
   };
   const ctx = {
@@ -96,7 +97,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     localStorage: opts.refuseWrites ? { ...store(storage), setItem: () => { throw new Error("QuotaExceededError"); } } : store(storage),
     sessionStorage: store(session),
     navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
-    window: { addEventListener() {}, matchMedia: () => ({ matches: narrow }) },
+    window: { addEventListener() {}, matchMedia: () => ({ matches: narrow, addEventListener: (type, f) => opts.mediaListeners?.push([type, f]) }) },
     fetch: async (url, init) => {
       fetched.push({ url, key: init?.headers?.["X-Chef-Key"] });
       if (init?.method === "POST") {
@@ -3389,6 +3390,93 @@ test("rail : les règles ne valent que sur grand écran, et la liste garde son e
   // Dans l'en-tête d'une règle : le « ::before » du même sélecteur ne compte pas.
   assert.match(wide[1], /#side\.rail #list-error:not\(:empty\)\s*[,{]/);
   assert.doesNotMatch(html.replace(wide[0], ""), /#side\.rail/);
+});
+
+// Le faux DOM n'a pas de mise en page : vérifié dans le source. Mesuré dans Chromium (1280×800, 12
+// sessions) : toute la colonne défilait, si bien que le haut et le bas des pastilles passaient sous
+// le bord de la colonne et sous le bouton « Déplier » — des noms coupés net (« hub-rec », « reveil-ge »),
+// sans « … ». Le nom lui-même tenait en entier. La liste doit défiler seule, entre les icônes et le pied.
+test("rail : la liste défile seule entre les icônes et le pied, les pastilles gardent leur taille", () => {
+  const wide = html.match(/@media \(min-width: 721px\) \{([\s\S]*?)\n\}\n/)[1];
+  const rule = (src, sel) => {
+    const m = src.match(new RegExp("\\n\\s*" + sel.replace(/[.#:()]/g, "\\$&") + " \\{([^}]*)\\}"));
+    assert.ok(m, "règle introuvable : " + sel);
+    return m[1];
+  };
+  assert.match(rule(wide, "#side.rail"), /overflow:\s*hidden/);
+  const list = rule(wide, "#side.rail #rail");
+  assert.match(list, /flex:\s*1 1 0/);
+  assert.match(list, /min-height:\s*0/);
+  assert.match(list, /overflow-y:\s*auto/);
+  // Une pastille ne se serre pas : à 12 sessions elles tombaient à 4 caractères lisibles.
+  assert.match(rule(html, ".dot"), /flex:\s*none/);
+});
+
+// Mesuré dans Chromium avec ses barres de défilement classiques : la barre de #rail (10 px) poussait
+// les pastilles 5 px à gauche des icônes et du bouton, restés centrés. Sans barre, rien à centrer.
+test("rail : la liste n'a pas de barre de défilement qui décentre les pastilles", () => {
+  const wide = html.match(/@media \(min-width: 721px\) \{([\s\S]*?)\n\}\n/)[1];
+  assert.match(wide.match(/\n\s*#side\.rail #rail \{([^}]*)\}/)[1], /scrollbar-width:\s*none/);
+});
+
+// « WWWWWWWWWWWWWWWWWW » (18 caractères) est plus haut que la pastille : Firefox le coupe net, sans « … ».
+// Le faux DOM n'a pas de mise en page : la hauteur est simulée à 10 px par caractère.
+test("rail : un nom plus haut que la pastille, même de moins de 18 caractères, perd des caractères jusqu'à tenir, avec « … »", () => {
+  const nm = (text, room, full) => ({ textContent: text, dataset: { full }, clientHeight: room, get scrollHeight() { return Array.from(this.textContent).length * 10; } });
+  const fit = fns().get("fitRailName");
+  const w = nm("W".repeat(18), 152, "W".repeat(18));
+  fit(w);
+  assert.equal(w.textContent, "W".repeat(14) + "…");
+  const short = nm("chef", 152, "chef");
+  fit(short);
+  assert.equal(short.textContent, "chef");
+  const emoji = nm("🌿".repeat(17) + "…", 60, "🌿".repeat(25));
+  fit(emoji);
+  assert.equal(emoji.textContent, "🌿".repeat(5) + "…");
+  const none = { textContent: "x", dataset: { full: "x" }, clientHeight: undefined, scrollHeight: undefined };
+  fit(none);
+  assert.equal(none.textContent, "x");
+});
+
+// Colonne dépliée, #rail est en display:none : toute mesure y vaut 0. Le rail doit donc se retailler
+// quand on le montre (chemin normal : charger déplié, puis « Réduire »), et ne rien mesurer avant.
+test("rail : les noms sont retaillés au passage en rail, et rien n'est mesuré colonne dépliée", async () => {
+  const name = "W".repeat(18);
+  const p = page([ok(JSON.stringify([agent({ sessionId: A1, name, status: "busy" })]))]);
+  await p.tick();
+  const nm = p.byId.rail.children[0].children[1];
+  let reads = 0;
+  Object.defineProperty(nm, "scrollHeight", { get() { reads++; return Array.from(nm.textContent).length * 10; } });
+  Object.defineProperty(nm, "clientHeight", { get() { return 152; } });
+  await p.refresh();
+  assert.equal(reads, 0, "mesuré colonne dépliée");
+  assert.equal(nm.textContent, name);
+  p.byId["rail-toggle"].listeners.click();
+  assert.equal(nm.textContent, "W".repeat(14) + "…");
+});
+
+test("rail : un nom qui tient ne coûte qu'une mesure, un nom trop haut en coûte peu", () => {
+  let reads = 0;
+  const nm = (text, full) => ({ textContent: text, dataset: { full }, clientHeight: 152, get scrollHeight() { reads++; return Array.from(this.textContent).length * 10; } });
+  const fit = fns().get("fitRailName");
+  fit(nm("chef", "chef"), "chef");
+  const w = nm("W".repeat(18), "W".repeat(18));
+  reads = 0;
+  fit(w);
+  assert.equal(w.textContent, "W".repeat(14) + "…");
+  assert.ok(reads <= 8, "lectures : " + reads);
+});
+
+test("rail : les polices et la largeur d'écran sont suivies une seule fois, pas à chaque rendu", async () => {
+  let ready = 0;
+  const mediaListeners = [];
+  const fonts = { ready: { then() { ready++; } } };
+  const p = page([ok(JSON.stringify([agent({ sessionId: A1, name: "a", status: "busy" })])), ok("[]"), ok("[]")], "", undefined, false, { fonts, mediaListeners });
+  await p.tick();
+  await p.refresh();
+  await p.refresh();
+  assert.equal(ready, 1);
+  assert.deepEqual(mediaListeners.map(([type]) => type), ["change"]);
 });
 
 test("rail : une ligne sans session n'est pas un bouton, un emoji dans le nom reste entier", async () => {

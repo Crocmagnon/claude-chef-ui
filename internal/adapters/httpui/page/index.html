@@ -927,7 +927,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   #rail-toggle { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; background: var(--ground-2); }
   #usage[hidden] + #rail-toggle { margin-top: 0; }
   body:has(#side.rail) { grid-template-columns: 4.5rem minmax(0, 1fr); }
-  #side.rail { align-items: center; padding-left: 6px; padding-right: 6px; }
+  #side.rail { align-items: center; padding-left: 6px; padding-right: 6px; overflow: hidden; }
   #side.rail > :not(.side-head):not(#side-foot):not(#rail):not(#list-error):not(#login-error) { display: none; }
   #side.rail #usage { display: none; }
   #side.rail #side-foot { bottom: 0; margin: auto 0 0; padding: 0; background: none; }
@@ -936,7 +936,9 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
   #side.rail .nav .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   /* Le badge sur le coin de l'icône : la tuile reste carrée. */
   #side.rail .badge { position: absolute; top: -5px; right: -6px; margin: 0; min-width: 18px; padding: 0 5px; font-size: 11px; line-height: 18px; text-align: center; }
-  #side.rail #rail { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  /* La liste défile seule, entre les icônes et le pied : sinon pastilles coupées par le bord ou sous le bouton.
+     Sans barre : une barre classique (10 px) décentrait les pastilles de 5 px par rapport aux icônes. */
+  #side.rail #rail { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; gap: 8px; min-height: 0; overflow-y: auto; padding: 2px; scrollbar-width: none; }
   #side.rail #rail-toggle { justify-content: center; width: 44px; margin-top: 0; padding: 6px 0; }
   #side.rail #rail-toggle .lbl { display: none; }
   /* Une erreur de la liste ne se lit pas dans 4,5 rem : un « ! » (le texte est en infobulle et pour les lecteurs d'écran). */
@@ -1555,13 +1557,43 @@ function railName(name) {
   return g.length > RAIL_NAME_MAX ? g.slice(0, RAIL_NAME_MAX - 1).join("") + "…" : name;
 }
 
+// Un nom de moins de RAIL_NAME_MAX caractères peut encore dépasser la pastille (« WWWW… », emoji) et
+// Firefox le coupe alors sans « … » : on retire des caractères jusqu'à tenir. Chaque lecture force
+// une mise en page : on part d'une estimation proportionnelle, puis on ajuste.
+function fitRailName(nm) {
+  const g = Array.from(nm.dataset.full ?? "");
+  const over = () => nm.scrollHeight > nm.clientHeight + 1;
+  if (!over()) return;
+  let n = Math.min(g.length, RAIL_NAME_MAX);
+  n = Math.max(1, Math.min(n - 1, Math.floor((n * (nm.clientHeight + 1)) / nm.scrollHeight)));
+  nm.textContent = g.slice(0, n).join("") + "…";
+  while (n > 1 && over()) {
+    n--;
+    nm.textContent = g.slice(0, n).join("") + "…";
+  }
+}
+// Hors rail (colonne dépliée, écran étroit), #rail est en display:none et toute mesure vaut 0 : on ne
+// mesure rien, et on retaille quand le rail apparaît, quand la largeur d'écran change ou que les
+// polices arrivent. Les lectures de toutes les pastilles viennent avant toute écriture.
+function fitRail() {
+  if (!railOn) return;
+  const nms = Array.from($("rail").children, (d) => d.children[1]);
+  for (const nm of nms) {
+    const t = railName(nm.dataset.full);
+    if (nm.textContent !== t) nm.textContent = t;
+  }
+  nms.filter((nm) => nm.scrollHeight > nm.clientHeight + 1).forEach(fitRailName);
+}
+
 // Tuile de la colonne réduite : point d'état et nom ; nom et état en infobulle. Comme la carte,
 // une ligne sans session n'est pas cliquable.
 function railDot(c) {
   const id = c.session && c.session.sessionId;
   const label = c.name + " · " + c.state.label;
   const b = el(id ? "button" : "div", "dot " + c.state.key);
-  b.append(el("span", "pt"), el("span", "nm", railName(c.name)));
+  const nm = el("span", "nm", railName(c.name));
+  nm.dataset.full = c.name;
+  b.append(el("span", "pt"), nm);
   b.setAttribute("title", label);
   b.setAttribute("aria-label", label);
   if (id) {
@@ -1597,6 +1629,7 @@ function renderList() {
   $("done-summary").textContent = "Terminées (" + ended.length + ")";
   $("done-group").hidden = ended.length === 0;
   $("rail").replaceChildren(...railOrder(unfinished(joined), chef).map(railDot));
+  fitRail();
   $("empty").hidden = !loaded || live.length + ended.length > 0 || chef !== null;
   // Avant la première liste, un compte serait faux (lignes du tableau prises pour orphelines).
   $("side-toggle").textContent = loaded ? "Sessions (" + unfinished(joined).length + ")" : "Sessions";
@@ -3216,8 +3249,12 @@ function setRail(on) {
   const label = on ? "Déplier la colonne" : "Réduire la colonne";
   t.setAttribute("aria-label", label);
   t.setAttribute("title", label);
+  fitRail();
 }
 setRail(railFold.load().on === true);
+// Une seule fois : les largeurs changent quand les polices arrivent ou que l'écran passe en rail visible.
+if (document.fonts) document.fonts.ready.then(fitRail);
+if (window.matchMedia) window.matchMedia("(min-width: 721px)").addEventListener("change", fitRail);
 $("rail-toggle").addEventListener("click", () => {
   railFold.set("on", !railOn);
   setRail(!railOn);
