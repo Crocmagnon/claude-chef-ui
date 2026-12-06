@@ -3391,6 +3391,26 @@ test("rail : les règles ne valent que sur grand écran, et la liste garde son e
   assert.doesNotMatch(html.replace(wide[0], ""), /#side\.rail/);
 });
 
+// Le faux DOM n'a pas de mise en page : vérifié dans le source. Mesuré dans Chromium (1280×800, 12
+// sessions) : toute la colonne défilait, si bien que le haut et le bas des pastilles passaient sous
+// le bord de la colonne et sous le bouton « Déplier » — des noms coupés net (« hub-rec », « reveil-ge »),
+// sans « … ». Le nom lui-même tenait en entier. La liste doit défiler seule, entre les icônes et le pied.
+test("rail : la liste défile seule entre les icônes et le pied, les pastilles gardent leur taille", () => {
+  const wide = html.match(/@media \(min-width: 721px\) \{([\s\S]*?)\n\}\n/)[1];
+  const rule = (src, sel) => {
+    const m = src.match(new RegExp("\\n\\s*" + sel.replace(/[.#:()]/g, "\\$&") + " \\{([^}]*)\\}"));
+    assert.ok(m, "règle introuvable : " + sel);
+    return m[1];
+  };
+  assert.match(rule(wide, "#side.rail"), /overflow:\s*hidden/);
+  const list = rule(wide, "#side.rail #rail");
+  assert.match(list, /flex:\s*1 1 0/);
+  assert.match(list, /min-height:\s*0/);
+  assert.match(list, /overflow-y:\s*auto/);
+  // Une pastille ne se serre pas : à 12 sessions elles tombaient à 4 caractères lisibles.
+  assert.match(rule(html, ".dot"), /flex:\s*none/);
+});
+
 test("rail : une ligne sans session n'est pas un bouton, un emoji dans le nom reste entier", async () => {
   const w = agent({ sessionId: A2, name: "🌿 jardin", status: "busy" });
   const p = page([ok(JSON.stringify([w]))]);

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Rail des sessions : les noms ne sont plus coupés net. Le rail est une liste qui défile seule, entre
+  les icônes Tableau/Backlog et le bouton Déplier ; avant, toute la colonne défilait et le haut ou le
+  bas des pastilles passait sous le bord de la colonne ou sous le bouton (« reveil-ge », « autres-llm
+  etn »), sans « … ».
+
 ## v0.8.0 - 2026-12-06
 
 **Changement de schéma : sauvegarde la base avant de mettre à jour.** Cette version applique six
