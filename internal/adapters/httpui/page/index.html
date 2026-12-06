@@ -737,6 +737,8 @@ button.k-new:disabled { opacity: .55; cursor: default; }
 /* Toujours en tête de ligne, jamais à droite (la poignée de glisser le ferait lire comme un seul objet) ;
    dans le titre il tourne avec le texte : seule la première ligne est décalée. */
 .k-title .k-read { display: inline-grid; vertical-align: middle; }
+/* Dans la frise, le gap de la rangée fournit déjà les 8 px que la marge donne dans le titre. */
+.k-top .k-read { margin-right: 0; }
 /* Un point ouvert sur la face : plus compact que dans « T'attend ». */
 .kcard .pt { margin-bottom: 0; }
 .kcard .pt > summary { padding: 7px 9px; font-size: inherit; color: inherit; }
