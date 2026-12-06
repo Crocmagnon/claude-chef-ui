@@ -637,8 +637,6 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 }
 .k-grip:hover { color: var(--ink); background: var(--glass-card); }
 .kcard:has(.k-grip) .k-title { padding-right: 30px; }
-.kcard:has(.k-grip) .k-titlerow { padding-right: 32px; }
-.kcard:has(.k-grip) .k-titlerow .k-title { padding-right: 0; }
 .kanban:has(.dragging) { user-select: none; -webkit-user-select: none; }
 /* Opaque : elle passe au-dessus des autres cartes sans que leurs textes se mêlent. Un peu réduite,
    elle laisse voir le bord de la place qui l'attend. */
@@ -732,14 +730,13 @@ button.k-new:disabled { opacity: .55; cursor: default; }
 .k-fold .k-new, .k-pfold .k-new { margin-left: 6px; font-style: normal; }
 .k-top { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 /* « nouveau » : un point orange, sans texte, pour ne rien prendre à la frise ; la cible reste de 24 px. */
-.k-titlerow { display: flex; gap: 8px; align-items: flex-start; }
-.k-titlerow .k-title { flex: 1; min-width: 0; }
 .k-note-label { color: var(--ink); font-weight: 600; }
-.k-top .k-read, .k-titlerow .k-read { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin: -4px 0 -4px auto; padding: 0; background: none; }
-.k-top .k-read::before, .k-titlerow .k-read::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--you); }
-.k-top .k-read:hover::before, .k-titlerow .k-read:hover::before { box-shadow: 0 0 0 4px color-mix(in srgb, var(--you) 22%, transparent); }
-/* Avant le titre : à droite, la poignée de glisser le ferait lire comme un seul objet avec elle. */
-.k-titlerow .k-read { margin: -4px 0 -4px -7px; }
+.k-top .k-read, .k-title .k-read { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin: -4px 8px -4px -7px; padding: 0; background: none; }
+.k-top .k-read::before, .k-title .k-read::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--you); }
+.k-top .k-read:hover::before, .k-title .k-read:hover::before { box-shadow: 0 0 0 4px color-mix(in srgb, var(--you) 22%, transparent); }
+/* Toujours en tête de ligne, jamais à droite (la poignée de glisser le ferait lire comme un seul objet) ;
+   dans le titre il tourne avec le texte : seule la première ligne est décalée. */
+.k-title .k-read { display: inline-grid; vertical-align: middle; }
 /* Un point ouvert sur la face : plus compact que dans « T'attend ». */
 .kcard .pt { margin-bottom: 0; }
 .kcard .pt > summary { padding: 7px 9px; font-size: inherit; color: inherit; }
@@ -2644,19 +2641,15 @@ function itemCard(it, project = "") {
   const steps = IN_PROGRESS.has(it.state);
   if (steps) {
     const top = el("div", "k-top");
-    top.append(stepsOf(it));
     if (isNew(it)) top.append(newPill(it));
+    top.append(stepsOf(it));
     li.append(top);
   }
   if (project) li.append(el("div", "k-proj", project));
-  const title = el("div", "k-title", it.title);
-  if (!steps && isNew(it)) {
-    const row = el("div", "k-titlerow");
-    row.append(newPill(it), title);
-    li.append(row);
-  } else {
-    li.append(title);
-  }
+  const title = el("div", "k-title");
+  if (!steps && isNew(it)) title.append(newPill(it));
+  title.append(document.createTextNode(it.title));
+  li.append(title);
   const status = statusBlock(it);
   if (status) li.append(status);
   // Un point ouvert de la carte reste sur la face, déplié au clic pour y répondre.

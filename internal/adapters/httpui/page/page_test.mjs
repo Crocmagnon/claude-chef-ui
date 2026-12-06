@@ -3792,12 +3792,13 @@ test("carte : le Détail montre l'état entier, ses liens et son auteur", () => 
   assert.doesNotMatch(detail.textContent, /par sess/);
 });
 
-test("carte : « nouveau » est à côté de la frise ; sans frise, sur la ligne du titre ; lu, rien", () => {
+test("carte : « nouveau » précède la frise ; sans frise, il est en tête du titre ; lu, rien", () => {
   const p = backlogPage([statusItem("a", "build"), statusItem("b", "ready", { rank: 2 }), statusItem("c", "build", { rank: 3, readAt: T })]);
   const top = (id) => descendants(cardOf(p, id), "k-top")[0];
-  assert.deepEqual(top("a").children.map((c) => c.className), ["k-steps", "k-new k-read"]);
+  assert.deepEqual(top("a").children.map((c) => c.className), ["k-new k-read", "k-steps"]);
   assert.equal(top("b"), undefined);
-  assert.deepEqual(descendants(cardOf(p, "b"), "k-titlerow")[0].children.map((c) => c.className), ["k-new k-read", "k-title"]);
+  assert.deepEqual(descendants(cardOf(p, "b"), "k-title")[0].children.filter((c) => c.className).map((c) => c.className), ["k-new k-read"]);
+  assert.equal(descendants(cardOf(p, "b"), "k-title")[0].textContent, "Carte b");
   assert.deepEqual(top("c").children.map((c) => c.className), ["k-steps"]);
 });
 
