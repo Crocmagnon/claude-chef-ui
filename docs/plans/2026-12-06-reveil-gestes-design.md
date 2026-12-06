@@ -4,8 +4,9 @@
 fait ses choix dans la session et sur la page (points `reveil-gestes-conception` et
 `reveil-gestes-approche`). Les questions de la relecture du constructeur ont été
 tranchées (point `reveil-gestes-combien`), puis les retouches de la relecture du chef intégrées.
-**Document approuvé par Gabriel le 06/12** (point `reveil-gestes-approbation`, « ok ») ; reste
-ouverte la question du point `reveil-gestes-reponse-calme` (§ 2). Ce document ne contient pas d'implémentation : le plan
+**Document approuvé par Gabriel le 06/12** (point `reveil-gestes-approbation`, « ok ») ; sa
+dernière décision, prise ensuite, est intégrée : les réponses aux points deviennent des gestes
+(point `reveil-gestes-reponse-calme`). Ce document ne contient pas d'implémentation : le plan
 viendra dans une autre session.
 
 ## Intention
@@ -62,7 +63,7 @@ réveille le chef s'il lui donne du travail.
 | Valider une carte sans attente (à valider → prête) | la démarrer | **oui** |
 | Renvoyer (à tester → construction) | transmettre la note de renvoi à la session assignée, ou relancer une session | **oui** |
 | Changer la pause (normal, pause démarrage, pause complète) | prévenir les sessions, ou reprendre les démarrages | **oui** (le `Monitor` de 30 s disparaît) |
-| Répondre à un point | transmettre la réponse | **oui**, sans délai (déjà le cas) |
+| Répondre à un point | transmettre la réponse | **oui**, regroupée comme les autres gestes (décision de Gabriel, ci-dessous) |
 | Vu (à tester → fait), Reprendre (prête → à valider), Écarter (depuis « à valider » seulement sur la page), ranger, ajouter une carte (née « à valider »), changer le titre ou le texte, Lu, ajouter un projet | rien tout de suite | **non** : la passe suffit |
 
 Une carte validée qui garde une attente ne réveille pas le chef : il n'a rien à démarrer.
@@ -80,11 +81,19 @@ qu'une fois, et il démarre la bonne carte en premier. Pour cela, **toute écrit
 repousse le réveil**, même celle d'un geste qui ne réveille pas (ranger, reprendre, modifier) :
 le chef se réveille 60 s après la dernière écriture de la page, pourvu qu'un geste réveillant
 attende *(choix de la session, après la relecture : sinon un rangement de plus d'une minute
-réveillerait le chef au milieu)*. Les réponses aux points ne sont pas
-regroupées : elles réveillent le chef tout de suite, comme aujourd'hui *(choix de la session : une
-conversation de conception se fait maintenant par les points, et une minute de plus à chaque
-échange la ralentirait)*. Ce qu'une réponse emporte des gestes encore dans leur calme attend une
-décision de Gabriel (§ 2).
+réveillerait le chef au milieu)*.
+
+**Les réponses aux points deviennent des gestes** (**décision de Gabriel, 06/12** : « tout sort
+ensemble mais après 1 min de calme. les réponses aux points deviennent des gestes ») : une réponse
+ne réveille plus le chef tout de suite. Elle attend la minute de calme comme les autres gestes, et
+tout ce qui attend sort ensemble, en un seul réveil. Une réponse transmise arrive donc à sa
+session environ une minute plus tard qu'aujourd'hui.
+
+*Choix de la session sur la forme* : la réponse garde son propre repère (`ForwardedAt`, posé par
+`point forwarded`) et n'écrit pas de ligne dans le journal des gestes. Elle compte comme un geste
+pour le réveil (elle est en attente, elle est rendue après le calme, avec le reste), mais une
+seconde marque sur la même réponse ferait deux repères à tenir d'accord, ce que la relecture du
+chef a justement écarté pour les renvois.
 
 ## Approches
 
@@ -156,16 +165,11 @@ la purge qui retire déjà les points fermés et les lignes `done` (sa signature
 
 Elle remplace `wait replies` et le `Monitor` de pause.
 
-- Elle bloque jusqu'à ce que :
-  - **au moins une réponse non transmise existe** : sortie immédiate, comme aujourd'hui ;
-  - ou **au moins un geste non traité existe, et la dernière écriture de la page a au moins
-    60 s** : sortie après le calme.
+- Elle bloque jusqu'à ce qu'**au moins une réponse non transmise ou un geste non traité existe,
+  et que la dernière écriture de la page ait au moins 60 s**. Il n'y a plus de sortie immédiate
+  sur une réponse (décision de Gabriel, ci-dessus).
 
-  Ce qu'elle rend quand une réponse arrive pendant la fenêtre de calme d'un geste est une décision
-  de Gabriel, en attente (point `reveil-gestes-reponse-calme`) : soit la réponse sort seule et les
-  gestes attendent leur calme (recommandé), soit tout sort ensemble.
-
-  Elle rend en JSON ce qui est dû et sort avec 0. Elle ne marque aucun geste traité ; elle note
+  Elle rend alors en JSON **tout** ce qui attend, réponses et gestes, et sort avec 0. Elle ne marque aucun geste traité ; elle note
   seulement qu'elle a rendu des gestes au chef (voir « Le chef s'en occupe » ci-dessous).
 - **Pas de borne haute au calme** *(choix de la session)* : tant que Gabriel écrit sur la page à
   moins de 60 s d'intervalle, le chef ne se réveille pas. C'est voulu : Gabriel est là, en train
@@ -299,7 +303,9 @@ chef depuis 9 h 31 » tant que le geste n'est pas rendu, « le chef s'en occupe 
 geste `pause` n'est pas traité.
 
 **Un geste en retard** *(retouche de la relecture)* : l'alerte ne se mesure pas depuis l'heure du
-geste, que le calme peut repousser longtemps si Gabriel continue d'écrire :
+geste, que le calme peut repousser longtemps si Gabriel continue d'écrire. Les réponses suivent la
+même règle : l'alerte « non transmise depuis plus de 5 minutes » de la page, aujourd'hui mesurée
+depuis l'heure de la réponse, se mesure désormais comme pour les gestes :
 
 - un geste dû (calme passé) mais pas encore rendu, alors que le chef écoute les gestes, passe en
   alerte 5 minutes après la fin de son calme : `wait board` aurait dû sortir ;
@@ -361,7 +367,8 @@ Une semaine après la PR dotfiles :
 
 - **Décisions de Gabriel (06/12)** : les gestes qui réveillent et le regroupement d'environ une
   minute (« ok pour ta proposition ») ; le journal des gestes, approche B (« B ») ; toutes les
-  cartes prêtes démarrées à chaque réveil (« toutes »).
+  cartes prêtes démarrées à chaque réveil (« toutes ») ; le document (« ok ») ; les réponses aux
+  points deviennent des gestes, tout sort ensemble après une minute de calme.
 - **Retouches de la relecture du chef (#153)** : le journal, seul repère d'un renvoi, et la passe
   qui traite aussi les gestes en attente ; le renvoi retenu en pause complète ; un battement propre
   aux gestes ; l'arriéré marqué traité au passage à `wait board` ; l'alerte des gestes mesurée
@@ -372,8 +379,7 @@ Une semaine après la PR dotfiles :
   - l'état « le chef s'en occupe » (`HandlingAt`, `HandlingUpto`), effacé dès que plus rien de
     rendu n'est en cours, et le chef tenu pour à l'écoute pendant au plus 15 minutes de traitement ;
   - pas de borne haute au calme ;
-  - les réponses aux points ne sont pas regroupées ; ce qu'elles emportent des gestes encore dans
-    leur calme attend Gabriel (point `reveil-gestes-reponse-calme`) ;
+  - une réponse garde son repère `ForwardedAt` et n'écrit pas de ligne dans le journal ;
   - le délai de calme réglable (`--quiet`) ;
   - purge des gestes traités après 30 jours ;
   - `wait replies` gardée jusqu'au passage de `chef.md` à `wait board`.
