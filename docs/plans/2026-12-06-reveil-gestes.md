@@ -633,8 +633,9 @@ geste resté plus de 5 minutes non traité alors que le chef écoutait (`list ge
 
 ## Handoff
 
-État au 06/12, 16 h 45 (session `reveil-build`, carte `chef-reveil-gestes-page`). Passation vers une
-session neuve pour la **tâche 5**, qui ne démarre qu'après la bascule.
+État au 06/12, 16 h 45 (session `reveil-build`, carte `chef-reveil-gestes-page`) : un instantané,
+l'état courant est dans la carte du tableau (`chef-board get items chef-reveil-gestes-page --json`).
+Passation vers une session neuve pour la **tâche 5**, qui ne démarre qu'après la bascule.
 
 - **Tâches 1 et 2** : fusionnées (#158, #159), publiées dans **v0.9.0** (tag sur `e88c735`, #161),
   déployée en local par le chef à 16 h 25 (migration 16 faite, sauvegarde
@@ -642,13 +643,13 @@ session neuve pour la **tâche 5**, qui ne démarre qu'après la bascule.
 - **Tâche 3 (la page)** : PR #160 (`reveil-page`), **en brouillon**, tête `fc8b9dc`, relue puis
   retouchée (D1 renvoi retenu gardé dans le JSON jusqu'au `gesture release`, D2 ligne du geste de
   pause sur sa propre ligne, D3 tests de `lateKey` isolés). Revérification par `review-160` en
-  cours à la rédaction. **Ne fusionne qu'après la bascule** ; aucun tag ne la contient avant. Son
+  cours à 16 h 45 (verdict : la carte). **Ne fusionne qu'après la bascule** ; aucun tag ne la contient avant. Son
   CHANGELOG est dans une section « Unreleased » au-dessus de v0.9.0. Choix de forme fait sans
   Gabriel : une seule forme d'heure dans le bandeau de pause (« 16:30 »), au lieu de « 16 h 30 »
   de la conception ; le chef l'accepte.
 - **Tâche 4 (`chef.md`)** : PR dotfiles #49 (`chef-md-wait-board`), tête `2c25d29`, relue et
   retouchée (relâche en reprise, `--upto` à la passe, un seul `gesture hold`). **Gabriel
-  fusionne**, puis `chezmoi apply ~/.claude/agents/chef.md` si `chezmoi diff` ne montre que ce
+  fusionne, et cette fusion est encore attendue à 16 h 45** ; ensuite `chezmoi apply ~/.claude/agents/chef.md` si `chezmoi diff` ne montre que ce
   changement, puis **la bascule par le chef** (étape 4 de la tâche 4, dans l'ordre : dernier `id`
   du journal, dernière passe à l'ancienne, `gesture done --upto N`, arrêt de `wait replies` et du
   `Monitor`, `wait board` en fond). Seulement après : fusion de #160 (le chef fusionne sous sa
@@ -656,7 +657,8 @@ session neuve pour la **tâche 5**, qui ne démarre qu'après la bascule.
 - **Tâche 5 (retrait de `wait replies`)** : à faire, branche `reveil-retrait-wait-replies`, après
   la bascule ; le texte de la tâche ci-dessus fait foi (test `TestWaitRepliesRemoved` rouge puis
   vert, retrait de `WaitReplies` et de `SetListening`, CHANGELOG, PR en brouillon). Sortira dans un
-  tag ultérieur ; un `chef-board` plus ancien que la bascule n'a plus `wait replies` à lancer.
+  tag ultérieur. Après le retrait, `chef-board wait replies` sort en erreur et renvoie à `wait
+  board`.
 - **Remarques laissées, hors périmètre** : (a) `WaitBoard` n'appelle `BeginBoardWait` qu'au départ :
   base indisponible à ce moment-là, le vieux repère de traitement n'est pas effacé et la page
   affiche « le chef s'en occupe » jusqu'à 15 minutes ; (b) `MarkItemRead` ne valide pas `as` avec
@@ -678,10 +680,14 @@ session neuve pour la **tâche 5**, qui ne démarre qu'après la bascule.
 - **Worktrees et branches de cette session** (à retirer une fois les PR fusionnées, avec
   `git worktree remove`) :
   - `~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/reveil-build` : worktree de
-    cette session, branches locales `reveil-page` (#160), `reveil-wait-board` (fusionnée, à
-    supprimer), `release-v0.9.0` (fusionnée, à supprimer), `reveil-handoff-tache5` (cette PR) ;
+    cette session, branches locales `reveil-page` (#160), `reveil-journal` (tâche 1, fusionnée, à
+    supprimer), `reveil-wait-board` (fusionnée, à supprimer), `release-v0.9.0` (fusionnée, à
+    supprimer), `reveil-handoff-tache5` (cette PR) ;
+  - `~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/review-160` : worktree du
+    relecteur, HEAD détaché sur `fc8b9dc` (le chef le retire) ;
   - `~/Projects/github.com/Crocmagnon/dotfiles-wt-chef-wait-board` : branche `chef-md-wait-board`
     (#49).
-- **Points ouverts** : aucun (le point d'approbation du déploiement a été fermé par le chef).
+- **Points ouverts** à 16 h 45 : aucun (le point d'approbation du déploiement a été fermé par le
+  chef) ; les points du moment sont sur la carte.
 - **Page de lecture** : https://claude.ai/artifact/Njny6Fxfs1BXCossTkDHBM (à supprimer sur un oui
   de Gabriel une fois la lecture finie).
