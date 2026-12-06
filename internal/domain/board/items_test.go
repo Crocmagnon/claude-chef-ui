@@ -525,6 +525,29 @@ func TestMorePRs(t *testing.T) {
 	}
 }
 
+// Une carte qui passe à tester, faite ou écartée n'attend plus de PR ; en relecture, le drapeau reste.
+func TestMoveItemLowersMorePRsWhenFinished(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		from, to board.ItemState
+		by       string
+		wantFlag bool
+	}{
+		{build, review, assignee, true}, {review, build, assignee, true},
+		{build, trial, chef, false}, {review, trial, chef, false},
+		{build, dropped, gabriel, false}, {trial, done, gabriel, false}, {done, dropped, gabriel, false},
+	} {
+		f := newItems(t)
+		f.put("c", tc.from, func(it *board.Item) { it.MorePRs = true })
+		if err := f.s.MoveItem(ctx, "c", tc.to, tc.by, board.MoveOpts{}); err != nil {
+			t.Fatalf("%s → %s : %v", tc.from, tc.to, err)
+		}
+		if got := f.item("c").MorePRs; got != tc.wantFlag {
+			t.Errorf("%s → %s : MorePRs = %v, want %v", tc.from, tc.to, got, tc.wantFlag)
+		}
+	}
+}
+
 func TestRankItem(t *testing.T) {
 	ctx := context.Background()
 	f := newItems(t)

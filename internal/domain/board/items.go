@@ -279,8 +279,8 @@ func assigneeLine(tx Tx, name string) (string, sessions.ShortID, error) {
 	return name, l.SessionID, nil
 }
 
-// SetItem change le titre, le texte, l'attente, l'échéance ou l'assigné d'une carte qui n'est pas
-// écartée.
+// SetItem change le titre, le texte, l'attente, l'échéance, l'assigné ou « d'autres PR à venir »
+// d'une carte qui n'est pas écartée.
 func (s *Service) SetItem(ctx context.Context, id ID, as string, p ItemPatch) error {
 	errs := []error{checkID(string(id)), checkID(as), checkOptionalTitle(p.Title)}
 	if p.Waiting != nil {
@@ -471,6 +471,9 @@ func (s *Service) MoveItem(ctx context.Context, id ID, to ItemState, as string, 
 		}
 		now := s.nowUTC()
 		it.Rank, it.State, it.StateAt, it.UpdatedAt = nextRank(siblings, to), to, now, now
+		if to == ItemTrial || to == ItemDone || to == ItemDropped {
+			it.MorePRs = false // une carte finie n'attend plus de PR
+		}
 		return tx.PutItem(it)
 	})
 }
