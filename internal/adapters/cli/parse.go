@@ -36,11 +36,13 @@ type Command struct {
 	Queue  *[]string
 	// Stdin nomme l'option dont la valeur ("-") se lit sur l'entrée standard.
 	Stdin string
-	// Upto de point forwarded ; Interval de wait replies (0 : celui par défaut).
+	// Upto de point forwarded et de gesture done ; Interval de wait replies et de wait board, Quiet
+	// de wait board (0 : celui par défaut).
 	Upto     int
 	Interval time.Duration
+	Quiet    time.Duration
 	// Due : list items --due, les cartes dont l'échéance est atteinte.
-	JSON, Open, Today, Checked, Due, Resume bool
+	JSON, Open, Today, Checked, Due, Resume, Pending bool
 }
 
 type spec struct {
@@ -77,7 +79,7 @@ const laterRemoved = "« Plus tard » est retiré : ses entrées sont des cartes
 	"(chef-board item add|set <id> --waiting … --due AAAA-MM-JJ, chef-board list items --due)"
 
 var collections = []string{"points", "sessions", "resources", "notes", "done", "rules", "projects",
-	"frictions", "items", "chef"}
+	"frictions", "items", "gestures", "chef"}
 
 var specs = map[string]spec{
 	"point open": {
@@ -108,6 +110,28 @@ var specs = map[string]spec{
 	"wait replies": {
 		usage:  "wait replies [--interval <durée>] (attend une réponse de Gabriel non transmise et l'écrit en JSON ; Ctrl-C l'arrête)",
 		values: []string{"interval"},
+	},
+	"wait board": {
+		usage: "wait board [--interval <durée>] [--quiet <durée>] (attend une réponse de Gabriel ou un geste de la page, " +
+			"une fois la page calme depuis --quiet (60s par défaut), et les écrit en JSON ; Ctrl-C l'arrête)",
+		values: []string{"interval", "quiet"},
+	},
+	"gesture done": {
+		usage:    "gesture done --upto <id> --as chef (marque traités les gestes d'id <= n, ceux que wait board a rendus)",
+		values:   []string{"upto", "as"},
+		required: []string{"upto", "as"},
+	},
+	"gesture hold": {
+		usage:    "gesture hold <id> --as chef (marque traité et retenu un renvoi non traité, pendant une pause complète)",
+		args:     []string{"id"},
+		values:   []string{"as"},
+		required: []string{"as"},
+	},
+	"gesture release": {
+		usage:    "gesture release <id> --as chef (efface la mention « retenu », le renvoi étant transmis à la reprise)",
+		args:     []string{"id"},
+		values:   []string{"as"},
+		required: []string{"as"},
 	},
 	"session set": {
 		usage:  "session set <nom> [--state <run|you|hold|done>] [--role …] [--label …] [--now …] [--pr …] [--repo …] [--worktree …] [--session-id …] [--item <carte> (\"\" la vide)]",
@@ -207,10 +231,10 @@ var specs = map[string]spec{
 		bools:  []string{"checked", "resume"},
 	},
 	"list": {
-		usage:  "list <collection> [--open] [--today] [--project <projet>] [--state <état>] [--due] [--json] (--project, --state et --due, échéance atteinte : list items)",
+		usage:  "list <collection> [--open] [--today] [--project <projet>] [--state <état>] [--due] [--pending] [--json] (--project, --state et --due, échéance atteinte : list items ; --pending, gestes non traités : list gestures)",
 		args:   []string{"collection"},
 		values: []string{"project", "state"},
-		bools:  []string{"open", "today", "due", "json"},
+		bools:  []string{"open", "today", "due", "pending", "json"},
 	},
 	"get": {
 		usage: "get <collection> <id> [--json] (get chef, sans id)",
@@ -295,6 +319,8 @@ func Parse(args []string) (Command, error) {
 				c.Today = true
 			case "due":
 				c.Due = true
+			case "pending":
+				c.Pending = true
 			case "checked":
 				c.Checked = true
 			case "resume":
@@ -363,6 +389,14 @@ func Parse(args []string) (Command, error) {
 		c.Interval = d
 		delete(c.Values, "interval")
 	}
+	if v, ok := c.Values["quiet"]; ok {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return fail("--quiet %q : durée positive attendue (60s, 10s…)", v)
+		}
+		c.Quiet = d
+		delete(c.Values, "quiet")
+	}
 	if as, ok := c.Values["as"]; ok {
 		c.As = as
 		delete(c.Values, "as")
@@ -426,6 +460,9 @@ func Parse(args []string) (Command, error) {
 	}
 	if c.Today && c.Collection != "done" {
 		return fail("--today ne vaut que pour list done")
+	}
+	if c.Pending && c.Collection != "gestures" {
+		return fail("--pending ne vaut que pour list gestures")
 	}
 	if c.Due && c.Collection != "items" {
 		return fail("--due ne vaut que pour list items")

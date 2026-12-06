@@ -58,7 +58,7 @@ func execute(db string, args []string, getenv func(string) string, now func() ti
 		return errors.New("HOME vide : donne le chemin de la base par -db ou CHEF_BOARD_DB")
 	}
 	if c.Object == "wait" {
-		return waitReplies(c, path, now, stdout)
+		return wait(c, path, now, stdout)
 	}
 	store, err := sqlitestore.Open(path)
 	if err != nil {
@@ -68,16 +68,16 @@ func execute(db string, args []string, getenv func(string) string, now func() ti
 	return cli.Execute(context.Background(), c, board.New(store, now), stdin, stdout)
 }
 
-// waitContext donne le contexte de `wait replies`, que SIGINT et SIGTERM terminent ; seule cette
+// waitContext donne le contexte de `wait replies` et `wait board`, que SIGINT et SIGTERM terminent ; seule cette
 // commande les attrape : pour les autres, Ctrl-C garde son effet par défaut (une commande bloquée
 // sur l'entrée standard ou sur un verrou SQLite doit rester interrompable).
 var waitContext = func() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 }
 
-// waitReplies n'ouvre pas la base par sqlitestore.Open (il la créerait ou la migrerait, et
-// garderait une connexion des heures) : un Lazy la suit, même si elle n'existe pas encore.
-func waitReplies(c cli.Command, path string, now func() time.Time, stdout io.Writer) error {
+// wait n'ouvre pas la base par sqlitestore.Open (il la créerait ou la migrerait, et garderait une
+// connexion des heures) : un Lazy la suit, même si elle n'existe pas encore.
+func wait(c cli.Command, path string, now func() time.Time, stdout io.Writer) error {
 	ctx, stop := waitContext()
 	defer stop()
 	interval := c.Interval
@@ -86,5 +86,13 @@ func waitReplies(c cli.Command, path string, now func() time.Time, stdout io.Wri
 	}
 	lazy := sqlitestore.NewLazy(path, interval)
 	defer func() { _ = lazy.Close() }()
-	return cli.WaitReplies(ctx, board.New(lazy, now), lazy.Watch, cli.ListeningBeat, stdout)
+	svc := board.New(lazy, now)
+	if c.Verb == "board" {
+		quiet := c.Quiet
+		if quiet == 0 {
+			quiet = cli.DefaultQuiet
+		}
+		return cli.WaitBoard(ctx, svc, lazy.Watch, cli.ListeningBeat, quiet, stdout)
+	}
+	return cli.WaitReplies(ctx, svc, lazy.Watch, cli.ListeningBeat, stdout)
 }
