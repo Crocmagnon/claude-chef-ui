@@ -282,6 +282,25 @@ func TestWaitBoardSurvivesBeatFailure(t *testing.T) {
 	}
 }
 
+func TestWaitBoardRetriesStartWhenBaseWasDown(t *testing.T) {
+	at := time.Now().UTC().Add(-time.Hour)
+	store := &boardStore{failPut: true, putErr: board.ErrUnavailable,
+		snap: board.Snapshot{Chef: board.ChefMeta{HandlingAt: at, HandlingUpto: 1, HandlingRepliesUpto: at}}}
+	before := time.Now()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := startBoard(ctx, store, blockingWatch, 5*time.Millisecond, time.Minute)
+	time.Sleep(30 * time.Millisecond)
+	store.mu.Lock()
+	store.failPut = false
+	store.mu.Unlock()
+	eventually(t, "départ rattrapé par un battement", func() bool {
+		c := store.chef()
+		return c.HandlingAt.IsZero() && !c.GesturesListeningSince.Before(before) && !c.ListeningAt.IsZero()
+	})
+	cancel()
+	awaitBoard(t, done, time.Second)
+}
+
 func TestWaitBoardSurvivesUnavailableBase(t *testing.T) {
 	store := &boardStore{readErr: board.ErrUnavailable}
 	changedCh := make(chan func(), 1)

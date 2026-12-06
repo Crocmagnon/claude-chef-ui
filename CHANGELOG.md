@@ -8,6 +8,9 @@ l'auteur de la création d'une carte (`created_by`), la migration 18 la limite d
 `note_sendback`), sans retour : installe `chef-board` et `claude-chef-ui` ensemble et redémarre le
 serveur.
 
+- `wait board` rejoue son départ à chaque battement tant que la base était indisponible au lancement :
+  le vieux traitement du chef s'efface et la page ne dit plus « le chef s'en occupe » jusqu'à 15 min.
+
 - Le chef ou la session assignée peut renvoyer une carte « à tester » en construction, sur ton
   retour donné en chat ou dans la session (`item move <carte> build --note "<ton retour>"`, note
   obligatoire). La carte dit qui a relayé : « Ton retour (chat, relayé par le chef) » et « renvoyée
