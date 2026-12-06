@@ -8,6 +8,9 @@ l'auteur de la création d'une carte (`created_by`), la migration 18 la limite d
 `note_sendback`), sans retour : installe `chef-board` et `claude-chef-ui` ensemble et redémarre le
 serveur.
 
+- Les contrôles de l'en-tête (pause, limite de sessions, projet) ont la même hauteur et la même
+  allure ; « Nouveau projet » devient un bouton « + ».
+
 - La pastille « N nouvelles » d'un projet replié ne compte plus que les cartes nouvelles de sa
   colonne, au lieu de celles du projet dans toutes les colonnes.
 

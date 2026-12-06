@@ -108,7 +108,7 @@ bouton), `internal/adapters/httpui/page/page_test.mjs`, `CHANGELOG.md`.
 (`pause-select`, `limit-ctl`, le `select` de projet, le bouton « + »), qui porte la hauteur, la
 bordure, le rayon, la taille et la graisse du texte. La phase 4 la réutilise.
 
-- [ ] **Tests (rouges)** dans `internal/adapters/httpui/page/page_test.mjs` :
+- [x] **Tests (rouges)** dans `internal/adapters/httpui/page/page_test.mjs` :
   - `en-tête : les contrôles partagent la classe ctl` : `byId["backlog-pause-select"]`,
     `byId["backlog-limit"]`, `byId["backlog-project"]`, `byId["backlog-new-project"]` (et les
     `board-…` de la pause et de la limite) portent `ctl` dans le HTML (regex sur `html`, comme les
@@ -121,22 +121,22 @@ bordure, le rayon, la taille et la graisse du texte. La phase 4 la réutilise.
   - `en-tête : « Nouveau projet » est un bouton « + »` : le bouton a pour texte `+`,
     `aria-label="Nouveau projet"`, `title="Nouveau projet"` ; un clic ouvre toujours le formulaire
     (`aria-expanded` passe à `true`, le champ `new-project-id` a le focus).
-- [ ] Lancer `mise run test-js` : les quatre échouent sur l'absence de `ctl`, de `--ctl-h` et sur
+- [x] Lancer `mise run test-js` : les quatre échouent sur l'absence de `ctl`, de `--ctl-h` et sur
   le texte « Nouveau projet ».
-- [ ] **Implémenter** : `--ctl-h: 36px` ; règle `.ctl` ; les options de pause et les boutons de la
+- [x] **Implémenter** : `--ctl-h: 36px` ; règle `.ctl` ; les options de pause et les boutons de la
   limite remplissent la hauteur intérieure (`min-height: calc(var(--ctl-h) - 6px)`) ; le `select`
   dessine sa flèche par deux `linear-gradient` en fond (`appearance: none`, marge droite pour la
   flèche) ; le « + » est carré (`width: var(--ctl-h)`), texte `+`, `aria-label` et `title`
   « Nouveau projet ». `.hero-top` passe en `align-items: center`. Même taille de texte (13px) et
   graisse (600) pour tous.
-- [ ] Adapter les tests existants qui cherchent le texte « Nouveau projet » sur le bouton (ils
+- [x] Adapter les tests existants qui cherchent le texte « Nouveau projet » sur le bouton (ils
   cherchent l'`aria-label`) ; aucun test supprimé.
-- [ ] `mise run test` et `mise run lint` verts.
-- [ ] Captures à 1440, 900 et 390 px des deux vues (« Tableau » et « Backlog ») : mêmes hauteurs, le
+- [x] `mise run test` et `mise run lint` verts.
+- [x] Captures à 1440, 900 et 390 px des deux vues (« Tableau » et « Backlog ») : mêmes hauteurs, le
   « + » carré, l'empilement du téléphone inchangé.
-- [ ] `CHANGELOG.md` : « Les contrôles de l'en-tête (pause, limite de sessions, projet) ont la même
+- [x] `CHANGELOG.md` : « Les contrôles de l'en-tête (pause, limite de sessions, projet) ont la même
   hauteur et la même allure ; « Nouveau projet » devient un bouton « + ». »
-- [ ] Commit, PR en brouillon `vue-unique-entete`, captures dans la description.
+- [x] Commit, PR en brouillon `vue-unique-entete`, captures dans la description.
 
 ## Phase 2 : tous les points dans le kanban
 
