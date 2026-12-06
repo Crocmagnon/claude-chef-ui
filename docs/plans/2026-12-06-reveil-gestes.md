@@ -630,3 +630,24 @@ Branche `reveil-retrait-wait-replies`. Après la bascule de la tâche 4.
 Une semaine après la bascule (conception, § Mesure du succès) : délai entre `StateAt` de « prête »
 et celui de `design` ou `build`, chef à l'écoute et hors pause, vers une à deux minutes ; aucun
 geste resté plus de 5 minutes non traité alors que le chef écoutait (`list gestures --json`).
+
+## Handoff
+
+État au 06/12 (session `reveil-plan`) : plan relu deux fois par le chef et fusionné (#155,
+`3640abf`). Rien n'est construit. Carte `chef-reveil-gestes-page`, à lancer quand la pause
+démarrage sera levée.
+
+- **Prochaine étape** : la construction commence à la **tâche 1** (branche `reveil-journal`),
+  puis la tâche 2 ; les deux partent dans un seul tag (voir « Couplage de schéma »). Les tâches
+  3 et 4 se construisent ensuite en parallèle ; la page (tâche 3) ne fusionne qu'avec la PR
+  dotfiles (tâche 4) ou après.
+- **Décidé, à ne pas rouvrir** : les décisions de la conception
+  (`2026-12-06-reveil-gestes-design.md`, approuvée par Gabriel) ; les « Choix du plan »
+  ci-dessus, acceptés par le chef à la relecture, dont le tri de `list items --state` sans
+  `--project` par `CompareItemsInColumn`.
+- **Ce que la relecture a ajouté** (déjà dans le texte) : le couplage de schéma (un tag, deux
+  binaires installés ensemble, serveur redémarré) ; `gesture done` sauté quand `gesturesUpto`
+  vaut 0 ; `SetPause` à niveau identique ne bouge plus `ChefMeta.UpdatedAt` (voulu).
+- **Fils ouverts** : aucun point ouvert par `reveil-plan`.
+- **Page de lecture** : https://claude.ai/artifact/Njny6Fxfs1BXCossTkDHBM (à supprimer sur un
+  oui de Gabriel une fois la lecture finie).
