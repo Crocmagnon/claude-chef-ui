@@ -108,8 +108,8 @@ func TestSessionsJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []map[string]any{
-		{"sessionId": "22222222-2222-2222-2222-222222222222", "shortId": "bbbbbbbb", "name": "vivante", "cwd": "/home/u/b", "kind": "background", "state": "working", "status": "waiting", "waitingFor": "permission", "startedAt": "2026-12-04T10:00:00Z", "live": true, "subagents": []any{}},
-		{"sessionId": "11111111-1111-1111-1111-111111111111", "shortId": "aaaaaaaa", "name": "finie", "cwd": "/home/u/a", "kind": "background", "state": "done", "status": "", "waitingFor": "", "startedAt": "2026-12-04T11:00:00Z", "live": false, "subagents": []any{}},
+		{"sessionId": "22222222-2222-2222-2222-222222222222", "shortId": "bbbbbbbb", "name": "vivante", "cwd": "/home/u/b", "kind": "background", "state": "working", "status": "waiting", "waitingFor": "permission", "startedAt": "2026-12-04T10:00:00Z", "live": true, "terminal": false, "subagents": []any{}},
+		{"sessionId": "11111111-1111-1111-1111-111111111111", "shortId": "aaaaaaaa", "name": "finie", "cwd": "/home/u/a", "kind": "background", "state": "done", "status": "", "waitingFor": "", "startedAt": "2026-12-04T11:00:00Z", "live": false, "terminal": false, "subagents": []any{}},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%d sessions, attendu %d", len(got), len(want))
@@ -159,6 +159,46 @@ func sessionsByID(t *testing.T, h http.Handler) map[string]map[string]any {
 		out[s["sessionId"].(string)] = s
 	}
 	return out
+}
+
+// Le champ terminal dit à la page quelles sessions ont un terminal : serveur avec -terminal, session
+// d'arrière-plan vivante et dotée d'un id court.
+func TestSessionsTerminalField(t *testing.T) {
+	ok := sessions.Session{ID: "11111111-1111-1111-1111-111111111111", ShortID: "aaaaaaaa", Kind: "background", Status: "idle"}
+	stopped, interactive, noShort, noKind := ok, ok, ok, ok
+	stopped.ID, stopped.Status = "22222222-2222-2222-2222-222222222222", ""
+	interactive.ID, interactive.Kind = "33333333-3333-3333-3333-333333333333", "interactive"
+	noShort.ID, noShort.ShortID = "44444444-4444-4444-4444-444444444444", ""
+	noKind.ID, noKind.Kind = "55555555-5555-5555-5555-555555555555", ""
+	list := []sessions.Session{ok, stopped, interactive, noShort, noKind}
+	want := map[string]bool{string(ok.ID): true}
+	for _, c := range []struct {
+		name string
+		cfg  *TerminalConfig
+		want func(id string) bool
+	}{
+		{"activé", &TerminalConfig{}, func(id string) bool { return want[id] }},
+		{"désactivé", nil, func(string) bool { return false }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := New(t.Context(), Deps{Lister: &fakeLister{sessions: list}, Transcripts: &fakeTranscripts{}, Terminal: c.cfg})
+			var got []struct {
+				SessionID string `json:"sessionId"`
+				Terminal  bool   `json:"terminal"`
+			}
+			if err := json.Unmarshal(get(t, h, "/api/sessions", nil).Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != len(list) {
+				t.Fatalf("%d sessions", len(got))
+			}
+			for _, g := range got {
+				if g.Terminal != c.want(g.SessionID) {
+					t.Errorf("%s : terminal = %v", g.SessionID, g.Terminal)
+				}
+			}
+		})
+	}
 }
 
 func TestSessionsIncludeSubagents(t *testing.T) {
@@ -282,7 +322,7 @@ func TestOriginComparisonIsASCIIOnly(t *testing.T) {
 
 func TestSecurityHeaders(t *testing.T) {
 	want := map[string]string{
-		"Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+		"Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'",
 		"X-Frame-Options":         "DENY",
 		"Cache-Control":           "no-store",
 		"Referrer-Policy":         "no-referrer",

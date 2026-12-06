@@ -200,12 +200,14 @@ func run() error {
 	slog.Info("arrêt demandé")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("arrêt : %w", err)
-	}
+	shutdownErr := srv.Shutdown(shutdownCtx)
 	// Shutdown ne suit pas les connexions détournées : les terminaux, fermés par l'annulation de
-	// ctx, sont attendus ici pour que leurs claude attach soient tués avant de rendre la main.
+	// ctx, sont attendus ici, même après une erreur d'arrêt (le cas lent), pour que leurs
+	// claude attach soient tués avant de rendre la main.
 	waitTerminals(&terminals, 5*time.Second)
+	if shutdownErr != nil {
+		return fmt.Errorf("arrêt : %w", shutdownErr)
+	}
 	slog.Info("arrêté")
 	return nil
 }

@@ -366,7 +366,8 @@ func TestSessionRenewedAfter24HoursCappedAt90Days(t *testing.T) {
 
 func TestGatePublicShellAndProtectedAPI(t *testing.T) {
 	f := newGateFixture(t, gateOpts{})
-	for _, p := range []string{"/", "/app.js", "/return.js", "/favicon.svg?n=3", "/fonts/inter.woff2", "/fonts/LICENSE.txt"} {
+	for _, p := range []string{"/", "/app.js", "/return.js", "/favicon.svg?n=3", "/fonts/inter.woff2", "/fonts/LICENSE.txt",
+		"/vendor/xterm-5.5.0.js", "/vendor/xterm-addon-fit-0.10.0.js", "/vendor/xterm-5.5.0.css", "/vendor/xterm-LICENSE.txt"} {
 		if w := f.do(p); w.Code != 200 {
 			t.Errorf("%s public : %d", p, w.Code)
 		}

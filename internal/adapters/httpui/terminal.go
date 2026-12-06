@@ -25,7 +25,7 @@ const (
 	CloseTerminalClosed  websocket.StatusCode = 4002 // claude attach s'est fermé, la session continue
 	CloseUnknownSession  websocket.StatusCode = 4003
 	CloseStoppedSession  websocket.StatusCode = 4004
-	CloseInteractive     websocket.StatusCode = 4005
+	CloseInteractive     websocket.StatusCode = 4005 // pas une session d'arrière-plan (interactive, ou sans kind connu)
 	CloseReauthRequired  websocket.StatusCode = 4006 // reconnexion Authelia requise
 	ClosePageSessionGone websocket.StatusCode = 4007 // session de page plus valide
 	CloseTooMany         websocket.StatusCode = 4008
@@ -206,7 +206,7 @@ func (t *termRun) run() {
 		t.refuse(CloseUnknownSession, "session inconnue")
 		return
 	case sess.Kind != "background":
-		t.refuse(CloseInteractive, "session interactive : pas de terminal", "session", sess.Name)
+		t.refuse(CloseInteractive, "pas une session d'arrière-plan : pas de terminal", "session", sess.Name)
 		return
 	case !sess.Live():
 		t.refuse(CloseStoppedSession, "session arrêtée", "session", sess.Name)

@@ -12,7 +12,8 @@ serveur.
   Disparaissent la vue « Backlog » (un lien `#backlog` mène au tableau), « T'attend » (les points
   sont sur leur carte, ou dans « Hors carte »), « Fait aujourd'hui », « Projets », « Jours
   précédents », « Détail » et le chiffre « faits aujourd'hui ».
-- Nouvelle option `-terminal` (désactivée par défaut) : le serveur ouvre le terminal d'une session (`claude attach`) par un WebSocket, derrière la connexion Authelia de moins de 12 h (`-terminal-auth-max-age`) ; la page qui l'utilise vient dans une PR suivante.
+- Nouvelle option `-terminal` (désactivée par défaut) : le serveur ouvre le terminal d'une session (`claude attach`) par un WebSocket, derrière la connexion Authelia de moins de 12 h (`-terminal-auth-max-age`).
+- Terminal dans la page (avec `-terminal`) : la vue d'une session vivante d'arrière-plan gagne un onglet « Transcript | Terminal » (fragment `#<id>/terminal`), avec xterm.js embarqué. La page dit l'état du terminal (connexion, coupure et reprise, session terminée, reconnexion Authelia requise, trop de terminaux), le ferme en quittant la vue et 30 s après le passage en arrière-plan. Le thème, la police et le clavier du téléphone viennent dans des PR suivantes. La CSP admet les feuilles de style du serveur (`style-src 'self'`) pour celle de xterm.js.
 - Le backlog montre sous son en-tête le mot du chef et les ressources prises, et des boutons
   « Rappels », « Consignes », « Notes », « Frictions » qui ouvrent un tiroir à droite, avec aussi la
   liste de toutes les ressources.
