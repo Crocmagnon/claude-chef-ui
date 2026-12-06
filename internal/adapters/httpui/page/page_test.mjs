@@ -2162,11 +2162,11 @@ const contraPage = (items, hash = "#backlog") => {
 };
 const pushContra = (p, items) => p.board.on.contradictions({ data: JSON.stringify({ items }) });
 
-test("backlog : la carte montre ses contradictions poussées, une pastille et une phrase chacune, et les perd quand elles cessent", () => {
+test("backlog : la carte montre ses contradictions poussées, sur une seule ligne, et les perd quand elles cessent", () => {
   const p = contraPage([item("a", "build"), item("b", "build", { rank: 2 })]);
   pushContra(p, { a: [{ kind: "session-ended", text: "session arrêtée" }, { kind: "pr-merged", text: "PR fusionnée" }] });
   const [a, b] = descendants(p.byId["backlog-body"], "kcard");
-  assert.deepEqual(texts(descendants(a, "k-contra")), ["session arrêtée", "PR fusionnée"]);
+  assert.deepEqual(texts(descendants(a, "k-contra")), ["session arrêtée · PR fusionnée"]);
   assert.equal(descendants(b, "k-contra").length, 0);
   pushContra(p, {});
   assert.equal(descendants(p.byId["backlog-body"], "k-contra").length, 0);
@@ -2212,7 +2212,7 @@ test("backlog : PR en liens (http seulement), note, âge de l'état, détail rep
   assert.equal(links.length, 1);
   assert.equal(links[0].textContent, "PR #83");
   assert.deepEqual(plain(links[0].attrs), { href: "https://example.test/web/pull/83", target: "_blank", rel: "noopener noreferrer" });
-  assert.equal(descendants(card, "k-note")[0].textContent, "à essayer sur la page");
+  assert.equal(descendants(card, "k-note")[0].textContent, "À tester : à essayer sur la page");
   assert.match(descendants(card, "k-since")[0].textContent, /^depuis \d+ (j|h)$/);
   const details = card.children.find((c) => c.tagName === "details");
   assert.equal(details.open, false);
@@ -3792,11 +3792,12 @@ test("carte : le Détail montre l'état entier, ses liens et son auteur", () => 
   assert.doesNotMatch(detail.textContent, /par sess/);
 });
 
-test("carte : « nouveau » est à côté de la frise ; sans frise, seul dans sa ligne ; lu, rien", () => {
+test("carte : « nouveau » est à côté de la frise ; sans frise, sur la ligne du titre ; lu, rien", () => {
   const p = backlogPage([statusItem("a", "build"), statusItem("b", "ready", { rank: 2 }), statusItem("c", "build", { rank: 3, readAt: T })]);
   const top = (id) => descendants(cardOf(p, id), "k-top")[0];
   assert.deepEqual(top("a").children.map((c) => c.className), ["k-steps", "k-new k-read"]);
-  assert.deepEqual(top("b").children.map((c) => c.className), ["k-new k-read"]);
+  assert.equal(top("b"), undefined);
+  assert.deepEqual(descendants(cardOf(p, "b"), "k-titlerow")[0].children.map((c) => c.className), ["k-title", "k-new k-read"]);
   assert.deepEqual(top("c").children.map((c) => c.className), ["k-steps"]);
 });
 
@@ -4339,4 +4340,24 @@ test("renvoi en pause démarrage en retard → k-late", () => {
   const why = descendants(cardOf(p, "c"), "k-why");
   assert.deepEqual(texts(why), ["renvoi en attente du chef depuis 9 h 31"]);
   assert.ok(why[0].className.includes("k-late"));
+});
+
+test("carte : la note dit de qui elle est (À tester, Ta note après un renvoi, Note)", () => {
+  const items = [item("a", "trial", { note: "Sur la page" }), item("b", "build", { rank: 2, note: "envoyé dans le chat" }), item("c", "build", { rank: 3, note: "x" })];
+  const p = backlogPage(items, { items, chef: {}, gestures: [gesture_(1, "sendback", { item: "b" })] });
+  const label = (id) => descendants(cardOf(p, id), "k-note")[0].textContent;
+  assert.equal(label("a"), "À tester : Sur la page");
+  assert.equal(label("b"), "Ta note : envoyé dans le chat");
+  assert.equal(label("c"), "Note du chef : x");
+});
+
+test("carte : la note du chef cède la face à un état écrit après elle, et reste dans le Détail", () => {
+  const items = [
+    item("a", "trial", { note: "Sur la page", status: "À tester : fait", stateAt: "2026-12-06T10:00:00Z", statusAt: "2026-12-06T11:00:00Z" }),
+    item("b", "trial", { rank: 2, note: "Sur la page", status: "ancien", stateAt: "2026-12-06T10:00:00Z", statusAt: "2026-12-06T09:00:00Z" }),
+  ];
+  const p = backlogPage(items, { items, chef: {}, gestures: [] });
+  assert.equal(descendants(cardOf(p, "a"), "k-note").length, 0);
+  assert.equal(descendants(cardOf(p, "a"), "k-detailnote")[0].textContent, "Sur la page");
+  assert.equal(descendants(cardOf(p, "b"), "k-note").length, 1);
 });
