@@ -19,6 +19,9 @@ comme tels ; le reste est une proposition de la session.
   le gros du coût : **la maison fait 72 %**, et les options gratuites y sont minces (la carte
   graphique pour les petites tâches, des offres gratuites limitées à quelques centaines de
   requêtes par jour quand la maison en fait ≈ 5 000).
+- **Premier levier, gratuit et sans autre LLM** : au bureau, l'implémentation de la semaine
+  écoulée était à 98 % sur Opus ; la règle « Sonnet pour construire » de `chef.md` date du 05/12,
+  après cette semaine. L'appliquer au bureau dès lundi est immédiat (§ 8, décision de Gabriel).
 - **Ensuite** : un essai au bureau (§ 7), avec l'accord direct de Gabriel dans la session du chef
   du bureau ; puis, si l'essai tient, la même mécanique à la maison avec un modèle local pour les
   petites tâches (§ 8).
@@ -64,7 +67,8 @@ board.
 ### Sources et méthode
 
 - **Maison** : `chef-board tokens --days 7` (transcripts locaux, sous-agents compris), relevé le
-  06/12 vers 10 h 00, et un script jetable sur les mêmes transcripts pour le détail par jour, par
+  06/12 à 9 h 56 (fenêtre du 29/11 9 h 56 au 06/12 9 h 56 : tous les chiffres sur 7 jours), et un
+  script jetable sur les mêmes transcripts pour le détail par jour, par
   type de token et par taille de contexte.
 - **Autres machines** : `atuin sync` puis `atuin threads list --style json` (fils capturés sur
   les trois machines). Les fils donnent les tokens par fil, sans le détail cache 5 min / 1 h :
@@ -116,15 +120,17 @@ noté pour mémoire, pas recommandé.
 La table des modèles du chef (Sonnet pour construire) est entrée dans `chef.md` le 05/12 à 19 h 47.
 Les dernières constructions sur Opus ont démarré avant 23 h le 05/12 (deux juste avant la
 consigne, une reprise juste après, et leurs relèves) ; **depuis 22 h 30 le 05/12, toutes les
-constructions tournent sur Sonnet**. Du 05/12 22 h 30 au 06/12 ≈ 11 h :
+constructions tournent sur Sonnet**. Relevé séparé, du 05/12 22 h 30 au 06/12 10 h 30 (156 $ en
+tout) :
 
 | Nature | Modèle | Coût pondéré | Part |
 |---|---|---|---|
-| Relectures de code | Opus | 40 $ | 27 % |
-| Constructions | Sonnet | 29 $ | 19 % |
-| Conceptions et diagnostics | Opus (choix de Gabriel) | 28 $ | 19 % |
-| Sessions sans nom (lancées hors du chef) | Opus | 26 $ | 17 % |
-| Chef | Opus | 15 $ | 10 % |
+| Relectures de code | Opus | 41 $ | 26 % |
+| Constructions | Sonnet | 39 $ | 25 % |
+| Conceptions et diagnostics | Opus (choix de Gabriel) | 31 $ | 20 % |
+| Sessions sans nom (lancées hors du chef) | Opus | 27 $ | 17 % |
+| Chef | Opus | 16 $ | 10 % |
+| Fins de relèves de constructions lancées sur Opus avant la consigne | Opus | 3 $ | 2 % |
 
 **Les relectures de code sur Opus ne sont pas un choix de Gabriel** : c'est une recommandation de
 la conception de la software factory (05/12, § 4), à juger sur la mesure. C'est le plus gros poste
@@ -144,7 +150,9 @@ Classement sur le premier message de chaque fil (approché) :
 
 Une seule session de conception, de plus de 4 000 messages, coûte ≈ 150 $ ; une partie de la
 ligne « divers » est de l'implémentation faite dans la session principale. D'où la fourchette de
-≈ 6 à 10 % du quota pour toute l'implémentation du bureau.
+≈ 6 à 10 % du quota pour toute l'implémentation du bureau : le bas ne compte que la ligne
+« Implémentation » (≈ 170 $) ; le haut **suppose**, sans l'avoir mesuré, qu'environ 31 % de la
+ligne « divers » (≈ 130 $) est de l'implémentation.
 
 ### Déjà essayé (ne pas refaire)
 
@@ -160,7 +168,7 @@ ligne « divers » est de l'implémentation faite dans la session principale. D'
 | Implémentation d'un plan, tâche par tâche | Fort | **Oui, au bureau en premier** | Tâche bornée par le plan, vérifiée par les tests et par une relecture Claude |
 | `/loop` de surveillance en lecture seule | Moyen au bureau | **Oui** | Répétitif, peu de jugement ; le contexte grossit à chaque tour |
 | Petites tâches (doc, config, ménage) | Faible | Oui | Bornées, faciles à relire |
-| Relecture de code | Fort | **Pas maintenant** | C'est elle qui rattrape les défauts (conception du 05/12) ; avec une implémentation plus faible, elle compte plus. À rejuger après l'essai |
+| Relecture de code | Fort | **Pas maintenant** | C'est elle qui rattrape les défauts (conception du 05/12) ; avec une implémentation plus faible, elle compte plus. Pendant l'essai DeepSeek, elle reste telle quelle (Opus pour le code) : on ne change pas deux choses à la fois. Le passage des relectures à Sonnet (§ 8) s'essaie à part, sur des PR construites par Claude |
 | Conception avec Gabriel | Fort | Non | Choix de Gabriel : Opus |
 | Chef | Faible | Non | Choix de Gabriel |
 | Résumés, changelog, recherches | Très faible | Oui, mais sans enjeu | Pèse trop peu pour mériter une mécanique |
@@ -169,7 +177,7 @@ ligne « divers » est de l'implémentation faite dans la session principale. D'
 
 ### Au bureau, gratuits (seulement depuis le bureau)
 
-Catalogue lu en direct le 06/12 (`GET /v1/models`, sans clé), modèles utiles à un agent de code.
+Catalogue lu en direct le 06/12 (`GET /v1/models`), modèles utiles à un agent de code.
 Les prix sont les prix publics par million de tokens, pour comparaison ; au bureau, l'usage est
 gratuit.
 
@@ -204,8 +212,7 @@ RDNA 4), **16 Go de VRAM** ; pilote Vulkan RADV installé, pas de ROCm ; Ryzen 7
 **Les offres gratuites en ligne** (sources tierces qui se contredisent, à vérifier chez chaque
 fournisseur) : OpenRouter `:free` (20 requêtes par minute, 50 par jour, 1 000 après 10 $ crédités
 une fois), Groq (1 000 requêtes et 200 k tokens par jour), Gemini (limites par modèle, prompts
-utilisés pour l'entraînement), une offre anonyme du service du bureau à 2 requêtes par minute (non
-essayée). Mistral, Cerebras et GitHub Models semblent avoir retiré ou réduit les leurs. À la
+utilisés pour l'entraînement). Mistral, Cerebras et GitHub Models semblent avoir retiré ou réduit les leurs. À la
 maison, ≈ 5 000 requêtes par jour : **ces offres couvrent une tranche, pas le travail**. Elles
 peuvent porter une `/loop` ou une petite tâche.
 
@@ -235,9 +242,9 @@ d'installé) ; les points non confirmés sont dans les risques.
 | Outil | Lancer en fond | Suivre | Lui parler | Format OpenAI | Transcripts et tokens | Garde-fous |
 |---|---|---|---|---|---|---|
 | **Claude Code + autre modèle** | `claude --bg` comme aujourd'hui | `claude agents --json` | SendMessage | Non : `/v1/messages` seulement, natif chez DeepSeek, llama.cpp, Ollama, vLLM ; sinon un traducteur | Transcripts lus par la page et par `chef-board tokens` | Ceux de Claude Code et du mode auto |
-| opencode | `opencode run`, `opencode serve` | API du serveur (`session/active`, journal en flux) | `POST …/prompt` | Oui | SQLite, tokens et coût | Bugs connus : une demande de permission fait pendre `run` et `serve` |
-| goose | `goose run --output-format stream-json` | `goose session list`, ACP | ACP (non vérifié), reprise `-r` | Oui | SQLite, tokens non confirmés | `GOOSE_MODE=auto` |
-| Pi | `pi --mode json` | flux JSONL | `pi --mode rpc` (`prompt`, `steer`, `follow_up`) | Oui | JSONL avec usage | **Aucun** : ni demande ni bac à sable |
+| opencode | `opencode run`, `opencode serve` | API du serveur (`session/active`, journal en flux) | `POST …/prompt` | Oui | SQLite, tokens et coût | Permissions par défaut en `allow`, sauf `.env`, dossiers extérieurs et boucles répétées en `ask` ; en v1, un `ask` sans réponse fait pendre `serve` et les sous-tâches (issues #14473, #36868, #54477) ; la v2 de `opencode run` y répond |
+| goose | `goose run --output-format stream-json` | `goose session list`, ACP | ACP (non vérifié), reprise `-r` | Oui | SQLite, tokens non confirmés | `GOOSE_MODE=auto` par défaut, d'après la doc des variables : exécute sans demander |
+| Pi | `pi --mode json` | flux JSONL | `pi --mode rpc` (`prompt`, `steer`, `follow_up`) | Oui | JSONL avec usage | **Aucun** : « ne demande pas d'approbation avant chaque appel d'outil », pas de bac à sable intégré (page sécurité de Pi) |
 | Codex CLI | `codex exec --json` | flux JSONL | `codex exec resume` | **Non** : API `responses` seulement depuis février 2026 | JSONL | Bac à sable par défaut |
 | aider | `aider --message` | code de sortie | relance avec l'historique | Oui | Markdown | Aucun bac à sable |
 
@@ -255,7 +262,9 @@ d'entrée au format `/v1/messages` (le proxy du bureau, à vérifier, sinon un t
 
 **B. opencode à côté, piloté par le chef (repli).** Natif sur le format OpenAI, serveur avec API.
 Mais hors de `claude agents`, de la page et du relevé de tokens ; `worker.md` et les skills à
-adapter ; le chef parle par l'API et non par SendMessage ; risque de blocage sur une permission.
+adapter ; le chef parle par l'API et non par SendMessage. Les blocages sur une permission en
+`ask` seraient évitables en mettant chaque permission en `allow` ou `deny` dans sa configuration :
+ils ne disqualifieraient pas B, mais demanderaient un essai.
 
 **C. goose, Pi, Codex, aider : écartés.** Pi n'a aucun garde-fou, sur un serveur qui touche la
 prod ; Codex n'accepte plus que l'API `responses` ; goose ferait comme opencode avec une doc moins
@@ -343,16 +352,24 @@ cette session** pour lancer un autre LLM et écrire la configuration.
    d'habitude. On note : tours de relecture, défauts trouvés, temps, usage du proxy, et ce qui
    est resté sur l'abonnement.
 3. **Verdict**, sur deux ou trois tâches :
-   - **on garde** si les tours de relecture restent comparables à ceux d'une construction Sonnet
-     (≈ 1 à 2 par PR dans la base du 05/12) et que rien ne part sur l'abonnement ;
+   - **on garde** si les tours de relecture restent comparables à ceux des constructions Sonnet
+     de la même période, à relever par `chef-board tokens` pendant l'essai, et que rien ne part
+     sur l'abonnement. La base du 05/12 (1 à 4 tours par PR, moyenne 1,87) vient surtout de
+     constructions Opus d'avant la consigne Sonnet : elle ne sert pas de référence ;
    - **on essaie B** si la voie A casse sur une fonction de Claude Code (outils, fond, messages) ;
    - **on arrête** si les relectures doublent : l'économie part en tours de relecture Opus.
 
-## 8. La maison, ensuite (gratuit d'abord)
+## 8. Les leviers gratuits, ensuite
 
-Dans l'ordre, chacun sur sa carte :
+**Au bureau, d'abord, sans autre LLM** : l'implémentation de la semaine écoulée (30/11 → 03/12)
+était à 98 % sur Opus ; la règle « Sonnet pour construire » est entrée dans `chef.md` le 05/12,
+après elle. L'appliquer au chef du bureau dès lundi (`chef.md` lui arrive par chezmoi) divise à
+peu près par deux le prix pondéré de l'implémentation du bureau, sans attendre l'essai DeepSeek,
+qui en prendrait ensuite le reste. Décision de Gabriel.
 
-1. **Les relectures de code sur Opus** (27 % depuis le 05/12) : ce n'était pas un choix de
+**À la maison**, dans l'ordre, chacun sur sa carte :
+
+1. **Les relectures de code sur Opus** (26 % depuis le 05/12) : ce n'était pas un choix de
    Gabriel. Les passer sur Sonnet, ou ne garder Opus que pour les PR à risque, est le plus gros
    levier gratuit de la maison. Hors du sujet « autres LLM » : à décider par Gabriel, sur la
    mesure.
@@ -380,6 +397,7 @@ Dans l'ordre, chacun sur sa carte :
 
 ## Cartes proposées (à valider par Gabriel)
 
+- `chef-bureau-sonnet` : appliquer au bureau la règle « Sonnet pour construire » (§ 8).
 - `chef-essai-deepseek-bureau` : l'essai du § 7, au bureau.
 - `chef-tokens-deepseek` : DeepSeek dans la table des prix de `chef-board tokens`, et le relevé
   qui distingue ce qui n'a pas touché le quota.
