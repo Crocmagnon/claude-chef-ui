@@ -82,8 +82,11 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   const posts = [];
   const replies = [];
   const make = (tag) => { const n = new Node(tag); all.push(n); return n; };
+  const docListeners = {};
   doc = {
     activeElement: null,
+    addEventListener: (type, fn) => { docListeners[type] = fn; },
+    body: make("body"),
     getElementById: (id) => (byId[id] ??= Object.assign(make(), { hidden: id === "empty" })),
       createElement: make,
       createElementNS: (_ns, tag) => make(tag),
@@ -137,7 +140,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   const tick = () => new Promise((r) => setImmediate(r));
   return {
     setClock: (t) => { at = Date.parse(t); },
-    byId, sources, tick, copied, doc, delayed, fetched, assigned, storage, session, posts, replies,
+    byId, sources, tick, copied, doc, docListeners, delayed, fetched, assigned, storage, session, posts, replies,
     // Le flux du transcript ouvert en dernier ; celui du tableau s'ouvre aussi au chargement.
     get tx() { return sources.filter((x) => x.url.includes("/transcript")).at(-1); },
     get board() { return sources.find((x) => x.url.startsWith("/api/board/stream")); },
@@ -4691,9 +4694,225 @@ test("autres projets : un tableau qui cache le lien sous le focus rend le focus 
 });
 
 test("autres projets : le lien est dans l'en-tête, après le titre", () => {
-  assert.match(html, /<h1>Backlog<\/h1><button id="backlog-elsewhere"[^>]*hidden/);
+  assert.match(html, /<h1 id="backlog-title" tabindex="-1">Backlog<\/h1><button id="backlog-elsewhere"[^>]*hidden/);
 });
 
 test("en-tête : un conteneur de contrôle encore vide ne montre pas sa bordure", () => {
   assert.match(html, /\n\.ctl:empty \{\s*display:\s*none/);
+});
+
+// Bandeau et tiroir
+const LONG_WORD = "Mon contexte est long : je propose de passer la main à un chef frais, dis-moi oui dans le chat.";
+const stripOf = (p, cls) => descendants(p.byId.strip, cls);
+const withWord = (extra = {}) => ({ chef: { word: LONG_WORD, wordAt: "2026-12-05T13:52:00Z", checkedAt: CHECKED }, ...extra });
+const res = (id, extra = {}) => ({ id, name: "Ressource " + id, ...extra });
+const wire = (p) => { for (const id of ["drawer-tabs", "drawer-body", "drawer-close"]) p.byId.drawer.append(p.get("$")(id)); };
+const drawerPage = (extra = {}, ...rest) => {
+  const p = backlogPage([item("a", "ready")], withWord({ rules: [], notes: [{ id: "n1", title: "N1", text: "t" }, { id: "n2", title: "N2" }, { id: "n3", title: "N3" }], frictions: [], resources: [], ...extra }), ...rest);
+  wire(p);
+  return p;
+};
+const detailsIn = (n) => [n, ...(n.children || []).flatMap(detailsIn)].filter((x) => x.tagName === "details");
+const tabBtn = (p, label) => p.byId["drawer-tabs"].children.find((b) => b.textContent === label);
+
+test("bandeau : mot du chef à gauche, coupé, entier au survol", () => {
+  const p = backlogPage([item("a", "ready")], withWord());
+  const [w] = stripOf(p, "strip-word");
+  assert.equal(w.attrs.title, LONG_WORD);
+  assert.match(w.textContent, /le chef, \d\d:\d\d$/);
+  const rule = html.match(/\n\.strip-word \{([^}]*)\}/)[1];
+  assert.match(rule, /text-overflow:\s*ellipsis/);
+  assert.match(rule, /white-space:\s*nowrap/);
+});
+
+test("bandeau : une ressource prise donne son nom et son détenteur ; deux se résument", () => {
+  const h = p => p.get("heldLabel");
+  const p = backlogPage([item("a", "ready")], withWord({ resources: [] }));
+  assert.equal(h(p)([]), "");
+  assert.equal(h(p)([{ id: "x", name: "Libre" }]), "");
+  assert.equal(h(p)([{ id: "s", name: "Stack reader-hub locale", holder: "xteink-build" }, { id: "l" }]), "Stack reader-hub locale · xteink-build");
+  assert.equal(h(p)([1, 2, 3].map((i) => ({ id: "r" + i, holder: "h" }))), "3 ressources prises");
+  assert.equal(stripOf(p, "strip-held").length, 0);
+  boardOf(p, { items: [item("a", "ready")], ...withWord({ resources: [{ id: "s", name: "Stack", holder: "xteink-build" }] }) });
+  assert.deepEqual(texts(stripOf(p, "strip-held")), ["Stack · xteink-build"]);
+});
+
+test("bandeau : un bouton par liste non vide, Rappels sans nombre", () => {
+  const p = backlogPage([item("a", "ready")], withWord());
+  const b = { chef: { reminders: "- a\n- b" }, rules: [], notes: [1, 2, 3].map((i) => ({ id: "n" + i })), frictions: [{ id: "f" }] };
+  assert.deepEqual(plain(p.get("stripButtons")(b)), [["reminders", "Rappels"], ["notes", "Notes 3"], ["frictions", "Frictions 1"]]);
+});
+
+test("bandeau : absent sans mot, sans ressource prise et sans liste", () => {
+  const p = backlogPage([item("a", "ready")], { chef: { checkedAt: CHECKED }, rules: [], notes: [], frictions: [], resources: [{ id: "r", name: "Libre" }] });
+  assert.equal(p.byId.strip.hidden, true);
+  boardOf(p, { items: [item("a", "ready")], ...withWord(), rules: [], notes: [], frictions: [] });
+  assert.equal(p.byId.strip.hidden, false);
+});
+
+test("bandeau : seuil de deux lignes", () => {
+  const p = backlogPage([item("a", "ready")], withWord());
+  const w = p.get("stripWraps");
+  assert.equal(w(900, 600, true), false);
+  assert.equal(w(780, 600, true), true);
+  assert.equal(w(500, 600, false), false);
+});
+
+test("bandeau : le focus reste sur son bouton quand un tableau arrive", () => {
+  const p = drawerPage();
+  const notes = stripOf(p, "strip-btn").find((b) => b.textContent === "Notes 3");
+  assert.equal(notes.dataset.field, "strip:notes");
+  notes.focus();
+  boardOf(p, { items: [item("a", "ready")], ...withWord(), notes: [1, 2, 3, 4].map((i) => ({ id: "n" + i, title: "N" + i })), rules: [], frictions: [], resources: [] });
+  const again = stripOf(p, "strip-btn").find((b) => b.textContent === "Notes 4");
+  assert.ok(again);
+  assert.equal(p.doc.activeElement, again);
+});
+
+test("tiroir : un bouton du bandeau l'ouvre sur son onglet, le reclic le ferme", async () => {
+  const p = drawerPage();
+  const notes = () => stripOf(p, "strip-btn").find((b) => b.textContent === "Notes 3");
+  assert.equal(p.byId.drawer.hidden, true);
+  await click(p, notes());
+  assert.equal(p.byId.drawer.hidden, false);
+  assert.equal(tabBtn(p, "Notes").attrs["aria-pressed"], "true");
+  assert.deepEqual([notes().attrs["aria-expanded"], notes().attrs["aria-controls"]], ["true", "drawer"]);
+  await click(p, notes());
+  assert.equal(p.byId.drawer.hidden, true);
+  assert.equal(notes().attrs["aria-expanded"], "false");
+});
+
+test("tiroir : la ressource prise ouvre « Ressources »", async () => {
+  const p = drawerPage({ resources: [res("s", { holder: "xteink-build" }), res("l")] });
+  await click(p, stripOf(p, "strip-held")[0]);
+  assert.equal(tabBtn(p, "Ressources").attrs["aria-pressed"], "true");
+  // Toutes les ressources, libres comprises.
+  assert.deepEqual(descendants(p.byId["drawer-body"], "chip").map((c) => c.textContent), ["xteink-build", "libre"]);
+});
+
+test("tiroir : le mot du chef ouvre « Rappels », mot entier en tête puis les rappels", async () => {
+  const p = drawerPage({ chef: { word: "Mot https://exemple.org/x fin", wordAt: "2026-12-05T13:52:00Z", reminders: "Penser à X", checkedAt: CHECKED } });
+  await click(p, stripOf(p, "strip-word")[0]);
+  const body = p.byId["drawer-body"];
+  assert.equal(tabBtn(p, "Rappels").attrs["aria-pressed"], "true");
+  assert.match(texts(descendants(body, "word"))[0], /^Mot https:\/\/exemple\.org\/x fin.*le chef, /);
+  assert.equal(descendants(body, "word")[0].children.some((c) => c.tagName === "a"), true);
+  assert.match(body.textContent, /Penser à X/);
+  boardOf(p, { items: [item("a", "ready")], chef: { word: "Mot", wordAt: "2026-12-05T13:52:00Z", checkedAt: CHECKED }, notes: [], rules: [], frictions: [], resources: [] });
+  assert.match(p.byId["drawer-body"].textContent, /Aucun rappel\./);
+});
+
+test("tiroir : cinq onglets, toujours", async () => {
+  const p = drawerPage();
+  await click(p, stripOf(p, "strip-btn")[0]);
+  assert.deepEqual(texts(p.byId["drawer-tabs"].children), ["Ressources", "Rappels", "Consignes", "Notes", "Frictions"]);
+  const empty = {};
+  for (const [label, msg] of [["Ressources", "Aucune ressource suivie."], ["Consignes", "Aucune consigne."], ["Frictions", "Aucune friction."]]) {
+    await click(p, tabBtn(p, label));
+    empty[label] = p.byId["drawer-body"].textContent;
+    assert.equal(p.byId["drawer-title"].textContent, label);
+  }
+  assert.deepEqual(empty, { Ressources: "Aucune ressource suivie.", Consignes: "Aucune consigne.", Frictions: "Aucune friction." });
+  boardOf(p, { items: [item("a", "ready")], ...withWord(), notes: [], rules: [], frictions: [], resources: [] });
+  await click(p, tabBtn(p, "Notes"));
+  assert.equal(p.byId["drawer-body"].textContent, "Aucune note.");
+});
+
+test("tiroir : ouvert, il reste sur son onglet quand un tableau arrive ; rien n'est reconstruit si sa clé ne change pas", async () => {
+  const p = frozenAt(NOON, () => drawerPage());
+  await click(p, stripOf(p, "strip-btn").find((b) => b.textContent === "Notes 3"));
+  const content = p.byId["drawer-body"].children[0];
+  p.byId["drawer-body"].scrollTop = 40;
+  const base = { ...withWord(), rules: [], frictions: [], resources: [] };
+  boardOf(p, { items: [item("a", "ready"), item("b", "ready", { rank: 2 })], ...base, notes: [{ id: "n1", title: "N1", text: "t" }, { id: "n2", title: "N2" }, { id: "n3", title: "N3" }] });
+  assert.equal(p.byId["drawer-body"].children[0], content);
+  // Une note de plus : l'onglet est redessiné, son défilement et un déplié restent.
+  const details = detailsIn(p.byId["drawer-body"])[0];
+  details.open = true;
+  details.listeners.toggle();
+  boardOf(p, { items: [item("a", "ready")], ...base, notes: [1, 2, 3, 4].map((i) => ({ id: "n" + i, title: "N" + i, text: i === 1 ? "t" : "" })) });
+  assert.notEqual(p.byId["drawer-body"].children[0], content);
+  assert.equal(tabBtn(p, "Notes").attrs["aria-pressed"], "true");
+  assert.equal(p.byId["drawer-body"].scrollTop, 40);
+  assert.equal(detailsIn(p.byId["drawer-body"])[0].open, true);
+});
+
+test("tiroir : le jour de Paris entre dans sa clé", () => {
+  const p = drawerPage();
+  const k = p.get("drawerKeyOf");
+  const b = sampleBoard();
+  assert.notEqual(k(b, Date.parse("2026-12-05T22:30:00Z")), k(b, Date.parse("2026-12-05T23:30:00Z")));
+  assert.equal(k(b, Date.parse("2026-12-05T10:00:00Z")), k(b, Date.parse("2026-12-05T11:00:00Z")));
+});
+
+test("tiroir : à l'ouverture le focus y entre, à la fermeture il revient au bouton", async () => {
+  const p = drawerPage();
+  const notes = () => stripOf(p, "strip-btn").find((b) => b.textContent === "Notes 3");
+  await click(p, notes());
+  assert.equal(p.doc.activeElement, p.byId["drawer-close"]);
+  await click(p, p.byId["drawer-close"]);
+  assert.equal(p.doc.activeElement, notes());
+});
+
+test("tiroir : le bouton ouvreur a disparu, le focus va au titre", async () => {
+  const p = drawerPage({ rules: [{ id: "c1", title: "C" }] });
+  await click(p, stripOf(p, "strip-btn").find((b) => b.textContent === "Consignes 1"));
+  boardOf(p, { items: [item("a", "ready")], ...withWord(), rules: [], notes: [], frictions: [], resources: [] });
+  await click(p, p.byId["drawer-close"]);
+  assert.equal(p.doc.activeElement, p.byId["backlog-title"]);
+});
+
+test("tiroir : Échap le ferme depuis le tiroir ou le bandeau, pas depuis un champ", async () => {
+  const p = drawerPage();
+  const open = () => click(p, stripOf(p, "strip-btn").find((b) => b.textContent === "Notes 3"));
+  await open();
+  p.doc.activeElement = p.byId["drawer-close"];
+  p.docListeners.keydown({ key: "Escape" });
+  assert.equal(p.byId.drawer.hidden, true);
+  await open();
+  p.doc.activeElement = stripOf(p, "strip-btn")[0];
+  p.docListeners.keydown({ key: "Escape" });
+  assert.equal(p.byId.drawer.hidden, true);
+  // Depuis un champ du kanban : le tiroir reste.
+  await open();
+  const field = descendants(descendants(p.byId["backlog-body"], "k-idea")[0], "k-idea-title")[0];
+  field.focus();
+  p.docListeners.keydown({ key: "Escape" });
+  assert.equal(p.byId.drawer.hidden, false);
+  p.docListeners.keydown({ key: "Enter" });
+  assert.equal(p.byId.drawer.hidden, false);
+});
+
+test("tiroir : quitter la vue le ferme", async () => {
+  const p = drawerPage();
+  await click(p, stripOf(p, "strip-btn")[0]);
+  p.get("location").hash = "#" + ID;
+  p.get("select")();
+  assert.equal(p.byId.drawer.hidden, true);
+  p.get("location").hash = "#backlog";
+  p.get("select")();
+  assert.equal(p.byId.drawer.hidden, true);
+});
+
+test("tiroir : rôle de dialogue non modal, hors de la section en verre", () => {
+  assert.match(html, /id="drawer"[^>]*role="dialog"[^>]*aria-modal="false"[^>]*aria-labelledby="drawer-title"[^>]*hidden/);
+  assert.match(html, /id="drawer-close"[^>]*aria-label="Fermer"/);
+  assert.match(html, /id="drawer-tabs"[^>]*role="group"/);
+  assert.match(html, /id="backlog-title"[^>]*tabindex="-1"/);
+  const afterLastSection = html.slice(html.lastIndexOf("</section>"));
+  assert.match(afterLastSection, /^<\/section>\s*<div id="drawer"[\s\S]*<\/div>\s*<\/main>/);
+});
+
+test("tiroir : sa position suit le bas du bandeau sans passer au-dessus de la vue", () => {
+  const p = drawerPage();
+  assert.equal(p.get("drawerTop")(180, 60), 120);
+  assert.equal(p.get("drawerTop")(20, 60), 0);
+});
+
+test("tiroir : la page derrière ne défile pas sur téléphone", async () => {
+  const p = drawerPage();
+  await click(p, stripOf(p, "strip-btn")[0]);
+  assert.equal(p.doc.body.classes.has("drawer-open"), true);
+  await click(p, p.byId["drawer-close"]);
+  assert.equal(p.doc.body.classes.has("drawer-open"), false);
 });
