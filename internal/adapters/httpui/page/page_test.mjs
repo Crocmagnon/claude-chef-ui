@@ -95,9 +95,12 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
       fonts: opts.fonts,
       querySelectorAll: (sel) => all.filter((n) => sel.startsWith(".") && (n.className || "").split(" ").includes(sel.slice(1))),
   };
+  const replaced = [];
+  const location = { hash, pathname: opts.pathname ?? "/", search: opts.search ?? "", assign: (u) => { assigned.push(u); } };
   const ctx = {
     document: doc,
-    location: { hash, pathname: opts.pathname ?? "/", search: opts.search ?? "", assign: (u) => { assigned.push(u); } },
+    location,
+    history: { replaceState: (state, title, url) => { replaced.push(url); if (url.startsWith("#")) location.hash = url; } },
     localStorage: opts.refuseWrites ? { ...store(storage), setItem: () => { throw new Error("QuotaExceededError"); } } : store(storage),
     sessionStorage: store(session),
     navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
@@ -140,7 +143,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   const tick = () => new Promise((r) => setImmediate(r));
   return {
     setClock: (t) => { at = Date.parse(t); },
-    byId, sources, tick, copied, doc, docListeners, delayed, fetched, assigned, storage, session, posts, replies,
+    byId, sources, tick, copied, doc, docListeners, delayed, fetched, assigned, replaced, storage, session, posts, replies,
     // Le flux du transcript ouvert en dernier ; celui du tableau s'ouvre aussi au chargement.
     get tx() { return sources.filter((x) => x.url.includes("/transcript")).at(-1); },
     get board() { return sources.find((x) => x.url.startsWith("/api/board/stream")); },
@@ -1268,8 +1271,7 @@ test("tableau : counters", () => {
   const counters = fns().get("counters");
   const card = (key) => ({ state: { key } });
   const cards = [card("run"), card("run"), card("hold"), card("you"), card("idle")];
-  const done = [{ id: "a", at: "2026-12-04T23:05:00Z" }, { id: "b", at: "2026-12-04T22:50:00Z" }];
-  assert.deepEqual(plain(counters(cards, done, MIDNIGHT)), { sessions: 5, travaillent: 2, attendent: 1, faitsAujourdhui: 1 });
+  assert.deepEqual(plain(counters(cards)), { sessions: 5, travaillent: 2, attendent: 1 });
 });
 
 // Un tableau inventé : 2 points, 7 faits aujourd'hui (5 décembre à Paris).
@@ -1304,13 +1306,13 @@ const texts = (nodes) => plain(nodes.map((n) => n.textContent));
 test("tableau : titre, points triés, mot du chef, sessions vues", () => {
   const p = boardPage();
   assert.equal(p.byId["board-title"].textContent, "2 points t'attendent");
-  const pts = descendants(p.byId["board-body"], "pt");
+  const pts = descendants(p.byId["backlog-body"], "pt");
   assert.equal(pts.length, 2);
   assert.match(pts[0].textContent, /Redéployer/);
   assert.match(pts[1].textContent, /Quelle couleur/);
-  assert.match(p.byId["board-word"].textContent, /Tout va bien\..*14:52/);
+  assert.match(p.byId.strip.textContent, /Tout va bien\..*14:52/);
   assert.equal(p.byId["board-checked"].textContent, "sessions vues il y a 4 min");
-  assert.match(p.byId["board-figs"].textContent, /7 faits aujourd'hui/);
+  assert.doesNotMatch(p.byId["board-figs"].textContent, /fait/);
 });
 
 const wordLabel = (wordAt, now) => {
@@ -1319,7 +1321,7 @@ const wordLabel = (wordAt, now) => {
   b.chef = { word: "Mot", wordAt, checkedAt: "" };
   p.board.on.board({ data: JSON.stringify(b) });
   p.get("renderBoard")(Date.parse(now));
-  return p.byId["board-word"].textContent;
+  return descendants(p.byId.strip, "strip-word")[0].children.at(-1).textContent;
 };
 
 test("tableau : le mot du chef est daté selon son âge", () => {
@@ -1353,7 +1355,7 @@ test("tableau : un mot daté dans le futur n'est jamais « hier »", () => {
 
 test("tableau : un point déplié donne son contexte avec liens, où répondre et Copier", async () => {
   const p = boardPage();
-  const pt = descendants(p.byId["board-body"], "pt")[1];
+  const pt = descendants(p.byId["backlog-body"], "pt")[1];
   assert.equal(pt.tagName, "details");
   const body = ser(pt);
   assert.ok(body.includes('<a href="https://exemple.org/a" target="_blank" rel="noopener noreferrer">https://exemple.org/a</a>.'), body);
@@ -1371,33 +1373,9 @@ test("tableau : sans sessionId, « où répondre » est du texte, sans bouton Co
   const b = sampleBoard();
   b.points = [{ id: "p", title: "Redéployer", where: "dans la session du chef", open: true }];
   p.board.on.board({ data: JSON.stringify(b) });
-  const [pt] = descendants(p.byId["board-body"], "pt");
+  const [pt] = descendants(p.byId["backlog-body"], "pt");
   assert.match(pt.textContent, /Où répondre :dans la session du chef/);
   assert.equal(descendants(pt, "copy").length, 0);
-});
-
-test("tableau : Fait aujourd'hui montre 5 faits puis « Voir les 2 autres »", () => {
-  const p = boardPage();
-  const [sec] = descendants(p.byId["board-body"], "done-today");
-  assert.deepEqual(texts(descendants(sec, "title")), ["Fait 7", "Fait 6", "Fait 5", "Fait 4", "Fait 3"]);
-  const [more] = descendants(sec, "more");
-  assert.equal(more.textContent, "Voir les 2 autres");
-  more.listeners.click();
-  assert.equal(descendants(sec, "title").length, 7);
-  assert.equal(more.textContent, "Voir moins");
-  // Un nouveau tableau garde le dépli.
-  p.board.on.board({ data: JSON.stringify(sampleBoard()) });
-  p.get("renderBoard")(NOW5);
-  const [again] = descendants(p.byId["board-body"], "done-today");
-  assert.equal(descendants(again, "title").length, 7);
-});
-
-test("tableau : Ressources exclusives toujours visibles, seules sous Projets", () => {
-  const p = boardPage();
-  const col = descendants(p.byId["board-body"], "col")[1];
-  assert.deepEqual(plain(col.children.map((c) => c.className)), ["pane resources"]);
-  const [sec] = descendants(col, "resources");
-  assert.equal(sec.children[0].textContent, "Ressources exclusives");
 });
 
 const projectsPage = (projects) => {
@@ -1414,126 +1392,9 @@ const sampleProjects = () => [
   },
 ];
 
-test("tableau : Projets en tête de la colonne de droite, le plus récent d'abord", () => {
-  const p = projectsPage(sampleProjects());
-  const col = descendants(p.byId["board-body"], "col")[1];
-  assert.deepEqual(plain(col.children.map((c) => c.className)), ["pane projects", "pane resources"]);
-  const [sec] = descendants(col, "projects");
-  assert.equal(sec.children[0].textContent, "Projets");
-  assert.deepEqual(texts(descendants(sec, "proj-title")), ["Vue web du chef", "Liseuse"]);
-});
-
-test("tableau : une carte de projet montre phase, dépôt et avancement des cartes, sans dépli", () => {
-  const p = projectsPage(sampleProjects());
-  const [sec] = descendants(p.byId["board-body"], "projects");
-  const [card] = descendants(sec, "proj");
-  assert.equal(card.tagName, "div");
-  assert.equal(descendants(card, "proj-repo")[0].textContent, "Crocmagnon/claude-chef-ui");
-  const [phase] = descendants(card, "proj-phase");
-  assert.equal(phase.textContent, "Finitions de la page tableau");
-  assert.match(phase.className, /\bchip\b/);
-  const [bar] = descendants(card, "proj-bar");
-  const prog = bar.children[0];
-  assert.equal(prog.tagName, "progress");
-  assert.deepEqual(plain(prog.attrs), { value: "3", max: "5", "aria-label": "Avancement : 3 fonctionnalités faites sur 5" });
-  assert.equal(bar.children[1].textContent, "3/5");
-  // L'aria-label du <progress> dit déjà l'avancement.
-  assert.equal(bar.children[1].attrs["aria-hidden"], "true");
-  assert.equal(descendants(card, "proj-body").length, 0);
-});
-
-test("tableau : aucune carte faite compte 0", () => {
-  const p = projectsPage([{ id: "a", title: "A", progress: { done: 0, total: 1 }, updatedAt: "2026-12-04T10:00:00Z" }]);
-  const [bar] = descendants(p.byId["board-body"], "proj-bar");
-  assert.equal(bar.children[0].attrs.value, "0");
-  assert.equal(bar.children[1].textContent, "0/1");
-});
-
-test("tableau : un projet sans carte tient sur une carte simple, sans barre", () => {
-  for (const pr of [sampleProjects()[0], { id: "liseuse", title: "Liseuse", progress: { done: 0, total: 0 }, updatedAt: "2026-12-04T09:00:00Z" }]) {
-    const p = projectsPage([pr]);
-    const [card] = descendants(p.byId["board-body"], "proj");
-    assert.equal(card.tagName, "div");
-    assert.equal(descendants(card, "proj-bar").length, 0);
-    assert.equal(descendants(card, "proj-next").length, 0);
-    assert.equal(descendants(card, "proj-phase").length, 0);
-    assert.equal(card.textContent, "Liseuse");
-  }
-});
-
 test("tableau : sans projet, pas de bloc Projets", () => {
   const p = projectsPage([]);
-  assert.equal(descendants(p.byId["board-body"], "projects").length, 0);
-});
-
-test("tableau : sans ressource, le bloc reste et le dit, comme l'artifact", () => {
-  const p = page([ok("[]")]);
-  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), resources: [] }) });
-  p.get("renderBoard")(NOW5);
-  const col = descendants(p.byId["board-body"], "col")[1];
-  assert.deepEqual(plain(col.children.map((c) => c.className)), ["pane resources"]);
-  const [sec] = descendants(col, "resources");
-  assert.deepEqual(texts(descendants(sec, "empty-note")), ["Aucune ressource suivie."]);
-});
-
-test("tableau : une ressource tient sur une ligne, sa file et sa note se déplient au clic", () => {
-  const p = boardPage();
-  const [sec] = descendants(p.byId["board-body"], "resources");
-  const rows = descendants(sec, "res");
-  assert.deepEqual(texts(rows), ["Banc d'essaiatelier", "Imprimantelibre"]);
-  // Avec une file ou une note : la ligne est le summary d'un repli fermé.
-  assert.equal(rows[0].tagName, "summary");
-  const d = descendants(sec, "res-item")[0];
-  assert.equal(d.tagName, "details");
-  assert.equal(d.open, false);
-  assert.match(descendants(d, "res-note")[0].textContent, /^Puis : jardin\. Voir https:\/\/exemple\.org\/banc\.$/);
-  // Sans rien à déplier : une simple ligne.
-  assert.equal(rows[1].tagName, "div");
-  assert.deepEqual(plain(descendants(sec, "chip").map((c) => c.className)), ["chip hold", "chip done"]);
-  // Coupés par « … » sur une ligne étroite : le survol rend le nom et le titulaire entiers.
-  assert.deepEqual(plain(rows.map((r) => [r.children[0].attrs.title, r.children[1].attrs.title])),
-    [["Banc d'essai", "atelier"], ["Imprimante", "libre"]]);
-  // Ouverte, elle le reste d'un tableau au suivant.
-  d.open = true;
-  d.listeners.toggle();
-  p.board.on.board({ data: JSON.stringify(sampleBoard()) });
-  p.get("renderBoard")(NOW5);
-  const [again] = descendants(descendants(p.byId["board-body"], "resources")[0], "res-item");
-  assert.equal(again.open, true);
-});
-
-test("tableau : consignes, notes et jours précédents repliés en bas", () => {
-  const p = boardPage();
-  const folds = descendants(p.byId["board-body"], "fold");
-  assert.deepEqual(plain(folds.map((f) => f.children[0].textContent)), ["Consignes (1)", "Notes (1)"]);
-  assert.ok(folds.every((f) => f.tagName === "details" && !f.open));
-});
-
-test("tableau : les frictions, repliées entre Notes et Jours précédents, la plus récente d'abord", () => {
-  const p = farFromFixtures(() => page([ok("[]")]));
-  const b = sampleBoard();
-  // Le serveur les envoie de la plus récente à la plus ancienne ; la page garde cet ordre.
-  b.frictions = [
-    { id: "f-tard", at: "2026-12-04T23:30:00Z", author: "atelier", text: "Voir https://exemple.org/x <b>brut</b>" },
-    { id: "fm-2026-12-01-02", at: "2026-12-01T11:00:00Z", author: "gabriel", text: "(soir) Même jour" },
-    { id: "fm-2026-12-01-01", at: "2026-12-01T11:00:00Z", author: "gabriel", text: "Ancienne" },
-  ];
-  p.board.on.board({ data: JSON.stringify(b) });
-  p.get("updateAges")(); // l'horloge réelle n'est pas le 5 : « Fait aujourd'hui » passe en Jours précédents
-  const folds = descendants(p.byId["board-body"], "fold");
-  assert.deepEqual(plain(folds.map((f) => f.children[0].textContent)),
-    ["Consignes (1)", "Notes (1)", "Frictions (3)", "Jours précédents (7)"]);
-  const fold = folds[2];
-  assert.equal(fold.open, false);
-  const rows = descendants(fold, "friction");
-  // 23 h 30 UTC le 4 : le 5 à Paris.
-  assert.deepEqual(rows.map((r) => plain(r.children.map((c) => c.textContent))), [
-    ["sam. 05/12", "atelier", "Voir https://exemple.org/x <b>brut</b>"],
-    ["mar. 01/12", "gabriel", "(soir) Même jour"],
-    ["mar. 01/12", "gabriel", "Ancienne"],
-  ]);
-  const [link] = descendants(rows[0], "").filter((n) => n.tagName === "a");
-  assert.equal(link.attrs.href, "https://exemple.org/x");
+  assert.equal(descendants(p.byId["backlog-body"], "projects").length, 0);
 });
 
 test("tableau : un board puis un error, bandeau visible, points gardés, âge compté depuis le board", () => {
@@ -1544,7 +1405,7 @@ test("tableau : un board puis un error, bandeau visible, points gardés, âge co
   assert.equal(p.byId["board-error-msg"].textContent, "Tableau indisponible : base absente");
   assert.match(banner(p), /Tableau indisponible : base absente · dernier tableau reçu il y a 5 min/);
   assert.equal(p.byId["board-error"].classes.has("empty"), false);
-  assert.equal(descendants(p.byId["board-body"], "pt").length, 2);
+  assert.equal(descendants(p.byId["backlog-body"], "pt").length, 2);
   assert.equal(p.byId.board.classes.has("stale"), true);
   // Un nouveau board efface le bandeau.
   p.board.on.board({ data: JSON.stringify(sampleBoard()) });
@@ -1559,7 +1420,7 @@ test("tableau : un flux coupé affiche le bandeau et rouvre le flux", () => {
   first.close = () => { closed = true; };
   first.on.error({});
   assert.match(banner(p), /coupé.*dernier tableau reçu à l'instant/);
-  assert.equal(descendants(p.byId["board-body"], "pt").length, 2);
+  assert.equal(descendants(p.byId["backlog-body"], "pt").length, 2);
   assert.equal(closed, true);
   const boards = () => p.sources.filter((s) => s.url === "/api/board/stream");
   assert.equal(boards().length, 1);
@@ -1569,7 +1430,7 @@ test("tableau : un flux coupé affiche le bandeau et rouvre le flux", () => {
   assert.equal(boards().length, 2);
   // L'ancien flux ne compte plus ; le nouveau efface le bandeau.
   first.on.board({ data: JSON.stringify({ ...sampleBoard(), points: [] }) });
-  assert.equal(descendants(p.byId["board-body"], "pt").length, 2);
+  assert.equal(descendants(p.byId["backlog-body"], "pt").length, 2);
   boards()[1].on.board({ data: JSON.stringify(sampleBoard()) });
   assert.equal(banner(p), "");
 });
@@ -1582,10 +1443,9 @@ test("tableau : des dates absentes ou illisibles n'affichent rien et ne cassent 
   b.chef = { word: "Mot", wordAt: "??", checkedAt: "" };
   b.rules = [{ id: "r", title: "R" }];
   p.board.on.board({ data: JSON.stringify(b) });
-  const out = ser(p.byId["board-body"]) + ser(p.byId["board-word"]) + p.byId["board-checked"].textContent;
+  const out = ser(p.byId["backlog-body"]) + ser(p.byId.strip) + p.byId["board-checked"].textContent;
   assert.doesNotMatch(out, /Invalid|NaN|undefined/);
   assert.match(out, /Sans date/);
-  assert.match(out, /At fou/);
   assert.equal(p.byId["board-checked"].textContent, "");
 });
 
@@ -1593,48 +1453,29 @@ test("tableau : vide", () => {
   const p = page([ok("[]")]);
   p.board.on.board({ data: JSON.stringify({ points: [], sessions: [], resources: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "" }) });
   assert.equal(p.byId["board-title"].textContent, "Rien ne t'attend");
-  assert.equal(p.byId["board-word"].textContent, "");
+  assert.equal(p.byId.strip.hidden, true);
 });
 
 test("tableau : un envoi identique (readAt mis à part) ne reconstruit rien", () => {
   const p = page([ok("[]")]);
   const send = (b) => p.board.on.board({ data: JSON.stringify(b) });
   send(sampleBoard());
-  const [grid] = p.byId["board-body"].children;
+  const [grid] = p.byId["backlog-body"].children;
   const [pt] = descendants(grid, "pt");
   send({ ...sampleBoard(), readAt: "2026-12-05T12:05:00Z" });
-  assert.equal(p.byId["board-body"].children[0], grid);
+  assert.equal(p.byId["backlog-body"].children[0], grid);
   // Après une erreur, le même tableau efface le bandeau sans reconstruire.
   p.board.on.error({ data: JSON.stringify({ error: "base absente" }) });
   send(sampleBoard());
   assert.equal(banner(p), "");
-  assert.equal(p.byId["board-body"].children[0], grid);
-  assert.equal(descendants(p.byId["board-body"], "pt")[0], pt);
+  assert.equal(p.byId["backlog-body"].children[0], grid);
+  assert.equal(descendants(p.byId["backlog-body"], "pt")[0], pt);
   // Un tableau changé est rendu.
   const changed = sampleBoard();
   changed.points[0].title = "Autre couleur ?";
   send(changed);
-  assert.notEqual(p.byId["board-body"].children[0], grid);
-  assert.match(p.byId["board-body"].textContent, /Autre couleur/);
-});
-
-test("tableau : les compteurs suivent même quand renderList ne reconstruit pas les cartes", () => {
-  const p = page([ok("[]")]);
-  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), done: [] }) });
-  assert.match(p.byId["board-figs"].textContent, /0 faits aujourd'hui/);
-  p.get("board.done.push({ id: 'n', title: 'neuf', at: new Date().toISOString() })");
-  p.get("renderList")();
-  assert.match(p.byId["board-figs"].textContent, /1 fait aujourd'hui/);
-});
-
-test("tableau : un changement de jour de Paris recalcule Fait aujourd'hui sans nouvel envoi", () => {
-  // Rendu au 5 décembre ; l'horloge de la page est loin de ce jour : la boucle des âges le voit.
-  const p = farFromFixtures(boardPage);
-  assert.match(p.byId["board-figs"].textContent, /7 faits aujourd'hui/);
-  p.get("updateAges")();
-  assert.match(p.byId["board-figs"].textContent, /0 faits aujourd'hui/);
-  const folds = descendants(p.byId["board-body"], "fold");
-  assert.ok(folds.some((f) => f.children[0].textContent === "Jours précédents (7)"));
+  assert.notEqual(p.byId["backlog-body"].children[0], grid);
+  assert.match(p.byId["backlog-body"].textContent, /Autre couleur/);
 });
 
 test("tableau : un tableau hors contrat est refusé, le précédent reste, le bandeau le dit", async () => {
@@ -1642,7 +1483,7 @@ test("tableau : un tableau hors contrat est refusé, le précédent reste, le ba
   await p.tick();
   const send = (b) => p.board.on.board({ data: JSON.stringify(b) });
   send(sampleBoard());
-  const [grid] = p.byId["board-body"].children;
+  const [grid] = p.byId["backlog-body"].children;
   for (const [bad, why] of [
     [{ ...sampleBoard(), points: {} }, /points/],
     [{ ...sampleBoard(), chef: "x" }, /chef/],
@@ -1653,7 +1494,7 @@ test("tableau : un tableau hors contrat est refusé, le précédent reste, le ba
     assert.doesNotThrow(() => send(bad));
     assert.match(banner(p), /Tableau indisponible : forme inattendue/);
     assert.match(banner(p), why);
-    assert.equal(p.byId["board-body"].children[0], grid);
+    assert.equal(p.byId["backlog-body"].children[0], grid);
     assert.equal(p.get("board.points.length"), 2);
     assert.doesNotThrow(() => p.get("renderList")());
   }
@@ -1675,7 +1516,7 @@ test("tableau : un champ de type inattendu qui casse le rendu remet le tableau p
   assert.doesNotThrow(() => send(bad));
   assert.match(banner(p), /^Tableau illisible : .* · dernier tableau reçu il y a 5 min$/);
   assert.equal(p.get("board.points[0].title"), "Quelle couleur ?");
-  const body = p.byId["board-body"].textContent;
+  const body = p.byId["backlog-body"].textContent;
   assert.match(body, /Quelle couleur/);
   assert.doesNotMatch(body, /Nouveau titre/);
   // Le même tableau correct, renvoyé, efface le bandeau.
@@ -1686,7 +1527,7 @@ test("tableau : un champ de type inattendu qui casse le rendu remet le tableau p
   q.board.on.board({ data: JSON.stringify(bad) });
   assert.equal(q.get("board"), null);
   assert.match(banner(q), /^Tableau illisible : /);
-  assert.doesNotMatch(q.byId["board-body"].textContent, /Nouveau titre/);
+  assert.doesNotMatch(q.byId["backlog-body"].textContent, /Nouveau titre/);
   // La pastille et les compteurs du tableau cassé ne restent pas affichés.
   assert.equal(q.byId["board-badge"].hidden, true);
   assert.equal(q.byId["board-figs"].textContent, "");
@@ -1696,13 +1537,13 @@ test("tableau : un point déplié le reste au tableau suivant", () => {
   const p = page([ok("[]")]);
   const send = (b) => p.board.on.board({ data: JSON.stringify(b) });
   send(sampleBoard());
-  const [first] = descendants(p.byId["board-body"], "pt");
+  const [first] = descendants(p.byId["backlog-body"], "pt");
   first.open = true;
   first.listeners.toggle();
   const changed = sampleBoard();
-  changed.notes = [];
+  changed.points.push({ id: "p-c", session: "jardin", kind: "question", title: "Autre ?", open: true, priority: 3, createdAt: "2026-12-05T11:00:00Z" });
   send(changed);
-  const [again] = descendants(p.byId["board-body"], "pt");
+  const [again] = descendants(p.byId["backlog-body"], "pt");
   assert.notEqual(again, first);
   assert.equal(again.open, true);
 });
@@ -1725,28 +1566,6 @@ test("bouton des sessions : nombre de sessions non terminées, chef compris", as
   assert.equal(p.byId["side-toggle"].textContent, "Sessions (2)");
   await p.refresh();
   assert.equal(p.byId["side-toggle"].textContent, "Sessions (0)");
-});
-
-test("tableau : les rappels du chef s'affichent sous son mot, liens cliquables", () => {
-  const shown = (chef) => {
-    const p = page([ok("[]")]);
-    const b = sampleBoard();
-    b.chef = chef;
-    p.board.on.board({ data: JSON.stringify(b) });
-    return descendants(p.byId["board-word"], "reminders");
-  };
-  const [r] = shown({ word: "Mot", reminders: "Lundi 7/12 à 9 h 07 : relancer https://x.example/a" });
-  // Un vrai titre, que les lecteurs d'écran listent et sautent, puis le texte dans son paragraphe.
-  assert.equal(r.tagName, "section");
-  const [h, text] = r.children;
-  assert.equal(h.tagName, "h2");
-  assert.equal(h.textContent, "Rappels du chef");
-  assert.equal(text.tagName, "p");
-  assert.equal(text.textContent, "Lundi 7/12 à 9 h 07 : relancer https://x.example/a");
-  assert.deepEqual(text.children.filter((c) => c.tagName === "a").map((a) => a.attrs.href), ["https://x.example/a"]);
-  assert.equal(shown({ reminders: "Seul" }).length, 1);
-  assert.equal(shown({ word: "Mot" }).length, 0);
-  assert.equal(shown({ word: "Mot", reminders: " \n " }).length, 0);
 });
 
 test("transcript : les heures sont celles de Paris, quel que soit le fuseau du navigateur", () => {
@@ -1788,11 +1607,10 @@ test("en-tête : avant la première liste, les lignes du tableau ne sont pas com
     { name: "atelier", state: "hold", now: "b", updatedAt: "2026-12-05T09:00:00Z" },
   ];
   p.board.on.board({ data: JSON.stringify(b) });
-  // Sans la liste, rien ne dit si ces lignes ont une session : seuls les faits du jour s'affichent.
+  // Sans la liste, rien ne dit si ces lignes ont une session : seuls les chiffres des cartes s'affichent.
   assert.doesNotMatch(p.byId["board-figs"].textContent, /session|travaille|attend/);
-  assert.match(p.byId["board-figs"].textContent, /aujourd'hui/);
   await p.tick();
-  assert.match(p.byId["board-figs"].textContent, /^2 sessions1 travaille1 attend/);
+  assert.match(p.byId["board-figs"].textContent, /2 sessions1 travaille1 attend$/);
 });
 
 test("quotas : la semaine est découpée en 7 jours, avec la part déjà écoulée et le jour en cours", () => {
@@ -2114,7 +1932,6 @@ test("backlog : le sélecteur filtre par projet, « Tous les projets » groupe p
   sel.listeners.change();
   assert.deepEqual(titlesIn(ready()), ["Carte b"]);
   assert.equal(descendants(ready(), "kproj").length, 0);
-  assert.equal(p.byId["backlog-figs"].textContent, "0 à valider0 à tester0 en cours");
 });
 
 test("backlog : le projet d'une carte inconnu du tableau entre dans le sélecteur ; un projet choisi qui disparaît ramène à « Tous »", () => {
@@ -2222,94 +2039,12 @@ test("backlog : PR en liens (http seulement), note, âge de l'état, détail rep
   assert.equal(details.children[0].textContent, "Détail");
 });
 
-test("backlog : le fragment #backlog montre la vue, le bouton du menu la désigne", () => {
-  const p = backlogPage([item("a", "validate")]);
-  assert.equal(p.byId["backlog-view"].hidden, false);
-  assert.equal(p.byId["board-view"].hidden, true);
-  assert.equal(p.byId["session-view"].hidden, true);
-  assert.equal(p.byId["nav-backlog"].attrs["aria-current"], "true");
-  assert.equal(p.byId["nav-board"].attrs["aria-current"], "false");
-  const q = backlogPage([], {}, "");
-  assert.equal(q.byId["backlog-view"].hidden, true);
-  assert.equal(q.byId["board-view"].hidden, false);
-});
-
-test("backlog : le badge ne compte que « à tester » ; l'en-tête du tableau compte aussi « à valider », pas les autres états", () => {
-  const p = backlogPage([item("a", "validate"), item("b", "validate", { rank: 2 }), item("c", "trial"), item("d", "build")], {}, "");
-  assert.equal(p.byId["backlog-badge"].textContent, "1");
-  assert.equal(p.byId["backlog-badge"].hidden, false);
-  // Les « à valider » peuvent être nombreux : seuls, ils ne font pas de pastille.
-  assert.equal(backlogPage([item("a", "validate"), item("b", "validate", { rank: 2 })], {}, "").byId["backlog-badge"].hidden, true);
-  assert.match(p.byId["board-figs"].textContent, /^2 à valider1 à tester/);
-  // Le compte des points reste celui de l'en-tête.
-  assert.equal(p.byId["board-title"].textContent, "2 points t'attendent");
-  // Sans carte, l'en-tête ne change pas.
-  const q = backlogPage([], {}, "");
-  assert.equal(q.byId["backlog-badge"].hidden, true);
-  assert.doesNotMatch(q.byId["board-figs"].textContent, /à valider/);
-});
-
-test("tableau : « Fait aujourd'hui » liste les cartes à tester et faites du jour avec dispo ou vu ; une ligne qui cite la PR d'une carte va dans Détail", () => {
-  const today = at5(10);
-  const p = backlogPage([
-    item("a", "trial", { title: "Vue des sessions", stateAt: today, prs: ["https://example.test/web/pull/83"] }),
-    item("b", "done", { title: "Page du backlog", stateAt: at5(11) }),
-    item("c", "done", { title: "Ancienne", stateAt: "2026-12-04T10:00:00Z" }),
-    item("d", "build", { title: "En cours", stateAt: today }),
-  ], {
-    done: [
-      { id: "m", title: "Ménage", at: at5(9) },
-      { id: "pr", title: "PR fusionnée", text: "https://example.test/web/pull/83.", at: at5(12) },
-      { id: "autre", title: "Autre PR", text: "https://example.test/web/pull/830", at: at5(8) },
-    ],
-  }, "");
-  const [sec] = descendants(p.byId["board-body"], "done-today");
-  // La PR 830 n'est pas la PR 83 de la carte : sa ligne reste dans la liste.
-  assert.deepEqual(texts(descendants(sec, "title")), ["Page du backlog", "Vue des sessions", "Ménage", "Autre PR"]);
-  assert.deepEqual(texts(descendants(sec, "tag")), ["vu", "dispo"]);
-  assert.equal(sec.children[0].textContent, "Fait aujourd'hui4");
-  assert.match(p.byId["board-figs"].textContent, /4 faits aujourd'hui/);
-  const folds = descendants(p.byId["board-body"], "fold");
-  const named = (title) => folds.find((f) => f.children[0].textContent.startsWith(title));
-  assert.equal(named("Détail (1)").children[0].textContent, "Détail (1)");
-  assert.deepEqual(texts(descendants(named("Détail"), "title")), ["PR fusionnée"]);
-  assert.deepEqual(texts(descendants(named("Jours précédents"), "title")), ["Ancienne"]);
-});
-
-test("tableau : une ligne done rejoint Détail quand elle cite l'URL de la PR d'une carte, quelle que soit la ponctuation autour", () => {
-  const url = "https://example.test/web/pull/83";
-  const around = [["", ""], ["**", "**"], ["*", "*"], ["", "!"], ["", "…"], ["", "."], ["(", ")"], ["«", "»"]];
-  const lines = around.map(([a, b], i) => ({ id: "l" + i, title: "Ligne " + i, text: "PR fusionnée " + a + url + b, at: at5(8) }));
-  const p = backlogPage([item("a", "trial", { title: "La carte", prs: [url], stateAt: at5(14) })], { done: lines }, "");
-  const [sec] = descendants(p.byId["board-body"], "done-today");
-  assert.deepEqual(texts(descendants(sec, "title")), ["La carte"]);
-  const detail = descendants(p.byId["board-body"], "fold").find((f) => f.children[0].textContent.startsWith("Détail"));
-  assert.equal(detail.children[0].textContent, "Détail (" + lines.length + ")");
-});
-
-test("tableau : l'avancement d'un projet vient du domaine ; la page nomme la suite d'après ses cartes", () => {
-  const items = [
-    item("a", "done"), item("b", "ready", { title: "Deuxième", rank: 2 }), item("c", "ready", { title: "Première", rank: 1 }),
-    item("d", "build", { title: "Ça avance" }), item("e", "review", { title: "Relue", rank: 2 }),
-  ];
-  const p = backlogPage(items, {
-    projects: [{ id: "web", title: "Vue web", progress: { done: 1, total: 5 }, updatedAt: "2026-12-04T10:00:00Z" }],
-  }, "");
-  const [card] = descendants(descendants(p.byId["board-body"], "projects")[0], "proj");
-  assert.equal(card.tagName, "div");
-  const [bar] = descendants(card, "proj-bar");
-  assert.deepEqual(plain(bar.children[0].attrs), { value: "1", max: "5", "aria-label": "Avancement : 1 fonctionnalités faites sur 5" });
-  assert.equal(bar.children[1].textContent, "1/5");
-  assert.deepEqual(texts(descendants(card, "proj-next")), ["Ensuite : Première", "En cours : Ça avance, Relue"]);
-});
-
 test("tableau : un serveur sans items reste lisible ; items qui n'est pas une liste d'objets est refusé", () => {
   const p = page([ok("[]")]);
   const b = sampleBoard();
   p.board.on.board({ data: JSON.stringify(b) });
   p.get("renderBoard")(NOW5);
   assert.equal(p.byId["board-title"].textContent, "2 points t'attendent");
-  assert.equal(p.byId["backlog-badge"].hidden, true);
   const shape = p.get("boardShapeError");
   assert.equal(shape({ ...b, items: [] }), "");
   assert.match(shape({ ...b, items: {} }), /items n'est pas une liste/);
@@ -3141,19 +2876,6 @@ test("backlog : « Prêt » ne se range que par la poignée, sur les cartes sans
   assert.deepEqual(rankPosts(p), [["/api/board/items/r1/rank", { rank: 4 }], ["/api/board/items/r3/rank", { rank: 1 }]]);
 });
 
-test("tableau : « Ensuite : » nomme la première carte prête à lancer, pas une carte en attente", () => {
-  const items = [
-    item("w", "ready", { title: "Attend", rank: 1, waiting: "x" }), item("p", "ready", { title: "Ordinaire", rank: 2 }),
-    item("d", "ready", { title: "Datée", rank: 3, due: "2099-12-07" }),
-  ];
-  const p = backlogPage(items, { projects: [{ id: "web", title: "Vue web", updatedAt: "2026-12-04T10:00:00Z" }] }, "");
-  const [card] = descendants(descendants(p.byId["board-body"], "projects")[0], "proj");
-  assert.deepEqual(texts(descendants(card, "proj-next")), ["Ensuite : Datée"]);
-  const onlyWaiting = backlogPage([items[0]], { projects: [{ id: "web", title: "Vue web" }] }, "");
-  const [c2] = descendants(descendants(onlyWaiting.byId["board-body"], "projects")[0], "proj");
-  assert.equal(descendants(c2, "proj-next").length, 0);
-});
-
 test("backlog : une note en cours de saisie survit à un nouveau tableau", async () => {
   const p = backlogPage([item("t", "trial", { assignee: "w" }), item("v", "validate")]);
   await click(p, button(cardOf(p, "t"), "Renvoyer"));
@@ -3637,11 +3359,10 @@ const pausedBoard = async (chef, items = [item("r1", "ready")], opts = {}) => {
   return p;
 };
 
-test("pause : le bandeau et « Prêt » le disent dans les deux vues, la navigation seulement en infobulle, sans icône", async () => {
+test("pause : le bandeau et « Prêt » le disent, la navigation seulement en infobulle, sans icône", async () => {
   const p = await frozenAt("2026-12-05T22:30:00Z", () => pausedBoard({ pause: "start", pauseAt: PAUSE_AT }));
   const text = "Pause démarrage depuis 23:10 : le chef ne démarre aucune carte.";
   assert.equal(p.byId["board-pause"].textContent, text);
-  assert.equal(p.byId["backlog-pause"].textContent, text);
   assert.equal(p.byId["board-pause"].hidden, false);
   assert.match(colHead(columns(p)[1]), /^Prêten pause/);
   assert.doesNotMatch(colHead(columns(p)[0]), /en pause/);
@@ -3653,7 +3374,6 @@ test("pause : en normal, ni bandeau, ni « en pause »", async () => {
   const p = await pausedBoard({});
   assert.equal(p.byId["board-pause"].textContent, "");
   assert.equal(p.byId["board-pause"].hidden, true);
-  assert.equal(p.byId["backlog-pause"].hidden, true);
   assert.doesNotMatch(colHead(columns(p)[1]), /en pause/);
   assert.equal(p.byId["nav-board"].attrs.title, "Tableau");
 });
@@ -3664,17 +3384,15 @@ test("pause : le niveau levé, le bandeau et « en pause » disparaissent du kan
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("r1", "ready")], chef: { checkedAt: CHECKED }, readAt: "2026-12-05T12:01:00Z" }) });
   p.get("renderBoard")(NIGHT);
   assert.doesNotMatch(colHead(columns(p)[1]), /en pause/);
-  assert.equal(p.byId["backlog-pause"].hidden, true);
+  assert.equal(p.byId["board-pause"].hidden, true);
 });
 
 test("pause : le sélecteur marque le niveau courant et un clic poste le niveau", async () => {
   const p = await pausedBoard({ pause: "start", pauseAt: PAUSE_AT });
-  for (const id of ["board-pause-select", "backlog-pause-select"]) {
-    const btns = p.byId[id].children;
-    assert.deepEqual(plain(btns.map((b) => b.textContent)), ["Normal", "Pause démarrage", "Pause complète"]);
-    assert.deepEqual(plain(btns.map((b) => b.attrs["aria-pressed"])), ["false", "true", "false"]);
-  }
-  p.byId["backlog-pause-select"].children[2].listeners.click();
+  const btns = p.byId["board-pause-select"].children;
+  assert.deepEqual(plain(btns.map((b) => b.textContent)), ["Normal", "Pause démarrage", "Pause complète"]);
+  assert.deepEqual(plain(btns.map((b) => b.attrs["aria-pressed"])), ["false", "true", "false"]);
+  p.byId["board-pause-select"].children[2].listeners.click();
   await p.tick();
   assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [["/api/board/pause", { pause: "full" }]]);
   p.byId["board-pause-select"].children[0].listeners.click();
@@ -3727,7 +3445,7 @@ const boardOf = (p, extra) => {
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], ...extra }) });
   p.get("renderBoard")(NOW5);
 };
-const inBoard = (p, cls) => descendants(p.byId["board-body"], cls);
+const inBoard = (p, cls) => descendants(p.byId["backlog-body"], cls);
 const sendReply = async (p, area, text) => {
   area.value = text;
   area.listeners.input();
@@ -3838,7 +3556,7 @@ test("carte : demandée par Gabriel, l'onglet et l'en-tête disent « Demande »
   assert.deepEqual(texts(tabsOf(both, "c")), ["État", "Demande"]);
 });
 
-test("point sur sa carte : dans la carte, la carte repliée le dit ; dans « T'attend », avec le titre de la carte", () => {
+test("point sur sa carte : dans la carte, la carte repliée le dit ; hors carte, seul le point orphelin", () => {
   const p = backlogPage([item("a", "build"), item("b", "build", { rank: 2 })], {
     points: [ask("q1", { item: "a" }), ask("q2", { item: "ghost", title: "Orpheline" }), ask("q3", { item: "a", title: "Autre ?" })],
   });
@@ -3850,17 +3568,12 @@ test("point sur sa carte : dans la carte, la carte repliée le dit ; dans « T'a
   assert.equal(descendants(a, "pt").length, 2);
   assert.equal(a.children.filter((c) => c.className === "pt").length, 2);
   assert.equal(descendants(cardOf(p, "b"), "pt").length, 0);
-  const waiting = inBoard(p, "pt");
-  assert.equal(waiting.length, 3);
-  const by = (title) => waiting.find((pt) => descendants(pt, "t")[0].textContent === title);
-  assert.deepEqual(texts(descendants(by("Quelle couleur ?"), "pt-card")), ["Carte a"]);
-  assert.deepEqual(texts(descendants(by("Orpheline"), "pt-card")), []);
+  assert.deepEqual(texts(descendants(descendants(p.byId["backlog-body"], "offcard")[0], "t")), ["Orpheline"]);
 });
 
-test("point sur sa carte : l'en-tête n'a pas le nom de session, « T'attend » l'a", () => {
+test("point sur sa carte : l'en-tête n'a pas le nom de session", () => {
   const p = backlogPage([item("a", "build")], { points: [ask("q1", { item: "a" })] });
   assert.equal(descendants(descendants(cardOf(p, "a"), "pt")[0], "sess").length, 0);
-  assert.equal(descendants(inBoard(p, "pt").find((pt) => descendants(pt, "t")[0].textContent === "Quelle couleur ?"), "sess").length, 1);
 });
 
 test("réponse : une zone et « Envoyer » sous une question, rien sous un accord (son où-répondre reste)", () => {
@@ -3983,15 +3696,6 @@ test("T'attend : un point sans carte se répond aussi, et son refus s'y affiche"
   assert.deepEqual(texts(inBoard(p, "k-error")), ["point fermé"]);
 });
 
-test("Projets : un projet dit ses cartes nouvelles", () => {
-  const p = backlogPage([statusItem("a", "build"), statusItem("b", "build", { rank: 2 }), statusItem("c", "build", { rank: 3, readAt: T })]);
-  assert.deepEqual(texts(descendants(inBoard(p, "proj")[0], "k-new")), ["2 nouvelles"]);
-  const one = backlogPage([statusItem("a", "build")]);
-  assert.deepEqual(texts(descendants(inBoard(one, "proj")[0], "k-new")), ["1 nouvelle"]);
-  const none = backlogPage([statusItem("a", "build", { readAt: T })]);
-  assert.equal(descendants(inBoard(none, "proj")[0], "k-new").length, 0);
-});
-
 const waitingNew = (id, extra = {}) => item(id, "ready", { waiting: "x", waitingAt: T, newAt: T, ...extra });
 test("En attente : la nouveauté ne se cache pas sous le groupe replié", () => {
   const items = [item("r1", "ready", { rank: 1 }), waitingNew("w1", { rank: 2 }), waitingNew("w2", { rank: 3 }), waitingNew("w3", { rank: 4, readAt: T })];
@@ -4074,19 +3778,6 @@ test("kanban : redessiné quand un point change, une réponse arrive ou est tran
   assert.equal(descendants(cardOf(p, "a"), "rp-status").length, 1);
   boardOf(p, { items: [item("a", "build")], points: [ask("q1", { item: "a", replies: [{ pos: 1, at: T, text: "bleu", forwardedAt: T }] })] });
   assert.match(texts(descendants(cardOf(p, "a"), "rp-status"))[0], /^transmise/);
-});
-
-test("T'attend : chaque point garde le titre de sa carte et sa propre clé d'ouverture, distincte de celle de la carte", () => {
-  const p = backlogPage([item("a", "build"), item("b", "build", { rank: 2 })], {
-    points: [ask("q1", { item: "a" }), ask("q2", { item: "b", title: "Autre ?" }), ask("q3", { item: "a", title: "Encore ?" })],
-  });
-  const cards = inBoard(p, "pt").map((pt) => texts(descendants(pt, "pt-card"))[0]);
-  assert.deepEqual(cards.sort(), ["Carte a", "Carte a", "Carte b"]);
-  // Ouvrir le point de « T'attend » n'ouvre pas sa copie dans la carte.
-  const first = inBoard(p, "pt")[0];
-  first.open = true;
-  first.listeners.toggle();
-  assert.equal(descendants(cardOf(p, "a"), "pt").some((d) => d.open), false);
 });
 
 // Les gestes de la page : ce que la page dit du journal (heures de Paris, hiver : UTC + 1).
@@ -4452,29 +4143,27 @@ test("carte : la note du chef cède la face à un état écrit après elle, et r
 });
 
 // Limite de sessions en cours
-const limitBox = (p, view) => p.byId[view + "-limit"];
-const limitCount = (p, view) => descendants(limitBox(p, view), "limit-count")[0];
-const limitBtns = (p, view) => descendants(limitBox(p, view), "limit-btn");
+const limitBox = (p) => p.byId["board-limit"];
+const limitCount = (p) => descendants(limitBox(p), "limit-count")[0];
+const limitBtns = (p) => descendants(limitBox(p), "limit-btn");
 
-test("limite : « n/limite sessions » dans les deux vues, les sessions comptées en infobulle", async () => {
+test("limite : « n/limite sessions », les sessions comptées en infobulle", async () => {
   const p = await pausedBoard({ sessionLimit: 3, sessionsActive: ["impl-a", "impl-b"] });
-  for (const view of ["board", "backlog"]) {
-    assert.equal(limitCount(p, view).textContent, "2/3 sessions");
-    assert.equal(limitCount(p, view).attrs.title, "impl-a, impl-b");
-    assert.doesNotMatch(limitBox(p, view).className, /at-limit/);
-  }
+  assert.equal(limitCount(p).textContent, "2/3 sessions");
+  assert.equal(limitCount(p).attrs.title, "impl-a, impl-b");
+  assert.doesNotMatch(limitBox(p).className, /at-limit/);
   assert.doesNotMatch(colHead(columns(p)[1]), /limite atteinte/);
 });
 
 test("limite : sans valeur du serveur, le défaut 3 et aucune session", async () => {
   const p = await pausedBoard({});
-  assert.equal(limitCount(p, "board").textContent, "0/3 sessions");
-  assert.equal(limitCount(p, "board").attrs.title, "aucune session en cours");
+  assert.equal(limitCount(p).textContent, "0/3 sessions");
+  assert.equal(limitCount(p).attrs.title, "aucune session en cours");
 });
 
 test("limite : atteinte, le compteur du haut et la carte prête le disent, pas l'en-tête de « Prêt »", async () => {
   const p = await pausedBoard({ sessionLimit: 3, sessionsActive: ["a", "b", "c"] });
-  assert.match(limitBox(p, "backlog").className, /at-limit/);
+  assert.match(limitBox(p).className, /at-limit/);
   assert.doesNotMatch(colHead(columns(p)[1]), /limite/);
   assert.deepEqual(texts(descendants(cardOf(p, "r1"), "k-why")), ["limite atteinte (3/3 sessions)"]);
 });
@@ -4487,10 +4176,10 @@ test("limite : en pause, « Prêt » dit la pause", async () => {
 
 test("limite : − et + postent la limite voisine", async () => {
   const p = await pausedBoard({ sessionLimit: 3, sessionsActive: [] });
-  assert.deepEqual(plain(limitBtns(p, "board").map((b) => b.attrs["aria-label"])), ["Baisser la limite de sessions", "Monter la limite de sessions"]);
-  limitBtns(p, "board")[1].listeners.click();
+  assert.deepEqual(plain(limitBtns(p).map((b) => b.attrs["aria-label"])), ["Baisser la limite de sessions", "Monter la limite de sessions"]);
+  limitBtns(p)[1].listeners.click();
   await p.tick();
-  limitBtns(p, "backlog")[0].listeners.click();
+  limitBtns(p)[0].listeners.click();
   await p.tick();
   assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [["/api/board/session-limit", { limit: 4 }], ["/api/board/session-limit", { limit: 2 }]]);
 });
@@ -4498,7 +4187,7 @@ test("limite : − et + postent la limite voisine", async () => {
 test("limite : aux bornes, le bouton est aria-disabled et ne poste rien", async () => {
   for (const [limit, i] of [[1, 0], [20, 1]]) {
     const p = await pausedBoard({ sessionLimit: limit, sessionsActive: [] });
-    const btn = limitBtns(p, "board")[i];
+    const btn = limitBtns(p)[i];
     assert.equal(btn.attrs["aria-disabled"], "true");
     btn.listeners.click();
     await p.tick();
@@ -4509,17 +4198,17 @@ test("limite : aux bornes, le bouton est aria-disabled et ne poste rien", async 
 test("limite : un refus du serveur reste affiché à côté du compteur", async () => {
   const p = await pausedBoard({ sessionLimit: 3, sessionsActive: [] });
   p.replies.push({ status: 400, body: JSON.stringify({ error: "limite hors bornes" }) });
-  limitBtns(p, "board")[1].listeners.click();
+  limitBtns(p)[1].listeners.click();
   await p.tick();
-  assert.match(limitBox(p, "board").textContent, /limite hors bornes/);
+  assert.match(limitBox(p).textContent, /limite hors bornes/);
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [], chef: { checkedAt: CHECKED, sessionLimit: 5, sessionsActive: [] }, readAt: "2026-12-05T12:02:00Z" }) });
   p.get("renderBoard")(NIGHT);
-  assert.doesNotMatch(limitBox(p, "board").textContent, /limite hors bornes/);
-  assert.equal(limitCount(p, "board").textContent, "0/5 sessions");
+  assert.doesNotMatch(limitBox(p).textContent, /limite hors bornes/);
+  assert.equal(limitCount(p).textContent, "0/5 sessions");
 });
 
 test("en-tête : les contrôles partagent la classe ctl", () => {
-  for (const id of ["board-pause-select", "backlog-pause-select", "board-limit", "backlog-limit", "backlog-project", "backlog-new-project"]) {
+  for (const id of ["board-pause-select", "board-limit", "backlog-project", "backlog-new-project"]) {
     assert.match(html, new RegExp(`id="${id}"[^>]*class="[^"]*\\bctl\\b`), id);
   }
   // Le JS réécrit la classe de la limite : elle garde ctl.
@@ -4693,10 +4382,6 @@ test("autres projets : un tableau qui cache le lien sous le focus rend le focus 
   assert.equal(p.doc.activeElement, p.byId["backlog-project"]);
 });
 
-test("autres projets : le lien est dans l'en-tête, après le titre", () => {
-  assert.match(html, /<h1 id="backlog-title" tabindex="-1">Backlog<\/h1><button id="backlog-elsewhere"[^>]*hidden/);
-});
-
 test("en-tête : un conteneur de contrôle encore vide ne montre pas sa bordure", () => {
   assert.match(html, /\n\.ctl:empty \{\s*display:\s*none/);
 });
@@ -4859,7 +4544,7 @@ test("tiroir : le bouton ouvreur a disparu, le focus va au titre", async () => {
   await click(p, stripOf(p, "strip-btn").find((b) => b.textContent === "Consignes 1"));
   boardOf(p, { items: [item("a", "ready")], ...withWord(), rules: [], notes: [], frictions: [], resources: [] });
   await click(p, p.byId["drawer-close"]);
-  assert.equal(p.doc.activeElement, p.byId["backlog-title"]);
+  assert.equal(p.doc.activeElement, p.byId["board-title"]);
 });
 
 test("tiroir : Échap le ferme depuis le tiroir ou le bandeau, pas depuis un champ", async () => {
@@ -4909,7 +4594,7 @@ test("tiroir : son haut suit --drawer-top ; sous l'en-tête quand le bandeau est
   const p = drawerPage();
   await click(p, stripOf(p, "strip-btn")[0]);
   p.byId.strip.rect = { bottom: 0 };
-  p.byId["backlog-figs"].rect = { bottom: 150 };
+  p.byId["board-figs"].rect = { bottom: 150 };
   p.byId.drawer.parentNode = { getBoundingClientRect: () => ({ top: 10 }) };
   boardOf(p, { items: [item("a", "ready")], chef: { checkedAt: CHECKED }, rules: [], notes: [], frictions: [], resources: [] });
   assert.equal(p.byId.strip.hidden, true);
@@ -4931,7 +4616,7 @@ test("tiroir : rôle de dialogue non modal, hors de la section en verre", () => 
   assert.match(html, /id="drawer"[^>]*role="dialog"[^>]*aria-modal="false"[^>]*aria-labelledby="drawer-title"[^>]*hidden/);
   assert.match(html, /id="drawer-close"[^>]*aria-label="Fermer"/);
   assert.match(html, /id="drawer-tabs"[^>]*role="group"/);
-  assert.match(html, /id="backlog-title"[^>]*tabindex="-1"/);
+  assert.match(html, /id="board-title"[^>]*tabindex="-1"/);
   const afterLastSection = html.slice(html.lastIndexOf("</section>"));
   assert.match(afterLastSection, /^<\/section>\s*<div id="drawer"[\s\S]*<\/div>\s*<\/main>/);
 });
@@ -4948,4 +4633,75 @@ test("tiroir : la page derrière ne défile pas sur téléphone", async () => {
   assert.equal(p.doc.body.classes.has("drawer-open"), true);
   await click(p, p.byId["drawer-close"]);
   assert.equal(p.doc.body.classes.has("drawer-open"), false);
+});
+
+// Vue unique
+test("vue unique : une seule entrée dans la barre", () => {
+  assert.doesNotMatch(html, /nav-backlog|backlog-badge/);
+  const p = backlogPage([item("a", "validate")], { points: [ask("q1", { item: "a" }), ask("q2", { item: "ghost" })] }, "");
+  p.get("backlogProject = 'web'");
+  p.get("renderBoard")(NOW5);
+  assert.equal(p.byId["board-badge"].textContent, "2");
+  assert.equal(p.byId["board-badge"].hidden, false);
+});
+
+test("vue unique : #backlog devient #tableau sans entrée d'historique", () => {
+  const p = backlogPage([item("a", "validate")]);
+  assert.deepEqual(plain(p.replaced), ["#tableau"]);
+  assert.equal(p.get("location.hash"), "#tableau");
+  assert.equal(p.byId["board-view"].hidden, false);
+  assert.equal(backlogPage([], {}, "#tableau").replaced.length, 0);
+});
+
+test("vue unique : le titre compte tous les points ouverts, quel que soit le projet", () => {
+  const items = [item("a", "build"), item("b", "build", { project: "kobo" })];
+  const p = backlogPage(items, { points: [ask("q1", { item: "a" }), ask("q2", { item: "b" }), ask("q3", { item: "ghost" })] }, "");
+  p.byId["backlog-project"].value = "web";
+  p.byId["backlog-project"].listeners.change();
+  assert.equal(p.byId["board-title"].textContent, "3 points t'attendent");
+  assert.match(html, /<h1 id="board-title" tabindex="-1">Tableau<\/h1>/);
+});
+
+test("vue unique : les chiffres", async () => {
+  const sessions = [{ name: "jardin", state: "run", now: "a", updatedAt: "2026-12-05T09:00:00Z" }];
+  const items = [item("a", "validate"), item("b", "trial"), item("c", "build"), item("d", "build", { rank: 2, project: "kobo" })];
+  const p = backlogPage(items, { sessions }, "");
+  p.byId["backlog-project"].value = "web";
+  p.byId["backlog-project"].listeners.change();
+  assert.equal(p.byId["board-figs"].textContent, "1 à valider1 à tester1 en cours");
+  await p.tick();
+  assert.equal(p.byId["board-figs"].textContent, "1 à valider1 à tester1 en cours1 session1 travaille0 attendent");
+  assert.doesNotMatch(p.byId["board-figs"].textContent, /fait/);
+  assert.deepEqual(plain([...new Set(p.byId["board-figs"].children.map((c) => c.tagName))]), ["span"]);
+  p.byId["backlog-project"].value = "kobo";
+  p.byId["backlog-project"].listeners.change();
+  assert.match(p.byId["board-figs"].textContent, /^0 à valider0 à tester1 en cours/);
+  const empty = backlogPage([], {}, "");
+  assert.doesNotMatch(empty.byId["board-figs"].textContent, /valider|tester|en cours/);
+  const noCard = backlogPage([item("a", "validate")], {}, "");
+  noCard.byId["backlog-project"].value = "kobo";
+  noCard.byId["backlog-project"].listeners.change();
+  assert.match(noCard.byId["board-figs"].textContent, /^0 à valider0 à tester0 en cours/);
+});
+
+test("vue unique : « sessions vues » est dans l'en-tête, absent sans date lisible", () => {
+  assert.match(html, /<span id="board-checked"><\/span><\/div>\s*<div id="board-figs"/);
+  assert.equal(backlogPage([], {}, "").byId["board-checked"].textContent, "sessions vues il y a 4 min");
+  assert.equal(backlogPage([], { chef: { checkedAt: "??" } }, "").byId["board-checked"].textContent, "");
+});
+
+test("vue unique : le conteneur qui défile contient le kanban et grise quand le tableau est périmé", () => {
+  assert.match(html, /<div id="board">[\s\S]*<div id="backlog-body">/);
+  assert.doesNotMatch(html, /id="backlog"/);
+});
+
+test("vue unique : le glisser vise le nouveau conteneur", () => {
+  const p = backlogPage([item("a", "validate")], {}, "");
+  p.byId.board.scrollTop = 40;
+  assert.equal(p.get("scrolled")({ ul: { scrollTop: 5 } }), 45);
+});
+
+test("vue unique : le script ne lit plus #backlog", () => {
+  assert.doesNotMatch(script, /(\$|getElementById)\(\s*(["']backlog["']|BACKLOG_VIEW)\s*\)/);
+  assert.doesNotMatch(html, /id="backlog"/);
 });

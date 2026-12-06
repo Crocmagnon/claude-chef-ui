@@ -14,7 +14,6 @@ const KIND = { user: "Utilisateur", command: "Utilisateur", assistant: "Claude",
 const BOARD_VIEW = "tableau";
 const BACKLOG_VIEW = "backlog";
 const viewOf = (hash) => (hash.slice(1) === BOARD_VIEW || hash.slice(1) === BACKLOG_VIEW ? "" : hash.slice(1));
-const backlogOpen = () => location.hash.slice(1) === BACKLOG_VIEW;
 
 let sessions = [];
 let board = null;
@@ -671,13 +670,12 @@ function headline(openCount) {
 }
 
 // Compteurs de l'en-tête ; cards : les cartes des sessions non terminées (unfinished).
-function counters(cards, done, now, items = []) {
+function counters(cards) {
   const inState = (key) => cards.filter((c) => c.state.key === key).length;
   return {
     sessions: cards.length,
     travaillent: inState("run"),
     attendent: inState("hold"),
-    faitsAujourdhui: doneFacts({ done, items }, now).today.length,
   };
 }
 
@@ -1435,7 +1433,7 @@ const dragSiblings = (d) => [...d.ul.children].filter((n) => n !== d.li && n.dat
 
 // Ce qui peut défiler sous la carte glissée : sa colonne (grand écran), la vue Backlog, la page
 // (téléphone). Leur défilement depuis le départ s'ajoute au déplacement du pointeur.
-const scrolled = (d) => (d.ul.scrollTop || 0) + ($("backlog").scrollTop || 0) + (window.scrollY || 0);
+const scrolled = (d) => (d.ul.scrollTop || 0) + ($("board").scrollTop || 0) + (window.scrollY || 0);
 
 function autoScroll(d, y) {
   const step = (top, bottom) => (y < top + 40 ? -12 : y > bottom - 40 ? 12 : 0);
@@ -1447,7 +1445,7 @@ function autoScroll(d, y) {
   if (view) {
     const dy = step(0, view);
     if (dy && window.scrollBy) window.scrollBy(0, dy);
-    const b = $("backlog");
+    const b = $("board");
     if (dy && b.scrollHeight > b.clientHeight) b.scrollTop += dy;
   }
 }
@@ -1967,10 +1965,6 @@ function offCardBlock() {
 
 function renderBacklog() {
   const all = board ? board.items || [] : [];
-  const mine = mineOf(all);
-  // Seul ce qui attend Gabriel en propre : les « à valider », nombreux, ne comptent pas.
-  $("backlog-badge").textContent = String(mine.trial);
-  $("backlog-badge").hidden = mine.trial === 0;
   if (!board) return;
   const np = $("backlog-new-project");
   np.setAttribute("aria-expanded", String(newProject.open));
@@ -1998,13 +1992,6 @@ function renderBacklog() {
   sel.value = backlogProject;
 
   const items = all.filter((it) => !backlogProject || it.project === backlogProject);
-  const inProgress = items.filter((it) => IN_PROGRESS.has(it.state)).length;
-  const m = mineOf(items);
-  $("backlog-figs").replaceChildren(
-    fig("you", m.validate, "à valider", "à valider"),
-    fig("you", m.trial, "à tester", "à tester"),
-    fig("run", inProgress, "en cours", "en cours"),
-  );
   const elsewhere = pointsElsewhere(board, backlogProject);
   const link = $("backlog-elsewhere");
   link.textContent = elsewhere ? elsewhere + " dans d'autres projets" : "";
@@ -2068,7 +2055,7 @@ function renderBacklog() {
   // et la page le leur (un tableau ou une session reçus par SSE redessinent pendant la lecture).
   const lists = (root) => new Map(byClass(root, "kcol").map((c) => [c.className, byClass(c, "klist")[0]]));
   const tops = [...lists($("backlog-body"))].map(([k, ul]) => [k, ul ? ul.scrollTop : 0]);
-  const view = $("backlog"), viewTop = view.scrollTop, pageTop = window.scrollY;
+  const view = $("board"), viewTop = view.scrollTop, pageTop = window.scrollY;
   const oldOff = byClass($("backlog-body"), "offcard")[0], offTop = oldOff ? oldOff.scrollTop : 0;
   const off = offCardBlock();
   $("backlog-body").replaceChildren(...(off ? [off] : []), ...(form ? [form] : []), empty ? el("p", "placeholder", "Aucune carte pour l'instant.") : body);
@@ -2129,6 +2116,7 @@ $("backlog-project").addEventListener("change", () => {
   // Un choix de Gabriel l'emporte sur le projet créé que le tableau n'a pas encore apporté.
   createdProject = "";
   renderBacklog();
+  renderFigs();
 });
 
 function boardBody(now) {
@@ -2181,23 +2169,26 @@ const fig = (cls, n, one, many) => {
   return s;
 };
 
-function renderFigs(now = Date.now()) {
+function renderFigs() {
   if (!board) {
     $("board-figs").replaceChildren();
     return;
   }
-  const c = counters(unfinished(joined), board.done, now, board.items);
-  const mine = mineOf(board.items);
-  // Avant la première liste, les lignes du tableau passeraient toutes pour des orphelines : pas de
-  // compte de sessions, comme le bouton des sessions.
+  const c = counters(unfinished(joined));
+  const all = board.items || [];
+  const items = all.filter((it) => !backlogProject || it.project === backlogProject);
+  const mine = mineOf(items);
+  const inProgress = items.filter((it) => IN_PROGRESS.has(it.state)).length;
+  // Les trois premiers suivent le projet choisi, les trois suivants toutes les sessions. Avant la
+  // première liste, les lignes du tableau passeraient toutes pour des orphelines : pas de compte de
+  // sessions, comme le bouton des sessions.
   $("board-figs").replaceChildren(
-    ...(board.items && board.items.length ? [fig("you", mine.validate, "à valider", "à valider"), fig("you", mine.trial, "à tester", "à tester")] : []),
+    ...(all.length ? [fig("you", mine.validate, "à valider", "à valider"), fig("you", mine.trial, "à tester", "à tester"), fig("run", inProgress, "en cours", "en cours")] : []),
     ...(loaded ? [
       fig("", c.sessions, "session", "sessions"),
       fig("run", c.travaillent, "travaille", "travaillent"),
       fig("hold", c.attendent, "attend", "attendent"),
     ] : []),
-    fig("done", c.faitsAujourdhui, "fait aujourd'hui", "faits aujourd'hui"),
   );
 }
 
@@ -2267,7 +2258,7 @@ async function setPause(level) {
   renderPause();
 }
 
-// Sélecteur, bandeau et icônes de navigation des deux vues. Les boutons sont créés une fois et mis
+// Sélecteur, bandeau et icône de navigation. Les boutons sont créés une fois et mis
 // à jour sur place : le flux du tableau qui suit un clic ne leur fait pas perdre le focus.
 function renderPause(now = Date.now()) {
   const level = pauseOf(board && board.chef);
@@ -2279,8 +2270,8 @@ function renderPause(now = Date.now()) {
   const gestureLine = text ? pauseGestureLine(board, now) : "";
   const pauseGesture = gestureLine && pendingPauseGesture(board);
   const gestureLate = !!pauseGesture && lateGesture(pauseGesture, board, now);
-  for (const view of ["board", "backlog"]) {
-    const select = $(view + "-pause-select");
+  {
+    const select = $("board-pause-select");
     if (!select.children.length) {
       select.append(...PAUSE_LEVELS.map(([value, label]) => {
         const b = el("button", "pause-opt", label);
@@ -2294,15 +2285,12 @@ function renderPause(now = Date.now()) {
       // aria-disabled et non disabled : un bouton désactivé perd le focus clavier.
       b.setAttribute("aria-disabled", String(pausePending));
     });
-    const box = $(view + "-pause");
+    const box = $("board-pause");
     box.className = "pause-banner" + (level ? " pause-" + level : "");
     box.replaceChildren(...(text ? [el("span", "", text)] : []), ...(gestureLine ? [el("span", gestureLate ? "pause-gesture k-late" : "pause-gesture", gestureLine)] : []), ...(pauseError ? [el("p", "pause-err", pauseError)] : []));
     box.hidden = !text && !pauseError;
   }
-  for (const [id, title] of [["nav-board", "Tableau"], ["nav-backlog", "Backlog"]]) {
-    const nav = $(id);
-    nav.setAttribute("title", level ? title + " — " + PAUSE_LEVELS.find(([v]) => v === level)[1].toLowerCase() : title);
-  }
+  $("nav-board").setAttribute("title", level ? "Tableau — " + PAUSE_LEVELS.find(([v]) => v === level)[1].toLowerCase() : "Tableau");
 }
 
 // Limite de sessions en cours : le serveur sert la limite effective et les sessions qu'elle compte
@@ -2334,7 +2322,7 @@ async function setSessionLimit(limit) {
   renderLimit();
 }
 
-// Compteur et boutons des deux vues, créés une fois et mis à jour sur place, comme la pause.
+// Compteur et boutons, créés une fois et mis à jour sur place, comme la pause.
 function renderLimit() {
   const chef = board && board.chef;
   const limit = sessionLimitOf(chef);
@@ -2342,8 +2330,8 @@ function renderLimit() {
   // Un refus ne vaut que pour la limite où il est tombé : une autre limite reçue l'efface.
   if (limit !== shownLimit) limitError = "";
   shownLimit = limit;
-  for (const view of ["board", "backlog"]) {
-    const box = $(view + "-limit");
+  {
+    const box = $("board-limit");
     box.hidden = !board;
     if (!box.children.length) {
       const btn = (text, label, step) => {
@@ -2425,7 +2413,7 @@ function updateDrawerTop() {
   const d = $("drawer");
   if (!drawer.tab || !d.parentNode) return;
   // Bandeau caché (liste vidée) : le tiroir reste sous l'en-tête, pas dessus.
-  const ref = $("strip").hidden ? $("backlog-figs") : $("strip");
+  const ref = $("strip").hidden ? $("board-figs") : $("strip");
   d.style.setProperty("--drawer-top", drawerTop(ref.getBoundingClientRect().bottom, d.parentNode.getBoundingClientRect().top) + "px");
 }
 
@@ -2487,7 +2475,7 @@ function closeDrawer(returnFocus = true) {
   if (!returnFocus) return;
   const find = (n) => (n.dataset && n.dataset.field === drawer.opener ? n : [...(n.children || [])].map(find).find(Boolean));
   // Le bouton qui l'avait ouvert a pu disparaître (liste vidée) : le focus va au titre de la vue.
-  (find($("strip")) || $("backlog-title")).focus();
+  (find($("strip")) || $("board-title")).focus();
 }
 
 function drawerContent(tab, now) {
@@ -2561,15 +2549,10 @@ document.addEventListener("keydown", (e) => {
   closeDrawer(within($("drawer"), active) || within($("strip"), active));
 });
 $("drawer-close").addEventListener("click", () => closeDrawer());
-$("backlog").addEventListener("scroll", updateDrawerTop);
+$("board").addEventListener("scroll", updateDrawerTop);
 if (typeof ResizeObserver === "function") new ResizeObserver(() => { measureStrip(); updateDrawerTop(); }).observe($("strip"));
 
 function renderBoard(now = Date.now()) {
-  // Relevé avant tout dessin : le kanban reconstruit peut déplacer le focus.
-  const focused = document.activeElement;
-  const field = focused && focused.dataset && within($("board-body"), focused) && focused.dataset.field;
-  const caret = field && typeof focused.selectionStart === "number" && [focused.selectionStart, focused.selectionEnd];
-  const view = field && { scrollTop: focused.scrollTop, height: focused.style.height };
   const n = board ? board.points.filter((p) => p.open).length : 0;
   $("board-badge").textContent = String(n);
   $("board-badge").hidden = n === 0;
@@ -2577,10 +2560,10 @@ function renderBoard(now = Date.now()) {
   // Réaffecter le même href refait charger l'icône à certains navigateurs ; link.href, lui, rend
   // l'URL absolue, d'où la copie.
   if (faviconHref !== icon) $("favicon").href = faviconHref = icon;
-  renderFigs(now);
   renderPause(now);
   renderLimit();
   renderBacklog();
+  renderFigs();
   renderedAt = now;
   renderStrip(now);
   renderDrawer(now);
@@ -2589,22 +2572,7 @@ function renderBoard(now = Date.now()) {
   $("board-title").textContent = headline(n);
   const chef = board.chef || {};
   $("board-checked").replaceChildren(...(validDate(chef.checkedAt) ? [agoSpan("sessions vues ", chef.checkedAt)] : []));
-  const word = [];
-  if (chef.word) {
-    const p = linkified("p", "word", chef.word);
-    const t = wordWhen(chef.wordAt, now);
-    p.append(el("small", "", t ? "le chef, " + t : "le chef"));
-    word.push(p);
-  }
-  if (chef.reminders && chef.reminders.trim()) {
-    const r = el("section", "reminders", "");
-    r.append(el("h2", "", "Rappels du chef"), linkified("p", "", chef.reminders));
-    word.push(r);
-  }
-  $("board-word").replaceChildren(...word);
-  $("board-body").replaceChildren(...boardBody(now));
   drawnLate = lateKey();
-  if (field) refocus($("board-body"), field, caret, view);
 }
 
 // Flux du tableau : boardAt est la réception du dernier tableau (pas son readAt) ; boardProblem,
@@ -2692,8 +2660,8 @@ function openBoard() {
         if (!board) {
           // Sans tableau, renderBoard remet seulement la pastille et les compteurs à zéro.
           $("board-title").textContent = "Tableau";
-          for (const id of ["board-checked", "board-word"]) $(id).replaceChildren();
-          $("board-body").replaceChildren(el("p", "placeholder", "Chargement du tableau…"));
+          $("board-checked").replaceChildren();
+          $("backlog-body").replaceChildren(el("p", "placeholder", "Chargement du tableau…"));
         }
       }
     } else if (board) {
@@ -3415,12 +3383,11 @@ function select() {
   $("title-model").textContent = "";
   setConn("");
   closeDrawer(false);
-  const backlog = backlogOpen();
-  $("board-view").hidden = Boolean(selected) || backlog;
-  $("backlog-view").hidden = !backlog;
+  // Un ancien favori #backlog : la vue unique, sans entrée d'historique en plus.
+  if (location.hash.slice(1) === BACKLOG_VIEW) history.replaceState(null, "", "#tableau");
+  $("board-view").hidden = Boolean(selected);
   $("session-view").hidden = !selected;
-  $("nav-board").setAttribute("aria-current", String(!selected && !backlog));
-  $("nav-backlog").setAttribute("aria-current", String(backlog));
+  $("nav-board").setAttribute("aria-current", String(!selected));
   renderList();
   if (selected && narrow()) fold(true);
   if (selected && !SESSION_ID.test(selected)) {

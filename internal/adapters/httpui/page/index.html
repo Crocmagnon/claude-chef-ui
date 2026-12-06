@@ -594,7 +594,6 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .fold > summary:hover { color: var(--ink); }
 .fold > .lst { padding: 4px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--glass-card); }
 /* Backlog */
-#backlog { flex: 1; min-height: 0; padding-bottom: 1.5rem; overflow-y: auto; }
 /* La flèche se dessine en dégradés : la CSP interdit une image data:. */
 #backlog-project {
   appearance: none;
@@ -1040,7 +1039,11 @@ button.k-new:disabled { opacity: .55; cursor: default; }
   main { min-height: 85vh; }
   .view-head { padding: .8rem 1rem; }
   #transcript { padding-left: 1rem; padding-right: 1rem; overflow: visible; }
-  #board, #backlog { overflow: visible; }
+  #board { overflow: visible; }
+  /* En-tête empilé : titre (et lien « autres projets »), pause, limite, puis projet et « + » sur une ligne. */
+  .hero-top .limit-ctl { flex: 1 1 100%; }
+  .hero-top #backlog-project { flex: 1 1 0; min-width: 0; }
+  #board-checked { margin-left: 0; flex-basis: 100%; }
   .kanban, .kcols { display: block; }
   .kcol .klist { max-height: none; overflow-y: visible; }
   .kanban { padding-left: 1rem; padding-right: 1rem; }
@@ -1066,9 +1069,6 @@ button.k-new:disabled { opacity: .55; cursor: default; }
     <a id="nav-board" class="nav" href="#tableau" title="Tableau"><svg class="ico" aria-hidden="true"><use href="#i-pulse"/></svg><span class="lbl">Tableau</span><span id="board-badge" class="badge" hidden></span></a>
     <button id="side-toggle" type="button" aria-expanded="true" aria-controls="side">Sessions</button>
   </div>
-  <div class="side-head">
-    <a id="nav-backlog" class="nav" href="#backlog" title="Backlog"><svg class="ico" aria-hidden="true"><use href="#i-cols"/></svg><span class="lbl">Backlog</span><span id="backlog-badge" class="badge" hidden></span></a>
-  </div>
   <div id="list-error" class="error"></div>
   <div id="login-error" class="error" role="alert" hidden></div>
   <div id="rail"></div>
@@ -1093,20 +1093,9 @@ button.k-new:disabled { opacity: .55; cursor: default; }
     <div id="board-error" class="error empty"><span id="board-error-msg" role="status"></span><span id="board-error-age"></span></div>
     <div id="board">
       <header class="hero">
-        <div class="hero-top"><h1 id="board-title">Tableau</h1><div id="board-pause-select" class="pause-select ctl" role="group" aria-label="Pause du chef"></div><div id="board-limit" class="limit-ctl ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><span id="board-checked"></span></div>
-        <div id="board-pause" class="pause-banner" role="status" hidden></div>
+        <div class="hero-top"><h1 id="board-title" tabindex="-1">Tableau</h1><button id="backlog-elsewhere" class="k-link" type="button" hidden></button><div id="board-pause-select" class="pause-select ctl" role="group" aria-label="Pause du chef"></div><div id="board-limit" class="limit-ctl ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><select id="backlog-project" class="ctl" aria-label="Projet"></select><button id="backlog-new-project" class="ctl" type="button" aria-label="Nouveau projet" title="Nouveau projet" aria-expanded="false" aria-controls="backlog-body">+</button><span id="board-checked"></span></div>
         <div id="board-figs" class="figs"></div>
-        <div id="board-word"></div>
-      </header>
-      <div id="board-body"><p class="placeholder">Chargement du tableau…</p></div>
-    </div>
-  </section>
-  <section id="backlog-view" class="glass view" hidden>
-    <div id="backlog">
-      <header class="hero">
-        <div class="hero-top"><h1 id="backlog-title" tabindex="-1">Backlog</h1><button id="backlog-elsewhere" class="k-link" type="button" hidden></button><div id="backlog-pause-select" class="pause-select ctl" role="group" aria-label="Pause du chef"></div><div id="backlog-limit" class="limit-ctl ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><select id="backlog-project" class="ctl" aria-label="Projet"></select><button id="backlog-new-project" class="ctl" type="button" aria-label="Nouveau projet" title="Nouveau projet" aria-expanded="false" aria-controls="backlog-body">+</button></div>
-        <div id="backlog-pause" class="pause-banner" role="status" hidden></div>
-        <div id="backlog-figs" class="figs"></div>
+        <div id="board-pause" class="pause-banner" role="status" hidden></div>
         <div id="strip" class="strip glass" hidden></div>
       </header>
       <div id="backlog-body"><p class="placeholder">Chargement du tableau…</p></div>
