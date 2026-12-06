@@ -267,6 +267,21 @@ func TestWaitBoardKeepsBeatsWhenWorkReturned(t *testing.T) {
 	}
 }
 
+func TestWaitBoardSurvivesBeatFailure(t *testing.T) {
+	store := &boardStore{failPut: true, putErr: errors.New("disque plein")}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := startBoard(ctx, store, blockingWatch, 5*time.Millisecond, time.Minute)
+	select {
+	case r := <-done:
+		t.Fatalf("rendu alors que seuls les battements échouent : %+v", r)
+	case <-time.After(100 * time.Millisecond):
+	}
+	cancel()
+	if r := awaitBoard(t, done, time.Second); !errors.Is(r.err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", r.err)
+	}
+}
+
 func TestWaitBoardSurvivesUnavailableBase(t *testing.T) {
 	store := &boardStore{readErr: board.ErrUnavailable}
 	changedCh := make(chan func(), 1)
@@ -360,4 +375,14 @@ func (s *failAfterStore) Update(ctx context.Context, fn func(board.Tx) error) er
 		return errors.New("écriture refusée")
 	}
 	return s.boardStore.Update(ctx, fn)
+}
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("pas atteint : %s", what)
 }

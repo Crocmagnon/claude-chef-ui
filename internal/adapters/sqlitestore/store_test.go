@@ -295,7 +295,7 @@ func TestMigrationAddsPauseKeepsChef(t *testing.T) {
 	}
 }
 
-// Une base v14 migre en 15 : le battement de wait replies est vide, puis se relit à la nanoseconde.
+// Une base v14 migre en 15 : le battement du chef est vide, puis se relit à la nanoseconde.
 func TestMigrationAddsListeningAt(t *testing.T) {
 	path := tempPath(t)
 	chef := v1Snapshot(t).Chef

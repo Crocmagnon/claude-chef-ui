@@ -13,9 +13,10 @@ import (
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
 
+// runAsync lance la commande à l'heure réelle : le calme de wait board se mesure à l'horloge.
 func runAsync(b *fixture, args ...string) <-chan result {
 	done := make(chan result, 1)
-	go func() { done <- b.run(args...) }()
+	go func() { done <- b.runReal(args...) }()
 	return done
 }
 
@@ -43,7 +44,7 @@ func (b *fixture) reply(id, text string) {
 	}
 }
 
-func TestWaitRepliesThenForwarded(t *testing.T) {
+func TestWaitBoardRepliesThenForwarded(t *testing.T) {
 	b := newBoard(t)
 	b.ok("project", "set", "p", "--title", "P")
 	b.ok("item", "add", "p-a", "--project", "p", "--title", "T", "--as", "chef")
@@ -52,7 +53,7 @@ func TestWaitRepliesThenForwarded(t *testing.T) {
 		t.Fatalf("point : %v", got)
 	}
 
-	done := runAsync(b, "wait", "replies", "--interval", "100ms")
+	done := runAsync(b, "wait", "board", "--quiet", "100ms", "--interval", "100ms")
 	select {
 	case r := <-done:
 		t.Fatalf("rendu sans réponse : %+v", r)
@@ -64,18 +65,21 @@ func TestWaitRepliesThenForwarded(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("code %d, %s", r.code, r.errOut)
 	}
-	var got []struct {
-		Point, Item, Session string
-		Upto                 int
-		Replies              []struct {
-			Pos  int
-			At   string
-			Text string
+	var woke struct {
+		Replies []struct {
+			Point, Item, Session string
+			Upto                 int
+			Replies              []struct {
+				Pos  int
+				At   string
+				Text string
+			}
 		}
 	}
-	if err := json.Unmarshal([]byte(r.out), &got); err != nil {
+	if err := json.Unmarshal([]byte(r.out), &woke); err != nil {
 		t.Fatalf("sortie : %v\n%s", err, r.out)
 	}
+	got := woke.Replies
 	if len(got) != 1 || got[0].Point != "w-q" || got[0].Item != "p-a" || got[0].Session != "w" || got[0].Upto != 1 ||
 		len(got[0].Replies) != 1 || got[0].Replies[0].Text != "oui, sur le port 8080" ||
 		got[0].Replies[0].At != "2026-12-04T09:01:00Z" {
@@ -96,7 +100,7 @@ func TestWaitRepliesThenForwarded(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer func(old func() (context.Context, context.CancelFunc)) { waitContext = old }(waitContext)
 	waitContext = func() (context.Context, context.CancelFunc) { return ctx, cancel }
-	done = runAsync(b, "wait", "replies", "--interval", "100ms")
+	done = runAsync(b, "wait", "board", "--quiet", "100ms", "--interval", "100ms")
 	select {
 	case r := <-done:
 		t.Fatalf("rendu alors que tout est transmis : %+v", r)
@@ -106,12 +110,12 @@ func TestWaitRepliesThenForwarded(t *testing.T) {
 	awaitResult(t, done)
 }
 
-func TestWaitRepliesWithoutBaseStopsOnCancelAndCreatesNothing(t *testing.T) {
+func TestWaitBoardWithoutBaseStopsOnCancelAndCreatesNothing(t *testing.T) {
 	b := newBoard(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer func(old func() (context.Context, context.CancelFunc)) { waitContext = old }(waitContext)
 	waitContext = func() (context.Context, context.CancelFunc) { return ctx, cancel }
-	done := runAsync(b, "wait", "replies", "--interval", "100ms")
+	done := runAsync(b, "wait", "board", "--quiet", "100ms", "--interval", "100ms")
 	select {
 	case r := <-done:
 		t.Fatalf("rendu sans base : %+v", r)
@@ -123,7 +127,7 @@ func TestWaitRepliesWithoutBaseStopsOnCancelAndCreatesNothing(t *testing.T) {
 		t.Errorf("code %d, sortie %q, stderr %q", r.code, r.out, r.errOut)
 	}
 	if _, err := os.Stat(b.db); !os.IsNotExist(err) {
-		t.Errorf("wait replies a créé la base (%v)", err)
+		t.Errorf("wait board a créé la base (%v)", err)
 	}
 }
 

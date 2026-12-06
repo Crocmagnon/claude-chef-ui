@@ -1852,15 +1852,14 @@ const GESTURE_LATE_MS = REPLY_LATE_MS;
 const QUIET_MS = 60 * 1000;
 // Au-delà, un traitement sans battement est celui d'un chef bloqué ou arrêté.
 const HANDLING_MAX_MS = 15 * 60 * 1000;
-// `chef-board wait replies` écrit un battement toutes les 30 s (chef.listeningAt) ; sans battement
-// depuis trois intervalles, ou jamais, le chef n'écoute pas les réponses.
+// `chef-board wait board` écrit un battement toutes les 30 s (chef.listeningAt et
+// chef.gesturesListeningAt) ; sans battement depuis trois intervalles, ou jamais, le chef n'écoute pas.
 const LISTENING_TIMEOUT_MS = 90 * 1000;
 const deafAt = (listeningAt, now = Date.now()) => now - timeOr(listeningAt, 0) > LISTENING_TIMEOUT_MS;
 // Le chef s'occupe de ce que `wait board` lui a rendu : son battement est alors arrêté.
 const handlingOn = (chef, now = Date.now()) => !!chef && validDate(chef.handlingAt) && now - Date.parse(chef.handlingAt) < HANDLING_MAX_MS;
 const chefDeaf = (chef = board && board.chef, now = Date.now()) => deafAt(chef && chef.listeningAt, now) && !handlingOn(chef, now);
-// Il écoute les gestes : battement de `wait board` récent, ou traitement en cours. Un chef sur
-// `wait replies` écoute les réponses, pas les gestes.
+// Il écoute les gestes : battement de `wait board` récent, ou traitement en cours.
 const hearsGestures = (chef, now = Date.now()) => (!!chef && !deafAt(chef.gesturesListeningAt, now)) || handlingOn(chef, now);
 // Le geste fait partie de ce que `wait board` a rendu au chef.
 const renderedGesture = (g, chef) => !!chef && validDate(chef.handlingAt) && g.id <= (chef.handlingUpto || 0);
@@ -1883,7 +1882,6 @@ function readyReason(it, b, now = Date.now()) {
     return g && lateGesture(g, b, now) ? "en pause — ton geste de " + gestureWhen(g.at, now) + " n'est pas encore pris" : "en pause";
   }
   if (chefDeaf(chef, now)) return "le chef n'écoute pas : dis-le-lui dans le chat";
-  if (!hearsGestures(chef, now)) return "le chef la démarre à sa passe " + PASS;
   const g = lastGesture(b, "validate", it.id, true);
   if (g && renderedGesture(g, chef)) {
     const ahead = (b.items || []).filter((x) => x.state === "ready" && !x.waiting).sort(inColumn);
@@ -1940,7 +1938,7 @@ function lateReply(r, b = board, now = Date.now()) {
   if (r.forwardedAt) return false;
   const chef = b && b.chef;
   if (handlingOn(chef, now)) return false;
-  // Sans écoute des gestes, un chef sur `wait replies` transmet sans calme : l'ancienne mesure.
+  // Sans écoute des gestes, aucun calme n'est attendu : la réponse se mesure à son âge seul.
   if (!hearsGestures(chef, now)) return now - timeOr(r.at, now) > REPLY_LATE_MS;
   return gestureOverdue(r.at, b, now);
 }

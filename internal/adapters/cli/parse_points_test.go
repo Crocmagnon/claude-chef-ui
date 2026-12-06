@@ -3,7 +3,6 @@ package cli_test
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/cli"
 )
@@ -38,23 +37,17 @@ func TestParsePointItemAndForwarded(t *testing.T) {
 	}
 }
 
-func TestParseWaitReplies(t *testing.T) {
-	c, err := cli.Parse([]string{"wait", "replies"})
-	if err != nil || c.Object != "wait" || c.Verb != "replies" || c.Interval != 0 {
-		t.Errorf("wait replies : %+v, %v", c, err)
-	}
-	if c, err = cli.Parse([]string{"wait", "replies", "--interval", "500ms"}); err != nil || c.Interval != 500*time.Millisecond {
-		t.Errorf("--interval : %+v, %v", c, err)
-	}
+func TestParseWaitRepliesIsRemoved(t *testing.T) {
 	for _, args := range [][]string{
-		{"wait", "replies", "--interval", "vite"},
-		{"wait", "replies", "--interval", "1ms"},
-		{"wait", "replies", "--interval", "0s"},
+		{"wait", "replies"},
+		{"wait", "replies", "--interval", "500ms"},
 		{"wait", "replies", "extra"},
-		{"wait", "messages"},
 	} {
-		if _, err := cli.Parse(args); err == nil {
-			t.Errorf("%v accepté", args)
+		if _, err := cli.Parse(args); err == nil || !strings.Contains(err.Error(), "wait board") {
+			t.Errorf("%v : %v, want une erreur qui renvoie à wait board", args, err)
 		}
+	}
+	if _, err := cli.Parse([]string{"wait", "messages"}); err == nil {
+		t.Error("wait messages accepté")
 	}
 }

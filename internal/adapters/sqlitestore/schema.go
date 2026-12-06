@@ -239,7 +239,7 @@ ALTER TABLE items ADD COLUMN more_prs INTEGER NOT NULL DEFAULT 0;
 	`
 ALTER TABLE items ADD COLUMN requested TEXT NOT NULL DEFAULT '';
 `,
-	// Le dernier battement de `wait replies` (le chef écoute les réponses), vide par défaut.
+	// Le dernier battement de `wait board` (le chef écoute), vide par défaut.
 	`
 ALTER TABLE chef ADD COLUMN listening_at TEXT NOT NULL DEFAULT '';
 `,

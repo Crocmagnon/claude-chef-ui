@@ -24,8 +24,15 @@ func TestParseWaitBoard(t *testing.T) {
 			t.Errorf("--quiet %s : %v, want refus", q, err)
 		}
 	}
-	if _, err := cli.Parse([]string{"wait", "replies", "--quiet", "2s"}); err == nil {
-		t.Error("--quiet ne vaut que pour wait board")
+	for _, args := range [][]string{
+		{"wait", "board", "--interval", "vite"},
+		{"wait", "board", "--interval", "1ms"},
+		{"wait", "board", "--interval", "0s"},
+		{"wait", "board", "extra"},
+	} {
+		if _, err := cli.Parse(args); err == nil {
+			t.Errorf("%v accepté", args)
+		}
 	}
 }
 

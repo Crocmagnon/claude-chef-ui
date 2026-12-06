@@ -3982,7 +3982,6 @@ const hearing = (over = {}) => ({ listeningAt: gago(10), gesturesListeningAt: ga
 const gesture_ = (id, kind, over = {}) => ({ id, at: "2026-12-06T08:31:00Z", kind, item: "a", ...over });
 const gboard = (chef, gestures = [], items = [item("a", "ready")]) => ({ chef, gestures, items, points: [] });
 const ready_ = (b, it = b.items[0]) => gfn("readyReason", it, b, GNOW);
-const SA = "le chef la démarre à sa passe (h13, h43)";
 
 test("prête : en pause", () => {
   for (const pause of ["start", "full"]) assert.equal(ready_(gboard(hearing({ pause }))), "en pause");
@@ -3991,10 +3990,6 @@ test("prête : en pause", () => {
 test("prête : le chef n'écoute pas", () => {
   assert.equal(ready_(gboard({})), "le chef n'écoute pas : dis-le-lui dans le chat");
   assert.equal(ready_(gboard({ listeningAt: gago(100), gesturesListeningAt: gago(100) })), "le chef n'écoute pas : dis-le-lui dans le chat");
-});
-
-test("prête : chef sur wait replies → à sa passe", () => {
-  assert.equal(ready_(gboard({ listeningAt: gago(10) })), SA);
 });
 
 test("prête : geste rendu → le chef la démarre", () => {

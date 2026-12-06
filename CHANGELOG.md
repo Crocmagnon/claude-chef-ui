@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `chef-board wait replies` est retirée : `wait board` la remplace (réponses de Gabriel et gestes de la
+  page). La commande sort en erreur et renvoie à `wait board`.
 - La page dit pourquoi une carte prête ne part pas encore, où en est un renvoi, et si le chef a pris
   la pause ; un geste resté plus de 5 minutes sans être pris passe en alerte.
 

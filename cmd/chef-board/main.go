@@ -68,7 +68,7 @@ func execute(db string, args []string, getenv func(string) string, now func() ti
 	return cli.Execute(context.Background(), c, board.New(store, now), stdin, stdout)
 }
 
-// waitContext donne le contexte de `wait replies` et `wait board`, que SIGINT et SIGTERM terminent ; seule cette
+// waitContext donne le contexte de `wait board`, que SIGINT et SIGTERM terminent ; seule cette
 // commande les attrape : pour les autres, Ctrl-C garde son effet par défaut (une commande bloquée
 // sur l'entrée standard ou sur un verrou SQLite doit rester interrompable).
 var waitContext = func() (context.Context, context.CancelFunc) {
@@ -87,12 +87,9 @@ func wait(c cli.Command, path string, now func() time.Time, stdout io.Writer) er
 	lazy := sqlitestore.NewLazy(path, interval)
 	defer func() { _ = lazy.Close() }()
 	svc := board.New(lazy, now)
-	if c.Verb == "board" {
-		quiet := c.Quiet
-		if quiet == 0 {
-			quiet = cli.DefaultQuiet
-		}
-		return cli.WaitBoard(ctx, svc, lazy.Watch, cli.ListeningBeat, quiet, stdout)
+	quiet := c.Quiet
+	if quiet == 0 {
+		quiet = cli.DefaultQuiet
 	}
-	return cli.WaitReplies(ctx, svc, lazy.Watch, cli.ListeningBeat, stdout)
+	return cli.WaitBoard(ctx, svc, lazy.Watch, cli.ListeningBeat, quiet, stdout)
 }

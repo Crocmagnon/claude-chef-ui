@@ -500,22 +500,6 @@ func applyPause(c *ChefMeta, p PauseLevel, now time.Time) bool {
 	return true
 }
 
-// SetListening pose le battement de `wait replies` à maintenant (on), ou l'efface (arrêt de
-// l'attente). Elle ne touche ni UpdatedAt ni le reste de la meta du chef.
-func (s *Service) SetListening(ctx context.Context, on bool) error {
-	return s.store.Update(ctx, func(tx Tx) error {
-		c, err := tx.Chef()
-		if err != nil {
-			return err
-		}
-		c.ListeningAt = time.Time{}
-		if on {
-			c.ListeningAt = s.nowUTC()
-		}
-		return tx.PutChef(c)
-	})
-}
-
 func (s *Service) SetChef(ctx context.Context, p ChefPatch) error {
 	var pause error
 	if p.Pause != nil {
