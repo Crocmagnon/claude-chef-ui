@@ -26,6 +26,8 @@ l'auteur de la création d'une carte (`created_by`), sans retour : installe `che
   il se confondait avec la poignée de glisser, et la carte avait deux versions). La note du dernier déplacement dit de qui elle est (« À tester : », « Ta note : »
   après un renvoi, « Note du chef : ») et cède la face à un dernier état écrit après elle (elle reste dans
   le Détail). Les alertes de la carte (session arrêtée, PR fusionnée…) tiennent sur une seule ligne.
+- Sur la face d'une carte, l'en-tête d'un point ouvert garde son badge, son genre et son âge sur une seule
+  ligne : le nom de session n'y figure plus (il reste dans « T'attend » et dans la ligne de la carte).
 - Le rail de navigation n'affiche plus l'icône de pause, replié comme déplié : le bandeau suffit.
 - Le « Détail » d'une carte titre chaque bloc : « Dernier état · session · âge », puis « Carte » (ou
   « Demande de Gabriel »), séparés. « par session » ne semble plus signer le texte de la carte.

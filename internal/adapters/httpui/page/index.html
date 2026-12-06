@@ -2045,7 +2045,8 @@ function pointCard(p, onCard = false) {
   const prio = PRIORITIES.has(p.priority) ? p.priority : 0;
   top.append(el("span", "prio p" + prio, prio ? "P" + prio : "à trier"));
   if (p.kind) top.append(el("span", "kind", KINDS.get(p.kind) || p.kind));
-  if (p.session) top.append(el("span", "sess", p.session));
+  // Sur la carte, la session est déjà dans sa ligne grise et son Détail : l'en-tête garde le badge, le genre et l'âge.
+  if (p.session && !onCard) top.append(el("span", "sess", p.session));
   if (validDate(p.createdAt)) top.append(ageSpan(p.createdAt));
   s.append(top, el("span", "t", p.title || "(sans titre)"));
   const card = onCard ? null : (board.items || []).find((it) => it.id === p.item);

@@ -3854,6 +3854,12 @@ test("point sur sa carte : dans la carte, la carte repliée le dit ; dans « T'a
   assert.deepEqual(texts(descendants(by("Orpheline"), "pt-card")), []);
 });
 
+test("point sur sa carte : l'en-tête n'a pas le nom de session, « T'attend » l'a", () => {
+  const p = backlogPage([item("a", "build")], { points: [ask("q1", { item: "a" })] });
+  assert.equal(descendants(descendants(cardOf(p, "a"), "pt")[0], "sess").length, 0);
+  assert.equal(descendants(inBoard(p, "pt").find((pt) => descendants(pt, "t")[0].textContent === "Quelle couleur ?"), "sess").length, 1);
+});
+
 test("réponse : une zone et « Envoyer » sous une question, rien sous un accord (son où-répondre reste)", () => {
   const p = backlogPage([item("a", "build")], {
     points: [ask("q1", { item: "a" }), ask("ap", { kind: "approval", title: "Redéployer", where: "claude attach abcd1234", sessionId: "abcd1234" })],
