@@ -37,6 +37,8 @@ serveur.
   le Détail). Les alertes de la carte (session arrêtée, PR fusionnée…) tiennent sur une seule ligne.
 - Sur la face d'une carte, l'en-tête d'un point ouvert garde son badge, son genre et son âge sur une seule
   ligne : le nom de session n'y figure plus (il reste dans « T'attend » et dans la ligne de la carte).
+- Les boutons d'action d'une carte (Valider, Écarter, Vu, Renvoyer…) sont plus fins : 28 px de haut au lieu
+  de 36, et leur champ de note aussi.
 - Le rail de navigation n'affiche plus l'icône de pause, replié comme déplié : le bandeau suffit.
 - Le « Détail » d'une carte titre chaque bloc : « Dernier état · session · âge », puis « Carte » (ou
   « Demande de Gabriel »), séparés. « par session » ne semble plus signer le texte de la carte.
