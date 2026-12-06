@@ -160,7 +160,7 @@ du hero du backlog, CSS), `internal/adapters/httpui/page/page_test.mjs`, `CHANGE
 
 ### Tâche 2.1 : la pastille des plis
 
-- [ ] **Tests (rouges)** :
+- [x] **Tests (rouges)** :
   - `plis : le groupe « En attente » replié dit ses points sans réponse` : une colonne avec deux
     cartes en attente, l'une portant deux points ouverts sans réponse, l'autre un point répondu ;
     replié, le bouton `k-fold` contient une `k-pts` de texte « 2 points », après la `k-new` si
@@ -172,15 +172,15 @@ du hero du backlog, CSS), `internal/adapters/httpui/page/page_test.mjs`, `CHANGE
   - `plis : un point fermé ou répondu ne compte pas sur le pli` (un fermé, un avec `replies`).
   - `colonnes : la pastille de colonne compte comme avant` : les tests existants de `kcol-pts`
     restent verts sans changement.
-- [ ] Rouges : `k-pts` introuvable.
-- [ ] Implémenter `asksOn`, `pointsPill`, leur usage dans `kanbanColumn`, `waitingGroup` (quand
+- [x] Rouges : `k-pts` introuvable.
+- [x] Implémenter `asksOn`, `pointsPill`, leur usage dans `kanbanColumn`, `waitingGroup` (quand
   `!open`, sur `waiting`) et `projectHead` (quand `closed`, sur `mine`). CSS de `k-pts` : celle de
   `kcol-pts` (orange), en ligne comme `k-new`.
-- [ ] Verts.
+- [x] Verts.
 
 ### Tâche 2.2 : le bloc « Hors carte » et le lien « autres projets »
 
-- [ ] **Tests (rouges)** :
+- [x] **Tests (rouges)** :
   - `hors carte : un point sans carte ou sur une carte inconnue s'affiche au-dessus du kanban` :
     trois points ouverts (sans `item`, `item: "inconnue"`, `item` d'une carte connue) ; `#offcard`
     contient deux `pt` dans l'ordre de `sortPoints`, sa première ligne dit « Hors carte » ; il
@@ -208,22 +208,27 @@ du hero du backlog, CSS), `internal/adapters/httpui/page/page_test.mjs`, `CHANGE
   - `autres projets : caché sous « Tous les projets » ou sans point ailleurs`.
   - `hors carte : un point sur une carte écartée y figure` : la carte n'est pas dans `items` (le
     serveur ne l'envoie pas), le point est dans `#offcard` (Review Focus 5).
-- [ ] Rouges.
-- [ ] Implémenter `offCardPoints`, `pointsElsewhere` ; dans `renderBacklog` : le lien est mis à
+- [x] Rouges.
+- [x] Implémenter `offCardPoints`, `pointsElsewhere` ; dans `renderBacklog` : le lien est mis à
   jour avant la clé (comme les chiffres) ; la clé prend `(board.points || []).filter((p) => p.open)`
   au lieu des seuls points rattachés, et `offCardPoints(board).map((p) => p.id)` ; `#offcard` est
   un `section` de classe `offcard` (`h2` « Hors carte », puis `pointCard(p)` hors carte, rendu
   complet) mis en tête des enfants de `backlog-body`. Le `refocus` de fin de `renderBacklog` couvre
   ses champs (même racine). CSS : pleine largeur, `max-height: 40vh; overflow-y: auto`, mêmes
   marges que le kanban.
-- [ ] Verts ; `mise run test`, `mise run lint`.
-- [ ] Captures avec les vraies données (le 06/12 la base n'avait aucun point hors carte : en
+- [x] Verts ; `mise run test`, `mise run lint`.
+- [x] Captures avec les vraies données (le 06/12 la base n'avait aucun point hors carte : en
   ajouter un dans la copie, `chef-board --db <tmp>/board.db point open …` sans `--item`, et un sur
   une carte d'un projet replié).
-- [ ] `CHANGELOG.md` : « Le backlog montre chaque point ouvert : un bloc « Hors carte » au-dessus
+- [x] `CHANGELOG.md` : « Le backlog montre chaque point ouvert : un bloc « Hors carte » au-dessus
   des colonnes pour ceux qui n'ont pas de carte affichée, une pastille « N points » sur un groupe
   « En attente » ou un projet replié, et, avec un projet choisi, un lien « N dans d'autres projets ». »
-- [ ] Commit, PR en brouillon `vue-unique-points`.
+- [x] Commit, PR en brouillon `vue-unique-points`.
+
+**Écarts (phase 2)** : la clé du kanban ne reprend pas `offCardPoints(...).map(id)` en plus des
+points ouverts, qui les contiennent déjà ; le défilement du bloc « Hors carte » est gardé au
+redessin ; `.ctl:empty { display: none }` (relecture de la phase 1 : un contrôle encore vide
+montrait sa bordure avant que le script le remplisse).
 
 ## Phase 3 : bandeau et tiroir
 
