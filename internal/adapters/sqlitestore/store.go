@@ -644,7 +644,7 @@ func backupCoversBase(pattern, path string) bool {
 		}
 	}
 	for _, f := range []string{path, path + "-wal"} {
-		if fi, err := os.Stat(f); err == nil && fi.ModTime().After(lastWrite) {
+		if fi, err := os.Stat(f); err == nil && fi.Size() > 0 && fi.ModTime().After(lastWrite) {
 			lastWrite = fi.ModTime()
 		}
 	}

@@ -142,3 +142,24 @@ func TestOpenRefusesMigrationWhenBackupFails(t *testing.T) {
 		t.Errorf("version %d, %v ; want %d (base intacte)", v, err, from)
 	}
 }
+
+// Un -wal vide, que toute connexion peut créer, ne contient aucune écriture : il ne doit pas faire
+// passer la copie précédente pour périmée, sans quoi chaque refus de migration en refait une.
+func TestRefusedMigrationBacksUpOnce(t *testing.T) {
+	path := tempPath(t)
+	writeV6Base(t, path, 1, "Ensuite")
+	for range 3 {
+		if s, err := Open(path); err == nil {
+			_ = s.Close()
+			t.Fatal("base avec une étape migrée sans erreur")
+		}
+		// Plus que la granularité des dates de fichier : le -wal vide doit être daté après la copie.
+		time.Sleep(20 * time.Millisecond)
+		if err := os.WriteFile(path+"-wal", nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := backups(t, path); len(got) != 1 {
+		t.Fatalf("copies %v, want une seule pour trois refus", got)
+	}
+}
