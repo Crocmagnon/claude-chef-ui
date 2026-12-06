@@ -203,7 +203,8 @@ var specs = map[string]spec{
 		required: []string{"text", "as"},
 	},
 	"item move": {
-		usage:    "item move <id> <validate|ready|design|build|review|trial|done|dropped> --as <session> [--assignee <session>] [--note …]",
+		usage: "item move <id> <validate|ready|design|build|review|trial|done|dropped> --as <session> [--assignee <session>] [--note …] " +
+			"(trial → build, un renvoi : --note obligatoire ; par le chef ou la session assignée sur un retour de Gabriel, jamais à leur initiative)",
 		args:     []string{"id", "state"},
 		values:   []string{"assignee", "note", "as"},
 		required: []string{"as"},
