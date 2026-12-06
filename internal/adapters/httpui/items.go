@@ -25,6 +25,7 @@ type ItemWriter interface {
 	RankItem(ctx context.Context, id board.ID, as string, pos int) error
 	SetItem(ctx context.Context, id board.ID, as string, p board.ItemPatch) error
 	MarkItemRead(ctx context.Context, id board.ID, newAt time.Time) error
+	SetPause(ctx context.Context, p board.PauseLevel) error
 }
 
 const maxWriteBody = 16 << 10
@@ -66,6 +67,20 @@ func (s *server) itemRead(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("carte %s : newAt illisible (RFC 3339 attendu) : %v : %w", id, err, board.ErrInvalid)
 		}
 		return s.items.MarkItemRead(ctx, id, at)
+	})
+}
+
+// pauseSet pose le niveau de pause du chef ("" le lève) ; le domaine refuse un niveau inconnu.
+func (s *server) pauseSet(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Pause *string `json:"pause"`
+	}
+	id := board.ID("pause")
+	s.write(w, r, "pause", &id, &body, func(ctx context.Context) error {
+		if body.Pause == nil {
+			return fmt.Errorf("pause : niveau attendu (\"\", \"start\" ou \"full\") : %w", board.ErrInvalid)
+		}
+		return s.items.SetPause(ctx, board.PauseLevel(*body.Pause))
 	})
 }
 

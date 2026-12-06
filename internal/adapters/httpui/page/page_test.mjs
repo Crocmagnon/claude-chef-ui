@@ -3420,3 +3420,160 @@ test("colonne : quotas et bouton Réduire/Déplier forment un pied collé en bas
     }
   }
 });
+
+// Mode pause
+const PAUSE_AT = "2026-12-05T22:10:00Z"; // 23:10 à Paris
+const NIGHT = Date.parse("2026-12-05T22:30:00Z");
+const banner_ = (chef, team = [], viewKnown = true, now = NIGHT) => fns().get("pauseBanner")(chef, team, viewKnown, now);
+const FULL = "Pause complète depuis 23:10 : les sessions finissent leur étape — ";
+// Une session de l'équipe : ce que pauseTeam garde de joinSessions.
+const mate = (reading, line = {}) => ({ session: agent({ ...READINGS[reading] }), line: { name: "w", role: "worker", sessionId: "abcd1234", ...line } });
+const fullBanner = (...team) => banner_({ pause: "full", pauseAt: PAUSE_AT }, team);
+
+test("bandeau : rien en normal", () => {
+  assert.equal(banner_({}), "");
+  assert.equal(banner_({ pause: "", pauseAt: "" }), "");
+});
+
+test("bandeau : pause démarrage depuis l'heure de Paris", () => {
+  assert.equal(banner_({ pause: "start", pauseAt: PAUSE_AT }), "Pause démarrage depuis 23:10 : le chef ne démarre aucune carte.");
+});
+
+test("bandeau : pause d'un autre jour", () => {
+  const veille = { pause: "start", pauseAt: "2026-12-04T22:10:00Z" };
+  assert.match(banner_(veille, [], true, Date.parse("2026-12-05T10:00:00Z")), /^Pause démarrage depuis hier 23:10 : /);
+  assert.match(banner_(veille, [], true, Date.parse("2026-12-07T10:00:00Z")), /^Pause démarrage depuis ven\. 04\/12 23:10 : /);
+});
+
+test("bandeau : liste non chargée", () => {
+  assert.equal(banner_({ pause: "full", pauseAt: PAUSE_AT }, [], false), FULL + "état des sessions en cours de chargement.");
+});
+
+test("bandeau : les sessions qui travaillent et celles bloquées sur une permission", () => {
+  assert.equal(
+    fullBanner(mate("busy"), mate("busy"), mate("permission"), mate("permission", { label: "en pause" }), mate("idle"), mate("idle")),
+    FULL + "2 travaillent encore, 1 bloquée sur une permission.",
+  );
+  assert.equal(fullBanner(mate("permission"), mate("permission")), FULL + "2 bloquées sur une permission.");
+});
+
+test("bandeau : une seule session qui travaille", () => {
+  assert.equal(fullBanner(mate("busy")), FULL + "1 travaille encore.");
+});
+
+test("bandeau : une session à la fois busy et bloquée n'est comptée qu'une fois, comme bloquée", () => {
+  const both = { session: agent({ status: "busy", waitingFor: "permission prompt", live: true }), line: { name: "w", role: "worker", sessionId: "abcd1234" } };
+  assert.equal(fullBanner(both), FULL + "1 bloquée sur une permission.");
+});
+
+test("bandeau : plus aucune session ne travaille", () => {
+  assert.equal(fullBanner(mate("idle"), mate("idle", { label: "en pause" })), FULL + "plus aucune session ne travaille.");
+  assert.equal(fullBanner(), FULL + "plus aucune session ne travaille.");
+});
+
+test("équipe de la pause : ni session sans ligne, ni ligne sans sessionId, ni autre rôle, ni session arrêtée", () => {
+  const w = (id, over) => agent({ ...READINGS.busy, sessionId: id.repeat(8), shortId: id.repeat(4), name: "n" + id, ...over });
+  const agents = [w("a"), w("b"), w("c"), w("d"), w("e"), w("f", READINGS.stopped), w("g")];
+  const lines = [
+    { name: "na", role: "worker", sessionId: "a".repeat(4) },
+    { name: "nb", role: "reviewer", sessionId: "b".repeat(4) },
+    { name: "nc", role: "chef", sessionId: "c".repeat(4) },
+    { name: "nd", role: "worker" },
+    { name: "nf", role: "worker", sessionId: "f".repeat(4) },
+  ];
+  const p = fns();
+  const team = p.get("pauseTeam")(p.get("joinSessions")(agents, lines, {}));
+  assert.deepEqual(plain(team.map((c) => c.name)), ["na", "nb"]);
+});
+
+const pausedBoard = async (chef, items = [item("r1", "ready")], opts = {}) => {
+  const p = page([ok("[]")], "#backlog");
+  await p.tick();
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items, chef: { checkedAt: CHECKED, ...chef }, ...opts }) });
+  p.get("renderBoard")(NIGHT);
+  return p;
+};
+
+test("pause : le bandeau, « Prêt » et la navigation le disent dans les deux vues", async () => {
+  const p = await frozenAt("2026-12-05T22:30:00Z", () => pausedBoard({ pause: "start", pauseAt: PAUSE_AT }));
+  const text = "Pause démarrage depuis 23:10 : le chef ne démarre aucune carte.";
+  assert.equal(p.byId["board-pause"].textContent, text);
+  assert.equal(p.byId["backlog-pause"].textContent, text);
+  assert.equal(p.byId["board-pause"].hidden, false);
+  assert.match(colHead(columns(p)[1]), /^Prêten pause/);
+  assert.doesNotMatch(colHead(columns(p)[0]), /en pause/);
+  assert.equal(p.byId["nav-board"].classes.has("paused"), true);
+  assert.equal(p.byId["nav-backlog"].classes.has("paused"), true);
+  assert.match(p.byId["nav-board"].attrs.title, /pause démarrage/i);
+});
+
+test("pause : en normal, ni bandeau, ni « en pause », ni icône", async () => {
+  const p = await pausedBoard({});
+  assert.equal(p.byId["board-pause"].textContent, "");
+  assert.equal(p.byId["board-pause"].hidden, true);
+  assert.equal(p.byId["backlog-pause"].hidden, true);
+  assert.doesNotMatch(colHead(columns(p)[1]), /en pause/);
+  assert.equal(p.byId["nav-board"].classes.has("paused"), false);
+  assert.equal(p.byId["nav-backlog"].classes.has("paused"), false);
+  assert.equal(p.byId["nav-board"].attrs.title, "Tableau");
+});
+
+test("pause : le niveau levé, le bandeau et « en pause » disparaissent du kanban déjà dessiné", async () => {
+  const p = await pausedBoard({ pause: "full", pauseAt: PAUSE_AT });
+  assert.match(colHead(columns(p)[1]), /en pause/);
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("r1", "ready")], chef: { checkedAt: CHECKED }, readAt: "2026-12-05T12:01:00Z" }) });
+  p.get("renderBoard")(NIGHT);
+  assert.doesNotMatch(colHead(columns(p)[1]), /en pause/);
+  assert.equal(p.byId["backlog-pause"].hidden, true);
+});
+
+test("pause : le sélecteur marque le niveau courant et un clic poste le niveau", async () => {
+  const p = await pausedBoard({ pause: "start", pauseAt: PAUSE_AT });
+  for (const id of ["board-pause-select", "backlog-pause-select"]) {
+    const btns = p.byId[id].children;
+    assert.deepEqual(plain(btns.map((b) => b.textContent)), ["Normal", "Pause démarrage", "Pause complète"]);
+    assert.deepEqual(plain(btns.map((b) => b.attrs["aria-pressed"])), ["false", "true", "false"]);
+  }
+  p.byId["backlog-pause-select"].children[2].listeners.click();
+  await p.tick();
+  assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [["/api/board/pause", { pause: "full" }]]);
+  p.byId["board-pause-select"].children[0].listeners.click();
+  await p.tick();
+  assert.deepEqual(plain(p.posts.at(-1).body), { pause: "" });
+});
+
+test("pause : un refus du serveur reste affiché sous le bandeau", async () => {
+  const p = await pausedBoard({});
+  p.replies.push({ status: 400, body: JSON.stringify({ error: "niveau inconnu" }) });
+  p.byId["board-pause-select"].children[1].listeners.click();
+  await p.tick();
+  assert.match(p.byId["board-pause"].textContent, /niveau inconnu/);
+  assert.equal(p.byId["board-pause"].hidden, false);
+});
+
+test("pause : pendant l'envoi les boutons sont aria-disabled, jamais disabled (le focus reste)", async () => {
+  const p = await pausedBoard({});
+  const btn = p.byId["board-pause-select"].children[1];
+  btn.listeners.click();
+  assert.equal(btn.attrs["aria-disabled"], "true");
+  assert.notEqual(btn.disabled, true);
+  await p.tick();
+  assert.equal(btn.attrs["aria-disabled"], "false");
+});
+
+test("pause : le refus affiché s'efface quand le flux apporte un autre niveau", async () => {
+  const p = await pausedBoard({});
+  p.replies.push({ status: 400, body: JSON.stringify({ error: "niveau inconnu" }) });
+  p.byId["board-pause-select"].children[1].listeners.click();
+  await p.tick();
+  assert.match(p.byId["board-pause"].textContent, /niveau inconnu/);
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [], chef: { checkedAt: CHECKED, pause: "full", pauseAt: PAUSE_AT }, readAt: "2026-12-05T12:02:00Z" }) });
+  p.get("renderBoard")(NIGHT);
+  assert.doesNotMatch(p.byId["board-pause"].textContent, /niveau inconnu/);
+  assert.match(p.byId["board-pause"].textContent, /^Pause complète/);
+});
+
+test("pause : « en pause » de « Prêt » suit le niveau", async () => {
+  const p = await pausedBoard({ pause: "full", pauseAt: PAUSE_AT });
+  assert.match(descendants(columns(p)[1], "kcol-pause")[0].className, /pause-full/);
+});
