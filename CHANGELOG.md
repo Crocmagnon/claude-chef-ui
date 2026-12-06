@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Le rail de navigation n'affiche plus l'icône de pause, replié comme déplié : le bandeau suffit.
+- Le « Détail » d'une carte titre chaque bloc : « Dernier état · session · âge », puis « Carte » (ou
+  « Demande de Gabriel »), séparés. « par session » ne semble plus signer le texte de la carte.
 - `chef-board wait replies` est retirée : `wait board` la remplace (réponses de Gabriel et gestes de la
   page). La commande sort en erreur et renvoie à `wait board`.
 - La page dit pourquoi une carte prête ne part pas encore, où en est un renvoi, et si le chef a pris
