@@ -422,9 +422,9 @@ de la section.
 
 ### Tâche 4.1 : fusion des vues et navigation
 
-- [ ] Faux DOM : `history.replaceState(state, title, url)` (garde les appels, met à jour
+- [x] Faux DOM : `history.replaceState(state, title, url)` (garde les appels, met à jour
   `location.hash`).
-- [ ] **Tests (rouges)** :
+- [x] **Tests (rouges)** :
   - `vue unique : une seule entrée dans la barre` : pas de `nav-backlog` ni de `backlog-badge` dans
     le HTML ; `board-badge` dit le nombre de points ouverts, tous projets confondus, projet `web`
     choisi.
@@ -452,8 +452,8 @@ de la section.
     et `assert.doesNotMatch(html, /id="backlog"/)`.
   - `vue unique : le tiroir se ferme vers une session et reste fermé au retour` (test de la phase 3
     adapté à `#tableau`).
-- [ ] Rouges.
-- [ ] Implémenter : HTML ci-dessus ; `viewOf` et `select()` (une seule vue ; `#backlog` →
+- [x] Rouges.
+- [x] Implémenter : HTML ci-dessus ; `viewOf` et `select()` (une seule vue ; `#backlog` →
   `history.replaceState(null, "", "#tableau")` ; plus de `backlogOpen`) ; `renderBoard` garde
   badge, favicon, titre, `board-checked`, chiffres, pause, limite, bandeau, tiroir et appelle
   `renderBacklog` ; `renderBacklog` ne touche plus ni badge ni chiffres ; `renderFigs` produit les
@@ -465,15 +465,15 @@ de la section.
   fermeture du tiroir vise `board-title` (au lieu de `backlog-title`). CSS écran étroit
   (`max-width: 720px`) : l'en-tête s'empile en titre (et lien « autres projets ») ; pause et
   limite ; sélecteur de projet et « + » sur une même ligne ; chiffres à la ligne.
-- [ ] Verts.
+- [x] Verts.
 
 ### Tâche 4.2 : retrait du code mort et des tests qui le couvrent
 
-- [ ] Retirer `boardBody`, `projectCard`, `doneFacts`, `doneToday`, `doneRow`, `foldList`,
+- [x] Retirer `boardBody`, `projectCard`, `doneFacts`, `doneToday`, `doneRow`, `foldList`,
   `byUpdatedDesc`, `#board-word`, la vue `#backlog-view`, et toute fonction ou règle CSS restée sans
   usage (`.board-grid`, `.folds`, `.proj…`, `.done-today`, `#backlog` comme conteneur) : vérifier
   chacune par `grep` dans `index.html` avant de la retirer.
-- [ ] Tests : supprimer ceux des sections disparues (« Fait aujourd'hui », « Projets » et la
+- [x] Tests : supprimer ceux des sections disparues (« Fait aujourd'hui », « Projets » et la
   carte d'un projet, « Jours précédents », « Détail », le chiffre « faits aujourd'hui ») ; adapter,
   sans les supprimer, ceux des éléments qui changent de place : les points de « T'attend » (réponse,
   focus, priorité, approbation sans formulaire) vers `#offcard` ; « Ressources exclusives » vers
@@ -481,14 +481,14 @@ de la section.
   onglets ; le mot et les rappels vers le bandeau et l'onglet « Rappels » ; le chemin par défaut de
   `backlogPage` devient `""` (vue par défaut). Lister les tests supprimés dans la description de
   la PR.
-- [ ] `mise run test`, `mise run lint` verts.
-- [ ] Captures : 1440, 900 et 390 px (à 390, l'empilement de l'en-tête décrit en 4.1), avec et sans point hors carte, tiroir fermé et ouvert ; une
+- [x] `mise run test`, `mise run lint` verts.
+- [x] Captures : 1440, 900 et 390 px (à 390, l'empilement de l'en-tête décrit en 4.1), avec et sans point hors carte, tiroir fermé et ouvert ; une
   session ouverte puis le retour au tableau.
-- [ ] `CHANGELOG.md` : « Une seule vue « Tableau » : le kanban, avec le mot du chef, les ressources
+- [x] `CHANGELOG.md` : « Une seule vue « Tableau » : le kanban, avec le mot du chef, les ressources
   prises et le tiroir. Disparaissent la vue « Backlog » (un lien `#backlog` mène au tableau),
   « T'attend » (les points sont sur leur carte, ou dans « Hors carte »), « Fait aujourd'hui »,
   « Projets », « Jours précédents », « Détail » et le chiffre « faits aujourd'hui ». »
-- [ ] Commit, PR en brouillon `vue-unique-fusion`.
+- [x] Commit, PR en brouillon `vue-unique-fusion`.
 
 ## Après la phase 4
 
@@ -496,51 +496,3 @@ de la section.
   réinstallé (accord permanent du 04/12 pour la vue web).
 - La session qui a publié les pages de la conception et des maquettes propose leur suppression,
   une à la fois, sur le oui de Gabriel.
-
-## Handoff
-
-Passation de la session `vue-build` (06/12, soir) vers la session qui construit la phase 4.
-
-- **But** : phase 4 (« Une seule vue »), tâches 4.1 puis 4.2, deux commits séparés, une PR en
-  brouillon `vue-unique-fusion`. Les phases 1 à 3 sont fusionnées et déployées (#184, #186, #188).
-- **Carte** : `chef-fusionner-la-vue-tableau-et-backlog`, assignée à `vue-build` (le chef te la
-  réassigne) ; tenir son dernier état (`chef-board item status … --as vue-build`). Elle est en
-  `build`. Points ouverts : aucun.
-- **Branche et worktree** : `vue-unique-fusion`, partie de `origin/main` (5105f02), dans le worktree
-  `.claude/worktrees/vue-build`. Cette passation y est le premier commit, poussé.
-- **Décisions** (toutes dans la conception et ce plan, ne pas les redemander) : voir § Global
-  Constraints et la phase 4. Prises en cours de route, avec accord du chef :
-  - le tiroir **couvre** les colonnes de droite tant qu'il est ouvert (conception § Tiroir, dernier
-    point) ; le chef l'a accepté ;
-  - Échap ferme le tiroir partout sauf dans un champ de saisie (relecture de #188) ;
-  - le tiroir a un fond opaque (`--glass-cover`) ;
-  - ressources libres sans bandeau : le bandeau se cache sans mot, sans ressource prise et sans
-    liste ; l'onglet « Ressources » n'a alors aucun bouton. Prévu par la conception (§ Bandeau,
-    *Mon choix*) ; **le dire dans la description de la PR de la phase 4**, comme la vue « Tableau » qui
-    les montrait disparaît.
-- **#187 (terminal)** : il déplace le script de `index.html` vers `internal/adapters/httpui/page/app.js`
-  et `page_test.mjs` lira `app.js`. S'il fusionne avant ta PR, rebase et reporte ton JS (il est sans
-  script ni gestionnaire en ligne) ; le chef prévient à la fusion. Vérifier d'abord `git log
-  origin/main` et `ls internal/adapters/httpui/page/`.
-- **Le code des phases précédentes** : `renderBacklog` (kanban, `#offcard`, lien
-  `#backlog-elsewhere`), `renderStrip`/`renderDrawer`/`openDrawer`/`closeDrawer`/`drawerTop`/
-  `measureStrip` (bloc ajouté juste avant `renderBoard`), `.ctl`. Le faux DOM du test (`page()`)
-  a `doc.addEventListener`, `doc.body`, `docListeners`. Lectures de `#backlog` à déplacer sur `#board`
-  listées dans la phase 4 ; `$("backlog").addEventListener("scroll", updateDrawerTop)` (phase 3) en
-  fait partie.
-- **Pièges rencontrés** :
-  - le faux DOM ne lit pas le HTML : un nœud statique n'a pas de `parentNode` (relier à la main dans
-    le test, voir `wire` dans `page_test.mjs`) ; `scrollTop` posé avant rattachement est ignoré par
-    un vrai navigateur (le faux DOM ne le voit pas) ;
-  - `heredoc` dans Bash est refusé dans un worktree isolé : écrire les fichiers avec Write puis
-    `python3 fichier.py` ;
-  - un test dont le jour compte (clé du tiroir) fige l'horloge (`frozenAt(NOON, …)`), sinon un
-    `renderBoard()` sans argument (liste des sessions) utilise l'heure réelle.
-- **Captures** : méthode du plan (copie de la base dans un dossier 0700, `chmod 600` de la base,
-  `chef-board --db`, serveur sur `-socket`, `socat`, Playwright sous `systemd-run`) ; scripts de
-  phase 3 disponibles dans `$CLAUDE_JOB_DIR/tmp` seulement tant que ce job vit : les réécrire. Les
-  captures des phases 1 à 3 sont dans `~/Pictures/vue-unique/`.
-- **À ne pas refaire** : rien des phases 1 à 3. Ne pas relancer de relecture soi-même : le chef la fait.
-- **Commande pour la session suivante** (fish), depuis le worktree :
-  `cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/vue-build; claude -n vue-build` puis
-  « Phase 4 de docs/plans/2026-12-06-vue-unique.md, voir le § Handoff ».

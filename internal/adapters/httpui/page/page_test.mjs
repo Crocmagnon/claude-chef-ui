@@ -4672,7 +4672,7 @@ test("vue unique : « sessions vues » est dans l'en-tête, absent sans date lis
   assert.equal(backlogPage([], { chef: { checkedAt: "??" } }, "").byId["board-checked"].textContent, "");
 });
 
-test("vue unique : le conteneur qui défile contient le kanban et grise quand le tableau est périmé", () => {
+test("vue unique : le conteneur qui défile contient le kanban (le grisé du périmé : test du tableau)", () => {
   assert.match(html, /<div id="board">[\s\S]*<div id="backlog-body">/);
   assert.doesNotMatch(html, /id="backlog"/);
 });
@@ -4686,4 +4686,63 @@ test("vue unique : le glisser vise le nouveau conteneur", () => {
 test("vue unique : le script ne lit plus #backlog", () => {
   assert.doesNotMatch(script, /(\$|getElementById)\(\s*(["']backlog["']|BACKLOG_VIEW)\s*\)/);
   assert.doesNotMatch(html, /id="backlog"/);
+});
+
+test("vue unique : « autres projets » remet les chiffres sur tous les projets, sans attendre", () => {
+  const p = backlogPage([item("a", "validate"), item("b", "validate", { project: "kobo", rank: 2 })], { points: [ask("q", { item: "b" })] }, "");
+  p.byId["backlog-project"].value = "web";
+  p.byId["backlog-project"].listeners.change();
+  assert.match(p.byId["board-figs"].textContent, /^1 à valider/);
+  p.byId["backlog-elsewhere"].listeners.click();
+  assert.match(p.byId["board-figs"].textContent, /^2 à valider/);
+});
+
+// Les listes du tiroir : lignes de ressource, de consigne, de note et de friction.
+const openTab = (p, tab) => { p.get("openDrawer")(tab, "x"); return p.byId["drawer-body"]; };
+
+test("tiroir : une ressource tient sur une ligne, sa file et sa note se déplient", () => {
+  const p = drawerPage({ resources: sampleBoard().resources });
+  const body = openTab(p, "resources");
+  const rows = descendants(body, "res");
+  assert.deepEqual(texts(rows), ["Banc d'essaiatelier", "Imprimantelibre"]);
+  assert.equal(rows[0].tagName, "summary");
+  const d = descendants(body, "res-item")[0];
+  assert.equal(d.tagName, "details");
+  assert.equal(d.open, false);
+  assert.match(descendants(d, "res-note")[0].textContent, /^Puis : jardin\. Voir https:\/\/exemple\.org\/banc\.$/);
+  assert.equal(rows[1].tagName, "div");
+  assert.deepEqual(plain(descendants(body, "chip").map((c) => c.className)), ["chip hold", "chip done"]);
+  assert.deepEqual(plain(rows.map((r) => [r.children[0].attrs.title, r.children[1].attrs.title])),
+    [["Banc d'essai", "atelier"], ["Imprimante", "libre"]]);
+  d.open = true;
+  d.listeners.toggle();
+  boardOf(p, { items: [item("a", "ready")], ...withWord({ resources: sampleBoard().resources, rules: [], notes: [], frictions: [] }) });
+  assert.equal(descendants(p.byId["drawer-body"], "res-item")[0].open, true);
+});
+
+test("tiroir : consignes et notes, une ligne dépliable chacune", () => {
+  const p = drawerPage({ rules: sampleBoard().rules });
+  const rules = descendants(openTab(p, "rules"), "entry");
+  assert.equal(rules.length, 1);
+  assert.match(rules[0].textContent, /Une consigne.*le 01\/12/);
+  const notes = descendants(openTab(p, "notes"), "entry");
+  assert.deepEqual(notes.map((n) => n.textContent.slice(0, 2)), ["N1", "N2", "N3"]);
+});
+
+test("tiroir : les frictions, la plus récente d'abord, liens cliquables", () => {
+  const p = drawerPage({
+    frictions: [
+      { id: "f-tard", at: "2026-12-04T23:30:00Z", author: "atelier", text: "Voir https://exemple.org/x <b>brut</b>" },
+      { id: "fm-2026-12-01-02", at: "2026-12-01T11:00:00Z", author: "gabriel", text: "(soir) Même jour" },
+      { id: "fm-2026-12-01-01", at: "2026-12-01T11:00:00Z", author: "gabriel", text: "Ancienne" },
+    ],
+  });
+  const rows = descendants(openTab(p, "frictions"), "friction");
+  assert.deepEqual(rows.map((r) => plain(r.children.map((c) => c.textContent))), [
+    ["sam. 05/12", "atelier", "Voir https://exemple.org/x <b>brut</b>"],
+    ["mar. 01/12", "gabriel", "(soir) Même jour"],
+    ["mar. 01/12", "gabriel", "Ancienne"],
+  ]);
+  const [link] = descendants(rows[0], "").filter((n) => n.tagName === "a");
+  assert.equal(link.attrs.href, "https://exemple.org/x");
 });

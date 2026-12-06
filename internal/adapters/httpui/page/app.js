@@ -978,8 +978,6 @@ function resourceRow(r) {
   return li;
 }
 
-
-
 // Une friction : jour de Paris, auteur, texte. Le serveur les envoie la plus récente d'abord.
 function frictionRow(f) {
   const li = el("li");
@@ -2000,6 +1998,7 @@ $("backlog-new-project").addEventListener("click", () => {
 $("backlog-elsewhere").addEventListener("click", () => {
   backlogProject = "";
   renderBacklog();
+  renderFigs();
   $("backlog-project").focus();
 });
 
@@ -2118,26 +2117,24 @@ function renderPause(now = Date.now()) {
   const gestureLine = text ? pauseGestureLine(board, now) : "";
   const pauseGesture = gestureLine && pendingPauseGesture(board);
   const gestureLate = !!pauseGesture && lateGesture(pauseGesture, board, now);
-  {
-    const select = $("board-pause-select");
-    if (!select.children.length) {
-      select.append(...PAUSE_LEVELS.map(([value, label]) => {
-        const b = el("button", "pause-opt", label);
-        b.type = "button";
-        b.addEventListener("click", () => setPause(value));
-        return b;
-      }));
-    }
-    [...select.children].forEach((b, i) => {
-      b.setAttribute("aria-pressed", String(PAUSE_LEVELS[i][0] === level));
-      // aria-disabled et non disabled : un bouton désactivé perd le focus clavier.
-      b.setAttribute("aria-disabled", String(pausePending));
-    });
-    const box = $("board-pause");
-    box.className = "pause-banner" + (level ? " pause-" + level : "");
-    box.replaceChildren(...(text ? [el("span", "", text)] : []), ...(gestureLine ? [el("span", gestureLate ? "pause-gesture k-late" : "pause-gesture", gestureLine)] : []), ...(pauseError ? [el("p", "pause-err", pauseError)] : []));
-    box.hidden = !text && !pauseError;
+  const select = $("board-pause-select");
+  if (!select.children.length) {
+    select.append(...PAUSE_LEVELS.map(([value, label]) => {
+      const b = el("button", "pause-opt", label);
+      b.type = "button";
+      b.addEventListener("click", () => setPause(value));
+      return b;
+    }));
   }
+  [...select.children].forEach((b, i) => {
+    b.setAttribute("aria-pressed", String(PAUSE_LEVELS[i][0] === level));
+    // aria-disabled et non disabled : un bouton désactivé perd le focus clavier.
+    b.setAttribute("aria-disabled", String(pausePending));
+  });
+  const box = $("board-pause");
+  box.className = "pause-banner" + (level ? " pause-" + level : "");
+  box.replaceChildren(...(text ? [el("span", "", text)] : []), ...(gestureLine ? [el("span", gestureLate ? "pause-gesture k-late" : "pause-gesture", gestureLine)] : []), ...(pauseError ? [el("p", "pause-err", pauseError)] : []));
+  box.hidden = !text && !pauseError;
   $("nav-board").setAttribute("title", level ? "Tableau — " + PAUSE_LEVELS.find(([v]) => v === level)[1].toLowerCase() : "Tableau");
 }
 
@@ -2178,28 +2175,26 @@ function renderLimit() {
   // Un refus ne vaut que pour la limite où il est tombé : une autre limite reçue l'efface.
   if (limit !== shownLimit) limitError = "";
   shownLimit = limit;
-  {
-    const box = $("board-limit");
-    box.hidden = !board;
-    if (!box.children.length) {
-      const btn = (text, label, step) => {
-        const b = el("button", "limit-btn", text);
-        b.type = "button";
-        b.setAttribute("aria-label", label);
-        b.addEventListener("click", () => setSessionLimit(sessionLimitOf(board && board.chef) + step));
-        return b;
-      };
-      box.append(btn("−", "Baisser la limite de sessions", -1), el("span", "limit-count", ""), btn("+", "Monter la limite de sessions", 1));
-    }
-    const [minus, count, plus] = box.children;
-    count.textContent = limitLabel(chef);
-    count.setAttribute("title", active.length ? active.join(", ") : "aucune session en cours");
-    // aria-disabled et non disabled : un bouton désactivé perd le focus clavier.
-    minus.setAttribute("aria-disabled", String(limitPending || limit <= LIMIT_MIN));
-    plus.setAttribute("aria-disabled", String(limitPending || limit >= LIMIT_MAX));
-    box.className = "limit-ctl ctl" + (limitReached(chef) ? " at-limit" : "");
-    box.replaceChildren(minus, count, plus, ...(limitError ? [el("span", "limit-err", limitError)] : []));
+  const box = $("board-limit");
+  box.hidden = !board;
+  if (!box.children.length) {
+    const btn = (text, label, step) => {
+      const b = el("button", "limit-btn", text);
+      b.type = "button";
+      b.setAttribute("aria-label", label);
+      b.addEventListener("click", () => setSessionLimit(sessionLimitOf(board && board.chef) + step));
+      return b;
+    };
+    box.append(btn("−", "Baisser la limite de sessions", -1), el("span", "limit-count", ""), btn("+", "Monter la limite de sessions", 1));
   }
+  const [minus, count, plus] = box.children;
+  count.textContent = limitLabel(chef);
+  count.setAttribute("title", active.length ? active.join(", ") : "aucune session en cours");
+  // aria-disabled et non disabled : un bouton désactivé perd le focus clavier.
+  minus.setAttribute("aria-disabled", String(limitPending || limit <= LIMIT_MIN));
+  plus.setAttribute("aria-disabled", String(limitPending || limit >= LIMIT_MAX));
+  box.className = "limit-ctl ctl" + (limitReached(chef) ? " at-limit" : "");
+  box.replaceChildren(minus, count, plus, ...(limitError ? [el("span", "limit-err", limitError)] : []));
 }
 
 let faviconHref = "/favicon.svg";
