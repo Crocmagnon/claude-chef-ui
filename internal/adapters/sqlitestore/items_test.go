@@ -20,7 +20,7 @@ func someItems() []board.Item {
 		{ID: "vue-web-b", Project: "vue-web", Title: "Seconde", Text: "Plan : docs/plans/x.md\nsur deux lignes",
 			State: board.ItemBuild, Rank: 2, Assignee: "backlog-build", AssigneeID: "603deeb1",
 			PRs:  []string{"https://github.com/o/r/pull/9", "https://github.com/o/r/pull/2"},
-			Note: "essaie sur la page Backlog", Waiting: "un retour de Gabriel", Due: "2026-12-07",
+			Note: "essaie sur la page Backlog", NoteBy: "chef", NoteAt: itemAt.Add(time.Minute), NoteSendback: true, Waiting: "un retour de Gabriel", Due: "2026-12-07",
 			CreatedAt: itemAt, StateAt: itemAt.Add(time.Minute), UpdatedAt: itemAt.Add(2 * time.Minute),
 			Status: "Relecture en cours\nIl reste le test de migration", StatusAt: itemAt.Add(3 * time.Minute),
 			StatusBy: "backlog-build", WaitingAt: itemAt.Add(4 * time.Minute), ReadAt: itemAt.Add(time.Minute), MorePRs: true, Requested: "demandée dans le chat le 6/12",
