@@ -4191,3 +4191,27 @@ test("carte : la ligne de la carte prête et du renvoi s'affiche, en alerte quan
   assert.ok(why("a")[0].className.includes("k-late"));
   assert.ok(why("c")[0].className.includes("k-late"));
 });
+
+// Les battements dans le futur gardent le chef « à l'écoute » (listeningAt) : seule la bascule testée
+// change lateKey, sans que chefDeaf bascule en même temps.
+const lateKeyAfter = (chef, from, to) => {
+  const p = frozenAt(from, () => backlogPage([item("a", "ready")], { chef }));
+  const before = p.get("lateKey")();
+  p.setClock(to);
+  return [before, p.get("lateKey")()];
+};
+
+test("redessin : hearsGestures seul change lateKey, listeningAt restant frais", () => {
+  const [before, after] = lateKeyAfter({ listeningAt: "2026-12-06T08:42:00Z", gesturesListeningAt: "2026-12-06T08:40:00Z" }, "2026-12-06T08:40:00Z", "2026-12-06T08:41:31Z");
+  assert.notEqual(before, after);
+  assert.doesNotMatch(before + after, /sourd;/);
+});
+
+test("redessin : handlingOn seul change lateKey, les deux battements restant frais", () => {
+  const beat = "2026-12-06T08:56:00Z";
+  const [before, after] = lateKeyAfter({ listeningAt: beat, gesturesListeningAt: beat, handlingAt: "2026-12-06T08:40:00Z", handlingUpto: 1 }, "2026-12-06T08:40:00Z", "2026-12-06T08:55:01Z");
+  assert.notEqual(before, after);
+  assert.doesNotMatch(before + after, /sourd;/);
+  assert.match(before, /traite;/);
+  assert.doesNotMatch(after, /traite;/);
+});
