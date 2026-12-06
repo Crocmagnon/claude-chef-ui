@@ -125,6 +125,7 @@ func New(ctx context.Context, d Deps) http.Handler {
 			mux.HandleFunc("POST /api/board/items/{id}/read", s.itemRead)
 			mux.HandleFunc("POST /api/board/projects", s.projectAdd)
 			mux.HandleFunc("POST /api/board/pause", s.pauseSet)
+			mux.HandleFunc("POST /api/board/session-limit", s.sessionLimitSet)
 		}
 	}
 	if d.Protect == nil {

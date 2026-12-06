@@ -162,6 +162,10 @@ type chefJSON struct {
 	HandlingAt             string `json:"handlingAt,omitempty"`
 	HandlingUpto           int64  `json:"handlingUpto,omitempty"`
 	HandlingRepliesUpto    string `json:"handlingRepliesUpto,omitempty"`
+	// La limite de sessions en cours, effective (le défaut quand elle n'est pas posée), et les
+	// sessions qu'elle compte, calculées par le domaine.
+	SessionLimit   int      `json:"sessionLimit"`
+	SessionsActive []string `json:"sessionsActive"`
 }
 
 // gestureJSON : une ligne du journal des gestes de la page.
@@ -237,9 +241,13 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 			PageWriteAt: stamp(s.Chef.PageWriteAt), GesturesListeningAt: stamp(s.Chef.GesturesListeningAt),
 			GesturesListeningSince: stamp(s.Chef.GesturesListeningSince), HandlingAt: stamp(s.Chef.HandlingAt),
 			HandlingUpto: int64(s.Chef.HandlingUpto), HandlingRepliesUpto: stamp(s.Chef.HandlingRepliesUpto),
+			SessionLimit: s.Chef.Limit(), SessionsActive: []string{},
 		},
 		WakeQuietMs: board.WakeQuiet.Milliseconds(),
 		ReadAt:      stamp(readAt),
+	}
+	for _, a := range board.ActiveSessions(s.Sessions, s.Items) {
+		out.Chef.SessionsActive = append(out.Chef.SessionsActive, string(a))
 	}
 	for _, p := range s.Points {
 		if !p.Open {

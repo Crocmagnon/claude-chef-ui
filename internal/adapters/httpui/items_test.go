@@ -83,6 +83,10 @@ func (f *fakeItems) SetPause(_ context.Context, as string, p board.PauseLevel) e
 	return f.record(fmt.Sprintf("pause %s %q", as, p))
 }
 
+func (f *fakeItems) SetSessionLimit(_ context.Context, as string, n int) error {
+	return f.record(fmt.Sprintf("limit %s %d", as, n))
+}
+
 func (f *fakeItems) got() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

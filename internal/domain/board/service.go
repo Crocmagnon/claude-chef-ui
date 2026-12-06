@@ -64,6 +64,8 @@ type (
 		SessionID *sessions.ShortID
 		Reminders *string
 		Pause     *PauseLevel
+		// SessionLimit pose la limite de sessions en cours, sans geste (voir SetSessionLimit).
+		SessionLimit *int
 	}
 )
 
@@ -501,11 +503,14 @@ func applyPause(c *ChefMeta, p PauseLevel, now time.Time) bool {
 }
 
 func (s *Service) SetChef(ctx context.Context, p ChefPatch) error {
-	var pause error
+	var pause, limit error
 	if p.Pause != nil {
 		pause = checkPause(*p.Pause)
 	}
-	if err := validate(checkOptionalShortID(p.SessionID), pause); err != nil {
+	if p.SessionLimit != nil {
+		limit = checkSessionLimit(*p.SessionLimit)
+	}
+	if err := validate(checkOptionalShortID(p.SessionID), pause, limit); err != nil {
 		return err
 	}
 	return s.store.Update(ctx, func(tx Tx) error {
@@ -528,6 +533,7 @@ func (s *Service) SetChef(ctx context.Context, p ChefPatch) error {
 		if p.Pause != nil {
 			applyPause(&c, *p.Pause, now)
 		}
+		set(&c.SessionLimit, p.SessionLimit)
 		c.UpdatedAt = now
 		return tx.PutChef(c)
 	})
@@ -627,7 +633,11 @@ func (s *Service) validateSnapshot(snap Snapshot) error {
 	if snap.Chef.Pause != PauseNone && snap.Chef.PauseAt.IsZero() {
 		pauseAt = errors.New("pauseAt absent : la pause ne dit pas depuis quand")
 	}
-	entry("meta", Chef, errors.Join(checkShortID(snap.Chef.ChefSessionID), checkPause(snap.Chef.Pause), pauseAt))
+	var limit error
+	if snap.Chef.SessionLimit != 0 {
+		limit = checkSessionLimit(snap.Chef.SessionLimit)
+	}
+	entry("meta", Chef, errors.Join(checkShortID(snap.Chef.ChefSessionID), checkPause(snap.Chef.Pause), pauseAt, limit))
 	return errors.Join(errs...)
 }
 

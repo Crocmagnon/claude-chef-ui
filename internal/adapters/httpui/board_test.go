@@ -127,7 +127,8 @@ func TestBoardJSON(t *testing.T) {
 		"frictions":   []any{map[string]any{"id": "fr", "at": at, "author": "essai", "text": "Le hook relance tout", "createdAt": at, "updatedAt": at}},
 		"gestures":    []any{},
 		"wakeQuietMs": float64(board.WakeQuiet.Milliseconds()),
-		"chef":        map[string]any{"word": "Bonjour", "wordAt": at, "checkedAt": at, "chefSessionId": "ffff0000", "reminders": "18 h : relance", "updatedAt": at},
+		"chef": map[string]any{"word": "Bonjour", "wordAt": at, "checkedAt": at, "chefSessionId": "ffff0000", "reminders": "18 h : relance", "updatedAt": at,
+			"sessionLimit": 3.0, "sessionsActive": []any{"essai"}},
 	}
 	for k, w := range want {
 		if !reflect.DeepEqual(got[k], w) {
@@ -152,8 +153,9 @@ func TestBoardJSONEmptyCollections(t *testing.T) {
 			t.Errorf("%s = %#v, attendu une liste vide", k, got[k])
 		}
 	}
-	if c, ok := got["chef"].(map[string]any); !ok || len(c) != 0 {
-		t.Errorf("chef = %#v, attendu un objet vide", got["chef"])
+	// Sans ligne chef : seulement la limite par défaut et aucune session comptée.
+	if c, ok := got["chef"].(map[string]any); !ok || !reflect.DeepEqual(c, map[string]any{"sessionLimit": 3.0, "sessionsActive": []any{}}) {
+		t.Errorf("chef = %#v, attendu la limite par défaut seule", got["chef"])
 	}
 }
 
@@ -177,7 +179,7 @@ func TestBoardJSONPause(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"pause": "full", "pauseAt": "2026-12-04T08:00:00Z"}
+	want := map[string]any{"pause": "full", "pauseAt": "2026-12-04T08:00:00Z", "sessionLimit": 3.0, "sessionsActive": []any{}}
 	if !reflect.DeepEqual(got.Chef, want) {
 		t.Errorf("chef = %#v, want %#v", got.Chef, want)
 	}
@@ -191,7 +193,7 @@ func TestBoardJSONListeningAt(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"listeningAt": "2026-12-06T09:30:00Z"}
+	want := map[string]any{"listeningAt": "2026-12-06T09:30:00Z", "sessionLimit": 3.0, "sessionsActive": []any{}}
 	if !reflect.DeepEqual(got.Chef, want) {
 		t.Errorf("chef = %#v, want %#v", got.Chef, want)
 	}
@@ -234,6 +236,7 @@ func TestBoardJSONGestures(t *testing.T) {
 		"pageWriteAt": "2026-12-06T11:59:30Z", "gesturesListeningAt": "2026-12-06T11:59:50Z",
 		"gesturesListeningSince": "2026-12-06T11:00:00Z", "handlingAt": "2026-12-06T11:59:40Z",
 		"handlingUpto": 3.0, "handlingRepliesUpto": "2026-12-06T11:55:00Z",
+		"sessionLimit": 3.0, "sessionsActive": []any{},
 	}
 	if !reflect.DeepEqual(got.Chef, wantChef) {
 		t.Errorf("chef = %#v, want %#v", got.Chef, wantChef)

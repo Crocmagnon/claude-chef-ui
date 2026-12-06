@@ -4088,6 +4088,15 @@ test("prête : en pause", () => {
   for (const pause of ["start", "full"]) assert.equal(ready_(gboard(hearing({ pause }))), "en pause");
 });
 
+test("prête : limite de sessions atteinte, après la pause, avant tout geste", () => {
+  const full = { sessionLimit: 3, sessionsActive: ["a", "b", "c", "d"] };
+  assert.equal(ready_(gboard(hearing(full))), "limite atteinte (4/3 sessions)");
+  assert.equal(ready_(gboard(hearing(full), [gesture_(1, "validate")])), "limite atteinte (4/3 sessions)");
+  assert.equal(ready_(gboard({ ...full })), "limite atteinte (4/3 sessions)");
+  assert.equal(ready_(gboard(hearing({ ...full, pause: "start" }))), "en pause");
+  assert.match(ready_(gboard(hearing({ sessionLimit: 3, sessionsActive: ["a", "b"] }))), /prochain réveil/);
+});
+
 test("prête : le chef n'écoute pas", () => {
   assert.equal(ready_(gboard({})), "le chef n'écoute pas : dis-le-lui dans le chat");
   assert.equal(ready_(gboard({ listeningAt: gago(100), gesturesListeningAt: gago(100) })), "le chef n'écoute pas : dis-le-lui dans le chat");
@@ -4360,4 +4369,70 @@ test("carte : la note du chef cède la face à un état écrit après elle, et r
   assert.equal(descendants(cardOf(p, "a"), "k-note").length, 0);
   assert.equal(descendants(cardOf(p, "a"), "k-detailnote")[0].textContent, "Sur la page");
   assert.equal(descendants(cardOf(p, "b"), "k-note").length, 1);
+});
+
+// Limite de sessions en cours
+const limitBox = (p, view) => p.byId[view + "-limit"];
+const limitCount = (p, view) => descendants(limitBox(p, view), "limit-count")[0];
+const limitBtns = (p, view) => descendants(limitBox(p, view), "limit-btn");
+
+test("limite : « n/limite sessions » dans les deux vues, les sessions comptées en infobulle", async () => {
+  const p = await pausedBoard({ sessionLimit: 3, sessionsActive: ["impl-a", "impl-b"] });
+  for (const view of ["board", "backlog"]) {
+    assert.equal(limitCount(p, view).textContent, "2/3 sessions");
+    assert.equal(limitCount(p, view).attrs.title, "impl-a, impl-b");
+    assert.doesNotMatch(limitBox(p, view).className, /at-limit/);
+  }
+  assert.doesNotMatch(colHead(columns(p)[1]), /limite atteinte/);
+});
+
+test("limite : sans valeur du serveur, le défaut 3 et aucune session", async () => {
+  const p = await pausedBoard({});
+  assert.equal(limitCount(p, "board").textContent, "0/3 sessions");
+  assert.equal(limitCount(p, "board").attrs.title, "aucune session en cours");
+});
+
+test("limite : atteinte, « Prêt » le dit et le compteur le marque", async () => {
+  const p = await pausedBoard({ sessionLimit: 3, sessionsActive: ["a", "b", "c"] });
+  assert.equal(texts(descendants(columns(p)[1], "kcol-limit")).join(), "limite atteinte (3/3 sessions)");
+  assert.match(limitBox(p, "backlog").className, /at-limit/);
+});
+
+test("limite : en pause, « Prêt » dit la pause et pas la limite", async () => {
+  const p = await pausedBoard({ pause: "start", pauseAt: PAUSE_AT, sessionLimit: 3, sessionsActive: ["a", "b", "c"] });
+  assert.match(colHead(columns(p)[1]), /en pause/);
+  assert.equal(descendants(columns(p)[1], "kcol-limit").length, 0);
+});
+
+test("limite : − et + postent la limite voisine", async () => {
+  const p = await pausedBoard({ sessionLimit: 3, sessionsActive: [] });
+  assert.deepEqual(plain(limitBtns(p, "board").map((b) => b.attrs["aria-label"])), ["Baisser la limite de sessions", "Monter la limite de sessions"]);
+  limitBtns(p, "board")[1].listeners.click();
+  await p.tick();
+  limitBtns(p, "backlog")[0].listeners.click();
+  await p.tick();
+  assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [["/api/board/session-limit", { limit: 4 }], ["/api/board/session-limit", { limit: 2 }]]);
+});
+
+test("limite : aux bornes, le bouton est aria-disabled et ne poste rien", async () => {
+  for (const [limit, i] of [[1, 0], [20, 1]]) {
+    const p = await pausedBoard({ sessionLimit: limit, sessionsActive: [] });
+    const btn = limitBtns(p, "board")[i];
+    assert.equal(btn.attrs["aria-disabled"], "true");
+    btn.listeners.click();
+    await p.tick();
+    assert.equal(p.posts.length, 0);
+  }
+});
+
+test("limite : un refus du serveur reste affiché à côté du compteur", async () => {
+  const p = await pausedBoard({ sessionLimit: 3, sessionsActive: [] });
+  p.replies.push({ status: 400, body: JSON.stringify({ error: "limite hors bornes" }) });
+  limitBtns(p, "board")[1].listeners.click();
+  await p.tick();
+  assert.match(limitBox(p, "board").textContent, /limite hors bornes/);
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [], items: [], chef: { checkedAt: CHECKED, sessionLimit: 5, sessionsActive: [] }, readAt: "2026-12-05T12:02:00Z" }) });
+  p.get("renderBoard")(NIGHT);
+  assert.doesNotMatch(limitBox(p, "board").textContent, /limite hors bornes/);
+  assert.equal(limitCount(p, "board").textContent, "0/5 sessions");
 });

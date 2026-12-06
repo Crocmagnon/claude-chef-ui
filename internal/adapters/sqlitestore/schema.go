@@ -269,6 +269,10 @@ ALTER TABLE chef ADD COLUMN handling_replies_upto TEXT NOT NULL DEFAULT '';
 	`
 ALTER TABLE items ADD COLUMN created_by TEXT NOT NULL DEFAULT '';
 `,
+	// La limite de sessions en cours : 0 (jamais posée, lue comme le défaut du domaine).
+	`
+ALTER TABLE chef ADD COLUMN session_limit INTEGER NOT NULL DEFAULT 0;
+`,
 }
 
 // guards[v] vérifie, avant la migration qui mène à la version v, qu'elle ne perd rien.
@@ -597,20 +601,20 @@ var chefT = table[board.ChefMeta]{
 	name: "chef",
 	cols: []string{"id", "word", "word_at", "checked_at", "chef_session_id", "reminders", "pause", "pause_at",
 		"listening_at", "page_write_at", "gestures_listening_at", "gestures_listening_since", "handling_at",
-		"handling_upto", "handling_replies_upto", "updated_at"},
+		"handling_upto", "handling_replies_upto", "session_limit", "updated_at"},
 	order: "id",
 	values: func(c board.ChefMeta) []any {
 		return []any{chefKey, c.Word, ts(c.WordAt), ts(c.CheckedAt), c.ChefSessionID, c.Reminders,
 			c.Pause, ts(c.PauseAt), ts(c.ListeningAt), ts(c.PageWriteAt), ts(c.GesturesListeningAt),
 			ts(c.GesturesListeningSince), ts(c.HandlingAt), c.HandlingUpto, ts(c.HandlingRepliesUpto),
-			ts(c.UpdatedAt)}
+			c.SessionLimit, ts(c.UpdatedAt)}
 	},
 	scan: func(scan func(...any) error) (c board.ChefMeta, err error) {
 		var key int
 		err = scan(&key, &c.Word, textTime{&c.WordAt}, textTime{&c.CheckedAt}, &c.ChefSessionID,
 			&c.Reminders, &c.Pause, textTime{&c.PauseAt}, textTime{&c.ListeningAt}, textTime{&c.PageWriteAt},
 			textTime{&c.GesturesListeningAt}, textTime{&c.GesturesListeningSince}, textTime{&c.HandlingAt},
-			&c.HandlingUpto, textTime{&c.HandlingRepliesUpto}, textTime{&c.UpdatedAt})
+			&c.HandlingUpto, textTime{&c.HandlingRepliesUpto}, &c.SessionLimit, textTime{&c.UpdatedAt})
 		return c, err
 	},
 }

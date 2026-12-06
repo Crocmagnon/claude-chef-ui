@@ -240,7 +240,8 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 	case "item rm":
 		return svc.RemoveItem(ctx, id, c.As)
 	case "chef set":
-		patch := board.ChefPatch{Word: v("word"), Checked: c.Checked, SessionID: shortID, Reminders: v("reminders")}
+		patch := board.ChefPatch{Word: v("word"), Checked: c.Checked, SessionID: shortID, Reminders: v("reminders"),
+			SessionLimit: c.SessionLimit}
 		if p := v("pause"); p != nil {
 			patch.Pause = new(board.PauseLevel(*p))
 		} else if c.Resume {
@@ -365,21 +366,27 @@ func entries(snap board.Snapshot, coll string, byColumn bool) []fields {
 				{"pauseTo", string(g.PauseTo)}, {"handledAt", g.HandledAt}, {"held", g.Held}})
 		}
 	case "chef":
-		c := snap.Chef
-		if c != (board.ChefMeta{}) {
-			out = append(out, chefFields(c))
+		if snap.Chef != (board.ChefMeta{}) {
+			out = append(out, chefFields(snap))
 		}
 	}
 	return out
 }
 
-func chefFields(c board.ChefMeta) fields {
+// chefFields : la ligne du chef, plus la limite de sessions effective et les sessions qu'elle
+// compte, calculées sur tout le tableau.
+func chefFields(snap board.Snapshot) fields {
+	c := snap.Chef
+	var active []string
+	for _, a := range board.ActiveSessions(snap.Sessions, snap.Items) {
+		active = append(active, string(a))
+	}
 	return fields{{"word", c.Word}, {"wordAt", c.WordAt}, {"checkedAt", c.CheckedAt},
 		{"chefSessionId", string(c.ChefSessionID)}, {"reminders", c.Reminders},
 		{"pause", string(c.Pause)}, {"pauseAt", c.PauseAt}, {"pageWriteAt", c.PageWriteAt},
 		{"gesturesListeningAt", c.GesturesListeningAt}, {"gesturesListeningSince", c.GesturesListeningSince},
 		{"handlingAt", c.HandlingAt}, {"handlingUpto", int(c.HandlingUpto)}, {"handlingRepliesUpto", c.HandlingRepliesUpto},
-		{"updatedAt", c.UpdatedAt}}
+		{"sessionLimit", c.Limit()}, {"sessionsActive", active}, {"updatedAt", c.UpdatedAt}}
 }
 
 // dueReached : une carte ni faite ni écartée dont l'échéance est aujourd'hui ou passée.
@@ -401,7 +408,7 @@ var summary = map[string][]string{
 	"frictions": {"id", "at", "author", "text"},
 	"items":     {"id", "project", "state", "due", "assignee", "title", "waiting", "note", "status"},
 	"gestures":  {"id", "at", "kind", "item", "note", "pause", "handledAt", "held"},
-	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId", "pause"},
+	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId", "pause", "sessionLimit"},
 }
 
 func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
@@ -471,7 +478,7 @@ func get(ctx context.Context, c Command, svc *board.Service, w io.Writer) error 
 	}
 	var found fields
 	if c.Collection == "chef" {
-		found = chefFields(snap.Chef)
+		found = chefFields(snap)
 	} else {
 		for _, fs := range entries(snap, c.Collection, false) {
 			if fmt.Sprint(fs[0].v) == c.ID {

@@ -376,6 +376,9 @@ type ChefMeta struct {
 	// PauseAt est posée quand le niveau change, vide à PauseNone.
 	Pause   PauseLevel
 	PauseAt time.Time
+	// SessionLimit : la limite de sessions en cours, de MinSessionLimit à MaxSessionLimit ; 0 tant
+	// qu'elle n'a jamais été posée, lu comme DefaultSessionLimit (voir Limit).
+	SessionLimit int
 	// ListeningAt : le dernier battement de `wait board`, qui dit que le chef écoute les réponses
 	// de Gabriel ; nul : aucune attente en cours. Le poser ne touche pas UpdatedAt.
 	ListeningAt time.Time

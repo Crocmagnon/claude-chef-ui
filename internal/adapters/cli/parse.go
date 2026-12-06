@@ -40,7 +40,9 @@ type Command struct {
 	// de wait board (0 : celui par défaut).
 	Upto     int
 	Interval time.Duration
-	Quiet    time.Duration
+	// SessionLimit de chef set ; nil : option absente.
+	SessionLimit *int
+	Quiet        time.Duration
 	// Due : list items --due, les cartes dont l'échéance est atteinte.
 	JSON, Open, Today, Checked, Due, Resume, Pending bool
 }
@@ -225,8 +227,8 @@ var specs = map[string]spec{
 		required: []string{"as"},
 	},
 	"chef set": {
-		usage:  "chef set [--word …] [--checked] [--session-id …] [--reminders …] [--pause start|full | --resume]",
-		values: []string{"word", "session-id", "reminders", "pause"},
+		usage:  "chef set [--word …] [--checked] [--session-id …] [--reminders …] [--pause start|full | --resume] [--session-limit <n>]",
+		values: []string{"word", "session-id", "reminders", "pause", "session-limit"},
 		bools:  []string{"checked", "resume"},
 	},
 	"list": {
@@ -382,6 +384,14 @@ func Parse(args []string) (Command, error) {
 		}
 		c.Upto = n
 		delete(c.Values, "upto")
+	}
+	if v, ok := c.Values["session-limit"]; ok {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return fail("--session-limit %q : entier attendu", v)
+		}
+		c.SessionLimit = &n
+		delete(c.Values, "session-limit")
 	}
 	if v, ok := c.Values["interval"]; ok {
 		d, err := time.ParseDuration(v)

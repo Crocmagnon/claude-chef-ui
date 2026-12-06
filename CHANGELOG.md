@@ -3,8 +3,17 @@
 ## Unreleased
 
 **Changement de schéma : sauvegarde la base avant de mettre à jour.** La migration 17 ajoute
-l'auteur de la création d'une carte (`created_by`), sans retour : installe `chef-board` et
-`claude-chef-ui` ensemble et redémarre le serveur.
+l'auteur de la création d'une carte (`created_by`), la migration 18 la limite de sessions en cours
+(`session_limit`), sans retour : installe `chef-board` et `claude-chef-ui` ensemble et redémarre le
+serveur.
+
+- Limite de sessions en cours, 3 par défaut, de 1 à 20 : une carte prête ne démarre plus sur une
+  session neuve quand la limite est atteinte (`item move` refusé, comme pendant la pause) ; une carte
+  donnée à une session qui en porte déjà une passe toujours. Chaque session non terminée compte pour
+  une, un relecteur pour la session de la carte qu'il relit. La page montre « n/limite sessions »
+  avec − et + à côté de la pause (les sessions comptées en infobulle), et « limite atteinte » sur
+  « Prêt » ; monter la limite réveille le chef. `chef-board chef set --session-limit <n>` la règle
+  aussi, `chef-board get chef --json` sert `sessionLimit` et `sessionsActive`.
 
 - Une carte créée par le chef ou une session naît « nouvelle » (pastille et « Lu »), à valider comme
   prête ; celles que Gabriel crée depuis la page, et les cartes d'avant la mise à jour, ne le sont

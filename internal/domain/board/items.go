@@ -485,6 +485,11 @@ func (s *Service) MoveItem(ctx context.Context, id ID, to ItemState, as string, 
 		case to == ItemReady || to == ItemDone:
 			it.Assignee, it.AssigneeID = "", ""
 		}
+		if it.State == ItemReady && (to == ItemDesign || to == ItemBuild) {
+			if err := checkStartWithinLimit(tx, it, it.Assignee); err != nil {
+				return err
+			}
+		}
 		if it.State == ItemTrial && to == ItemBuild && (o.Note == nil || *o.Note == "") {
 			return fmt.Errorf("carte %s : un renvoi dit ce qui ne va pas : --note … : %w", id, ErrTransition)
 		}

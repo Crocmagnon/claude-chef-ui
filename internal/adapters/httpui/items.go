@@ -26,6 +26,7 @@ type ItemWriter interface {
 	SetItem(ctx context.Context, id board.ID, as string, p board.ItemPatch) error
 	MarkItemRead(ctx context.Context, id board.ID, as string, newAt time.Time) error
 	SetPause(ctx context.Context, as string, p board.PauseLevel) error
+	SetSessionLimit(ctx context.Context, as string, n int) error
 }
 
 const maxWriteBody = 16 << 10
@@ -81,6 +82,20 @@ func (s *server) pauseSet(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("pause : niveau attendu (\"\", \"start\" ou \"full\") : %w", board.ErrInvalid)
 		}
 		return s.items.SetPause(ctx, board.Gabriel, board.PauseLevel(*body.Pause))
+	})
+}
+
+// sessionLimitSet pose la limite de sessions en cours ; le domaine refuse une valeur hors bornes.
+func (s *server) sessionLimitSet(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Limit *int `json:"limit"`
+	}
+	id := board.ID("session-limit")
+	s.write(w, r, "limite de sessions", &id, &body, func(ctx context.Context) error {
+		if body.Limit == nil {
+			return fmt.Errorf("limite de sessions : entier attendu : %w", board.ErrInvalid)
+		}
+		return s.items.SetSessionLimit(ctx, board.Gabriel, *body.Limit)
 	})
 }
 
