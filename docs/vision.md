@@ -64,7 +64,7 @@ Les plus récentes en dernier. Une décision change seulement sur la parole de G
 | 04/12 | Le tableau vit dans un fichier SQLite en mode WAL, écrit directement par une CLI `chef-board` aux commandes par objet (`point open`, `session set`, `later add`…). Le serveur voit les changements et les pousse à la page. |
 | 04/12 | Bascule de l'artifact vers la page d'un coup, à un moment calme ; l'artifact reste figé une semaine, puis suppression sur le oui de Gabriel. |
 | 04/12 | Style doux et thème du système, police Inter, verre dépoli adouci, disposition à barre latérale (voir ci-dessus). Les réglages fins se font par petites PR, sans le bloquer. |
-| 04/12 | « Terminées » replié ; « Fait aujourd'hui » replié avec « Voir les N autres » ; même chose par groupe dans « Plus tard ». |
+| 04/12 | « Terminées » replié ; « Fait aujourd'hui » replié avec « Voir les N autres » ; même chose par groupe dans « Plus tard ». (« Fait aujourd'hui » : remplacé le 06/12, voir plus bas.) |
 | 04/12 | Le serveur écoute directement sur un port TCP, sert lui-même en TLS autosigné et vérifie lui-même le mot de passe : Caddy, le socket Unix et leurs unités disparaissent (un seul binaire, le même à la maison et au bureau). Pas urgent, mais avant l'accès depuis le bureau, qui en dépend. Caddy avec `basic_auth` n'est que l'état transitoire. Au bureau, chezmoi gère l'hôte et `go install` passe. |
 | 04/12 | La bascule du tableau passe avant le terminal des sessions dans la page. |
 | 04/12 | Accord permanent pour toute session qui travaille sur la vue web : réinstaller et redémarrer le serveur local, et `chezmoi apply` des fichiers d'une PR dotfiles fusionnée. Jamais fusionner une PR dotfiles (Gabriel le fait) ni committer sur `main`. |
@@ -74,6 +74,7 @@ Les plus récentes en dernier. Une décision change seulement sur la parole de G
 | 05/12 | Sonnet pour l'implémentation, les petites tâches et les relectures de doc ; Opus pour la conception. |
 | 05/12 | Pas de chef de projet ni de PO pour l'instant ; pas de rôle de concepteur à part (un worker sur Opus avec la skill de brainstorming). |
 | 05/12 | Dépendances : préférer la bibliothèque standard est une recommandation, pas une règle ; on ajoute une dépendance quand elle est vraiment pertinente (`modernc.org/sqlite`, `golang.org/x/crypto`). On n'écrit pas l'OIDC soi-même : go-oidc + `golang.org/x/oauth2`, comme reader-hub. Une ancienne ligne du 04/12, « Bibliothèque standard seulement », venait d'une session, pas de Gabriel : elle est retirée. |
+| 06/12 | Une seule vue pour le tableau du chef : le kanban en pleine largeur, sous un en-tête aux contrôles harmonisés (« Nouveau projet » devient « + »). Le mot du chef et les ressources prises (seulement les prises) tiennent sur une ligne de bandeau ; rappels, consignes, notes, frictions et la liste des ressources sont dans un tiroir à droite. Un point ouvert sans carte affichée va dans un bloc « Hors carte » au-dessus du kanban ; un pli replié qui cache un point le dit par une pastille. Disparaissent la vue « Backlog », « T'attend », « Fait aujourd'hui », « Projets », « Jours précédents » et « Détail » : Gabriel ne s'en servait plus. La disposition (sessions à gauche, tableau ou transcript à droite) reste. Conception : `docs/plans/2026-12-06-vue-unique-design.md`. |
 
 ## Contraintes du travail
 
