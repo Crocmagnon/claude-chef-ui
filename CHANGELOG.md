@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Contradictions : « PR fusionnée » sur une carte en conception ou en implémentation ne se lève plus
+  dès qu'une de ses PR est fusionnée, mais quand toutes ses PR (hors fermées sans fusion) le sont ;
+  une carte dont une PR est encore ouverte ou en brouillon n'est plus signalée à tort.
 - Pause du chef depuis la page : sélecteur Normal, Pause démarrage, Pause complète sur le Tableau et
   le Backlog, bandeau qui dit depuis quand et ce qui tourne encore, « en pause » sur la colonne
   « Prêt », icône pause sur les liens de navigation.
