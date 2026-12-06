@@ -392,6 +392,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .pause-banner::before { content: ""; flex: none; align-self: center; width: 10px; height: 12px; background: linear-gradient(90deg, var(--pause) 0 35%, transparent 35% 65%, var(--pause) 65%); }
 .kcol-pause.pause-full { --pause: var(--pause-full); }
 .pause-banner > span { flex: 1 1 0; min-width: 0; }
+.pause-banner > span.pause-gesture { flex: 1 1 100%; }
 .pause-err { flex-basis: 100%; margin: 0; color: var(--err); font-weight: 500; }
 .kcol-pause { --pause: var(--pause-start); padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--pause) 16%, transparent); color: var(--pause); font-size: 12px; font-weight: 600; }
 @media (max-width: 720px) { .pause-select { flex-basis: 100%; } .pause-opt { flex: 1 1 auto; } }
@@ -1646,10 +1647,7 @@ function updateAges() {
   if (board && boardDay !== parisDay(new Date().toISOString())) renderBoard();
   // Une réponse ou un geste qui vient de passer les 5 minutes sans transmission passe en alerte, et
   // le chef qui cesse d'écouter change les lignes des gestes.
-  else if (board && lateKey() !== drawnLate) {
-    renderBoard();
-    renderPause();
-  }
+  else if (board && lateKey() !== drawnLate) renderBoard();
 }
 
 // La liste n'est reconstruite que si elle a changé : la reconstruire perdrait un clic en cours
@@ -1921,7 +1919,7 @@ function pauseGestureLine(b, now = Date.now()) {
   const chef = b.chef || {};
   if (!hearsGestures(chef, now)) return "le chef prendra la pause à sa passe " + PASS;
   if (renderedGesture(g, chef)) return "le chef prend la pause en compte";
-  return "le chef n'a pas encore pris la pause (depuis " + gestureWhen(g.at, now) + ")";
+  return "le chef n'a pas encore pris la pause (depuis " + wordWhen(g.at, now) + ")";
 }
 
 // Une écriture de la page à l'heure at, pas encore rendue au chef : `wait board` aurait dû sortir
@@ -2608,7 +2606,8 @@ function itemCard(it, project = "") {
   const why = readyReason(it, board) || sendbackLine(it, board);
   if (why) {
     const g = it.state === "ready" ? lastGesture(board, "validate", it.id, true) : lastGesture(board, "sendback", it.id, true);
-    li.append(el("div", g && lateGesture(g, board) ? "k-why k-late" : "k-why", why));
+    // « en pause » ne dit rien du geste : pas d'alerte rouge sans dire ce qui est en retard.
+    li.append(el("div", g && lateGesture(g, board) && !pauseOf(board.chef) ? "k-why k-late" : "k-why", why));
   }
   const due = dueChip(it.due);
   if (due) {
@@ -3160,7 +3159,7 @@ function renderPause(now = Date.now()) {
     });
     const box = $(view + "-pause");
     box.className = "pause-banner" + (level ? " pause-" + level : "");
-    box.replaceChildren(...(text ? [el("span", "", text)] : []), ...(gestureLine ? [el("span", gestureLate ? "pause-gesture k-late" : "pause-gesture", " — " + gestureLine)] : []), ...(pauseError ? [el("p", "pause-err", pauseError)] : []));
+    box.replaceChildren(...(text ? [el("span", "", text)] : []), ...(gestureLine ? [el("span", gestureLate ? "pause-gesture k-late" : "pause-gesture", gestureLine)] : []), ...(pauseError ? [el("p", "pause-err", pauseError)] : []));
     box.hidden = !text && !pauseError;
   }
   for (const [id, title] of [["nav-board", "Tableau"], ["nav-backlog", "Backlog"]]) {

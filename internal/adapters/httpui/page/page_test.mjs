@@ -4084,9 +4084,9 @@ test("renvoi : le geste de plus grand id, et seulement pour une carte en constru
 const bandeau_ = (b) => gfn("pauseGestureLine", b, GNOW);
 const pg = (id = 1, over = {}) => ({ id, at: "2026-12-05T22:10:00Z", kind: "pause", pauseFrom: "", pauseTo: "full", ...over });
 
-test("bandeau : geste pause non rendu → pas encore pris (depuis 23 h 10)", () => {
-  assert.equal(bandeau_(gboard(hearing({ pause: "full" }), [pg()])), "le chef n'a pas encore pris la pause (depuis hier 23 h 10)");
-  assert.equal(bandeau_(gboard(hearing({ pause: "full" }), [pg(1, { at: "2026-12-06T08:10:00Z" })])), "le chef n'a pas encore pris la pause (depuis 9 h 10)");
+test("bandeau : geste pause non rendu → pas encore pris (depuis 23:10, le format du bandeau)", () => {
+  assert.equal(bandeau_(gboard(hearing({ pause: "full" }), [pg()])), "le chef n'a pas encore pris la pause (depuis hier 23:10)");
+  assert.equal(bandeau_(gboard(hearing({ pause: "full" }), [pg(1, { at: "2026-12-06T08:10:00Z" })])), "le chef n'a pas encore pris la pause (depuis 09:10)");
 });
 
 test("bandeau : rendu → le chef prend la pause en compte", () => {
@@ -4113,7 +4113,12 @@ test("bandeau : la ligne du geste s'ajoute au texte, seulement s'il n'est pas vi
   });
   const text = p.byId["board-pause"].textContent;
   assert.match(text, /^Pause démarrage depuis 23:10 : le chef ne démarre aucune carte\./);
-  assert.match(text, /le chef n'a pas encore pris la pause \(depuis 23 h 10\)$/);
+  assert.match(text, /le chef n'a pas encore pris la pause \(depuis 23:10\)$/);
+  // Sur sa propre ligne : un enfant du bandeau avec sa classe, sans tiret, et la règle qui le dit.
+  const line = p.byId["board-pause"].children[1];
+  assert.ok(line.className.includes("pause-gesture"));
+  assert.equal(line.textContent, "le chef n'a pas encore pris la pause (depuis 23:10)");
+  assert.match(html, /\.pause-banner > span\.pause-gesture \{[^}]*flex: 1 1 100%/);
   const normal = frozenAt("2026-12-05T22:30:00Z", () => {
     const pageP = page([ok("[]")]);
     pageP.board.on.board({ data: JSON.stringify({ ...sampleBoard(), ...gboard(hearing(), [pg(1, { at: PAUSE_AT, pauseTo: "" })]) }) });
@@ -4214,4 +4219,13 @@ test("redessin : handlingOn seul change lateKey, les deux battements restant fra
   assert.doesNotMatch(before + after, /sourd;/);
   assert.match(before, /traite;/);
   assert.doesNotMatch(after, /traite;/);
+});
+
+test("carte prête : en pause avec un geste en retard, la ligne « en pause » ne passe pas en alerte", () => {
+  const items = [item("a", "ready")];
+  const b = { items, chef: quietEnded(301, { pause: "start" }), gestures: [gesture_(1, "validate")] };
+  const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
+  const why = descendants(cardOf(p, "a"), "k-why");
+  assert.deepEqual(texts(why), ["en pause"]);
+  assert.ok(!why[0].className.includes("k-late"));
 });
