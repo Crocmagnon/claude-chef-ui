@@ -1,6 +1,9 @@
 package board
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Store garde le tableau.
 type Store interface {
@@ -57,6 +60,17 @@ type Tx interface {
 	PutItem(Item) error
 	DeleteItem(ID) (bool, error)
 	ItemsOf(project ID) ([]Item, error)
+
+	// Le journal des gestes de la page. AddGesture laisse la base poser l'ID (g.ID est ignoré) ; un
+	// ID purgé ne revient jamais. PutGesture remplace par ID. PendingGestures rend les gestes non
+	// traités par ID croissant ; LastGestureID vaut 0 pour un journal qui n'a jamais eu de geste.
+	AddGesture(Gesture) (GestureID, error)
+	Gesture(GestureID) (Gesture, bool, error)
+	PutGesture(Gesture) error
+	PendingGestures() ([]Gesture, error)
+	LastGestureID() (GestureID, error)
+	// AnyUnforwardedReplyUpTo : une réponse non transmise, d'At au plus at, existe (faux pour at nul).
+	AnyUnforwardedReplyUpTo(at time.Time) (bool, error)
 
 	// Chef rend la valeur zéro tant que rien n'a été écrit.
 	Chef() (ChefMeta, error)

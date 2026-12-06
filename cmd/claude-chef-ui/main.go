@@ -320,7 +320,7 @@ func withoutWrites(d httpui.Deps) httpui.Deps {
 const boardRetention = 30 * 24 * time.Hour
 
 type purger interface {
-	Purge(ctx context.Context, before time.Time) (points, done, items int, err error)
+	Purge(ctx context.Context, before time.Time) (sqlitestore.PurgeCounts, error)
 }
 
 // purgeEvery purge le tableau tout de suite puis à chaque période, jusqu'à la fin de ctx. Une
@@ -329,13 +329,14 @@ func purgeEvery(ctx context.Context, p purger, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		points, done, items, err := p.Purge(ctx, time.Now().Add(-boardRetention))
+		counts, err := p.Purge(ctx, time.Now().Add(-boardRetention))
 		switch {
 		case errors.Is(err, fs.ErrNotExist) || ctx.Err() != nil:
 		case err != nil:
 			slog.Warn("purge du tableau impossible", "erreur", err)
 		default:
-			slog.Info("purge du tableau", "points", points, "faits", done, "cartes", items)
+			slog.Info("purge du tableau", "points", counts.Points, "faits", counts.Done, "cartes", counts.Items,
+				"gestes", counts.Gestures)
 		}
 		select {
 		case <-ctx.Done():

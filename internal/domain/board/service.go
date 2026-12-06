@@ -365,7 +365,7 @@ func (s *Service) SetProject(ctx context.Context, id ID, p ProjectPatch) error {
 
 // AddProject crée un projet, et refuse un identifiant déjà pris : Gabriel le crée depuis la page,
 // où SetProject écraserait en silence le projet du même nom.
-func (s *Service) AddProject(ctx context.Context, p Project) error {
+func (s *Service) AddProject(ctx context.Context, as string, p Project) error {
 	if err := validate(checkProject(p), checkLine("dépôt", Line(p.Repo))); err != nil {
 		return fmt.Errorf("projet %s : %w", p.ID, err)
 	}
@@ -376,7 +376,10 @@ func (s *Service) AddProject(ctx context.Context, p Project) error {
 			return fmt.Errorf("projet %s : %w", p.ID, ErrExists)
 		}
 		p.UpdatedAt = s.nowUTC()
-		return tx.PutProject(p)
+		if err := tx.PutProject(p); err != nil {
+			return err
+		}
+		return pageWrite(tx, as, p.UpdatedAt)
 	})
 }
 
@@ -460,9 +463,41 @@ func (s *Service) ImportFrictions(ctx context.Context, fs []Friction) error {
 	})
 }
 
-// SetPause pose le niveau de pause.
-func (s *Service) SetPause(ctx context.Context, p PauseLevel) error {
-	return s.SetChef(ctx, ChefPatch{Pause: &p})
+// SetPause pose le niveau de pause au nom de as. Depuis la page (Gabriel), un niveau qui change
+// s'écrit aussi au journal des gestes, et toute écriture pose PageWriteAt. À niveau identique,
+// UpdatedAt ne bouge pas.
+func (s *Service) SetPause(ctx context.Context, as string, p PauseLevel) error {
+	if err := validate(checkID(as), checkPause(p)); err != nil {
+		return err
+	}
+	return s.store.Update(ctx, func(tx Tx) error {
+		c, err := tx.Chef()
+		if err != nil {
+			return err
+		}
+		now := s.nowUTC()
+		from := c.Pause
+		if applyPause(&c, p, now) {
+			c.UpdatedAt = now
+			if err := journal(tx, as, Gesture{At: now, Kind: GesturePause, PauseFrom: from, PauseTo: p}); err != nil {
+				return err
+			}
+		}
+		stampPageWrite(&c, as, now)
+		return tx.PutChef(c)
+	})
+}
+
+// applyPause pose le niveau et son heure ; faux quand il ne change pas.
+func applyPause(c *ChefMeta, p PauseLevel, now time.Time) bool {
+	if p == c.Pause {
+		return false
+	}
+	c.Pause, c.PauseAt = p, now
+	if p == PauseNone {
+		c.PauseAt = time.Time{}
+	}
+	return true
 }
 
 // SetListening pose le battement de `wait replies` à maintenant (on), ou l'efface (arrêt de
@@ -506,11 +541,8 @@ func (s *Service) SetChef(ctx context.Context, p ChefPatch) error {
 		}
 		set(&c.ChefSessionID, p.SessionID)
 		set(&c.Reminders, p.Reminders)
-		if p.Pause != nil && *p.Pause != c.Pause {
-			c.Pause, c.PauseAt = *p.Pause, now
-			if c.Pause == PauseNone {
-				c.PauseAt = time.Time{}
-			}
+		if p.Pause != nil {
+			applyPause(&c, *p.Pause, now)
 		}
 		c.UpdatedAt = now
 		return tx.PutChef(c)
@@ -525,7 +557,7 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 // déjà ses projets et ses lignes de session, et refuse seulement un id de carte qui existe.
 func (s Snapshot) onlyItems() bool {
 	return len(s.Items) > 0 && len(s.Points)+len(s.Sessions)+len(s.Resources)+len(s.Notes)+
-		len(s.Done)+len(s.Rules)+len(s.Projects)+len(s.Frictions) == 0 && s.Chef == (ChefMeta{})
+		len(s.Done)+len(s.Rules)+len(s.Projects)+len(s.Frictions)+len(s.Gestures) == 0 && s.Chef == (ChefMeta{})
 }
 
 // Import verse snap dans une base vide, en une transaction, tout ou rien ; un import de cartes

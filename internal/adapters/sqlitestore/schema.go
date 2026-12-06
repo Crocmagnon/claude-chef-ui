@@ -243,6 +243,28 @@ ALTER TABLE items ADD COLUMN requested TEXT NOT NULL DEFAULT '';
 	`
 ALTER TABLE chef ADD COLUMN listening_at TEXT NOT NULL DEFAULT '';
 `,
+	// Le journal des gestes de la page, et sur la ligne du chef : la dernière écriture de la page,
+	// les battements de `wait board` et le traitement en cours. AUTOINCREMENT : un id purgé ne
+	// revient jamais, sinon un vieux `gesture done --upto` marquerait un geste neuf.
+	`
+CREATE TABLE gestures (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	at TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	item TEXT NOT NULL DEFAULT '',
+	note TEXT NOT NULL DEFAULT '',
+	pause_from TEXT NOT NULL DEFAULT '',
+	pause_to TEXT NOT NULL DEFAULT '',
+	handled_at TEXT NOT NULL DEFAULT '',
+	held INTEGER NOT NULL DEFAULT 0
+) STRICT;
+ALTER TABLE chef ADD COLUMN page_write_at TEXT NOT NULL DEFAULT '';
+ALTER TABLE chef ADD COLUMN gestures_listening_at TEXT NOT NULL DEFAULT '';
+ALTER TABLE chef ADD COLUMN gestures_listening_since TEXT NOT NULL DEFAULT '';
+ALTER TABLE chef ADD COLUMN handling_at TEXT NOT NULL DEFAULT '';
+ALTER TABLE chef ADD COLUMN handling_upto INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE chef ADD COLUMN handling_replies_upto TEXT NOT NULL DEFAULT '';
+`,
 }
 
 // guards[v] vérifie, avant la migration qui mène à la version v, qu'elle ne perd rien.
@@ -374,7 +396,7 @@ type table[V any] struct {
 
 // tableNames : les tables du tableau, schema_version exclue.
 var tableNames = []string{"points", "sessions", "resources", "notes", "done", "rules", "projects",
-	"frictions", "items", "item_prs", "point_replies", "chef"}
+	"frictions", "items", "item_prs", "point_replies", "gestures", "chef"}
 
 var pointsT = table[board.Point]{
 	name: "points",
@@ -550,21 +572,41 @@ var repliesT = table[replyRow]{
 	},
 }
 
+var gesturesT = table[board.Gesture]{
+	name:  "gestures",
+	cols:  []string{"id", "at", "kind", "item", "note", "pause_from", "pause_to", "handled_at", "held"},
+	order: "id",
+	values: func(g board.Gesture) []any {
+		return []any{g.ID, ts(g.At), g.Kind, g.Item, g.Note, g.PauseFrom, g.PauseTo, ts(g.HandledAt), g.Held}
+	},
+	scan: func(scan func(...any) error) (g board.Gesture, err error) {
+		err = scan(&g.ID, textTime{&g.At}, &g.Kind, &g.Item, &g.Note, &g.PauseFrom, &g.PauseTo,
+			textTime{&g.HandledAt}, &g.Held)
+		return g, err
+	},
+}
+
 // La meta du chef tient sur une seule ligne, de clé chefKey.
 const chefKey = 1
 
 var chefT = table[board.ChefMeta]{
-	name:  "chef",
-	cols:  []string{"id", "word", "word_at", "checked_at", "chef_session_id", "reminders", "pause", "pause_at", "listening_at", "updated_at"},
+	name: "chef",
+	cols: []string{"id", "word", "word_at", "checked_at", "chef_session_id", "reminders", "pause", "pause_at",
+		"listening_at", "page_write_at", "gestures_listening_at", "gestures_listening_since", "handling_at",
+		"handling_upto", "handling_replies_upto", "updated_at"},
 	order: "id",
 	values: func(c board.ChefMeta) []any {
 		return []any{chefKey, c.Word, ts(c.WordAt), ts(c.CheckedAt), c.ChefSessionID, c.Reminders,
-			c.Pause, ts(c.PauseAt), ts(c.ListeningAt), ts(c.UpdatedAt)}
+			c.Pause, ts(c.PauseAt), ts(c.ListeningAt), ts(c.PageWriteAt), ts(c.GesturesListeningAt),
+			ts(c.GesturesListeningSince), ts(c.HandlingAt), c.HandlingUpto, ts(c.HandlingRepliesUpto),
+			ts(c.UpdatedAt)}
 	},
 	scan: func(scan func(...any) error) (c board.ChefMeta, err error) {
 		var key int
 		err = scan(&key, &c.Word, textTime{&c.WordAt}, textTime{&c.CheckedAt}, &c.ChefSessionID,
-			&c.Reminders, &c.Pause, textTime{&c.PauseAt}, textTime{&c.ListeningAt}, textTime{&c.UpdatedAt})
+			&c.Reminders, &c.Pause, textTime{&c.PauseAt}, textTime{&c.ListeningAt}, textTime{&c.PageWriteAt},
+			textTime{&c.GesturesListeningAt}, textTime{&c.GesturesListeningSince}, textTime{&c.HandlingAt},
+			&c.HandlingUpto, textTime{&c.HandlingRepliesUpto}, textTime{&c.UpdatedAt})
 		return c, err
 	},
 }

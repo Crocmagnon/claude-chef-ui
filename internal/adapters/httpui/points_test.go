@@ -18,10 +18,10 @@ type fakePoints struct {
 	err   error
 }
 
-func (f *fakePoints) ReplyPoint(_ context.Context, id board.ID, text string) error {
+func (f *fakePoints) ReplyPoint(_ context.Context, id board.ID, as, text string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, fmt.Sprintf("reply %s %q", id, text))
+	f.calls = append(f.calls, fmt.Sprintf("reply %s %s %q", id, as, text))
 	return f.err
 }
 
@@ -36,7 +36,7 @@ func TestPointReplyWritesText(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("statut %d (%s), want 204", rec.Code, rec.Body)
 	}
-	if want := `reply w-q "oui\nsur 8080"`; len(p.calls) != 1 || p.calls[0] != want {
+	if want := `reply w-q gabriel "oui\nsur 8080"`; len(p.calls) != 1 || p.calls[0] != want {
 		t.Errorf("appels %q, want %q", p.calls, want)
 	}
 }

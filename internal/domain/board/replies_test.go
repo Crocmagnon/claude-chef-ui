@@ -75,12 +75,12 @@ func TestReplyPointAppends(t *testing.T) {
 	ctx := context.Background()
 	f, _ := pointFixture(t)
 	f.c.tick()
-	if err := f.s.ReplyPoint(ctx, "q", "  oui, le port 8080 \n"); err != nil {
+	if err := f.s.ReplyPoint(ctx, "q", board.Gabriel, "  oui, le port 8080 \n"); err != nil {
 		t.Fatal(err)
 	}
 	t1 := f.c.now
 	f.c.tick()
-	if err := f.s.ReplyPoint(ctx, "q", "et pas de TLS"); err != nil {
+	if err := f.s.ReplyPoint(ctx, "q", board.Gabriel, "et pas de TLS"); err != nil {
 		t.Fatal(err)
 	}
 	got := f.m.d.points["q"]
@@ -97,7 +97,7 @@ func TestReplyPointRefusesClosedAndApproval(t *testing.T) {
 	if err := f.s.OpenPoint(ctx, assignee, board.Point{ID: "a", Kind: board.KindApproval, Title: "Je pousse ?"}); err != nil {
 		t.Fatal(err)
 	}
-	err := f.s.ReplyPoint(ctx, "a", "oui")
+	err := f.s.ReplyPoint(ctx, "a", board.Gabriel, "oui")
 	if !errors.Is(err, board.ErrInvalid) || !strings.Contains(err.Error(), "session") || strings.Contains(err.Error(), "()") {
 		t.Errorf("approval : %v (doit dire de répondre dans la session, sans parenthèses vides)", err)
 	}
@@ -105,24 +105,24 @@ func TestReplyPointRefusesClosedAndApproval(t *testing.T) {
 	if err := f.s.OpenPoint(ctx, assignee, withWhere); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.ReplyPoint(ctx, "b", "oui"); err == nil || !strings.Contains(err.Error(), "claude attach aaaaaaaa") {
+	if err := f.s.ReplyPoint(ctx, "b", board.Gabriel, "oui"); err == nil || !strings.Contains(err.Error(), "claude attach aaaaaaaa") {
 		t.Errorf("approval avec session : %v (doit citer où répondre)", err)
 	}
 	for name, text := range map[string]string{"vide": "", "blanc": " \t\n", "2 001 runes": strings.Repeat("é", 2001)} {
-		if err := f.s.ReplyPoint(ctx, "q", text); !errors.Is(err, board.ErrInvalid) {
+		if err := f.s.ReplyPoint(ctx, "q", board.Gabriel, text); !errors.Is(err, board.ErrInvalid) {
 			t.Errorf("%s : %v", name, err)
 		}
 	}
-	if err := f.s.ReplyPoint(ctx, "q", strings.Repeat("é", 2000)); err != nil {
+	if err := f.s.ReplyPoint(ctx, "q", board.Gabriel, strings.Repeat("é", 2000)); err != nil {
 		t.Errorf("2 000 runes : %v", err)
 	}
 	if err := f.s.ClosePoint(ctx, "q", assignee, "fait"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.ReplyPoint(ctx, "q", "trop tard"); !errors.Is(err, board.ErrClosed) {
+	if err := f.s.ReplyPoint(ctx, "q", board.Gabriel, "trop tard"); !errors.Is(err, board.ErrClosed) {
 		t.Errorf("point fermé : %v", err)
 	}
-	if err := f.s.ReplyPoint(ctx, "absent", "x"); !errors.Is(err, board.ErrNotFound) {
+	if err := f.s.ReplyPoint(ctx, "absent", board.Gabriel, "x"); !errors.Is(err, board.ErrNotFound) {
 		t.Errorf("point absent : %v", err)
 	}
 	if n := len(f.m.d.points["q"].Replies); n != 1 {
@@ -134,7 +134,7 @@ func TestMarkForwardedOnlyChef(t *testing.T) {
 	ctx := context.Background()
 	f, _ := pointFixture(t)
 	for _, text := range []string{"un", "deux"} {
-		if err := f.s.ReplyPoint(ctx, "q", text); err != nil {
+		if err := f.s.ReplyPoint(ctx, "q", board.Gabriel, text); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -176,7 +176,7 @@ func TestMarkForwardedLeavesLaterReplies(t *testing.T) {
 	ctx := context.Background()
 	f, _ := pointFixture(t)
 	for _, text := range []string{"un", "deux"} {
-		if err := f.s.ReplyPoint(ctx, "q", text); err != nil {
+		if err := f.s.ReplyPoint(ctx, "q", board.Gabriel, text); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -196,7 +196,7 @@ func TestMarkForwardedLeavesLaterReplies(t *testing.T) {
 func TestPendingRepliesIncludesClosedPoints(t *testing.T) {
 	ctx := context.Background()
 	f, _ := pointFixture(t)
-	if err := f.s.ReplyPoint(ctx, "q", "oui"); err != nil {
+	if err := f.s.ReplyPoint(ctx, "q", board.Gabriel, "oui"); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.s.ClosePoint(ctx, "q", assignee, "fait"); err != nil {
@@ -229,7 +229,7 @@ func TestPendingRepliesOrderedByCreation(t *testing.T) {
 		}
 	}
 	for _, id := range []board.ID{"c", "a"} {
-		if err := f.s.ReplyPoint(ctx, id, "x"); err != nil {
+		if err := f.s.ReplyPoint(ctx, id, board.Gabriel, "x"); err != nil {
 			t.Fatal(err)
 		}
 	}

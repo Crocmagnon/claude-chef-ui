@@ -209,6 +209,9 @@ func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
 			return err
 		}
 		attachPRs(snap.Items, prs)
+		if snap.Gestures, err = all(ctx, tx, gesturesT); err != nil {
+			return err
+		}
 		snap.Chef, _, err = get(ctx, tx, chefT, chefKey)
 		return err
 	})
@@ -219,11 +222,17 @@ func (s *Store) Update(ctx context.Context, fn func(board.Tx) error) error {
 	return s.inTx(ctx, func(t *sql.Tx) error { return fn(txn{ctx, t}) })
 }
 
+// PurgeCounts : ce qu'une purge a supprimé.
+type PurgeCounts struct{ Points, Done, Items, Gestures int }
+
 // Purge supprime les points fermés avant before (avec leurs réponses), les lignes faites avant
-// before et les cartes écartées (avec leurs PR ; les points qu'elles portaient sont détachés) dont l'état tient depuis avant before.
-func (s *Store) Purge(ctx context.Context, before time.Time) (points, done, items int, err error) {
+// before, les gestes traités avant before et les cartes écartées (avec leurs PR ; les points
+// qu'elles portaient sont détachés) dont l'état tient depuis avant before.
+func (s *Store) Purge(ctx context.Context, before time.Time) (PurgeCounts, error) {
 	b := ts(before)
-	err = s.inTx(ctx, func(tx *sql.Tx) error {
+	var c PurgeCounts
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		c = PurgeCounts{}
 		exec := func(query string) (int, error) {
 			r, err := tx.ExecContext(ctx, query, b)
 			if err != nil {
@@ -237,10 +246,13 @@ func (s *Store) Purge(ctx context.Context, before time.Time) (points, done, item
 		if _, err = exec(`DELETE FROM point_replies WHERE point_id IN (SELECT id FROM points WHERE ` + closedPoints + `)`); err != nil {
 			return err
 		}
-		if points, err = exec(`DELETE FROM points WHERE ` + closedPoints); err != nil {
+		if c.Points, err = exec(`DELETE FROM points WHERE ` + closedPoints); err != nil {
 			return err
 		}
-		if done, err = exec(`DELETE FROM done WHERE at <> '' AND at < ?`); err != nil {
+		if c.Done, err = exec(`DELETE FROM done WHERE at <> '' AND at < ?`); err != nil {
+			return err
+		}
+		if c.Gestures, err = exec(`DELETE FROM gestures WHERE handled_at <> '' AND handled_at < ?`); err != nil {
 			return err
 		}
 		const dropped = `state = 'dropped' AND state_at <> '' AND state_at < ?`
@@ -250,13 +262,13 @@ func (s *Store) Purge(ctx context.Context, before time.Time) (points, done, item
 		if _, err = exec(`DELETE FROM item_prs WHERE item_id IN (SELECT id FROM items WHERE ` + dropped + `)`); err != nil {
 			return err
 		}
-		items, err = exec(`DELETE FROM items WHERE ` + dropped)
+		c.Items, err = exec(`DELETE FROM items WHERE ` + dropped)
 		return err
 	})
 	if err != nil {
-		return 0, 0, 0, err
+		return PurgeCounts{}, err
 	}
-	return points, done, items, nil
+	return c, nil
 }
 
 // txn implémente board.Tx sur une transaction SQL.
@@ -441,6 +453,47 @@ func prsOf(rows []prRow) []string {
 		out = append(out, r.url)
 	}
 	return out
+}
+
+// AddGesture laisse la base poser l'ID (AUTOINCREMENT).
+func (x txn) AddGesture(g board.Gesture) (board.GestureID, error) {
+	r, err := x.tx.ExecContext(x.ctx,
+		`INSERT INTO gestures (at, kind, item, note, pause_from, pause_to, handled_at, held) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		ts(g.At), g.Kind, g.Item, g.Note, g.PauseFrom, g.PauseTo, ts(g.HandledAt), g.Held)
+	if err != nil {
+		return 0, fmt.Errorf("gestures : %w", err)
+	}
+	id, err := r.LastInsertId()
+	return board.GestureID(id), err
+}
+
+func (x txn) Gesture(id board.GestureID) (board.Gesture, bool, error) {
+	return get(x.ctx, x.tx, gesturesT, id)
+}
+func (x txn) PutGesture(g board.Gesture) error { return put(x.ctx, x.tx, gesturesT, g) }
+func (x txn) PendingGestures() ([]board.Gesture, error) {
+	return where(x.ctx, x.tx, gesturesT, "handled_at = ''")
+}
+
+// LastGestureID lit la séquence de AUTOINCREMENT, pas MAX(id) : elle garde le dernier ID donné
+// quand la purge a vidé le journal.
+func (x txn) LastGestureID() (board.GestureID, error) {
+	var seq sql.NullInt64
+	err := x.tx.QueryRowContext(x.ctx, `SELECT seq FROM sqlite_sequence WHERE name = 'gestures'`).Scan(&seq)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return board.GestureID(seq.Int64), err
+}
+
+func (x txn) AnyUnforwardedReplyUpTo(at time.Time) (bool, error) {
+	if at.IsZero() {
+		return false, nil
+	}
+	var found bool
+	err := x.tx.QueryRowContext(x.ctx,
+		`SELECT EXISTS (SELECT 1 FROM point_replies WHERE forwarded_at = '' AND at <= ?)`, ts(at)).Scan(&found)
+	return found, err
 }
 
 func (x txn) AnyFriction() (bool, error) {

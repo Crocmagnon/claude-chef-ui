@@ -272,7 +272,10 @@ func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
 		} else if found {
 			return fmt.Errorf("carte %s : %w", it.ID, ErrExists)
 		}
-		return placeAt(tx, it, 1, now)
+		if err := placeAt(tx, it, 1, now); err != nil {
+			return err
+		}
+		return pageWrite(tx, as, now)
 	})
 }
 
@@ -310,7 +313,7 @@ func (s *Service) SetItem(ctx context.Context, id ID, as string, p ItemPatch) er
 	if err := validate(errs...); err != nil {
 		return err
 	}
-	return s.editItem(ctx, id, func(tx Tx, it *Item) error {
+	return s.editItem(ctx, id, as, func(tx Tx, it *Item) error {
 		if p.Assignee != nil {
 			if as != Chef {
 				return fmt.Errorf("carte %s : --assignee réservé au chef, pas à %s : %w", id, as, ErrForbidden)
@@ -367,7 +370,7 @@ func (s *Service) SetItemStatus(ctx context.Context, id ID, as string, text stri
 	if as == Gabriel {
 		return fmt.Errorf("carte %s : l'état s'écrit par une session ou le chef, Gabriel le lit : %w", id, ErrForbidden)
 	}
-	return s.editItem(ctx, id, func(_ Tx, it *Item) error {
+	return s.editItem(ctx, id, as, func(_ Tx, it *Item) error {
 		if text == "" {
 			it.Status, it.StatusAt, it.StatusBy = "", time.Time{}, ""
 			return nil
@@ -381,7 +384,7 @@ func (s *Service) SetItemStatus(ctx context.Context, id ID, as string, text stri
 // Du nouveau écrit depuis reste nouveau : ReadAt ne dépasse jamais NewAt, et ne recule pas. Une
 // carte sans rien de nouveau (état effacé) n'a rien à marquer. Ce n'est pas une modification de la
 // carte : UpdatedAt ne bouge pas.
-func (s *Service) MarkItemRead(ctx context.Context, id ID, newAt time.Time) error {
+func (s *Service) MarkItemRead(ctx context.Context, id ID, as string, newAt time.Time) error {
 	if err := validate(checkID(string(id))); err != nil {
 		return err
 	}
@@ -394,23 +397,23 @@ func (s *Service) MarkItemRead(ctx context.Context, id ID, newAt time.Time) erro
 		if it.State == ItemDropped {
 			return fmt.Errorf("carte %s : écartée, plus rien ne la change (recrée-la) : %w", id, ErrTransition)
 		}
-		if it.NewAt().IsZero() {
-			return nil
-		}
-		if newAt.After(it.NewAt()) {
+		if !it.NewAt().IsZero() && newAt.After(it.NewAt()) {
 			return validate(fmt.Errorf("carte %s : le nouveau du %s est inconnu, le dernier date du %s",
 				id, newAt.Format(time.RFC3339), it.NewAt().Format(time.RFC3339)))
 		}
-		if !newAt.After(it.ReadAt) {
-			return nil
+		if !it.NewAt().IsZero() && newAt.After(it.ReadAt) {
+			it.ReadAt = newAt
+			if err := tx.PutItem(it); err != nil {
+				return err
+			}
 		}
-		it.ReadAt = newAt
-		return tx.PutItem(it)
+		return pageWrite(tx, as, s.nowUTC())
 	})
 }
 
-// editItem applique fn à la carte id, qui n'est pas écartée, et pose sa date de mise à jour.
-func (s *Service) editItem(ctx context.Context, id ID, fn func(Tx, *Item) error) error {
+// editItem applique fn à la carte id, qui n'est pas écartée, et pose sa date de mise à jour. Une
+// écriture de la page pose PageWriteAt.
+func (s *Service) editItem(ctx context.Context, id ID, as string, fn func(Tx, *Item) error) error {
 	return s.store.Update(ctx, func(tx Tx) error {
 		it, err := mustGet(tx.Item, "carte", id)
 		if err != nil {
@@ -423,7 +426,10 @@ func (s *Service) editItem(ctx context.Context, id ID, fn func(Tx, *Item) error)
 			return err
 		}
 		it.UpdatedAt = s.nowUTC()
-		return tx.PutItem(it)
+		if err := tx.PutItem(it); err != nil {
+			return err
+		}
+		return pageWrite(tx, as, it.UpdatedAt)
 	})
 }
 
@@ -486,12 +492,25 @@ func (s *Service) MoveItem(ctx context.Context, id ID, to ItemState, as string, 
 		if err != nil {
 			return err
 		}
+		from, hadWaiting := it.State, it.Waiting != ""
 		now := s.nowUTC()
 		it.Rank, it.State, it.StateAt, it.UpdatedAt = nextRank(siblings, to), to, now, now
 		if to == ItemTrial || to == ItemDone || to == ItemDropped {
 			it.MorePRs = false // une carte finie n'attend plus de PR
 		}
-		return tx.PutItem(it)
+		if err := tx.PutItem(it); err != nil {
+			return err
+		}
+		if err := pageWrite(tx, as, now); err != nil {
+			return err
+		}
+		switch {
+		case from == ItemValidate && to == ItemReady && !hadWaiting:
+			return journal(tx, as, Gesture{At: now, Kind: GestureValidate, Item: id})
+		case from == ItemTrial && to == ItemBuild:
+			return journal(tx, as, Gesture{At: now, Kind: GestureSendback, Item: id, Note: it.Note})
+		}
+		return nil
 	})
 }
 
@@ -500,7 +519,7 @@ func (s *Service) AddItemPR(ctx context.Context, id ID, prURL, as string) error 
 	if err := validate(checkID(string(id)), checkID(as), checkPRURL(prURL)); err != nil {
 		return err
 	}
-	return s.editItem(ctx, id, func(_ Tx, it *Item) error {
+	return s.editItem(ctx, id, as, func(_ Tx, it *Item) error {
 		if !slices.Contains(it.PRs, prURL) {
 			it.PRs = append(slices.Clone(it.PRs), prURL)
 			it.MorePRs = false
@@ -527,7 +546,11 @@ func (s *Service) RankItem(ctx context.Context, id ID, as string, pos int) error
 		if it.State == ItemDropped {
 			return fmt.Errorf("carte %s : écartée, plus rien ne la change (recrée-la) : %w", id, ErrTransition)
 		}
-		return placeAt(tx, it, pos, s.nowUTC())
+		now := s.nowUTC()
+		if err := placeAt(tx, it, pos, now); err != nil {
+			return err
+		}
+		return pageWrite(tx, as, now)
 	})
 }
 
