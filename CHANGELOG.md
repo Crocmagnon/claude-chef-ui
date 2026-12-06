@@ -11,6 +11,9 @@ l'auteur de la création d'une carte (`created_by`), sans retour : installe `che
   pas. Un déplacement par Gabriel (Valider, Écarter, Vu, Renvoyer…) vaut lecture.
 - L'en-tête de chaque colonne du kanban compte ses cartes nouvelles et les points de ses cartes qui
   attendent la réponse de Gabriel.
+- Ces comptes sont des chiffres courts : le nombre de cartes, puis une pastille par compte avec son
+  pictogramme (sablier : en attente ; point : nouvelles ; bulle : points sans réponse), sur une ligne,
+  avec une infobulle qui dit ce qu'elle compte. Fini « 19 + 1 en attente » coupé sur deux lignes.
 - `chef-board wait board` transmet un geste de la page 15 s après sa dernière écriture au lieu de 60 s
   (`--quiet` règle toujours cette durée). La page lit cette durée du serveur (`wakeQuietMs`) pour dater
   le retard d'un geste : une seule source.

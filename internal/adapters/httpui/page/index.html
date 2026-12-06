@@ -583,11 +583,18 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .kcol.done .klist { grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }
 .kcol.done .kproj, .kcol.done .empty-note { grid-column: 1 / -1; }
 .kcol { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass-card); }
-.kcol > summary { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; }
+.kcol > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; }
 .kcol > summary::-webkit-details-marker { display: none; }
 .kcol > summary::before { content: "▸"; color: var(--faint); }
 .kcol[open] > summary::before { content: "▾"; }
-.kcol.validate .grp-count, .kcol.trial .grp-count { background: color-mix(in srgb, var(--you) 14%, transparent); color: var(--you); }
+/* Les comptes de la colonne : le nombre de cartes nu, puis une pastille à pictogramme par compte
+   (sablier : en attente ; point plein : nouvelles ; bulle : points sans réponse). */
+.kcol-counts { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+.kcol-count { font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums; }
+.kcol.validate .kcol-count, .kcol.trial .kcol-count { color: var(--you); }
+.kcol-counts > [role="img"] { display: inline-flex; gap: 3px; align-items: center; padding: 0 7px 0 5px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; font-variant-numeric: tabular-nums; }
+.kc-ico { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.kcol-counts > .kcol-wait { background: color-mix(in srgb, var(--muted) 13%, transparent); color: var(--muted); }
 .klist { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .kproj { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--faint); overflow-wrap: anywhere; }
 .ksub { margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: 12px; font-weight: 600; font-style: italic; color: var(--muted); }
@@ -989,6 +996,9 @@ button.k-new:disabled { opacity: .55; cursor: default; }
   <symbol id="i-cols" viewBox="0 0 24 24"><rect x="3.5" y="4" width="4.5" height="16" rx="1.2"/><rect x="9.8" y="4" width="4.5" height="10" rx="1.2"/><rect x="16" y="4" width="4.5" height="13" rx="1.2"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="M13 6l-6 6 6 6M19 6l-6 6 6 6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M11 6l6 6-6 6M5 6l6 6-6 6"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 12 12"><path d="M3 1.5h6M3 10.5h6M3.5 1.5c0 3 5 3 5 4.5S3.5 7.5 3.5 10.5M8.5 1.5c0 3-5 3-5 4.5s5 1.5 5 4.5"/></symbol>
+  <symbol id="i-new" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-ask" viewBox="0 0 12 12"><path d="M2 2.5h8a.8.8 0 0 1 .8.8v4.4a.8.8 0 0 1-.8.8H5.5L3 10.5V8.5H2a.8.8 0 0 1-.8-.8V3.3a.8.8 0 0 1 .8-.8z"/></symbol>
 </svg>
 <aside id="side" class="glass">
   <div class="side-head">
@@ -1850,6 +1860,19 @@ function copyButton(text) {
 // Nouveau pour Gabriel : même règle qu'Item.IsNew, sur newAt et readAt du serveur.
 const isNew = (it) => !!it.newAt && timeOr(it.newAt, 0) > timeOr(it.readAt, 0);
 const newLabel = (n) => (n === 1 ? "1 nouvelle" : n + " nouvelles");
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+
+// Une icône du sprite en tête de page. Pas d'image data: : le CSP (img-src 'self') la bloquerait.
+function spriteIcon(id, cls) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", cls);
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(ns, "use");
+  use.setAttribute("href", "#" + id);
+  svg.append(use);
+  return svg;
+}
 
 // Une réponse ou un geste dus mais pas transmis depuis plus de 5 minutes : le chef ne les relaie pas.
 const REPLY_LATE_MS = 5 * 60 * 1000;
@@ -2864,13 +2887,28 @@ function kanbanColumn(state, label, list, grouped) {
   // Comme l'en-tête d'un projet : les cartes à lancer, puis à part celles en attente.
   const all = splitWaiting(state, list);
   if (state === "ready" && pauseOf(board.chef)) head.append(el("span", "kcol-pause pause-" + pauseOf(board.chef), "en pause"));
-  head.append(el("span", "grp-count", countLabel(all.shown.length, all.waiting.length)));
+  // Des chiffres seuls, en un bloc qui passe sous le titre d'un coup : le pictogramme dit ce qu'une
+  // pastille compte, l'infobulle et l'aria-label le disent en toutes lettres.
+  const counts = el("span", "kcol-counts");
+  const total = el("span", "kcol-count", String(all.shown.length));
+  total.setAttribute("title", plural(all.shown.length, "carte", "cartes") + (all.waiting.length ? " hors attente" : ""));
+  counts.append(total);
+  const badge = (cls, icon, n, one, many) => {
+    if (!n) return;
+    const b = el("span", cls);
+    b.append(spriteIcon(icon, "kc-ico"), String(n));
+    b.setAttribute("role", "img");
+    b.setAttribute("title", plural(n, one, many));
+    b.setAttribute("aria-label", plural(n, one, many));
+    counts.append(b);
+  };
+  badge("kcol-wait", "i-wait", all.waiting.length, "carte en attente", "cartes en attente");
   // Ce qui attend Gabriel dans la colonne, même replié : cartes nouvelles, points sans sa réponse.
-  const news = list.filter(isNew).length;
-  if (news) head.append(el("span", "kcol-new", newLabel(news)));
+  badge("kcol-new", "i-new", list.filter(isNew).length, "carte nouvelle", "cartes nouvelles");
   const ids = new Set(list.map((it) => it.id));
   const asks = (board.points || []).filter((p) => p.open && ids.has(p.item) && !(p.replies && p.replies.length)).length;
-  if (asks) head.append(el("span", "kcol-pts", asks === 1 ? "1 point" : asks + " points"));
+  badge("kcol-pts", "i-ask", asks, "point sans ta réponse", "points sans ta réponse");
+  head.append(counts);
   col.append(head);
   if (state === "validate" && board.projects.length) col.append(ideaForm());
   const ul = el("ul", "klist");

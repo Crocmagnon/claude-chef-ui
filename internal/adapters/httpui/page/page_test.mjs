@@ -86,6 +86,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     activeElement: null,
     getElementById: (id) => (byId[id] ??= Object.assign(make(), { hidden: id === "empty" })),
       createElement: make,
+      createElementNS: (_ns, tag) => make(tag),
       createDocumentFragment: () => make("#fragment"),
       createTextNode: (t) => new Text(t),
       fonts: opts.fonts,
@@ -2820,7 +2821,7 @@ test("backlog : dans À valider et Prêt, les datées d'abord par échéance, pu
   assert.deepEqual(titlesIn(doing), ["Carte b2", "Carte b1", "Carte rv"]);
 });
 
-test("backlog : la pastille d'une colonne compte les cartes à lancer et dit à part celles en attente", () => {
+test("backlog : l'en-tête d'une colonne compte les cartes à lancer, celles en attente dans leur pastille", () => {
   const p = backlogPage([
     item("r1", "ready", { rank: 1 }), item("r2", "ready", { rank: 2 }),
     item("w1", "ready", { rank: 3, waiting: "x" }), item("w2", "ready", { rank: 4, waiting: "y", due: "2099-12-01" }),
@@ -2829,12 +2830,26 @@ test("backlog : la pastille d'une colonne compte les cartes à lancer et dit à 
     item("wr", "trial", { rank: 1, assignee: "w", waiting: "x", due: "2026-01-02" }),
     item("f", "done", { waiting: "x" }),
   ]);
-  const count = (col) => texts(descendants(col, "grp-count"))[0];
+  const count = (col) => descendants(col.children[0], "kcol-count")[0];
+  const waits = (col) => descendants(col.children[0], "kcol-wait");
   const [validate, ready, , trial, done] = columns(p);
-  assert.equal(count(ready), "2 + 2 en attente");
-  assert.equal(count(validate), "1");
-  assert.equal(count(trial), "1");
-  assert.equal(count(done), "1");
+  assert.equal(count(ready).textContent, "2");
+  assert.equal(count(ready).attrs.title, "2 cartes hors attente");
+  assert.deepEqual(texts(waits(ready)), ["2"]);
+  assert.equal(waits(ready)[0].attrs.title, "2 cartes en attente");
+  assert.equal(waits(ready)[0].attrs["aria-label"], "2 cartes en attente");
+  // Le sablier vient du sprite de la page : le CSP refuserait une image data:.
+  const [svg] = waits(ready)[0].children;
+  assert.equal(svg.tagName, "svg");
+  assert.equal(svg.children[0].attrs.href, "#i-wait");
+  assert.equal(count(validate).textContent, "1");
+  assert.equal(count(validate).attrs.title, "1 carte");
+  assert.equal(waits(validate).length, 0);
+  assert.equal(count(trial).textContent, "1");
+  assert.equal(count(done).textContent, "1");
+  assert.equal(waits(done).length, 0);
+  // Les comptes forment un bloc : il passe sous le titre d'un coup, jamais pastille par pastille.
+  for (const col of [validate, ready, trial, done]) assert.equal(descendants(col.children[0], "kcol-counts").length, 1);
 });
 
 test("backlog : un clic déplie « En attente » ; le choix est gardé par colonne dans le navigateur", () => {
@@ -4023,12 +4038,17 @@ test("colonne : l'en-tête compte les cartes nouvelles et les points sans répon
   ];
   const p = backlogPage(items, { points });
   const [validate, ready, doing] = columns(p);
-  assert.deepEqual(badges(validate), [["2 nouvelles"], ["2 points"]]);
-  assert.deepEqual(badges(ready), [[], ["1 point"]]);
+  assert.deepEqual(badges(validate), [["2"], ["2"]]);
+  assert.deepEqual(badges(ready), [[], ["1"]]);
   assert.deepEqual(badges(doing), [[], []]);
+  // Un chiffre seul : l'infobulle et l'aria-label disent ce qu'il compte.
+  const tips = (col, cls) => descendants(head(col), cls).map((n) => [n.attrs.title, n.attrs["aria-label"], n.attrs.role]);
+  assert.deepEqual(tips(validate, "kcol-new"), [["2 cartes nouvelles", "2 cartes nouvelles", "img"]]);
+  assert.deepEqual(tips(validate, "kcol-pts"), [["2 points sans ta réponse", "2 points sans ta réponse", "img"]]);
+  assert.deepEqual(tips(ready, "kcol-pts"), [["1 point sans ta réponse", "1 point sans ta réponse", "img"]]);
   // Un projet replié sous « Tous les projets » : la colonne compte encore ses cartes.
   const closed = backlogPage(items, { points }, "#backlog", false, { storage: { kanban_projects_closed: '{"web":true}' } });
-  assert.deepEqual(badges(columns(closed)[0]), [["2 nouvelles"], ["2 points"]]);
+  assert.deepEqual(badges(columns(closed)[0]), [["2"], ["2"]]);
 });
 
 test("kanban : redessiné quand un point change, une réponse arrive ou est transmise", () => {
