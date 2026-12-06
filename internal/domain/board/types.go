@@ -279,6 +279,13 @@ type Item struct {
 	Requested Line
 	// Note est le dernier mot posé avec --note : renvoi ou rejet de Gabriel, où essayer du chef.
 	Note Line
+	// NoteBy, NoteAt et NoteSendback décrivent la note en place : qui l'a posée, quand (l'instant
+	// du StateAt de ce déplacement) et si elle vient d'un renvoi (trial → build), donc des mots de
+	// Gabriel, posés par lui ou relayés par NoteBy. Tous vides sans note, ou pour une note d'avant
+	// ces champs.
+	NoteBy       string
+	NoteAt       time.Time
+	NoteSendback bool
 	// Waiting est la condition attendue, à lire après « en attente de » : tant qu'elle n'est pas
 	// vide, la carte ne se lance pas. Due est l'échéance, qui ne bloque rien.
 	Waiting Line
