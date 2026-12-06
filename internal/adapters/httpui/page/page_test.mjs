@@ -4088,6 +4088,15 @@ test("prête : en pause", () => {
   for (const pause of ["start", "full"]) assert.equal(ready_(gboard(hearing({ pause }))), "en pause");
 });
 
+test("prête : limite de sessions atteinte, après la pause, avant tout geste", () => {
+  const full = { sessionLimit: 3, sessionsActive: ["a", "b", "c", "d"] };
+  assert.equal(ready_(gboard(hearing(full))), "limite atteinte (4/3 sessions)");
+  assert.equal(ready_(gboard(hearing(full), [gesture_(1, "validate")])), "limite atteinte (4/3 sessions)");
+  assert.equal(ready_(gboard({ ...full })), "limite atteinte (4/3 sessions)");
+  assert.equal(ready_(gboard(hearing({ ...full, pause: "start" }))), "en pause");
+  assert.match(ready_(gboard(hearing({ sessionLimit: 3, sessionsActive: ["a", "b"] }))), /prochain réveil/);
+});
+
 test("prête : le chef n'écoute pas", () => {
   assert.equal(ready_(gboard({})), "le chef n'écoute pas : dis-le-lui dans le chat");
   assert.equal(ready_(gboard({ listeningAt: gago(100), gesturesListeningAt: gago(100) })), "le chef n'écoute pas : dis-le-lui dans le chat");

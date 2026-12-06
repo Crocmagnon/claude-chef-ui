@@ -1922,6 +1922,8 @@ function readyReason(it, b, now = Date.now()) {
     const g = lastGesture(b, "validate", it.id, true);
     return g && lateGesture(g, b, now) ? "en pause — ton geste de " + gestureWhen(g.at, now) + " n'est pas encore pris" : "en pause";
   }
+  // La limite atteinte retient la carte quoi que fasse le chef : elle passe avant son écoute.
+  if (limitReached(chef)) return "limite atteinte (" + limitLabel(chef) + ")";
   if (chefDeaf(chef, now)) return "le chef n'écoute pas : dis-le-lui dans le chat";
   const g = lastGesture(b, "validate", it.id, true);
   if (g && renderedGesture(g, chef)) {
