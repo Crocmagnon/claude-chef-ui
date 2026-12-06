@@ -90,6 +90,10 @@ donc ouvert au chef et à la session assignée.
   build` ou `build → ready → build` sans note, `StateAt` avance et le renvoi n'est plus en cours :
   la note garde son libellé (c'est toujours le retour de Gabriel), mais elle n'est plus traitée
   comme un renvoi sur la face (voir la page). La page calcule ce prédicat ; aucun champ de plus.
+  Limite connue, acceptée : la page compare les deux dates à la seconde, si bien qu'un aller-retour
+  `build → review → build` dans la même seconde que le renvoi la laisse le croire encore en cours.
+- Une note faite seulement d'espaces vaut une note vide : refusée pour un renvoi, et elle efface la
+  note et ses trois champs pour un autre déplacement.
 - **Aucun geste** pour un renvoi du chef ou de la session : `journal` n'écrit déjà qu'au nom de
   Gabriel, rien à changer. Le chef n'est pas réveillé, et il ne retransmet pas un retour qu'il a
   lui-même relayé, ou que la session tient de Gabriel.

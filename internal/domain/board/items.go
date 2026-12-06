@@ -492,7 +492,7 @@ func (s *Service) MoveItem(ctx context.Context, id ID, to ItemState, as string, 
 				return err
 			}
 		}
-		if it.State == ItemTrial && to == ItemBuild && (o.Note == nil || *o.Note == "") {
+		if it.State == ItemTrial && to == ItemBuild && (o.Note == nil || strings.TrimSpace(*o.Note) == "") {
 			return fmt.Errorf("carte %s : un renvoi dit ce qui ne va pas : --note … : %w", id, ErrTransition)
 		}
 		from, hadWaiting := it.State, it.Waiting != ""
@@ -500,8 +500,8 @@ func (s *Service) MoveItem(ctx context.Context, id ID, to ItemState, as string, 
 		if o.Note != nil {
 			it.Note = Line(*o.Note)
 			it.NoteBy, it.NoteAt, it.NoteSendback = as, now, from == ItemTrial && to == ItemBuild
-			if it.Note == "" {
-				it.NoteBy, it.NoteAt, it.NoteSendback = "", time.Time{}, false
+			if strings.TrimSpace(string(it.Note)) == "" { // une note blanche vaut une note vide
+				it.Note, it.NoteBy, it.NoteAt, it.NoteSendback = "", "", time.Time{}, false
 			}
 		}
 		siblings, err := tx.ItemsOf(it.Project)

@@ -42,9 +42,26 @@ func TestMoveItemSendbackNoteFields(t *testing.T) {
 		if err := f.s.MoveItem(context.Background(), "c", build, who, board.MoveOpts{}); !errors.Is(err, board.ErrTransition) {
 			t.Errorf("%s sans note : err = %v, want ErrTransition", who, err)
 		}
-		if err := f.s.MoveItem(context.Background(), "c", build, who, board.MoveOpts{Note: new("")}); !errors.Is(err, board.ErrTransition) {
-			t.Errorf("%s avec une note vide : err = %v, want ErrTransition", who, err)
+		for _, blank := range []string{"", "   "} {
+			if err := f.s.MoveItem(context.Background(), "c", build, who, board.MoveOpts{Note: new(blank)}); !errors.Is(err, board.ErrTransition) {
+				t.Errorf("%s avec la note %q : err = %v, want ErrTransition", who, blank, err)
+			}
 		}
+	}
+	if got := f.item("c"); got.State != trial {
+		t.Errorf("carte déplacée malgré les refus : %s", got.State)
+	}
+}
+
+// Une note blanche hors renvoi vaut une note vide : elle efface la note et ses trois champs.
+func TestMoveItemBlankNoteClearsNote(t *testing.T) {
+	f := newItems(t)
+	f.put("c", build, func(it *board.Item) { it.Note, it.NoteBy, it.NoteAt, it.NoteSendback = "n", gabriel, t0, true })
+	if err := f.s.MoveItem(context.Background(), "c", ready, chef, board.MoveOpts{Note: new("   ")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.item("c"); got.Note != "" || noteOf(got) != (noteFields{}) {
+		t.Errorf("note blanche : %q %+v, want tout vide", got.Note, noteOf(got))
 	}
 }
 
