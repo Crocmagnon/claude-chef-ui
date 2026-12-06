@@ -89,7 +89,7 @@ func wait(c cli.Command, path string, now func() time.Time, stdout io.Writer) er
 	svc := board.New(lazy, now)
 	quiet := c.Quiet
 	if quiet == 0 {
-		quiet = cli.DefaultQuiet
+		quiet = board.WakeQuiet
 	}
 	return cli.WaitBoard(ctx, svc, lazy.Watch, cli.ListeningBeat, quiet, stdout)
 }

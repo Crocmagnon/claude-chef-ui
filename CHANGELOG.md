@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `chef-board wait board` transmet un geste de la page 15 s après sa dernière écriture au lieu de 60 s
+  (`--quiet` règle toujours cette durée). La page lit cette durée du serveur (`wakeQuietMs`) pour dater
+  le retard d'un geste : une seule source.
 - Le rail de navigation n'affiche plus l'icône de pause, replié comme déplié : le bandeau suffit.
 - Le « Détail » d'une carte titre chaque bloc : « Dernier état · session · âge », puis « Carte » (ou
   « Demande de Gabriel »), séparés. « par session » ne semble plus signer le texte de la carte.

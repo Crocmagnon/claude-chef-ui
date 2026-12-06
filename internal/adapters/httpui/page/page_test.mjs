@@ -3997,7 +3997,7 @@ const gfn = (name, ...args) => fns().get(name)(...args);
 // Un chef à l'écoute des gestes ; over le change.
 const hearing = (over = {}) => ({ listeningAt: gago(10), gesturesListeningAt: gago(10), ...over });
 const gesture_ = (id, kind, over = {}) => ({ id, at: "2026-12-06T08:31:00Z", kind, item: "a", ...over });
-const gboard = (chef, gestures = [], items = [item("a", "ready")]) => ({ chef, gestures, items, points: [] });
+const gboard = (chef, gestures = [], items = [item("a", "ready")]) => ({ chef, gestures, items, points: [], wakeQuietMs: 15000 });
 const ready_ = (b, it = b.items[0]) => gfn("readyReason", it, b, GNOW);
 
 test("prête : en pause", () => {
@@ -4143,7 +4143,7 @@ test("bandeau : la ligne du geste s'ajoute au texte, seulement s'il n'est pas vi
 const lateG = (g, b) => gfn("lateGesture", g, b, GNOW);
 const lateR = (r, b) => gfn("lateReply", r, b, GNOW);
 // Le calme de la dernière écriture de la page est fini depuis `s` secondes à GNOW.
-const quietEnded = (s, over = {}) => hearing({ pageWriteAt: gago(60 + s), ...over });
+const quietEnded = (s, over = {}) => hearing({ pageWriteAt: gago(15 + s), ...over });
 
 test("retard : pendant un traitement, aucune alerte de geste ni de réponse", () => {
   const chef = quietEnded(3600, { handlingAt: gago(60), handlingUpto: 0 });
@@ -4200,7 +4200,7 @@ test("redessin : un battement des gestes seul ne reconstruit pas le tableau", ()
 
 test("carte : la ligne de la carte prête et du renvoi s'affiche, en alerte quand le geste est en retard", () => {
   const items = [item("a", "ready"), item("c", "build", { rank: 2 })];
-  const b = { items, chef: quietEnded(301), gestures: [gesture_(1, "validate"), gesture_(2, "sendback", { item: "c" })] };
+  const b = { items, wakeQuietMs: 15000, chef: quietEnded(301), gestures: [gesture_(1, "validate"), gesture_(2, "sendback", { item: "c" })] };
   const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
   const why = (id) => descendants(cardOf(p, id), "k-why");
   assert.deepEqual(texts(why("a")), ["le chef la démarre bientôt (ton geste de 9 h 31)"]);
@@ -4235,7 +4235,7 @@ test("redessin : handlingOn seul change lateKey, les deux battements restant fra
 
 test("carte prête : en pause avec un geste en retard, la ligne dit lequel sans passer en alerte", () => {
   const items = [item("a", "ready")];
-  const b = { items, chef: quietEnded(301, { pause: "start" }), gestures: [gesture_(1, "validate")] };
+  const b = { items, wakeQuietMs: 15000, chef: quietEnded(301, { pause: "start" }), gestures: [gesture_(1, "validate")] };
   const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
   const why = descendants(cardOf(p, "a"), "k-why");
   assert.deepEqual(texts(why), ["en pause — ton geste de 9 h 31 n'est pas encore pris"]);
@@ -4244,14 +4244,14 @@ test("carte prête : en pause avec un geste en retard, la ligne dit lequel sans 
 
 test("carte prête : en pause sans geste en retard, la ligne reste « en pause »", () => {
   const items = [item("a", "ready")];
-  const b = { items, chef: quietEnded(299, { pause: "start" }), gestures: [gesture_(1, "validate")] };
+  const b = { items, wakeQuietMs: 15000, chef: quietEnded(299, { pause: "start" }), gestures: [gesture_(1, "validate")] };
   const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
   assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-why")), ["en pause"]);
 });
 
 test("renvoi en pause démarrage en retard → k-late", () => {
   const items = [item("c", "build", { rank: 2 })];
-  const b = { items, chef: quietEnded(301, { pause: "start" }), gestures: [gesture_(2, "sendback", { item: "c" })] };
+  const b = { items, wakeQuietMs: 15000, chef: quietEnded(301, { pause: "start" }), gestures: [gesture_(2, "sendback", { item: "c" })] };
   const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
   const why = descendants(cardOf(p, "c"), "k-why");
   assert.deepEqual(texts(why), ["renvoi en attente du chef depuis 9 h 31"]);

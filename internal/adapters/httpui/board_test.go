@@ -124,9 +124,10 @@ func TestBoardJSON(t *testing.T) {
 				"status": "Relecture en cours\nreste un test", "statusAt": at, "statusBy": "essai", "waitingAt": "2026-12-04T08:01:00Z", "newAt": "2026-12-04T08:01:00Z", "readAt": "2026-12-04T07:00:00Z", "morePrs": true, "requested": "demandée dans le chat"},
 			map[string]any{"id": "debut-vide", "project": "debut", "title": "Sans rien", "state": "validate", "rank": 0.0, "prs": []any{}},
 		},
-		"frictions": []any{map[string]any{"id": "fr", "at": at, "author": "essai", "text": "Le hook relance tout", "createdAt": at, "updatedAt": at}},
-		"gestures":  []any{},
-		"chef":      map[string]any{"word": "Bonjour", "wordAt": at, "checkedAt": at, "chefSessionId": "ffff0000", "reminders": "18 h : relance", "updatedAt": at},
+		"frictions":   []any{map[string]any{"id": "fr", "at": at, "author": "essai", "text": "Le hook relance tout", "createdAt": at, "updatedAt": at}},
+		"gestures":    []any{},
+		"wakeQuietMs": float64(board.WakeQuiet.Milliseconds()),
+		"chef":        map[string]any{"word": "Bonjour", "wordAt": at, "checkedAt": at, "chefSessionId": "ffff0000", "reminders": "18 h : relance", "updatedAt": at},
 	}
 	for k, w := range want {
 		if !reflect.DeepEqual(got[k], w) {
@@ -153,6 +154,18 @@ func TestBoardJSONEmptyCollections(t *testing.T) {
 	}
 	if c, ok := got["chef"].(map[string]any); !ok || len(c) != 0 {
 		t.Errorf("chef = %#v, attendu un objet vide", got["chef"])
+	}
+}
+
+// La page ne code pas la durée du calme : elle la lit du serveur, qui la tient de `wait board`.
+func TestBoardJSONWakeQuiet(t *testing.T) {
+	rec := get(t, boardHandler(t, &fakeBoard{}), "/api/board", nil)
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["wakeQuietMs"] != float64(board.WakeQuiet.Milliseconds()) {
+		t.Errorf("wakeQuietMs = %#v, attendu %d", got["wakeQuietMs"], board.WakeQuiet.Milliseconds())
 	}
 }
 
