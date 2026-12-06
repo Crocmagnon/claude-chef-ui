@@ -40,7 +40,9 @@ prime sur ce plan pour le comportement).
 - Purge : gestes traités depuis plus de 30 jours (`boardRetention`), avec la purge existante.
 - Textes de la page : ceux des tableaux du § 4 de la conception, mot pour mot ; heures de Paris
   (`parisTime`).
-- Ordre de démarrage des cartes prêtes : `board.CompareItems` (celui de `list items --state ready`).
+- Ordre de démarrage des cartes prêtes : celui de la colonne « Prêt » de la page,
+  `board.CompareItemsInColumn` (tenu égal entre Go et la page par `column_order_test.go`) ;
+  `list items --state ready` le suit dès la tâche 2.
 - Une branche et une PR en brouillon par tâche ; corrections de relecture en commits séparés ;
   entrée `CHANGELOG.md` pour ce qui se voit ; `mise run lint` et `mise run test` verts.
 - Pas de numéros de tâche dans ce que Gabriel lit (page, CHANGELOG, messages).
@@ -49,13 +51,26 @@ prime sur ce plan pour le comportement).
 
 | Tâche | Livre | Fusion |
 |---|---|---|
-| 1 | journal, `PageWriteAt`, repères, purge (domaine, base) | dès la relecture passée |
-| 2 | `wait board`, `gesture done/hold/release`, `list gestures` (CLI) | après 1 ; puis installer `chef-board` |
+| 1 | journal, `PageWriteAt`, repères, purge (domaine, base) | dès la relecture passée ; **pas de tag seul** |
+| 2 | `wait board`, `gesture done/hold/release`, `list gestures` (CLI) | après 1 ; un seul tag pour 1 et 2, puis installation (ci-dessous) |
 | 3 | la page | **avec la PR dotfiles (tâche 4) ou après elle**, jamais avant |
 | 4 | `chef.md` (PR dotfiles) | Gabriel, une fois 1 et 2 installées ; puis la bascule par le chef |
 | 5 | retrait de `wait replies` | après la bascule de la tâche 4 |
 
 Les tâches 3 et 4 se construisent en parallèle une fois la tâche 2 fusionnée.
+
+**Couplage de schéma.** La migration 16 est faite par le premier binaire récent qui ouvre la base,
+et un binaire plus ancien refuse ensuite la base (`Lazy.Update` et `OpenExisting` exigent la
+version exacte ; `ErrSchemaTooNew`) : un serveur v0.8.0 sur une base en version 16 rend la page
+illisible, et un `wait replies` ancien s'arrête en erreur. D'où :
+
+- **un seul tag** pour les tâches 1 et 2 (aucun tag entre les deux) ;
+- `chef-board` et `claude-chef-ui` de ce tag **installés ensemble** (`docs/install.md`), le
+  serveur redémarré aussitôt, puis le chef **relance son attente** (`wait replies`, avec le
+  nouveau binaire, jusqu'à la bascule de la tâche 4) ;
+- **aucun tag ne contient la tâche 3 avant la bascule** de la tâche 4 ;
+- le journal ne se remplit qu'une fois le serveur à jour (c'est lui qui écrit les gestes de la
+  page).
 
 ## Points de relecture
 
@@ -81,7 +96,8 @@ dans la tâche indiquée.
 
 - **L'acteur des ports de la page** : `ReplyPoint`, `MarkItemRead`, `AddProject` et `SetPause`
   gagnent un paramètre `as string`, comme `MoveItem` ; la page passe `board.Gabriel`. Le domaine
-  pose `PageWriteAt` et journalise seulement pour cet acteur. Pas de méthodes propres à la page :
+  pose `PageWriteAt` et journalise seulement pour cet acteur ; un autre `as` reste sans effet (ni
+  refus, ni journal, ni `PageWriteAt`). Pas de méthodes propres à la page :
   le même garde-fou que les autres ports.
 - **Repère des réponses rendues** : un horodatage, `HandlingRepliesUpto`, la plus récente `At`
   des réponses rendues (nanosecondes en base) ; une réponse écrite après la lecture a une `At`
@@ -91,6 +107,10 @@ dans la tâche indiquée.
 - **Export et import** : aucun export du tableau n'existe (l'import ne lit que l'export de
   l'ancienne page artifact, antérieur au journal) : le journal n'y entre pas. `Empty()` le compte,
   pour qu'un import ne se verse pas sur une base qui a des gestes.
+- **Ordre des cartes prêtes** : « dans l'ordre de la page » est celui de la colonne « Prêt »
+  (`CompareItemsInColumn`), alors que `list items --state ready` triait d'abord par projet ;
+  `list items --state` sans `--project` passe à l'ordre de la colonne (tâche 2), pour que le chef
+  démarre les cartes dans l'ordre que Gabriel voit.
 - **Bandeau de pause en normal** : la conception ajoute la ligne du geste au bandeau, qui n'existe
   qu'en pause ; une reprise non traitée ne fait donc pas apparaître de bandeau (les cartes prêtes
   disent déjà « le chef la démarre à son prochain réveil… »).
@@ -113,6 +133,8 @@ Branche `reveil-journal`.
 - Modifier : `cmd/claude-chef-ui/main.go` (`purger`, journal de purge),
   `internal/adapters/httpui/items.go` et `points.go` (ports et appels avec `board.Gabriel`)
 - Tests : `internal/domain/board/gestures_test.go` (nouveau), `service_test.go` (`memTx`),
+  `replies_test.go`, `items_test.go`, `items_status_test.go` (nouvelles signatures),
+  `cmd/chef-board/wait_test.go` (appels de `ReplyPoint`),
   `internal/adapters/sqlitestore/store_test.go`, faux des tests `httpui`
 
 **Interfaces :**
@@ -166,8 +188,14 @@ Dans `gestures_test.go` (sur `newMem()`, dont `memTx` gagne les méthodes du `Tx
   `ReplyPoint`, `AddProject`, `SetPause` au même niveau) pose `PageWriteAt` à l'horloge du
   moment, sans écrire de geste, et ne touche pas `ChefMeta.UpdatedAt`. Une écriture refusée ne
   la pose pas.
+- `TestSetPauseUpdatedAt` : `SetPause(Gabriel, start)` depuis normal pose `ChefMeta.UpdatedAt`
+  à maintenant, comme `SetChef` ; `SetPause(Gabriel, start)` à nouveau, plus tard, ne la bouge
+  pas (seule `PageWriteAt` avance).
 - `TestGesturesDoneMarksUpto` : gestes 1 à 3 ; `MarkGesturesHandled(chef, 2)` → rend 2, 1 et 2
   traités, 3 non ; rappel → rend 0.
+- `TestGesturesDoneKeepsHandledGestures` : geste 1 retenu (`HoldGesture` à t1), geste 2 traité à
+  t1 ; `MarkGesturesHandled(chef, 3)` à t2 → le geste 1 garde `Held` vrai et `HandledAt == t1`,
+  le geste 2 garde `HandledAt == t1`, seul le 3 prend t2 (l'ordre `hold` puis `done` en dépend).
 - `TestGesturesDoneRefusals` : `as = "w"` → `ErrForbidden` ; `upto = 0` ou `upto > LastGestureID`
   → `ErrInvalid`, message qui donne le dernier `ID`.
 - `TestHoldAndReleaseGesture` : `HoldGesture` d'un `sendback` non traité → `HandledAt` posée,
@@ -225,7 +253,8 @@ Attendu : PASS.
 
 Dans `store_test.go` :
 - `TestMigrationAddsGesturesKeepsChef` : une base en version 15 (`writeOldBase`) avec une ligne
-  `chef` (mot, pause, battement) écrite en SQL brut migre en 16 ; la ligne garde ses champs, les
+  `chef` (mot, pause, battement) écrite en SQL brut (le `board.Tx` que donne `writeOldBase` se
+  transtype en `txn` pour atteindre la `*sql.Tx`) migre en 16 ; la ligne garde ses champs, les
   nouveaux sont nuls, le journal est vide.
 - `TestGestureRoundTrip` : `AddGesture` rend 1 puis 2 ; `Read` rend les deux, champs égaux
   (`PauseFrom`, `PauseTo`, `Note`, `Held`) ; `PendingGestures` ne rend que les non traités ;
@@ -290,7 +319,8 @@ Branche `reveil-wait-board`. Après la tâche 1.
 
 **Fichiers :**
 - Modifier : `internal/adapters/cli/wait.go` (`WaitBoard`, sortie JSON), `parse.go` (specs),
-  `run.go` (`gesture done|hold|release`, `list gestures`, champs de `get chef`)
+  `run.go` (`gesture done|hold|release`, `list gestures`, champs de `get chef`, ordre de
+  `list items --state`)
 - Modifier : `cmd/chef-board/main.go` (`wait board` comme `wait replies` : `Lazy`, signaux)
 - Tests : `internal/adapters/cli/wait_board_test.go` (nouveau), `parse_test.go`,
   `cmd/chef-board/wait_board_test.go` (nouveau, vraie base), `cmd/chef-board/main_test.go`
@@ -375,6 +405,10 @@ Dans `cmd/chef-board/main_test.go` (fixture existante) :
   chef` → « 2 gestes marqués traités » ; `--as w` → refus ; `gesture hold 3 --as chef`,
   `gesture release 3 --as chef`.
 - `TestGetChefShowsHandling` : les nouveaux champs dans `get chef --json`.
+- `TestListItemsStateUsesColumnOrder` : deux projets `a` et `b`, une carte prête de `b` datée et
+  une de `a` sans date → `list items --state ready --json` rend celle de `b` d'abord
+  (`CompareItemsInColumn`, l'ordre de la colonne « Prêt » de la page) ; avec `--project`, ou sans
+  `--state`, l'ordre reste `CompareItems`.
 
 Dans `cmd/chef-board/wait_board_test.go`, horloge réelle, vraie base en répertoire temporaire :
 - `TestWaitBoardWakesOnPauseFlipDuringHandling` : un `board.Service` « page » (acteur Gabriel)
@@ -388,7 +422,9 @@ Dans `cmd/chef-board/wait_board_test.go`, horloge réelle, vraie base en répert
 
 Run : `go test ./internal/adapters/cli/ ./cmd/chef-board/`
 Attendu : d'abord échec (commandes inconnues), puis PASS. `gesture done` écrit « N gestes
-marqués traités » ; `hold` et `release` n'écrivent rien en cas de succès.
+marqués traités » ; `hold` et `release` n'écrivent rien en cas de succès. `list items` trie par
+`CompareItemsInColumn` quand `--state` est donné sans `--project` (`run.go`, à côté du tri
+actuel).
 
 - [ ] **Étape 7 : CHANGELOG, vérifier, commit, PR en brouillon**
 
@@ -397,7 +433,8 @@ validée, renvoi, pause), une minute après la dernière écriture de la page ; 
 `gesture hold`, `gesture release` et `list gestures` tiennent le journal des gestes. »
 Run : `mise run lint && mise run test` → vert. PR « Gestes : chef-board wait board et le journal ».
 
-Après la fusion : installer le nouveau `chef-board` (`docs/install.md`) avant la tâche 4.
+Après la fusion : le tag commun des tâches 1 et 2 et l'installation décrits sous « Couplage de
+schéma », avant la tâche 4.
 
 ---
 
@@ -424,13 +461,17 @@ resteraient « en attente »).
     `pauseFrom`, `pauseTo`, `handledAt`, `held` (omis à vide).
 - Produit (page, fonctions pures testées) :
   - `QUIET_MS = 60000`, `HANDLING_MAX_MS = 15 * 60000` ; `GESTURE_LATE_MS = REPLY_LATE_MS`.
+    `QUIET_MS` est le calme par défaut de `wait board`, écrit en dur : un chef lancé avec un autre
+    `--quiet` (essais) fausse la fin du calme que la page calcule, donc son alerte de retard.
+    Le commentaire de la constante le dit.
   - `handlingOn(chef, now)` : `handlingAt` posé, depuis moins de 15 minutes.
   - `chefDeaf()` devient : `deafAt(listeningAt) && !handlingOn(chef)`.
   - `hearsGestures(chef, now)` : `gesturesListeningAt` de moins de 90 s, ou `handlingOn`.
   - `renderedGesture(g, chef)` : `handlingAt` posé et `g.id <= chef.handlingUpto`.
   - `readyReason(it, board, now)` → le texte du premier cas de la table « carte prête » de la
     conception (§ 4) ; « après « <titre> » » : la carte prête sans attente qui la précède dans
-    l'ordre `CompareItems`, si elle existe.
+    l'ordre de la colonne « Prêt » (celui de `CompareItemsInColumn`, déjà suivi par la page),
+    si elle existe.
   - `sendbackLine(it, board, now)` → la table « carte renvoyée » ; le geste est le `sendback`
     de plus grand `id` de la carte ; « renvoi pris par le chef à … » tant que `statusAt` de la
     carte n'est pas plus récent que `handledAt`.
@@ -474,9 +515,12 @@ Dans `page_test.mjs` (une `test(...)` par ligne, heure de Paris) :
 - [ ] **Étape 4 : les voir échouer, implémenter, les voir passer**
 
 Run : `mise run test-js` → échec puis PASS. Le style suit l'existant (`kcol-pause`, alertes des
-réponses) ; `lateKey` compte aussi les gestes en retard, pour que `updateAges` redessine ;
-`boardKeyOf` ignore `gesturesListeningAt` comme `listeningAt` (il change toutes les 30 s), mais
-garde le passage d'écoute à sourd.
+réponses) ; `lateKey` compte aussi les gestes en retard, `hearsGestures(chef)` et
+`handlingOn(chef)`, pour que `updateAges` redessine quand ils basculent avec le temps (sinon
+« à sa passe » et « le chef s'en occupe » restent figés) ; `boardKeyOf` ignore
+`gesturesListeningAt` comme `listeningAt` (il change toutes les 30 s), mais garde le passage
+d'écoute à sourd. Test : `redessin : hearsGestures qui bascule après 90 s sans battement
+change lateKey`, et de même pour `handlingOn` après 15 minutes.
 
 - [ ] **Étape 5 : essai sur la pile locale**
 
@@ -512,10 +556,12 @@ l'installation de `chef-board` de la tâche 2. **Gabriel fusionne** ; rien n'est
   (transmettre ou relancer ; en pause complète : dans `## Passation` et `gesture hold`), puis les
   `validate` (démarrer toutes les cartes prêtes sans attente, pause relue avant chaque
   lancement) ; (3) `gesture hold` des renvois retenus d'abord, puis `gesture done --upto
-  <gesturesUpto> --as chef` ; (4) relancer `wait board`. Tour sans texte dans le chat. Un renvoi
+  <gesturesUpto> --as chef`, **sauté quand `gesturesUpto` vaut 0** (réveil sur des réponses
+  seules ; la commande refuse `--upto 0`) ; (4) relancer `wait board`. Tour sans texte dans le chat. Un renvoi
   transmis deux fois après un arrêt en plein traitement est accepté.
 - **Starting work** : « take the first card » devient « démarre toutes les cartes prêtes sans
-  attente, dans l'ordre de `list items --state ready` », à chaque réveil comme à chaque passe.
+  attente, dans l'ordre de `list items --state ready` (celui de la colonne « Prêt » de la page
+  depuis la tâche 2) », à chaque réveil comme à chaque passe.
 - **Pause** : le `Monitor` disparaît ; un passage vers normal démarre toutes les cartes prêtes ;
   un renvoi pendant la pause complète est retenu (`## Passation`, `gesture hold`).
 - **Waiting** : l'exception à « Never wait unbounded or poll in a loop » passe du `Monitor` à
