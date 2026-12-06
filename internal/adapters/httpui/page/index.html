@@ -745,6 +745,9 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .k-now, .k-note, .k-since, .k-reviewed { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .k-prs { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12.5px; }
 .kcard details > summary { font-size: 12.5px; color: var(--faint); cursor: pointer; }
+.k-head { margin-top: 8px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+.k-head .age { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.k-head-sep { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
 .k-text { margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .tag { padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--done) 14%, transparent); color: var(--done); font-size: 12px; font-weight: 600; }
 @media (max-width: 1100px) {
@@ -2659,11 +2662,19 @@ function itemCard(it, project = "") {
     const summary = el("summary", "", "Détail");
     if (points.length) summary.append(document.createTextNode(" "), el("span", "k-pts", headline(points.length)));
     d.append(summary);
+    // Chaque bloc porte son en-tête avant son contenu : sans lui, « par <session> » semblait signer
+    // le texte d'en dessous, qui est la demande de Gabriel.
     if (it.status) {
-      d.append(linkified("div", "k-text k-fullstatus", it.status));
-      if (it.statusBy) d.append(el("div", "k-by", "par " + it.statusBy));
+      const head = el("div", "k-head", "Dernier état");
+      if (it.statusBy) head.append(" · " + it.statusBy);
+      if (validDate(it.statusAt)) head.append(" · ", ageSpan(it.statusAt));
+      d.append(head, linkified("div", "k-text k-fullstatus", it.status));
     }
-    if (it.text) d.append(linkified("div", "k-text", it.text));
+    if (it.text) {
+      // « requested » : Gabriel a demandé la carte dans le chat ; la base ne garde pas d'autre auteur.
+      const head = el("div", it.status ? "k-head k-head-sep" : "k-head", it.requested ? "Demande de Gabriel" : "Carte");
+      d.append(head, linkified("div", "k-text k-cardtext", it.text));
+    }
     const b = el("button", "k-edit", "Modifier");
     b.type = "button";
     // Une note d'Écarter ou de Renvoyer ouverte serait perdue.

@@ -3770,7 +3770,27 @@ test("carte : le Détail montre l'état entier, ses liens et son auteur", () => 
   const full = descendants(detail, "k-fullstatus")[0];
   assert.match(full.textContent, /Ligne 1[\s\S]*Ligne 2/);
   assert.equal(full.children.some((c) => c.tagName === "a" && c.attrs.href === "https://exemple.org/x"), true);
-  assert.match(detail.textContent, /par sess/);
+  assert.doesNotMatch(detail.textContent, /par sess/);
+});
+
+test("carte : chaque bloc du Détail a son en-tête avant son contenu, séparés", () => {
+  const p = backlogPage([statusItem("a", "build", { text: "Le texte de la carte" })]);
+  const kids = descendants(cardOf(p, "a"), "k-detail")[0].children;
+  const heads = kids.filter((c) => c.classes.has("k-head") || /k-head/.test(c.className || ""));
+  assert.equal(heads.length, 2);
+  assert.match(heads[0].textContent, /^Dernier état · sess · /);
+  assert.equal(heads[1].textContent, "Carte");
+  assert.match(heads[1].className, /k-head-sep/);
+  const at = (cls) => kids.findIndex((c) => (c.className || "").split(" ").includes(cls));
+  assert.ok(kids.indexOf(heads[0]) < at("k-fullstatus") && at("k-fullstatus") < kids.indexOf(heads[1]) && kids.indexOf(heads[1]) < at("k-cardtext"));
+});
+
+test("carte : demandée par Gabriel, le texte s'intitule « Demande de Gabriel » ; sans état, pas de séparation", () => {
+  const p = backlogPage([item("a", "ready", { text: "Fais ça", requested: "dans le chat" })]);
+  const kids = descendants(cardOf(p, "a"), "k-detail")[0].children;
+  const head = kids.find((c) => /k-head/.test(c.className || ""));
+  assert.equal(head.textContent, "Demande de Gabriel");
+  assert.doesNotMatch(head.className, /k-head-sep/);
 });
 
 test("point sur sa carte : dans la carte, la carte repliée le dit ; dans « T'attend », avec le titre de la carte", () => {
