@@ -2930,10 +2930,10 @@ function countLabel(shown, waiting) {
 // L'en-tête d'un projet sous « Tous les projets » : un clic replie ses cartes dans toutes les
 // colonnes, les autres projets restent visibles. Son compte met à part les cartes parties dans le
 // groupe « En attente » du bas ; replié, il dit encore ce qu'il cache.
-function projectHead(state, id, title, shown, waiting, closed) {
+function projectHead(state, id, title, shown, waiting, closed, mine) {
   const btn = el("button", "k-pfold", title + " (" + countLabel(shown, waiting) + ") " + (closed ? "▸" : "▾"));
-  // Replié, un projet cache ses cartes nouvelles de toutes les colonnes.
-  const news = closed ? (board.items || []).filter((it) => it.project === id && isNew(it)).length : 0;
+  // Replié, un projet cache ses cartes de la colonne, nouvelles comprises (mine : les siennes ici).
+  const news = closed ? mine.filter(isNew).length : 0;
   if (news) btn.append(el("span", "k-new", newLabel(news)));
   btn.setAttribute("type", "button");
   btn.setAttribute("aria-expanded", String(!closed));
@@ -2995,7 +2995,7 @@ function kanbanColumn(state, label, list, grouped) {
       const pr = board.projects.find((p) => p.id === id);
       const closed = !!projectFold.load()[id];
       const { shown, waiting } = splitWaiting(state, mine);
-      ul.append(projectHead(state, id, (pr && pr.title) || id, shown.length, waiting.length, closed));
+      ul.append(projectHead(state, id, (pr && pr.title) || id, shown.length, waiting.length, closed, mine));
       if (closed) continue;
       ul.append(...shown.map((it) => itemCard(it)));
       waitingAll.push(...waiting);
