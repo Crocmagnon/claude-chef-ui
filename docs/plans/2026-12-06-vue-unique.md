@@ -422,9 +422,9 @@ de la section.
 
 ### Tâche 4.1 : fusion des vues et navigation
 
-- [ ] Faux DOM : `history.replaceState(state, title, url)` (garde les appels, met à jour
+- [x] Faux DOM : `history.replaceState(state, title, url)` (garde les appels, met à jour
   `location.hash`).
-- [ ] **Tests (rouges)** :
+- [x] **Tests (rouges)** :
   - `vue unique : une seule entrée dans la barre` : pas de `nav-backlog` ni de `backlog-badge` dans
     le HTML ; `board-badge` dit le nombre de points ouverts, tous projets confondus, projet `web`
     choisi.
@@ -452,8 +452,8 @@ de la section.
     et `assert.doesNotMatch(html, /id="backlog"/)`.
   - `vue unique : le tiroir se ferme vers une session et reste fermé au retour` (test de la phase 3
     adapté à `#tableau`).
-- [ ] Rouges.
-- [ ] Implémenter : HTML ci-dessus ; `viewOf` et `select()` (une seule vue ; `#backlog` →
+- [x] Rouges.
+- [x] Implémenter : HTML ci-dessus ; `viewOf` et `select()` (une seule vue ; `#backlog` →
   `history.replaceState(null, "", "#tableau")` ; plus de `backlogOpen`) ; `renderBoard` garde
   badge, favicon, titre, `board-checked`, chiffres, pause, limite, bandeau, tiroir et appelle
   `renderBacklog` ; `renderBacklog` ne touche plus ni badge ni chiffres ; `renderFigs` produit les
@@ -465,15 +465,15 @@ de la section.
   fermeture du tiroir vise `board-title` (au lieu de `backlog-title`). CSS écran étroit
   (`max-width: 720px`) : l'en-tête s'empile en titre (et lien « autres projets ») ; pause et
   limite ; sélecteur de projet et « + » sur une même ligne ; chiffres à la ligne.
-- [ ] Verts.
+- [x] Verts.
 
 ### Tâche 4.2 : retrait du code mort et des tests qui le couvrent
 
-- [ ] Retirer `boardBody`, `projectCard`, `doneFacts`, `doneToday`, `doneRow`, `foldList`,
+- [x] Retirer `boardBody`, `projectCard`, `doneFacts`, `doneToday`, `doneRow`, `foldList`,
   `byUpdatedDesc`, `#board-word`, la vue `#backlog-view`, et toute fonction ou règle CSS restée sans
   usage (`.board-grid`, `.folds`, `.proj…`, `.done-today`, `#backlog` comme conteneur) : vérifier
   chacune par `grep` dans `index.html` avant de la retirer.
-- [ ] Tests : supprimer ceux des sections disparues (« Fait aujourd'hui », « Projets » et la
+- [x] Tests : supprimer ceux des sections disparues (« Fait aujourd'hui », « Projets » et la
   carte d'un projet, « Jours précédents », « Détail », le chiffre « faits aujourd'hui ») ; adapter,
   sans les supprimer, ceux des éléments qui changent de place : les points de « T'attend » (réponse,
   focus, priorité, approbation sans formulaire) vers `#offcard` ; « Ressources exclusives » vers
@@ -481,14 +481,14 @@ de la section.
   onglets ; le mot et les rappels vers le bandeau et l'onglet « Rappels » ; le chemin par défaut de
   `backlogPage` devient `""` (vue par défaut). Lister les tests supprimés dans la description de
   la PR.
-- [ ] `mise run test`, `mise run lint` verts.
-- [ ] Captures : 1440, 900 et 390 px (à 390, l'empilement de l'en-tête décrit en 4.1), avec et sans point hors carte, tiroir fermé et ouvert ; une
+- [x] `mise run test`, `mise run lint` verts.
+- [x] Captures : 1440, 900 et 390 px (à 390, l'empilement de l'en-tête décrit en 4.1), avec et sans point hors carte, tiroir fermé et ouvert ; une
   session ouverte puis le retour au tableau.
-- [ ] `CHANGELOG.md` : « Une seule vue « Tableau » : le kanban, avec le mot du chef, les ressources
+- [x] `CHANGELOG.md` : « Une seule vue « Tableau » : le kanban, avec le mot du chef, les ressources
   prises et le tiroir. Disparaissent la vue « Backlog » (un lien `#backlog` mène au tableau),
   « T'attend » (les points sont sur leur carte, ou dans « Hors carte »), « Fait aujourd'hui »,
   « Projets », « Jours précédents », « Détail » et le chiffre « faits aujourd'hui ». »
-- [ ] Commit, PR en brouillon `vue-unique-fusion`.
+- [x] Commit, PR en brouillon `vue-unique-fusion`.
 
 ## Après la phase 4
 

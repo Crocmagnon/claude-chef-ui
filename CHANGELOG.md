@@ -8,6 +8,10 @@ l'auteur de la création d'une carte (`created_by`), la migration 18 la limite d
 `note_sendback`), sans retour : installe `chef-board` et `claude-chef-ui` ensemble et redémarre le
 serveur.
 
+- Une seule vue « Tableau » : le kanban, avec le mot du chef, les ressources prises et le tiroir.
+  Disparaissent la vue « Backlog » (un lien `#backlog` mène au tableau), « T'attend » (les points
+  sont sur leur carte, ou dans « Hors carte »), « Fait aujourd'hui », « Projets », « Jours
+  précédents », « Détail » et le chiffre « faits aujourd'hui ».
 - Le backlog montre sous son en-tête le mot du chef et les ressources prises, et des boutons
   « Rappels », « Consignes », « Notes », « Frictions » qui ouvrent un tiroir à droite, avec aussi la
   liste de toutes les ressources.
