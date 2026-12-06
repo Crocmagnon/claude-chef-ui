@@ -176,7 +176,8 @@ type gestureJSON struct {
 	Held      bool   `json:"held,omitempty"`
 }
 
-// gestureWindow : un geste traité depuis plus longtemps ne sert plus à dire « pris à ».
+// gestureWindow : un geste traité depuis plus longtemps ne sert plus à dire « pris à » ; un renvoi
+// retenu reste jusqu'à son gesture release.
 const gestureWindow = time.Hour
 
 // boardJSON : les collections sont toujours des listes, vides plutôt qu'absentes.
@@ -192,7 +193,7 @@ type boardJSON struct {
 	// Frictions : de la plus récente à la plus ancienne, l'ordre de la lecture.
 	Frictions []frictionJSON `json:"frictions"`
 	Chef      chefJSON       `json:"chef"`
-	// Gestures : les gestes non traités et les traités depuis moins d'une heure, par ID.
+	// Gestures : les gestes non traités, les renvois retenus et les traités depuis moins d'une heure, par ID.
 	Gestures []gestureJSON `json:"gestures"`
 	ReadAt   string        `json:"readAt"`
 }
@@ -305,7 +306,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		})
 	}
 	for _, g := range s.Gestures {
-		if !g.Pending() && readAt.Sub(g.HandledAt) >= gestureWindow {
+		if !g.Pending() && !g.Held && readAt.Sub(g.HandledAt) >= gestureWindow {
 			continue
 		}
 		out.Gestures = append(out.Gestures, gestureJSON{

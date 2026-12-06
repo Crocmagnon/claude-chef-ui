@@ -227,6 +227,20 @@ func TestBoardJSONGestures(t *testing.T) {
 	}
 }
 
+// Un renvoi retenu est traité dès sa retenue, mais la page doit le dire « retenu » jusqu'au
+// gesture release : il ne sort pas du JSON avec la fenêtre d'une heure.
+func TestBoardJSONKeepsHeldGestures(t *testing.T) {
+	now := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	snap := board.Snapshot{Gestures: []board.Gesture{
+		{ID: 1, At: now.Add(-3 * time.Hour), Kind: board.GestureSendback, Item: "a", Note: "refais", HandledAt: now.Add(-2 * time.Hour), Held: true},
+		{ID: 2, At: now.Add(-3 * time.Hour), Kind: board.GestureSendback, Item: "b", Note: "refais", HandledAt: now.Add(-2 * time.Hour)},
+	}}
+	got := toBoardJSON(snap, now).Gestures
+	if len(got) != 1 || got[0].ID != 1 || !got[0].Held {
+		t.Errorf("gestures = %#v, attendu le seul renvoi retenu", got)
+	}
+}
+
 func TestBoardJSONGesturePauseFrom(t *testing.T) {
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	snap := board.Snapshot{Gestures: []board.Gesture{{ID: 1, At: now, Kind: board.GesturePause, PauseFrom: board.PauseStart, PauseTo: board.PauseNone}}}
