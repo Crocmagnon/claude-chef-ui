@@ -63,6 +63,7 @@ type server struct {
 	items       ItemWriter
 	points      PointWriter
 	forge       board.Forge
+	term        *terminalState
 	boards      *broadcaster
 	// contradictions : le dernier calcul des contradictions, poussé sur le flux du tableau.
 	contradictions *broadcaster
@@ -96,6 +97,8 @@ type Deps struct {
 	ContradictionsEvery time.Duration
 	// Backlog : au plus autant d'événements déjà écrits envoyés à l'ouverture d'un transcript.
 	Backlog int
+	// Terminal nil : pas de terminal (404). Il exige Protect : sans porte, refus à chaque ouverture.
+	Terminal *TerminalConfig
 }
 
 // New rend le gestionnaire HTTP, origine vérifiée puis authentifié par Deps.Protect : la page, la police, la liste des sessions, les quotas d'usage,
@@ -107,6 +110,10 @@ func New(ctx context.Context, d Deps) http.Handler {
 	mux.HandleFunc("GET /api/sessions", s.sessions)
 	mux.HandleFunc("GET /api/usage", s.usageHandler)
 	mux.HandleFunc("GET /api/sessions/{id}/transcript", s.transcript)
+	if d.Terminal != nil {
+		s.term = &terminalState{cfg: d.Terminal.withDefaults()}
+		mux.HandleFunc("GET /api/sessions/{id}/terminal", s.terminal)
+	}
 	mux.HandleFunc("GET /app.js", script(appJS))
 	mux.HandleFunc("GET /return.js", script(returnJS))
 	mux.HandleFunc("GET /favicon.svg", faviconHandler)

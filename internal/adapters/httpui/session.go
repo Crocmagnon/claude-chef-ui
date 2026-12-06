@@ -33,6 +33,9 @@ type sessionClaims struct {
 	Sub     string `json:"sub"`
 	Method  string `json:"method"` // oidc ou basic
 	LoginAt int64  `json:"login_at"`
+	// AuthAt : l'heure où Gabriel s'est authentifié chez Authelia (claim auth_time), qui ouvre le
+	// verrou du terminal ; 0 si Authelia ne l'a pas rendue ou si la preuve du second facteur manque.
+	AuthAt  int64  `json:"auth_at,omitempty"`
 	IAT     int64  `json:"iat"`
 	EXP     int64  `json:"exp"`
 	KeyHash string `json:"key_hash"`

@@ -123,7 +123,9 @@ type loginState struct {
 	Verifier    string `json:"verifier"`
 	RedirectURI string `json:"redirect_uri"`
 	Next        string `json:"next"`
-	EXP         int64  `json:"exp"`
+	// Terminal : la connexion a été demandée par la voie du terminal (prompt=login).
+	Terminal bool  `json:"terminal,omitempty"`
+	EXP      int64 `json:"exp"`
 }
 
 // seal chiffre en AES-256-GCM : base64url(nonce GCM de 12 octets aléatoires || chiffré).
@@ -172,13 +174,21 @@ func (g *Gate) oidcLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectURI := "https://" + r.Host + callbackPath
+	// terminal=1 demande seulement la voie du terminal ; ce que le serveur envoie à Authelia ne
+	// vient jamais de la requête (ni max_age, ni prompt).
+	terminal := r.URL.Query().Get("terminal") == "1"
 	ls := loginState{
 		State: oauth2.GenerateVerifier(), Nonce: oauth2.GenerateVerifier(), Verifier: oauth2.GenerateVerifier(),
-		RedirectURI: redirectURI, Next: next, EXP: g.now().Add(loginLifetime).Unix(),
+		RedirectURI: redirectURI, Next: next, Terminal: terminal, EXP: g.now().Add(loginLifetime).Unix(),
 	}
 	setHostCookie(w, cookieName(loginCookie, r), g.oidc.seal(ls), int(loginLifetime.Seconds()))
-	slog.Info("auth login start", "hote", r.Host, "redirect_uri", redirectURI, "next", next, "adresse", clientAddr(r))
-	authURL := g.oidc.oauth2Config(p, redirectURI).AuthCodeURL(ls.State, oidc.Nonce(ls.Nonce), oauth2.S256ChallengeOption(ls.Verifier))
+	slog.Info("auth login start", "hote", r.Host, "redirect_uri", redirectURI, "next", next, "terminal", terminal, "adresse", clientAddr(r))
+	opts := []oauth2.AuthCodeOption{oidc.Nonce(ls.Nonce), oauth2.S256ChallengeOption(ls.Verifier)}
+	if terminal {
+		// max_age=0 a échoué chez Authelia (mesure du 06/12) : prompt=login est ce qui marche.
+		opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"))
+	}
+	authURL := g.oidc.oauth2Config(p, redirectURI).AuthCodeURL(ls.State, opts...)
 	http.Redirect(w, r, authURL, http.StatusFound)
 }
 
@@ -208,30 +218,31 @@ func (g *Gate) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		g.loginRefused(w, r, "/", refusal{reason: "login_cookie_missing", status: http.StatusBadRequest, msg: "La connexion a expiré ou n'a pas commencé ici."})
 		return
 	}
-	user, sub, ref := g.oidc.exchange(r, ls)
-	if ref == nil && !slices.Contains(g.users, user) {
-		ref = &refusal{reason: "user_not_allowed", status: http.StatusForbidden, msg: "Ce compte n'a pas accès à cette page.", attrs: []any{"user", user}}
+	res, ref := g.oidc.exchange(r, ls)
+	if ref == nil && !slices.Contains(g.users, res.user) {
+		ref = &refusal{reason: "user_not_allowed", status: http.StatusForbidden, msg: "Ce compte n'a pas accès à cette page.", attrs: []any{"user", res.user}}
 	}
 	if ref != nil {
 		g.loginRefused(w, r, ls.Next, *ref)
 		return
 	}
-	g.openSession(w, r, sessionClaims{User: user, Sub: sub, Method: "oidc"}, cleanNext(ls.Next))
+	authAt := g.authAt(res, ls.Terminal)
+	g.openSession(w, r, sessionClaims{User: res.user, Sub: res.sub, Method: "oidc", AuthAt: authAt}, cleanNext(ls.Next))
 }
 
 // exchange vérifie le retour d'Authelia, échange le code et rend l'utilisateur de userinfo et le
 // sujet de l'id_token. Aucun message ne cite le code, un jeton ni le corps d'une réponse.
-func (o *oidcClient) exchange(r *http.Request, ls loginState) (user, sub string, ref *refusal) {
+func (o *oidcClient) exchange(r *http.Request, ls loginState) (res oidcResult, ref *refusal) {
 	q := r.URL.Query()
-	fail := func(reason string, attrs ...any) (string, string, *refusal) {
-		return "", "", &refusal{reason: reason, status: http.StatusBadRequest, msg: "La réponse d'Authelia n'a pas pu être vérifiée.", attrs: attrs}
+	fail := func(reason string, attrs ...any) (oidcResult, *refusal) {
+		return oidcResult{}, &refusal{reason: reason, status: http.StatusBadRequest, msg: "La réponse d'Authelia n'a pas pu être vérifiée.", attrs: attrs}
 	}
 	if subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(ls.State)) != 1 {
 		return fail("state_mismatch")
 	}
 	p, issInRet, err := o.discover()
 	if err != nil {
-		return "", "", &refusal{reason: "authelia_unreachable", status: http.StatusBadGateway, msg: "Authelia ne répond pas depuis le serveur."}
+		return oidcResult{}, &refusal{reason: "authelia_unreachable", status: http.StatusBadGateway, msg: "Authelia ne répond pas depuis le serveur."}
 	}
 	// RFC 9207 : l'iss vaut aussi pour une réponse d'erreur.
 	if iss, present := q["iss"]; (present && (len(iss) != 1 || iss[0] != o.cfg.Issuer)) || (!present && issInRet) {
@@ -273,8 +284,67 @@ func (o *oidcClient) exchange(r *http.Request, ls loginState) (user, sub string,
 	if err := info.Claims(&claims); err != nil || claims.PreferredUsername == "" {
 		return fail("userinfo", "erreur", "preferred_username absent")
 	}
-	return claims.PreferredUsername, idToken.Subject, nil
+	var proof struct {
+		AuthTime *int64   `json:"auth_time"`
+		AMR      []string `json:"amr"`
+		ACR      string   `json:"acr"`
+	}
+	// Une valeur de type inattendu laisse la preuve vide : le verrou du terminal refusera.
+	_ = idToken.Claims(&proof)
+	res = oidcResult{user: claims.PreferredUsername, sub: idToken.Subject, amr: proof.AMR, acr: proof.ACR}
+	if proof.AuthTime != nil {
+		res.authTime = time.Unix(*proof.AuthTime, 0)
+	}
+	return res, nil
 }
+
+// oidcResult est ce que le retour d'Authelia apporte : l'utilisateur et la preuve d'authentification.
+type oidcResult struct {
+	user, sub string
+	authTime  time.Time // zéro : le claim auth_time est absent
+	amr       []string
+	acr       string
+}
+
+// secondFactorAMR : la valeur d'amr qui dit qu'un second facteur a eu lieu (mesure du 06/12).
+const secondFactorAMR = "mfa"
+
+// authAt rend l'heure d'authentification qui ouvre le verrou du terminal, ou 0 : jamais « maintenant »
+// pour une connexion ordinaire (un retour silencieux d'Authelia ne prouve rien), sauf quand
+// Authelia ne rend pas auth_time et que la voie du terminal a imposé prompt=login.
+func (g *Gate) authAt(res oidcResult, terminalRoute bool) int64 {
+	now := g.now()
+	log := func(msg string, attrs ...any) {
+		slog.Warn("auth_at non posé : "+msg, append([]any{"user", res.user, "terminal", terminalRoute}, attrs...)...)
+	}
+	proof := len(res.amr) > 0 || res.acr != ""
+	if proof && !slices.Contains(res.amr, secondFactorAMR) {
+		log("pas de second facteur dans amr/acr", "amr", res.amr, "acr", res.acr)
+		return 0
+	}
+	if !proof {
+		slog.Info("Authelia ne rend ni amr ni acr : second facteur non prouvé", "user", res.user)
+	}
+	if res.authTime.IsZero() {
+		if terminalRoute {
+			return now.Unix()
+		}
+		log("auth_time absent")
+		return 0
+	}
+	if res.authTime.After(now.Add(authTimeSkew)) {
+		log("auth_time dans le futur", "auth_time", res.authTime.UTC())
+		return 0
+	}
+	at := min(res.authTime.Unix(), now.Unix())
+	if terminalRoute && g.terminalMaxAge > 0 && now.Sub(res.authTime) > g.terminalMaxAge {
+		slog.Warn("retour de la voie du terminal trop ancien : le terminal refusera", "user", res.user, "age_auth_time", now.Sub(res.authTime).Round(time.Second))
+	}
+	return at
+}
+
+// authTimeSkew : décalage d'horloge toléré pour un auth_time dans le futur.
+const authTimeSkew = time.Minute
 
 // withoutBody retire d'un message de go-oidc ou d'oauth2 le corps de la réponse d'Authelia, qu'il
 // cite après le statut : « 401 Unauthorized: <corps> » pour la découverte et userinfo,

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/httpui"
 )
@@ -165,5 +166,30 @@ func TestTLSDir(t *testing.T) {
 	xdg := func(string) string { return "/state" }
 	if got := tlsDir("/home/g", xdg); got != "/state/claude-chef-ui/tls" {
 		t.Errorf("avec XDG_STATE_HOME : %q", got)
+	}
+}
+
+func TestCheckTerminal(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		on     bool
+		socket string
+		age    time.Duration
+		max    int
+		want   string
+	}{
+		{"désactivé par défaut", false, "", 12 * time.Hour, 4, ""},
+		{"activé", true, "", 12 * time.Hour, 4, ""},
+		{"refusé avec -socket", true, "/run/x.sock", 12 * time.Hour, 4, "-socket"},
+		{"âge nul", true, "", 0, 4, "-terminal-auth-max-age"},
+		{"âge négatif", true, "", -time.Hour, 4, "-terminal-auth-max-age"},
+		{"aucun terminal permis", true, "", time.Hour, 0, "-terminal-max"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			err := checkTerminal(c.on, c.socket, c.age, c.max)
+			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+				t.Fatalf("erreur %v, %q attendu", err, c.want)
+			}
+		})
 	}
 }

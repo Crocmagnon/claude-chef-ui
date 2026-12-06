@@ -36,6 +36,9 @@ type GateConfig struct {
 	LoginPath string
 	// Now : horloge des sessions. Défaut time.Now.
 	Now func() time.Time
+	// TerminalAuthMaxAge : âge maximal de l'authentification Authelia pour ouvrir un terminal ;
+	// il sert ici à signaler un retour de la voie du terminal déjà trop ancien.
+	TerminalAuthMaxAge time.Duration
 }
 
 // Gate authentifie les requêtes : une session (cookie signé et clé de page) ou la basic auth.
@@ -48,6 +51,8 @@ type Gate struct {
 	loginPath string
 	now       func() time.Time
 	invalid   invalidLog
+	// terminalMaxAge : voir GateConfig.TerminalAuthMaxAge.
+	terminalMaxAge time.Duration
 }
 
 // NewGate refuse une configuration sans basic auth, une clé de signature qui n'a pas la bonne
@@ -57,7 +62,7 @@ func NewGate(c GateConfig) (*Gate, error) {
 	if c.Basic == nil {
 		return nil, errors.New("basic auth absente")
 	}
-	g := &Gate{basic: c.Basic, users: c.OIDCUsers, loginPath: c.LoginPath, now: c.Now}
+	g := &Gate{basic: c.Basic, users: c.OIDCUsers, loginPath: c.LoginPath, now: c.Now, terminalMaxAge: c.TerminalAuthMaxAge}
 	if g.now == nil {
 		g.now = time.Now
 	}
@@ -217,7 +222,10 @@ func (g *Gate) authenticate(w http.ResponseWriter, r *http.Request, next http.Ha
 	if cl, ok := g.validSession(r); ok {
 		noteAuth(r, cl.User, "session")
 		g.renew(w, r, cl)
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(withTermAuth(r.Context(), termAuth{
+			method: cl.Method, user: cl.User, authAt: cl.AuthAt, now: g.now,
+			recheck: func() string { return g.refuseClaims(cl, true) },
+		})))
 		return
 	}
 	if !isLocal(r) {
@@ -230,7 +238,9 @@ func (g *Gate) authenticate(w http.ResponseWriter, r *http.Request, next http.Ha
 	switch out, wait := g.basic.check(r); out {
 	case outcomeOK:
 		noteAuth(r, g.basic.User(), "basic")
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(withTermAuth(r.Context(), termAuth{
+			method: "basic", user: g.basic.User(), now: g.now, recheck: func() string { return "" },
+		})))
 	case outcomeBlocked:
 		w.Header().Set("Retry-After", retryAfter(wait))
 		g.needLogin(w, http.StatusTooManyRequests)
@@ -287,6 +297,25 @@ func (g *Gate) age(cl sessionClaims) time.Duration {
 
 // refuse rend la raison pour laquelle une session signée ne passe pas, ou "".
 func (g *Gate) refuse(r *http.Request, cl sessionClaims) string {
+	if reason := g.refuseClaims(cl, isLocal(r)); reason != "" {
+		return reason
+	}
+	key := r.Header.Get("X-Chef-Key")
+	if key == "" {
+		key = r.URL.Query().Get("k")
+	}
+	switch {
+	case key == "":
+		return "key_missing"
+	case !keyMatches(cl.KeyHash, key):
+		return "key_mismatch"
+	}
+	return ""
+}
+
+// refuseClaims : ce qui ne dépend que du contenu de la session (et, pour basic, de l'endroit d'où
+// elle est présentée). Le terminal ouvert le rejoue chaque minute.
+func (g *Gate) refuseClaims(cl sessionClaims, local bool) string {
 	now := g.now()
 	switch {
 	case now.Unix() > cl.EXP:
@@ -300,7 +329,7 @@ func (g *Gate) refuse(r *http.Request, cl sessionClaims) string {
 			return "user_not_allowed"
 		}
 	case "basic":
-		if !isLocal(r) {
+		if !local {
 			return "basic_not_local"
 		}
 		if cl.User != g.basic.User() || !hmac.Equal([]byte(cl.PW), []byte(g.basicTag())) {
@@ -308,16 +337,6 @@ func (g *Gate) refuse(r *http.Request, cl sessionClaims) string {
 		}
 	default:
 		return "malformed"
-	}
-	key := r.Header.Get("X-Chef-Key")
-	if key == "" {
-		key = r.URL.Query().Get("k")
-	}
-	switch {
-	case key == "":
-		return "key_missing"
-	case !keyMatches(cl.KeyHash, key):
-		return "key_mismatch"
 	}
 	return ""
 }
@@ -388,7 +407,11 @@ func (g *Gate) openSession(w http.ResponseWriter, r *http.Request, cl sessionCla
 	cl.V, cl.LoginAt, cl.IAT, cl.EXP, cl.KeyHash = sessionVersion, now.Unix(), now.Unix(), now.Add(sessionLifetime).Unix(), hash
 	g.setCookie(w, r, cl)
 	noteAuth(r, cl.User, cl.Method)
-	slog.Info("auth login ok", "user", cl.User, "sub", cl.Sub, "method", cl.Method, "fin", time.Unix(cl.EXP, 0).UTC(), "adresse", clientAddr(r))
+	attrs := []any{"user", cl.User, "sub", cl.Sub, "method", cl.Method, "fin", time.Unix(cl.EXP, 0).UTC(), "adresse", clientAddr(r)}
+	if cl.AuthAt != 0 {
+		attrs = append(attrs, "auth_age", now.Sub(time.Unix(cl.AuthAt, 0)).Round(time.Second))
+	}
+	slog.Info("auth login ok", attrs...)
 	renderReturn(w, returnData{Key: key, Next: next})
 }
 
