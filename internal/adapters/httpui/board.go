@@ -151,6 +151,7 @@ type chefJSON struct {
 	Reminders     string `json:"reminders,omitempty"`
 	Pause         string `json:"pause,omitempty"`
 	PauseAt       string `json:"pauseAt,omitempty"`
+	ListeningAt   string `json:"listeningAt,omitempty"`
 	UpdatedAt     string `json:"updatedAt,omitempty"`
 }
 
@@ -200,7 +201,8 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		Chef: chefJSON{
 			Word: s.Chef.Word, WordAt: stamp(s.Chef.WordAt), CheckedAt: stamp(s.Chef.CheckedAt),
 			ChefSessionID: string(s.Chef.ChefSessionID), Reminders: s.Chef.Reminders,
-			Pause: string(s.Chef.Pause), PauseAt: stamp(s.Chef.PauseAt), UpdatedAt: stamp(s.Chef.UpdatedAt),
+			Pause: string(s.Chef.Pause), PauseAt: stamp(s.Chef.PauseAt),
+			ListeningAt: stamp(s.Chef.ListeningAt), UpdatedAt: stamp(s.Chef.UpdatedAt),
 		},
 		ReadAt: stamp(readAt),
 	}

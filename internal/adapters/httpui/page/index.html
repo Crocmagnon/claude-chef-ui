@@ -733,6 +733,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .rp-item { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; font-size: 13px; overflow-wrap: anywhere; }
 .rp-status { font-size: 12px; color: var(--muted); }
 .rp-status.rp-late { color: var(--err); font-weight: 600; }
+.rp-deaf { font-size: 12.5px; color: var(--err); font-weight: 600; }
 .rp-form { display: grid; gap: 6px; justify-items: start; }
 .rp-text { box-sizing: border-box; width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); color: var(--ink); font: inherit; resize: vertical; }
 .k-contra { display: flex; gap: 6px; align-items: baseline; font-size: 12.5px; font-weight: 600; color: var(--you); overflow-wrap: anywhere; }
@@ -1809,8 +1810,14 @@ const newLabel = (n) => (n === 1 ? "1 nouvelle" : n + " nouvelles");
 // Une réponse non transmise depuis plus de 5 minutes : le chef ne la relaie pas.
 const REPLY_LATE_MS = 5 * 60 * 1000;
 const lateReply = (r, now = Date.now()) => !r.forwardedAt && now - timeOr(r.at, now) > REPLY_LATE_MS;
-// Les réponses en alerte des points ouverts : change quand l'une franchit le seuil.
-const lateKey = () => (board ? board.points : []).filter((p) => p.open)
+// `chef-board wait replies` écrit un battement toutes les 30 s (chef.listeningAt) ; sans battement
+// depuis trois intervalles, ou jamais, le chef n'écoute pas les réponses.
+const LISTENING_TIMEOUT_MS = 90 * 1000;
+const deafAt = (listeningAt, now = Date.now()) => now - timeOr(listeningAt, 0) > LISTENING_TIMEOUT_MS;
+const chefDeaf = () => deafAt(board && board.chef && board.chef.listeningAt);
+// Les alertes des points ouverts, réponses en retard et chef sourd : change quand l'une apparaît ou
+// disparaît.
+const lateKey = () => (chefDeaf() ? "sourd;" : "") + (board ? board.points : []).filter((p) => p.open)
   .flatMap((p) => (p.replies || []).filter((r) => lateReply(r)).map((r) => p.id + ":" + r.pos)).join(",");
 // Dernier jeu d'alertes dessiné : updateAges redessine le tableau quand il change.
 let drawnLate = "";
@@ -1857,6 +1864,7 @@ function replyForm(p) {
     gesture(key, "/api/board/points/" + encodeURIComponent(p.id) + "/reply", { text }, () => gestures.forms.delete(key));
   };
   area.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); });
+  if (chefDeaf()) box.append(el("div", "rp-deaf", "Le chef n'écoute pas les réponses : ta réponse ne lui parviendra pas, dis-le-lui dans le chat."));
   box.append(area);
   actButton(box, "Envoyer", busy, send);
   if (gestures.errors.has(key)) box.append(errorLine(gestures.errors.get(key)));
@@ -3071,7 +3079,10 @@ let boardProblem = "";
 // Contenu du dernier tableau rendu, sans readAt, et jour de Paris du rendu : un envoi identique
 // (reconnexion, écriture sans effet) ne reconstruit rien, pour garder le focus et les replis.
 let boardKey = "";
-const boardKeyOf = (b) => parisDay(new Date().toISOString()) + JSON.stringify({ ...b, readAt: "" });
+// Le battement du chef (chef.listeningAt) change toutes les 30 s : il n'entre pas dans la clé, qui
+// ne porte que l'état sourd ou à l'écoute (updateAges gère la bascule entre deux tableaux).
+const boardKeyOf = (b) => parisDay(new Date().toISOString()) + (deafAt(b.chef && b.chef.listeningAt) ? "sourd;" : "")
+  + JSON.stringify({ ...b, readAt: "", chef: { ...b.chef, listeningAt: "" } });
 
 const COLLECTIONS = ["points", "sessions", "resources", "notes", "done", "rules", "projects", "frictions"];
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -3147,6 +3158,9 @@ function openBoard() {
           $("board-body").replaceChildren(el("p", "placeholder", "Chargement du tableau…"));
         }
       }
+    } else if (board) {
+      // Seul le battement a changé : sans redessin, updateAges lit le nouveau (chefDeaf).
+      board.chef = { ...board.chef, listeningAt: b.chef && b.chef.listeningAt };
     }
     renderBoardProblem();
   });

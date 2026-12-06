@@ -86,5 +86,5 @@ func waitReplies(c cli.Command, path string, now func() time.Time, stdout io.Wri
 	}
 	lazy := sqlitestore.NewLazy(path, interval)
 	defer func() { _ = lazy.Close() }()
-	return cli.WaitReplies(ctx, board.New(lazy, now), lazy.Watch, stdout)
+	return cli.WaitReplies(ctx, board.New(lazy, now), lazy.Watch, cli.ListeningBeat, stdout)
 }

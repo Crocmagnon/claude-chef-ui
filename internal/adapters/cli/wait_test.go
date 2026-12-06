@@ -79,7 +79,7 @@ func startWait(ctx context.Context, store board.Store, watch func(context.Contex
 	done := make(chan waitResult, 1)
 	go func() {
 		var out bytes.Buffer
-		err := cli.WaitReplies(ctx, svcOf(store), watch, &out)
+		err := cli.WaitReplies(ctx, svcOf(store), watch, time.Hour, &out)
 		done <- waitResult{out.String(), err}
 	}()
 	return done
