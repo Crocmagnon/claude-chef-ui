@@ -14,10 +14,6 @@ import (
 // DefaultWaitInterval : la sonde de la base de `wait board`, aussi rapide que celle du serveur.
 const DefaultWaitInterval = 2 * time.Second
 
-// DefaultQuiet : le calme de `wait board` par défaut, depuis la dernière écriture de la page. La
-// page écrit la même durée en dur (QUIET_MS) pour dater le retard d'un geste.
-const DefaultQuiet = 60 * time.Second
-
 // ListeningBeat : l'intervalle auquel `wait board` écrit son battement en base. La page tient le
 // chef pour sourd passé trois battements manqués (listeningTimeout de la page) : les deux se
 // règlent ensemble.

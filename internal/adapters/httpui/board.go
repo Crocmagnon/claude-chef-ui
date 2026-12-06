@@ -193,6 +193,8 @@ type boardJSON struct {
 	// Frictions : de la plus récente à la plus ancienne, l'ordre de la lecture.
 	Frictions []frictionJSON `json:"frictions"`
 	Chef      chefJSON       `json:"chef"`
+	// WakeQuietMs : le calme par défaut de `wait board`, dont la page tire la fin du calme.
+	WakeQuietMs int64 `json:"wakeQuietMs"`
 	// Gestures : les gestes non traités, les renvois retenus et les traités depuis moins d'une heure, par ID.
 	Gestures []gestureJSON `json:"gestures"`
 	ReadAt   string        `json:"readAt"`
@@ -235,7 +237,8 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 			GesturesListeningSince: stamp(s.Chef.GesturesListeningSince), HandlingAt: stamp(s.Chef.HandlingAt),
 			HandlingUpto: int64(s.Chef.HandlingUpto), HandlingRepliesUpto: stamp(s.Chef.HandlingRepliesUpto),
 		},
-		ReadAt: stamp(readAt),
+		WakeQuietMs: board.WakeQuiet.Milliseconds(),
+		ReadAt:      stamp(readAt),
 	}
 	for _, p := range s.Points {
 		if !p.Open {

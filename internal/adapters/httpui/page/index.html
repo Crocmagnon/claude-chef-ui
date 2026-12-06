@@ -1842,9 +1842,6 @@ const newLabel = (n) => (n === 1 ? "1 nouvelle" : n + " nouvelles");
 // Une réponse ou un geste dus mais pas transmis depuis plus de 5 minutes : le chef ne les relaie pas.
 const REPLY_LATE_MS = 5 * 60 * 1000;
 const GESTURE_LATE_MS = REPLY_LATE_MS;
-// Le calme par défaut de `chef-board wait board`, écrit en dur : un chef lancé avec un autre
-// --quiet (essais) fausse la fin du calme que la page calcule, donc son alerte de retard.
-const QUIET_MS = 60 * 1000;
 // Au-delà, un traitement sans battement est celui d'un chef bloqué ou arrêté.
 const HANDLING_MAX_MS = 15 * 60 * 1000;
 // `chef-board wait board` écrit un battement toutes les 30 s (chef.listeningAt et
@@ -1925,7 +1922,7 @@ function pauseGestureLine(b, now = Date.now()) {
 function gestureOverdue(at, b, now) {
   const chef = b && b.chef;
   if (!chef || handlingOn(chef, now) || !hearsGestures(chef, now)) return false;
-  const calmEnd = Math.max(timeOr(chef.pageWriteAt, 0), timeOr(at, 0)) + QUIET_MS;
+  const calmEnd = Math.max(timeOr(chef.pageWriteAt, 0), timeOr(at, 0)) + (b.wakeQuietMs || 0);
   return now - Math.max(calmEnd, timeOr(chef.gesturesListeningSince, 0)) > GESTURE_LATE_MS;
 }
 const lateGesture = (g, b = board, now = Date.now()) => !validDate(g.handledAt) && gestureOverdue(g.at, b, now);

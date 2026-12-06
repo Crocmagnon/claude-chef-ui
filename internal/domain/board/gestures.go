@@ -171,6 +171,10 @@ type Wake struct {
 	RepliesUpto  time.Time
 }
 
+// WakeQuiet : le calme de `wait board` par défaut, depuis la dernière écriture de la page. La page
+// le lit du tableau (wakeQuietMs) pour dater le retard d'un geste.
+const WakeQuiet = 15 * time.Second
+
 // PendingWake dit si le chef doit être réveillé : une réponse non transmise ou un geste non traité
 // attend, et la dernière écriture de la page a au moins quiet. Quand il attend le calme, dueAt est
 // l'heure où il sera dû ; sans rien en attente, il est nul.

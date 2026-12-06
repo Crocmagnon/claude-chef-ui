@@ -112,7 +112,7 @@ var specs = map[string]spec{
 	},
 	"wait board": {
 		usage: "wait board [--interval <durée>] [--quiet <durée>] (attend une réponse de Gabriel ou un geste de la page, " +
-			"une fois la page calme depuis --quiet (60s par défaut), et les écrit en JSON ; Ctrl-C l'arrête)",
+			"une fois la page calme depuis --quiet (15s par défaut), et les écrit en JSON ; Ctrl-C l'arrête)",
 		values: []string{"interval", "quiet"},
 	},
 	"gesture done": {
@@ -394,7 +394,7 @@ func Parse(args []string) (Command, error) {
 	if v, ok := c.Values["quiet"]; ok {
 		d, err := time.ParseDuration(v)
 		if err != nil || d <= 0 {
-			return fail("--quiet %q : durée positive attendue (60s, 10s…)", v)
+			return fail("--quiet %q : durée positive attendue (15s, 10s…)", v)
 		}
 		c.Quiet = d
 		delete(c.Values, "quiet")
