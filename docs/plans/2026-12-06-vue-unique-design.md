@@ -15,7 +15,7 @@ Ses mots (06/12) : « en fait je n'utilise quasi plus le tableau depuis qu'il y 
 « Détail ». Il manque au kanban le mot du chef, les ressources exclusives, les consignes, les
 frictions et les notes.
 
-La vue unique est donc le kanban, avec ces éléments en plus, dans un en-tête qui tient la ligne.
+La vue unique est donc le kanban, avec ces éléments en plus, sous un en-tête aux contrôles harmonisés.
 
 ## Objectifs, non-objectifs, anti-objectifs
 
@@ -41,7 +41,7 @@ La vue unique est donc le kanban, avec ces éléments en plus, dans un en-tête 
   - Une page qui ment : un point ouvert que rien n'affiche, une ressource prise invisible.
   - Un kanban qui perd de la largeur (raison du rejet de la colonne à droite).
   - Une barre latérale encombrée (raison du rejet des ressources sous les sessions).
-  - Un bandeau qui passe sur deux lignes sur grand écran.
+  - Un bandeau qui passe sur deux lignes alors que la place suffit (voir « Bandeau »).
   - Plus de sollicitations pour Gabriel (`docs/vision.md`).
 
 ## Aujourd'hui
@@ -108,10 +108,9 @@ version me convient bien »).
 ```
 
 Le schéma montre la zone principale, à droite de la barre latérale ; la barre ne change que par
-la fusion de ses deux entrées. Sur grand écran, la ligne des chiffres et le bandeau tiennent
-chacun sur une ligne (le schéma les coupe faute de largeur) ; la première ligne d'en-tête, plus
-longue (environ 1 100 px) que la zone principale à 1 500 px (environ 940 px), va à la ligne comme
-aujourd'hui.
+la fusion de ses deux entrées. Le schéma coupe des lignes faute de largeur : la règle de chacune
+est dans sa section (la première ligne d'en-tête va à la ligne quand la largeur manque ; le
+bandeau suit son seuil, plus bas).
 
 ### Ce qui disparaît
 
@@ -173,8 +172,8 @@ aujourd'hui.
 
 ### Bandeau
 
-Une ligne sous l'en-tête, en verre comme les cartes. Elle ne passe jamais sur deux lignes sur
-grand écran :
+Une ligne sous l'en-tête, en verre comme les cartes. Elle ne passe jamais sur deux lignes tant
+que la place suffit, selon le seuil défini plus bas :
 
 - à gauche, le mot du chef (`chef.word`) suivi de « le chef, <heure> » (comme aujourd'hui,
   `wordWhen`). Il prend la place qui reste et se coupe par « … » (`text-overflow: ellipsis`). Le
@@ -196,11 +195,14 @@ grand écran :
   l'onglet « Ressources » du tiroir ouvert par un autre bouton.
 - Le nom long d'une ressource prise se coupe lui aussi par « … » au-delà d'une largeur maximale
   (environ 260 px), pour que la ligne tienne. *(Mon choix.)*
-- Entre l'écran étroit et le grand écran, seul le mot du chef rétrécit ; la partie droite garde sa
+- Seuil : quand la largeur se réduit, seul le mot du chef rétrécit ; la partie droite garde sa
   taille (environ 600 px avec une ressource prise). Quand la largeur du bandeau ne laisse plus
-  environ 200 px au mot du chef, le bandeau prend la disposition de l'écran étroit (plus bas) : le
-  mot sur sa ligne, puis la ligne de boutons qui défile de côté. Le seuil se juge sur la largeur
-  réelle du bandeau (requête de conteneur ou mesure), pas sur celle de la fenêtre. *(Mon choix.)*
+  environ 200 px au mot du chef, le bandeau passe sur deux lignes : le mot sur sa ligne, puis la
+  ligne de boutons qui défile de côté. Le seuil se juge sur la largeur réelle du bandeau (requête
+  de conteneur ou mesure), pas sur celle de la fenêtre : il peut jouer au-dessus de 720 px (par
+  exemple une fenêtre de 900 px), ce qui est assumé. Sans mot du chef, pas de seuil : la ligne de
+  boutons reste seule et défile de côté si elle ne tient pas. Sur écran étroit (≤ 720 px), le
+  bandeau est toujours sur deux lignes. *(Mon choix.)*
 
 ### Tiroir
 
@@ -233,9 +235,16 @@ grand écran :
 - Échap ferme le tiroir seulement quand le focus est dans le tiroir ou sur un bouton du bandeau.
   Depuis un champ (modifier une carte, nouvelle idée, nouveau projet, réponse à un point), Échap
   garde son rôle d'aujourd'hui (fermer le formulaire) et ne ferme pas le tiroir. *(Mon choix.)*
-- Le tiroir appartient à la vue du tableau : il est positionné par rapport à elle, pas au
-  conteneur qui défile, et se ferme quand on ouvre la vue d'une session ; il ne recouvre jamais
-  un transcript. Revenu au tableau, il est fermé. *(Mon choix.)*
+- Le tiroir appartient à la vue du tableau : il se ferme quand on ouvre la vue d'une session et
+  ne recouvre jamais un transcript. Revenu au tableau, il est fermé. *(Mon choix.)*
+- Position sur grand écran : à droite de la vue, sous le bandeau, jusqu'en bas de la vue. Son haut
+  suit le bas du bandeau ; quand le conteneur défile et que le bandeau sort de l'écran, le tiroir
+  remonte jusqu'au haut de la vue, sans dépasser. Les boutons du bandeau ne sont donc jamais
+  couverts par le tiroir : le reclic pour fermer et `aria-expanded` visent des boutons visibles,
+  sauf si le bandeau est sorti par défilement, auquel cas × et Échap ferment, et le retour du
+  focus ramène le bouton à l'écran. Il ne défile pas avec le conteneur. *(Mon choix.)*
+- Position sur écran étroit : `position: fixed` sur toute la fenêtre, par-dessus la page, avec son
+  propre défilement ; la page derrière ne défile pas tant qu'il est ouvert. *(Mon choix.)*
 - Le kanban reste utilisable sous le tiroir : ses colonnes de droite sont couvertes tant qu'il est
   ouvert. Le glisser-déposer range une carte dans sa propre colonne, à la verticale
   (`dropIndex`, `showDrop`) : une carte d'une colonne couverte ne peut pas être saisie, une carte
@@ -248,16 +257,16 @@ grand écran :
 Un point ouvert dont la carte n'est pas dans le kanban n'a pas d'autre place : sans carte (`item`
 vide), carte inconnue de la page, ce qui comprend une carte écartée (le serveur ne l'envoie pas).
 Pour ne pas le cacher, un bloc « Hors carte » apparaît entre le bandeau et le kanban, en pleine
-largeur, seulement s'il y en a ; quand le formulaire « Nouveau projet » est ouvert, il vient après
-ce bloc, juste au-dessus des colonnes. *(Mon choix.)* Il pousse le kanban vers le bas, exprès : c'est rare et ça doit se
-voir. Il montre les points par priorité (`sortPoints`), avec le rendu complet d'aujourd'hui
+largeur, seulement s'il y en a. Il pousse le kanban vers le bas, exprès : c'est rare et ça doit
+se voir. Quand le formulaire « Nouveau projet » est ouvert, il vient après ce bloc, juste
+au-dessus des colonnes *(mon choix)*. Il montre les points par priorité (`sortPoints`), avec le rendu complet d'aujourd'hui
 (`pointCard` : contexte, où répondre, réponses, formulaire de réponse). *(Mon choix, présenté à
 Gabriel avec les maquettes.)*
 
 - Le bloc n'est pas filtré par le projet choisi : un point sans carte n'a pas de projet.
 - Combien : le 06/12 à 22 h 29, la base n'avait aucun point ouvert, donc aucun sans carte. Pour
   qu'une rafale ne repousse pas le kanban hors de l'écran, le bloc est borné à environ 40 % de la
-  hauteur de la vue et défile au-delà. *(Mon choix.)*
+  hauteur de la fenêtre (`40vh`, sur grand écran comme sur téléphone) et défile au-delà. *(Mon choix.)*
 - Le focus et la position du curseur d'un formulaire de réponse sont gardés quand un nouveau
   tableau arrive, comme aujourd'hui dans « T'attend » (`renderBoard`, `refocus`).
 
@@ -302,7 +311,7 @@ pastille comptent pourtant ce point.
 - Le bandeau devient deux lignes : le mot du chef, coupé par « … » ; puis une ligne de boutons qui
   défile de côté, les ressources prises en premier. Sans mot du chef, seule la ligne de boutons
   reste.
-- Le tiroir s'ouvre en plein écran, avec × en haut.
+- Le tiroir s'ouvre en plein écran (`position: fixed`, voir « Tiroir »), avec × en haut.
 - Le kanban s'empile comme aujourd'hui (« À valider » et « À tester » en premier).
 
 ## Laissé à l'implémentation
