@@ -108,8 +108,10 @@ version me convient bien »).
 ```
 
 Le schéma montre la zone principale, à droite de la barre latérale ; la barre ne change que par
-la fusion de ses deux entrées. Sur grand écran, la première ligne d'en-tête, celle des chiffres et
-le bandeau tiennent chacun sur une ligne : le schéma les coupe faute de largeur.
+la fusion de ses deux entrées. Sur grand écran, la ligne des chiffres et le bandeau tiennent
+chacun sur une ligne (le schéma les coupe faute de largeur) ; la première ligne d'en-tête, plus
+longue (environ 1 100 px) que la zone principale à 1 500 px (environ 940 px), va à la ligne comme
+aujourd'hui.
 
 ### Ce qui disparaît
 
@@ -145,7 +147,7 @@ le bandeau tiennent chacun sur une ligne : le schéma les coupe faute de largeur
   « N points t'attendent », comme le tableau aujourd'hui), le sélecteur de pause, la limite de
   sessions, le sélecteur de projet, le bouton « + », et à droite « sessions vues il y a … »
   (seulement quand `chef.checkedAt` est une date lisible, `validDate`, comme aujourd'hui). Elle va
-  à la ligne quand la largeur manque, comme aujourd'hui.
+  à la ligne quand la largeur manque, comme aujourd'hui : aucune garantie d'une ligne pour elle.
 - Le titre compte tous les points ouverts, quel que soit le projet choisi, comme la pastille.
   Sans tableau reçu (écran de reconnexion), il dit « Tableau », comme aujourd'hui.
 - Tous ces contrôles ont la même hauteur (36 px), la même bordure, le même rayon, la même taille
@@ -157,7 +159,15 @@ le bandeau tiennent chacun sur une ligne : le schéma les coupe faute de largeur
   choisi, comme dans le backlog aujourd'hui), puis « sessions », « travaillent », « attendent »
   (toutes les sessions, comme dans le tableau aujourd'hui). Aucun n'est cliquable. Ils
   s'affichent aux mêmes conditions qu'aujourd'hui : ceux des cartes quand le tableau en a, ceux
-  des sessions une fois la première liste des sessions reçue (`renderFigs`, `loaded`).
+  des sessions une fois la première liste des sessions reçue (`renderFigs`, `loaded`). Pour un
+  projet choisi qui n'a aucune carte, ceux des cartes s'affichent à 0 ; ils ne disparaissent que
+  quand le tableau n'a aucune carte. *(Mon choix.)*
+- L'en-tête et le bandeau défilent avec le kanban, dans un seul conteneur qui défile (le rôle de
+  `#backlog` aujourd'hui : `overflow-y: auto` sur grand écran, la page elle-même sur écran
+  étroit) ; `scrolled` et `autoScroll` visent ce conteneur. *(Mon choix : c'est le comportement
+  du backlog aujourd'hui.)*
+- Le grisé du tableau périmé (`#board.stale`, quand le flux a un problème et qu'un tableau ancien
+  reste affiché) est gardé, sur ce conteneur.
 - Le bandeau de pause reste sous les chiffres, tel quel.
 - L'erreur de flux du tableau (`#board-error`) garde sa place et son comportement.
 
@@ -186,6 +196,11 @@ grand écran :
   l'onglet « Ressources » du tiroir ouvert par un autre bouton.
 - Le nom long d'une ressource prise se coupe lui aussi par « … » au-delà d'une largeur maximale
   (environ 260 px), pour que la ligne tienne. *(Mon choix.)*
+- Entre l'écran étroit et le grand écran, seul le mot du chef rétrécit ; la partie droite garde sa
+  taille (environ 600 px avec une ressource prise). Quand la largeur du bandeau ne laisse plus
+  environ 200 px au mot du chef, le bandeau prend la disposition de l'écran étroit (plus bas) : le
+  mot sur sa ligne, puis la ligne de boutons qui défile de côté. Le seuil se juge sur la largeur
+  réelle du bandeau (requête de conteneur ou mesure), pas sur celle de la fenêtre. *(Mon choix.)*
 
 ### Tiroir
 
@@ -206,12 +221,21 @@ grand écran :
   vide montre son message vide au lieu de disparaître sous les yeux.)*
 - Le tiroir reste ouvert, sur son onglet, quand un nouveau tableau arrive. Il a sa propre clé de
   rendu, faite de ce qu'il montre (`chef.word`, `chef.wordAt`, `chef.reminders`, `resources`,
-  `rules`, `notes`, `frictions`) : la clé du kanban (`backlogKey`) ne les contient pas. Clé
+  `rules`, `notes`, `frictions`) et du jour de Paris (`parisDay`, pour que « hier 21:58 » de
+  `wordWhen` se mette à jour après minuit) : la clé du kanban (`backlogKey`) ne les contient pas. Clé
   inchangée, rien n'est reconstruit ; clé changée, l'onglet est redessiné en gardant son défilement
   et ses dépliés (`remembered`). *(Mon choix.)*
 - Accessibilité : panneau non modal (`role="dialog"`, `aria-modal="false"`, titré par l'onglet) ;
   les boutons du bandeau portent `aria-expanded` et `aria-controls` ; à l'ouverture le focus va
-  dans le tiroir, à la fermeture il revient au bouton qui l'a ouvert. *(Mon choix.)*
+  dans le tiroir, à la fermeture il revient au bouton qui l'a ouvert ; si ce bouton a disparu
+  entre-temps (liste vidée, ressource libérée), au titre de la vue (rendu focalisable,
+  `tabindex="-1"`). *(Mon choix.)*
+- Échap ferme le tiroir seulement quand le focus est dans le tiroir ou sur un bouton du bandeau.
+  Depuis un champ (modifier une carte, nouvelle idée, nouveau projet, réponse à un point), Échap
+  garde son rôle d'aujourd'hui (fermer le formulaire) et ne ferme pas le tiroir. *(Mon choix.)*
+- Le tiroir appartient à la vue du tableau : il est positionné par rapport à elle, pas au
+  conteneur qui défile, et se ferme quand on ouvre la vue d'une session ; il ne recouvre jamais
+  un transcript. Revenu au tableau, il est fermé. *(Mon choix.)*
 - Le kanban reste utilisable sous le tiroir : ses colonnes de droite sont couvertes tant qu'il est
   ouvert. Le glisser-déposer range une carte dans sa propre colonne, à la verticale
   (`dropIndex`, `showDrop`) : une carte d'une colonne couverte ne peut pas être saisie, une carte
@@ -224,12 +248,16 @@ grand écran :
 Un point ouvert dont la carte n'est pas dans le kanban n'a pas d'autre place : sans carte (`item`
 vide), carte inconnue de la page, ce qui comprend une carte écartée (le serveur ne l'envoie pas).
 Pour ne pas le cacher, un bloc « Hors carte » apparaît entre le bandeau et le kanban, en pleine
-largeur, seulement s'il y en a. Il pousse le kanban vers le bas, exprès : c'est rare et ça doit se
+largeur, seulement s'il y en a ; quand le formulaire « Nouveau projet » est ouvert, il vient après
+ce bloc, juste au-dessus des colonnes. *(Mon choix.)* Il pousse le kanban vers le bas, exprès : c'est rare et ça doit se
 voir. Il montre les points par priorité (`sortPoints`), avec le rendu complet d'aujourd'hui
 (`pointCard` : contexte, où répondre, réponses, formulaire de réponse). *(Mon choix, présenté à
 Gabriel avec les maquettes.)*
 
 - Le bloc n'est pas filtré par le projet choisi : un point sans carte n'a pas de projet.
+- Combien : le 06/12 à 22 h 29, la base n'avait aucun point ouvert, donc aucun sans carte. Pour
+  qu'une rafale ne repousse pas le kanban hors de l'écran, le bloc est borné à environ 40 % de la
+  hauteur de la vue et défile au-delà. *(Mon choix.)*
 - Le focus et la position du curseur d'un formulaire de réponse sont gardés quand un nouveau
   tableau arrive, comme aujourd'hui dans « T'attend » (`renderBoard`, `refocus`).
 
@@ -256,7 +284,11 @@ pastille comptent pourtant ce point.
   - le bouton d'un projet replié « Chef (N) ▸ » sous « Tous les projets » (`projectHead`), dans
     chaque colonne où ce projet cache une carte portant un point.
 - Ce qu'elle compte : comme la pastille de colonne, les points ouverts sans réponse de Gabriel.
-  Un point auquel il a répondu reste sur sa carte, sans pastille sur le pli.
+  Un point auquel il a répondu reste sur sa carte, sans pastille sur le pli : il attend la
+  session, plus Gabriel. Le titre, la pastille de la barre et le lien ci-dessous comptent, eux,
+  tous les points ouverts, comme aujourd'hui. Un point répondu mais pas fermé, sur une carte
+  repliée, compte donc dans le titre sans être signalé sur le pli : c'est assumé. Gabriel a
+  validé ces deux comptes sur la maquette (encadré « Ce qui est compté »).
 - Avec un projet choisi dans le sélecteur : quand des points ouverts sont sur des cartes d'autres
   projets, un lien « 1 dans d'autres projets », « N dans d'autres projets » suit le titre. Il
   compte tous les points ouverts hors du projet choisi, comme le titre ; son clic remet « Tous les
@@ -268,7 +300,8 @@ pastille comptent pourtant ce point.
 - L'en-tête s'empile : titre ; pause et limite ; sélecteur de projet et « + » sur une ligne ; les
   chiffres vont à la ligne.
 - Le bandeau devient deux lignes : le mot du chef, coupé par « … » ; puis une ligne de boutons qui
-  défile de côté, les ressources prises en premier.
+  défile de côté, les ressources prises en premier. Sans mot du chef, seule la ligne de boutons
+  reste.
 - Le tiroir s'ouvre en plein écran, avec × en haut.
 - Le kanban s'empile comme aujourd'hui (« À valider » et « À tester » en premier).
 
