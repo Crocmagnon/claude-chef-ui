@@ -114,11 +114,12 @@ Sketch d'une carte relayée, en construction :
 
 ```
 ┌──────────────────────────────────────────────┐
-│ ◉ ◉ ◯ ◯   Renvoi par le chef                  │
-│ renvoyée par le chef à 10 h 12                │   ← ligne « k-why »
-│ Ton retour (chat, relayé par le chef) :       │
-│   le bouton déborde sur mobile, voir capture  │
-│ renvoi-chef ● run · depuis 10 h 12 · #173     │
+│ [frise d'étapes]                             │
+│ Boutons d'action plus fins                   │   (titre de la carte)
+│ renvoyée par le chef à 10 h 12               │   (ligne « k-why »)
+│ Ton retour (chat, relayé par le chef) :      │
+│   le bouton déborde sur mobile, voir capture │
+│ boutons-fins  run  depuis 10 h 12  #173      │
 └──────────────────────────────────────────────┘
 ```
 
@@ -129,9 +130,9 @@ Sketch d'une carte relayée, en construction :
   | carte en `trial` | « À tester » (inchangé) |
   | `noteSendback` et `noteBy == gabriel` | « Ta note » (inchangé) |
   | `noteSendback` et `noteBy == chef` | « Ton retour (chat, relayé par le chef) » |
-  | `noteSendback` et `noteBy` une session | « Ton retour (relayé par <session>) » |
+  | `noteSendback` et `noteBy` une session | « Ton retour (relayé par ‹session›) » |
   | `noteBy == gabriel` (note d'Écarter) | « Ta note » |
-  | `noteBy` une session | « Note de <session> » |
+  | `noteBy` une session | « Note de ‹session› » |
   | sinon (`chef`, ou note d'avant la migration) | « Note du chef » (inchangé) |
 
   `sentBack(it)` devient `it.state === "build" && it.noteSendback` : il ne dépend plus du geste, ce
@@ -141,7 +142,7 @@ Sketch d'une carte relayée, en construction :
   la carte est en construction, comme aujourd'hui.
 - **Ligne du renvoi** (`sendbackLine`) : un renvoi de la page garde ses lignes d'aujourd'hui,
   tirées du geste. Un renvoi relayé (`noteSendback`, `noteBy` autre que `gabriel`, carte en
-  construction) affiche « renvoyée par le chef à 10 h 12 » (ou « par <session> »), l'heure tirée
+  construction) affiche « renvoyée par le chef à 10 h 12 » (ou « par ‹session› »), l'heure tirée
   de `noteAt`, jusqu'au prochain état écrit sur la carte après `noteAt` : la même règle que
   « renvoi pris par le chef à … ». Pas d'alerte de retard : il n'y a rien à prendre.
 - Le point « nouveau » ne change pas : un renvoi relayé n'apprend rien à Gabriel, qui a donné le
@@ -207,8 +208,8 @@ une seule fois.
   suivant les migrations existantes.
 - La formulation de l'usage de la CLI.
 - Mes choix, que Gabriel peut reprendre :
-  - « Note de <session> » pour une note posée par une session, au lieu de « Note du chef » qui
+  - « Note de ‹session› » pour une note posée par une session, au lieu de « Note du chef » qui
     serait faux ;
-  - « Ton retour (relayé par <session>) », sans « chat », quand la session relaie ;
+  - « Ton retour (relayé par ‹session›) », sans « chat », quand la session relaie ;
   - le rattrapage des renvois d'avant la migration ;
   - la conduite en pause complète.
