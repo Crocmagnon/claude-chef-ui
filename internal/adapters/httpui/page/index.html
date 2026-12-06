@@ -717,7 +717,7 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 /* Le dernier état d'une carte, la pastille « nouveau » et « Lu ». */
 .k-status { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; font-size: 13px; overflow-wrap: anywhere; }
 .k-status-line { font-weight: 600; min-width: 0; }
-.k-new { padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--you) 16%, transparent); color: var(--you); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.k-new, .kcol-new, .kcol-pts { padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--you) 16%, transparent); color: var(--you); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .k-fold .k-new, .k-pfold .k-new { margin-left: 6px; font-style: normal; }
 .k-read { min-height: 2rem; padding: 0 10px; font-size: 12px; }
 .k-pts { color: var(--you); font-weight: 600; }
@@ -2688,12 +2688,14 @@ function itemCard(it, project = "") {
 }
 
 // Le dernier état de la carte : sa première ligne, son âge, « nouveau » et « Lu » tant que Gabriel
-// ne l'a pas lu. Sans état, une carte nouvelle (mise en attente ou sortie d'attente) dit pourquoi.
+// ne l'a pas lu. Sans état, une carte nouvelle (créée par le chef ou une session, mise en attente ou
+// sortie d'attente) dit pourquoi.
 function statusBlock(it) {
   const fresh = isNew(it);
   if (!it.status && !fresh) return null;
   const box = el("div", "k-status");
-  const first = it.status ? it.status.split("\n")[0] : it.waiting ? "en attente de " + it.waiting : "plus en attente";
+  const born = it.createdBy && it.newAt === it.createdAt;
+  const first = it.status ? it.status.split("\n")[0] : born ? "nouvelle carte" : it.waiting ? "en attente de " + it.waiting : "plus en attente";
   box.append(linkified("span", "k-status-line", first));
   if (it.status && validDate(it.statusAt)) box.append(document.createTextNode(" "), ageSpan(it.statusAt));
   if (fresh) {
@@ -2815,6 +2817,12 @@ function kanbanColumn(state, label, list, grouped) {
   const all = splitWaiting(state, list);
   if (state === "ready" && pauseOf(board.chef)) head.append(el("span", "kcol-pause pause-" + pauseOf(board.chef), "en pause"));
   head.append(el("span", "grp-count", countLabel(all.shown.length, all.waiting.length)));
+  // Ce qui attend Gabriel dans la colonne, même replié : cartes nouvelles, points sans sa réponse.
+  const news = list.filter(isNew).length;
+  if (news) head.append(el("span", "kcol-new", newLabel(news)));
+  const ids = new Set(list.map((it) => it.id));
+  const asks = (board.points || []).filter((p) => p.open && ids.has(p.item) && !(p.replies && p.replies.length)).length;
+  if (asks) head.append(el("span", "kcol-pts", asks === 1 ? "1 point" : asks + " points"));
   col.append(head);
   if (state === "validate" && board.projects.length) col.append(ideaForm());
   const ul = el("ul", "klist");

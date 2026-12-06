@@ -3968,6 +3968,39 @@ test("En attente : un projet replié dit les cartes nouvelles qu'il cache, toute
   for (const h of descendants(open.byId["backlog-body"], "k-pfold")) assert.equal(descendants(h, "k-new").length, 0);
 });
 
+test("carte : nouvelle par sa création, sans état, elle le dit ; lue, plus rien", () => {
+  const born = item("n", "validate", { createdBy: "chef", newAt: "2026-12-05T08:00:00Z" });
+  const p = backlogPage([born, item("l", "validate", { rank: 2, createdBy: "chef", newAt: "2026-12-05T08:00:00Z", readAt: "2026-12-05T08:00:00Z" })]);
+  assert.deepEqual(texts(descendants(cardOf(p, "n"), "k-status-line")), ["nouvelle carte"]);
+  assert.ok(button(cardOf(p, "n"), "Lu"));
+  assert.equal(descendants(cardOf(p, "l"), "k-status").length, 0);
+});
+
+test("colonne : l'en-tête compte les cartes nouvelles et les points sans réponse", () => {
+  const head = (col) => col.children[0];
+  const badges = (col) => [texts(descendants(head(col), "kcol-new")), texts(descendants(head(col), "kcol-pts"))];
+  const items = [
+    item("v1", "validate", { rank: 1, createdBy: "chef", newAt: T }), item("v2", "validate", { rank: 2 }),
+    // Repliée dans « En attente » : comptée quand même.
+    waitingNew("w1", { state: "validate", rank: 3 }),
+    item("r1", "ready", { rank: 1 }),
+  ];
+  const points = [
+    ask("q1", { item: "v2" }), ask("q2", { item: "v1", kind: "approval" }),
+    ask("fermé", { item: "v2", open: false }),
+    ask("répondu", { item: "v2", replies: [{ pos: 1, at: T, text: "bleu" }] }),
+    ask("libre"), ask("ailleurs", { item: "r1" }),
+  ];
+  const p = backlogPage(items, { points });
+  const [validate, ready, doing] = columns(p);
+  assert.deepEqual(badges(validate), [["2 nouvelles"], ["2 points"]]);
+  assert.deepEqual(badges(ready), [[], ["1 point"]]);
+  assert.deepEqual(badges(doing), [[], []]);
+  // Un projet replié sous « Tous les projets » : la colonne compte encore ses cartes.
+  const closed = backlogPage(items, { points }, "#backlog", false, { storage: { kanban_projects_closed: '{"web":true}' } });
+  assert.deepEqual(badges(columns(closed)[0]), [["2 nouvelles"], ["2 points"]]);
+});
+
 test("kanban : redessiné quand un point change, une réponse arrive ou est transmise", () => {
   const p = backlogPage([item("a", "build")], { points: [ask("q1", { item: "a" })] });
   assert.equal(descendants(cardOf(p, "a"), "rp-status").length, 0);
