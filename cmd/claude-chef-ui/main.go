@@ -28,6 +28,7 @@ import (
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/claudecli"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/forge"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/httpui"
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/ptyterm"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/sqlitestore"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/transcripts"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/usagefile"
@@ -62,7 +63,13 @@ func run() error {
 	oidcUsers := flag.String("oidc-users", "", "utilisateurs (preferred_username) admis par OpenID Connect, séparés par des virgules")
 	maxFailures := flag.Int("max-auth-failures", 10, "mots de passe refusés par minute avant de répondre 429 (global)")
 	db := flag.String("db", "", "chemin de la base du tableau (défaut : $CHEF_BOARD_DB, sinon $XDG_STATE_HOME/claude-chef-ui/board.db)")
+	terminalOn := flag.Bool("terminal", false, "ouvre le terminal des sessions dans la page (claude attach par WebSocket) ; refusé avec -socket")
+	terminalAuthMaxAge := flag.Duration("terminal-auth-max-age", httpui.DefaultTerminalAuthMaxAge, "âge maximal de la connexion Authelia pour ouvrir un terminal")
+	terminalMax := flag.Int("terminal-max", 4, "terminaux ouverts en même temps")
 	flag.Parse()
+	if err := checkTerminal(*terminalOn, *socket, *terminalAuthMaxAge, *terminalMax); err != nil {
+		return err
+	}
 	addrs, err := resolveListen(listens, *socket)
 	if err != nil {
 		return err
@@ -119,6 +126,7 @@ func run() error {
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 
+	var terminals sync.WaitGroup
 	var served <-chan error
 	if *socket != "" {
 		ln, err := listen(*socket)
@@ -146,7 +154,7 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("%s : %w", hashEnv, err)
 		}
-		gateCfg := httpui.GateConfig{Basic: auth}
+		gateCfg := httpui.GateConfig{Basic: auth, TerminalAuthMaxAge: *terminalAuthMaxAge}
 		if oidcOpts.issuer != "" {
 			gateCfg.SigningKey, err = httpui.LoadSigningKey(stateDir(home, os.Getenv))
 			if err != nil {
@@ -171,6 +179,10 @@ func run() error {
 			return err
 		}
 		deps.Protect = gate.Protect
+		if *terminalOn {
+			deps.Terminal = &httpui.TerminalConfig{Spawner: ptyterm.New(claude, home), AuthMaxAge: *terminalAuthMaxAge, MaxOpen: *terminalMax, Running: &terminals}
+			slog.Info("terminal des sessions activé", "auth_max_age", *terminalAuthMaxAge, "max", *terminalMax)
+		}
 		srv.Handler = httpui.AccessLog(httpui.New(boardCtx, deps))
 		srv.TLSConfig = &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12}
 		purging.Go(func() { certs.Run(boardCtx, 24*time.Hour) })
@@ -191,6 +203,9 @@ func run() error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("arrêt : %w", err)
 	}
+	// Shutdown ne suit pas les connexions détournées : les terminaux, fermés par l'annulation de
+	// ctx, sont attendus ici pour que leurs claude attach soient tués avant de rendre la main.
+	waitTerminals(&terminals, 5*time.Second)
 	slog.Info("arrêté")
 	return nil
 }
@@ -253,6 +268,30 @@ func serveListeners(srv *http.Server, lns []net.Listener) <-chan error {
 type oidcOptions struct {
 	issuer, clientID string
 	users            []string
+}
+
+// waitTerminals attend la fermeture des terminaux ouverts, au plus d.
+func waitTerminals(wg *sync.WaitGroup, d time.Duration) {
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(d):
+		slog.Warn("des terminaux ne se sont pas fermés à temps", "delai", d)
+	}
+}
+
+// checkTerminal refuse les réglages du terminal incohérents : -socket n'a ni TLS ni mot de passe.
+func checkTerminal(on bool, socket string, authMaxAge time.Duration, max int) error {
+	switch {
+	case on && socket != "":
+		return errors.New("-terminal et -socket s'excluent : le terminal exige la connexion par TLS et mot de passe")
+	case authMaxAge <= 0:
+		return errors.New("-terminal-auth-max-age doit être positif")
+	case max < 1:
+		return errors.New("-terminal-max doit valoir au moins 1")
+	}
+	return nil
 }
 
 // parseOIDC lit les options -oidc-* : toutes vides, OIDC est désactivé ; un issuer exige un

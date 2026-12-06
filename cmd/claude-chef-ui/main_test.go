@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -153,5 +154,26 @@ func TestPurgeEverySilentWhenBaseMissing(t *testing.T) {
 	waitStopped(t, cancel, done)
 	if logs.Len() != 0 {
 		t.Errorf("journal %q, attendu rien", logs.String())
+	}
+}
+
+func TestWaitTerminals(t *testing.T) {
+	var wg sync.WaitGroup
+	waitTerminals(&wg, time.Second) // aucun terminal : rend tout de suite
+
+	wg.Add(1)
+	go func() { time.Sleep(50 * time.Millisecond); wg.Done() }()
+	start := time.Now()
+	waitTerminals(&wg, 5*time.Second)
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("attendu jusqu'à la fin du terminal, %v", d)
+	}
+
+	wg.Add(1)
+	defer wg.Done()
+	start = time.Now()
+	waitTerminals(&wg, 100*time.Millisecond)
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("délai non tenu : %v", d)
 	}
 }
