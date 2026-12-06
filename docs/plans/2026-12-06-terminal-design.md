@@ -258,6 +258,38 @@ Gabriel.
   (il revient sans redemander, avec un `auth_time` trop vieux, et le terminal ne s'ouvrirait plus
   jamais après 12 h), la voie du terminal demande aussi `prompt=login`, avec les mêmes règles.
 
+### Mesure d'Authelia (PR 1, faite le 06/12/2026 à 23 h 47, heure de Paris)
+
+Un binaire d'essai jetable (supprimé depuis ; il ne journalisait que les noms des claims, `amr`,
+`acr` et l'âge d'`auth_time`) a fait trois connexions réelles de Gabriel, par l'URL tailnet, avec
+le client `claude-chef-ui-desktop-gab`.
+
+| Connexion | Ce qu'Authelia a demandé | Résultat |
+| --- | --- | --- |
+| ordinaire | rien (session Authelia déjà ouverte) | `id_token` reçu, `auth_time` vieux de 1 min 2 s |
+| `max_age=0` | le mot de passe | **échec chez Authelia** : aucun retour n'est arrivé au serveur (cause non relevée) |
+| `prompt=login` | le mot de passe seul | `id_token` reçu, `auth_time` de 2 s |
+
+- Claims de l'`id_token` : `amr at_hash aud auth_time azp exp iat iss jti nonce sub`. Pas d'`acr`
+  (la découverte n'annonce aucune `acr_values_supported`) ; `auth_time` et `amr` sont rendus.
+- `auth_time` suit l'authentification réelle : il reste vieux quand Authelia revient sans rien
+  demander, et repart à l'heure du mot de passe après `prompt=login`.
+- `amr` vaut `[pwd kba pop swk user pin mfa]` dans les deux retours, dont celui où Gabriel n'a
+  retapé que le mot de passe : il porte les méthodes de la **session Authelia**, pas seulement de
+  la dernière saisie. `mfa` y prouve que cette session a eu un second facteur, pas qu'il vient
+  d'être redonné. Le verrou combine donc un mot de passe de moins de 12 h (`auth_time`) et un
+  second facteur déjà présent dans la session Authelia (`amr` contient `mfa`) : l'exigence de
+  Gabriel (« preuve du second facteur si Authelia la rend ») est tenue sur ces termes, et le
+  contrôle d'`amr` se fait sur la valeur `mfa`.
+- `prompt_values_supported` : `consent login none select_account`. `max_age` avec une valeur
+  positive (celle du réglage) n'a pas été essayé ; `max_age=0` échoue.
+
+Conséquence pour la PR 2 : le repli prévu s'applique. `auth_time` existe, donc `auth_at` en vient ;
+la voie du terminal (`terminal=1`) demande `prompt=login` et non `max_age` ; seul un retour de cette
+voie, dont l'`auth_time` est dans le réglage, ouvre le verrou ; une connexion ordinaire garde son
+`auth_at` tiré d'`auth_time` (un retour silencieux d'Authelia donne un `auth_time` vieux, jamais
+« maintenant »).
+
 ### Activation
 
 - Option `-terminal` (défaut : désactivée). Désactivée, la route n'existe pas et la page ne
