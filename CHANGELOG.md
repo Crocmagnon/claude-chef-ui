@@ -19,7 +19,6 @@
   qui t'attendent s'affichent sur leur carte et tu y réponds depuis la page ; Projets compte les
   cartes nouvelles, et un groupe « En attente » ou un projet replié dit les cartes nouvelles qu'il
   cache.
-
 - Pause du chef depuis la page : sélecteur Normal, Pause démarrage, Pause complète sur le Tableau et
   le Backlog, bandeau qui dit depuis quand et ce qui tourne encore, « en pause » sur la colonne
   « Prêt », icône pause sur les liens de navigation.
