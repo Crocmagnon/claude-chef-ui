@@ -4154,7 +4154,9 @@ test("prête : une carte qui n'est pas prête, ou en attente, n'a pas de ligne",
   assert.equal(ready_(gboard(hearing(), [], [item("a", "ready", { waiting: "x" })])), "");
 });
 
-const back_ = (b, it = item("a", "build")) => gfn("sendbackLine", it, b, GNOW);
+// sent : une carte en construction dont le renvoi, par by, est le dernier passage en construction.
+const sent = (id, by = "gabriel", over = {}) => item(id, "build", { note: "n", noteBy: by, noteSendback: true, noteAt: "2026-12-05T08:00:00Z", ...over });
+const back_ = (b, it = sent("a")) => gfn("sendbackLine", it, b, GNOW);
 const sb = (id = 1, over = {}) => gesture_(id, "sendback", over);
 
 test("renvoi : Held → retenu", () => {
@@ -4182,7 +4184,7 @@ test("renvoi : traité → pris à 9 h 32", () => {
 });
 
 test("renvoi : nouvel état écrit après → plus de ligne", () => {
-  const it = item("a", "build", { statusAt: "2026-12-06T08:35:00Z" });
+  const it = sent("a", "gabriel", { statusAt: "2026-12-06T08:35:00Z" });
   assert.equal(back_(gboard(hearing(), [sb(1, { handledAt: "2026-12-06T08:32:10Z" })]), it), "");
 });
 
@@ -4299,7 +4301,7 @@ test("redessin : un battement des gestes seul ne reconstruit pas le tableau", ()
 });
 
 test("carte : la ligne de la carte prête et du renvoi s'affiche, en alerte quand le geste est en retard", () => {
-  const items = [item("a", "ready"), item("c", "build", { rank: 2 })];
+  const items = [item("a", "ready"), sent("c", "gabriel", { rank: 2 })];
   const b = { items, wakeQuietMs: 15000, chef: quietEnded(301), gestures: [gesture_(1, "validate"), gesture_(2, "sendback", { item: "c" })] };
   const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
   const why = (id) => descendants(cardOf(p, id), "k-why");
@@ -4350,7 +4352,7 @@ test("carte prête : en pause sans geste en retard, la ligne reste « en pause �
 });
 
 test("renvoi en pause démarrage en retard → k-late", () => {
-  const items = [item("c", "build", { rank: 2 })];
+  const items = [sent("c", "gabriel", { rank: 2 })];
   const b = { items, wakeQuietMs: 15000, chef: quietEnded(301, { pause: "start" }), gestures: [gesture_(2, "sendback", { item: "c" })] };
   const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
   const why = descendants(cardOf(p, "c"), "k-why");
@@ -4358,13 +4360,76 @@ test("renvoi en pause démarrage en retard → k-late", () => {
   assert.ok(why[0].className.includes("k-late"));
 });
 
-test("carte : la note dit de qui elle est (À tester, Ta note après un renvoi, Note)", () => {
-  const items = [item("a", "trial", { note: "Sur la page" }), item("b", "build", { rank: 2, note: "envoyé dans le chat" }), item("c", "build", { rank: 3, note: "x" })];
-  const p = backlogPage(items, { items, chef: {}, gestures: [gesture_(1, "sendback", { item: "b" })] });
+test("carte : la note dit de qui elle est", () => {
+  const at = { noteAt: "2026-12-05T08:00:00Z" };
+  const items = [
+    item("a", "trial", { note: "Sur la page", noteBy: "chef", ...at }),
+    sent("b", "gabriel", { rank: 2, note: "envoyé depuis la page" }),
+    sent("c", "chef", { rank: 3, note: "le bouton déborde" }),
+    sent("d", "worker-a", { rank: 4, note: "vu dans la session" }),
+    item("e", "ready", { rank: 5, note: "pas pour tout de suite", noteBy: "gabriel", ...at }),
+    item("f", "build", { rank: 6, note: "reprise", noteBy: "worker-a", ...at }),
+    item("g", "build", { rank: 7, note: "x", noteBy: "chef", ...at }),
+    item("h", "build", { rank: 8, note: "d'avant" }),
+  ];
+  const p = backlogPage(items, { items, chef: {}, gestures: [] });
   const label = (id) => descendants(cardOf(p, id), "k-note")[0].textContent;
   assert.equal(label("a"), "À tester : Sur la page");
-  assert.equal(label("b"), "Ta note : envoyé dans le chat");
-  assert.equal(label("c"), "Note du chef : x");
+  assert.equal(label("b"), "Ta note : envoyé depuis la page");
+  assert.equal(label("c"), "Ton retour (chat, relayé par le chef) : le bouton déborde");
+  assert.equal(label("d"), "Ton retour (relayé par worker-a) : vu dans la session");
+  assert.equal(label("e"), "Ta note : pas pour tout de suite");
+  assert.equal(label("f"), "Note de worker-a : reprise");
+  assert.equal(label("g"), "Note du chef : x");
+  assert.equal(label("h"), "Note du chef : d'avant");
+});
+
+// Reproducteur : le tableau ne garde les gestes traités qu'une heure ; la note d'un renvoi de
+// Gabriel doit rester la sienne, et sur la face, au-delà.
+test("carte : un renvoi de Gabriel dont le geste a quitté le tableau garde « Ta note », sur la face", () => {
+  const items = [sent("b", "gabriel", { note: "envoyé depuis la page", stateAt: "2026-12-05T08:00:00Z", status: "je reprends", statusAt: "2026-12-05T09:00:00Z" })];
+  const p = backlogPage(items, { items, chef: {}, gestures: [] });
+  assert.deepEqual(texts(descendants(cardOf(p, "b"), "k-note")), ["Ta note : envoyé depuis la page"]);
+});
+
+// Reproducteur : repassée en construction par la relecture, la carte n'est plus un renvoi en cours,
+// même quand le geste est encore dans le tableau.
+test("carte : un renvoi qui n'est plus le dernier passage en construction quitte la face", () => {
+  const items = [sent("b", "gabriel", { note: "envoyé depuis la page", noteAt: "2026-12-06T08:00:00Z", stateAt: "2026-12-06T08:20:00Z", status: "relue, je corrige", statusAt: "2026-12-06T08:25:00Z" })];
+  const b = { items, wakeQuietMs: 15000, chef: hearing(), gestures: [gesture_(1, "sendback", { item: "b", at: "2026-12-06T08:00:00Z", handledAt: "2026-12-06T08:30:00Z" })] };
+  const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
+  const card = cardOf(p, "b");
+  assert.deepEqual(texts(descendants(card, "k-why")), []);
+  assert.deepEqual(texts(descendants(card, "k-note")), []);
+  assert.ok(texts(descendants(card, "k-head")).includes("Ta note"));
+});
+
+test("renvoi relayé : la ligne dit qui et quand, jamais en alerte", () => {
+  const at = { noteAt: "2026-12-06T08:31:00Z", stateAt: "2026-12-06T08:31:00Z" };
+  assert.equal(back_(gboard(hearing(), []), sent("a", "chef", at)), "renvoyée par le chef à 9 h 31");
+  assert.equal(back_(gboard(hearing(), []), sent("a", "worker-a", at)), "renvoyée par worker-a à 9 h 31");
+  assert.equal(back_(gboard(hearing(), []), sent("a", "chef", { ...at, statusAt: "2026-12-06T08:35:00Z" })), "");
+  assert.equal(back_(gboard(hearing(), []), sent("a", "chef", { ...at, stateAt: "2026-12-06T08:33:00Z" })), "");
+  const items = [sent("c", "chef", at)];
+  const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, { items, wakeQuietMs: 15000, chef: hearing(), gestures: [] }));
+  const why = descendants(cardOf(p, "c"), "k-why");
+  assert.deepEqual(texts(why), ["renvoyée par le chef à 9 h 31"]);
+  assert.ok(!why[0].className.includes("k-late"));
+});
+
+test("renvoi relayé en pause complète : retenu pour le chef, pas pour la session", () => {
+  const at = { noteAt: "2026-12-06T08:31:00Z", stateAt: "2026-12-06T08:31:00Z" };
+  const full = gboard(hearing({ pause: "full" }), []);
+  assert.equal(back_(full, sent("a", "chef", at)), "renvoyée par le chef à 9 h 31, retenue pendant la pause complète");
+  assert.equal(back_(full, sent("a", "worker-a", at)), "renvoyée par worker-a à 9 h 31");
+});
+
+test("renvoi : une carte sans les champs de la note n'a ni ligne de renvoi ni « Ta note »", () => {
+  const items = [item("c", "build", { note: "d'avant" })];
+  const b = { items, wakeQuietMs: 15000, chef: hearing(), gestures: [gesture_(1, "sendback", { item: "c" })] };
+  const p = frozenAt("2026-12-06T08:40:00Z", () => backlogPage(items, b));
+  assert.deepEqual(texts(descendants(cardOf(p, "c"), "k-why")), []);
+  assert.deepEqual(texts(descendants(cardOf(p, "c"), "k-note")), ["Note du chef : d'avant"]);
 });
 
 test("carte : la note du chef cède la face à un état écrit après elle, et reste dans le Détail", () => {

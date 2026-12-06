@@ -13,7 +13,7 @@ import (
 func TestMigrationAddsSessionLimit(t *testing.T) {
 	path := tempPath(t)
 	chef := v1Snapshot(t).Chef
-	writeOldBase(t, path, schemaVersion-1, func(tx board.Tx) error { return putV1Chef(tx, chef) })
+	writeOldBase(t, path, 17, func(tx board.Tx) error { return putV1Chef(tx, chef) }) // 17 : avant session_limit
 	s := open(t, path)
 	ctx := context.Background()
 	got, err := s.Read(ctx)

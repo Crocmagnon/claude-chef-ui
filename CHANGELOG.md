@@ -4,8 +4,19 @@
 
 **Changement de schéma : sauvegarde la base avant de mettre à jour.** La migration 17 ajoute
 l'auteur de la création d'une carte (`created_by`), la migration 18 la limite de sessions en cours
-(`session_limit`), sans retour : installe `chef-board` et `claude-chef-ui` ensemble et redémarre le
+(`session_limit`), la migration 19 l'auteur de la note d'une carte (`note_by`, `note_at`,
+`note_sendback`), sans retour : installe `chef-board` et `claude-chef-ui` ensemble et redémarre le
 serveur.
+
+- Le chef ou la session assignée peut renvoyer une carte « à tester » en construction, sur ton
+  retour donné en chat ou dans la session (`item move <carte> build --note "<ton retour>"`, note
+  obligatoire). La carte dit qui a relayé : « Ton retour (chat, relayé par le chef) » et « renvoyée
+  par le chef à 10 h 12 », « retenue pendant la pause complète » en pause complète ; aucun geste
+  n'est écrit, le chef n'est pas réveillé. Ta note de renvoi ne devient plus « Note du chef » au
+  bout d'une heure, et ne reste plus sur la face quand la carte est repassée en construction par la
+  relecture. Une note posée par une session dit « Note de ‹session› ». La migration rattrape les
+  renvois faits depuis la page de moins de 30 jours ; `get items --json` sert `noteBy`, `noteAt` et
+  `noteSendback`, que l'import relit.
 
 - Limite de sessions en cours, 3 par défaut, de 1 à 20 : une carte prête ne démarre plus sur une
   session neuve quand la limite est atteinte (`item move` refusé, comme pendant la pause) ; une carte

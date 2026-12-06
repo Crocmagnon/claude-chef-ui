@@ -55,7 +55,7 @@ var allowed = map[[2]board.ItemState][]string{
 	{review, trial}:     {chef},
 	{review, dropped}:   {gabriel},
 	{trial, done}:       {gabriel},
-	{trial, build}:      {gabriel},
+	{trial, build}:      {gabriel, chef, assignee},
 	{trial, dropped}:    {gabriel},
 	{done, dropped}:     {gabriel},
 }

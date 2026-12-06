@@ -273,6 +273,21 @@ ALTER TABLE items ADD COLUMN created_by TEXT NOT NULL DEFAULT '';
 	`
 ALTER TABLE chef ADD COLUMN session_limit INTEGER NOT NULL DEFAULT 0;
 `,
+	// Qui a posé la note d'une carte, quand, et si c'est un renvoi. Les renvois faits depuis la page
+	// sont rattrapés : une note égale à celle du dernier geste sendback de sa carte devient celle de
+	// Gabriel, datée du geste (le même instant que le state_at du renvoi). Un geste purgé ne
+	// rattrape rien : la note reste sans auteur.
+	`
+ALTER TABLE items ADD COLUMN note_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE items ADD COLUMN note_at TEXT NOT NULL DEFAULT '';
+ALTER TABLE items ADD COLUMN note_sendback INTEGER NOT NULL DEFAULT 0;
+WITH last AS (
+	SELECT item, note, at FROM gestures g
+	WHERE kind = 'sendback' AND id = (SELECT MAX(id) FROM gestures WHERE kind = 'sendback' AND item = g.item)
+)
+UPDATE items SET note_by = 'gabriel', note_sendback = 1, note_at = last.at
+FROM last WHERE last.item = items.id AND items.note <> '' AND items.note = last.note;
+`,
 }
 
 // guards[v] vérifie, avant la migration qui mène à la version v, qu'elle ne perd rien.
@@ -521,17 +536,20 @@ var frictionsT = table[board.Friction]{
 var itemsT = table[board.Item]{
 	name: "items",
 	cols: []string{"id", "project", "title", "text", "state", "rank", "assignee", "assignee_id", "note",
-		"waiting", "due", "created_at", "state_at", "updated_at", "status", "status_at", "status_by", "waiting_at", "read_at", "more_prs", "requested", "created_by"},
+		"waiting", "due", "created_at", "state_at", "updated_at", "status", "status_at", "status_by", "waiting_at", "read_at", "more_prs", "requested", "created_by",
+		"note_by", "note_at", "note_sendback"},
 	order: "project, rank, created_at, id",
 	values: func(it board.Item) []any {
 		return []any{it.ID, it.Project, it.Title, it.Text, it.State, it.Rank, it.Assignee, it.AssigneeID,
 			it.Note, it.Waiting, it.Due, ts(it.CreatedAt), ts(it.StateAt), ts(it.UpdatedAt),
-			it.Status, ts(it.StatusAt), it.StatusBy, ts(it.WaitingAt), ts(it.ReadAt), it.MorePRs, it.Requested, it.CreatedBy}
+			it.Status, ts(it.StatusAt), it.StatusBy, ts(it.WaitingAt), ts(it.ReadAt), it.MorePRs, it.Requested, it.CreatedBy,
+			it.NoteBy, ts(it.NoteAt), it.NoteSendback}
 	},
 	scan: func(scan func(...any) error) (it board.Item, err error) {
 		err = scan(&it.ID, &it.Project, &it.Title, &it.Text, &it.State, &it.Rank, &it.Assignee, &it.AssigneeID,
 			&it.Note, &it.Waiting, &it.Due, textTime{&it.CreatedAt}, textTime{&it.StateAt}, textTime{&it.UpdatedAt},
-			&it.Status, textTime{&it.StatusAt}, &it.StatusBy, textTime{&it.WaitingAt}, textTime{&it.ReadAt}, &it.MorePRs, &it.Requested, &it.CreatedBy)
+			&it.Status, textTime{&it.StatusAt}, &it.StatusBy, textTime{&it.WaitingAt}, textTime{&it.ReadAt}, &it.MorePRs, &it.Requested, &it.CreatedBy,
+			&it.NoteBy, textTime{&it.NoteAt}, &it.NoteSendback)
 		return it, err
 	},
 }

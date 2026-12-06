@@ -133,6 +133,11 @@ type itemJSON struct {
 	MorePRs    bool     `json:"morePrs,omitempty"`
 	Requested  string   `json:"requested,omitempty"`
 	CreatedBy  string   `json:"createdBy,omitempty"`
+	// NoteBy, NoteAt et NoteSendback : qui a posé la note, quand, et si c'est un renvoi ; la page
+	// compare noteAt à stateAt pour savoir si le renvoi est le dernier passage en construction.
+	NoteBy       string `json:"noteBy,omitempty"`
+	NoteAt       string `json:"noteAt,omitempty"`
+	NoteSendback bool   `json:"noteSendback,omitempty"`
 }
 
 type frictionJSON struct {
@@ -309,7 +314,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 			PRs: prs, Note: string(it.Note), Waiting: string(it.Waiting), Due: string(it.Due), CreatedAt: stamp(it.CreatedAt), StateAt: stamp(it.StateAt),
 			UpdatedAt: stamp(it.UpdatedAt), Status: it.Status, StatusAt: stamp(it.StatusAt), StatusBy: it.StatusBy,
 			WaitingAt: stamp(it.WaitingAt), NewAt: stamp(it.NewAt()), ReadAt: stamp(it.ReadAt), MorePRs: it.MorePRs, Requested: string(it.Requested),
-			CreatedBy: it.CreatedBy,
+			CreatedBy: it.CreatedBy, NoteBy: it.NoteBy, NoteAt: stamp(it.NoteAt), NoteSendback: it.NoteSendback,
 		})
 	}
 	for _, f := range s.Frictions {

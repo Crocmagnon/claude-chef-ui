@@ -83,12 +83,17 @@ donc ouvert au chef et à la session assignée.
   Une note posée par un autre déplacement les réécrit tous trois (`NoteSendback` faux). Un
   déplacement sans note ne les touche pas, pas plus que la note : ils décrivent toujours la note
   en place, qui reste le retour de Gabriel après `build → review → build`. Une carte sans note les
-  a vides.
+  a vides : une note vide posée par un déplacement (`--note ""`, hors renvoi) les efface tous
+  trois.
 - **Renvoi en cours** : la carte est en construction, `NoteSendback` est vrai et `NoteAt` est égal
   à `StateAt`. Le renvoi est donc le dernier passage en construction. Après `build → review →
   build` ou `build → ready → build` sans note, `StateAt` avance et le renvoi n'est plus en cours :
   la note garde son libellé (c'est toujours le retour de Gabriel), mais elle n'est plus traitée
   comme un renvoi sur la face (voir la page). La page calcule ce prédicat ; aucun champ de plus.
+  Limite connue, acceptée : la page compare les deux dates à la seconde, si bien qu'un aller-retour
+  `build → review → build` dans la même seconde que le renvoi la laisse le croire encore en cours.
+- Une note faite seulement d'espaces vaut une note vide : refusée pour un renvoi, et elle efface la
+  note et ses trois champs pour un autre déplacement.
 - **Aucun geste** pour un renvoi du chef ou de la session : `journal` n'écrit déjà qu'au nom de
   Gabriel, rien à changer. Le chef n'est pas réveillé, et il ne retransmet pas un retour qu'il a
   lui-même relayé, ou que la session tient de Gabriel.
@@ -118,14 +123,14 @@ donc ouvert au chef et à la session assignée.
 - Les trois champs suivent les autres champs de la carte dans l'export et l'import du tableau
   (`Import`, `checkImportedItem`), et dans le JSON de la page (`noteBy`, `noteAt`, `noteSendback`,
   omis quand ils sont vides).
-- Ce que `checkImportedItem` refuse :
-  - une note vide avec l'un des trois champs posé ;
-  - `NoteSendback` vrai sans `NoteBy` ;
-  - un `NoteBy` qui ne passe pas `checkID` ;
-  - un `NoteBy` posé avec un `NoteAt` nul, ou un `NoteAt` futur (`checkNotFuture`, comme les
-    autres dates).
-
-  Une note sans aucun des trois champs reste acceptée : c'est une carte d'avant ce changement.
+- Ce que `checkImportedItem` refuse : l'un des trois champs posé sans que la note soit non vide et
+  que `NoteBy` et `NoteAt` soient posés tous deux. Cela couvre une note vide avec un champ posé,
+  `NoteSendback` sans `NoteBy`, et un `NoteAt` seul. Il refuse aussi un `NoteBy` qui ne passe pas
+  `checkID`, et un `NoteAt` futur au-delà de la tolérance (`checkNotFuture`, comme les autres
+  dates). Une note sans aucun des trois champs reste acceptée : c'est une carte d'avant ce
+  changement.
+- `importItems` ramène `NoteAt` à maintenant quand il est légèrement futur, comme `StateAt` : sans
+  cela, un renvoi importé aurait `NoteAt` différent de `StateAt` et ne serait plus en cours.
 
 ### Page
 

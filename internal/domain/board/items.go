@@ -81,7 +81,9 @@ var transitions = func() map[move]who {
 		{ItemDesign, ItemTrial}: byChef,
 		{ItemBuild, ItemTrial}:  byChef,
 		{ItemTrial, ItemDone}:   byGabriel,
-		{ItemTrial, ItemBuild}:  byGabriel,
+		// Un renvoi : Gabriel depuis la page, ou le chef et la session assignée sur son retour donné
+		// en chat ou dans la session, jamais de leur initiative (consigne, le code ne le sait pas).
+		{ItemTrial, ItemBuild}: byGabriel | byChef | byAssignee,
 	}
 	// Une carte écartée ne revient pas : aucune sortie de dropped.
 	for _, s := range itemStates {
@@ -490,18 +492,22 @@ func (s *Service) MoveItem(ctx context.Context, id ID, to ItemState, as string, 
 				return err
 			}
 		}
-		if it.State == ItemTrial && to == ItemBuild && (o.Note == nil || *o.Note == "") {
+		if it.State == ItemTrial && to == ItemBuild && (o.Note == nil || strings.TrimSpace(*o.Note) == "") {
 			return fmt.Errorf("carte %s : un renvoi dit ce qui ne va pas : --note … : %w", id, ErrTransition)
 		}
+		from, hadWaiting := it.State, it.Waiting != ""
+		now := s.nowUTC()
 		if o.Note != nil {
 			it.Note = Line(*o.Note)
+			it.NoteBy, it.NoteAt, it.NoteSendback = as, now, from == ItemTrial && to == ItemBuild
+			if strings.TrimSpace(string(it.Note)) == "" { // une note blanche vaut une note vide
+				it.Note, it.NoteBy, it.NoteAt, it.NoteSendback = "", "", time.Time{}, false
+			}
 		}
 		siblings, err := tx.ItemsOf(it.Project)
 		if err != nil {
 			return err
 		}
-		from, hadWaiting := it.State, it.Waiting != ""
-		now := s.nowUTC()
 		it.Rank, it.State, it.StateAt, it.UpdatedAt = nextRank(siblings, to), to, now, now
 		if to == ItemTrial || to == ItemDone || to == ItemDropped {
 			it.MorePRs = false // une carte finie n'attend plus de PR
@@ -661,7 +667,7 @@ func (s *Service) importItems(tx Tx, items []Item) error {
 		if it.UpdatedAt.IsZero() {
 			it.UpdatedAt = now
 		}
-		for _, at := range []*time.Time{&it.CreatedAt, &it.StateAt, &it.UpdatedAt} {
+		for _, at := range []*time.Time{&it.CreatedAt, &it.StateAt, &it.UpdatedAt, &it.NoteAt} {
 			if at.After(now) { // dans la tolérance de checkImportedItem
 				*at = now
 			}
@@ -688,6 +694,7 @@ func (s *Service) checkImportedItem(it Item, now time.Time) error {
 	if it.Status != "" && (it.StatusAt.IsZero() || it.StatusBy == "") {
 		errs = append(errs, fmt.Errorf("carte %s : un état demande statusAt et statusBy", it.ID))
 	}
+	errs = append(errs, checkImportedNote(it))
 	switch {
 	case (needsAssignee(it.State) || it.State == ItemTrial) && it.Assignee == "":
 		// Un renvoi (trial → build) revient à l'assigné, et seul le chef peut en poser un.
@@ -707,5 +714,21 @@ func (s *Service) checkImportedItem(it Item, now time.Time) error {
 		at := it.UpdatedAt
 		errs = append(errs, checkNotFuture("carte "+string(it.ID)+", updatedAt", &at, now))
 	}
+	if !it.NoteAt.IsZero() {
+		at := it.NoteAt
+		errs = append(errs, checkNotFuture("carte "+string(it.ID)+", noteAt", &at, now))
+	}
 	return validate(errs...)
+}
+
+// checkImportedNote : les champs de la note vont ensemble, avec une note, ou sont tous absents
+// (une carte d'avant ces champs).
+func checkImportedNote(it Item) error {
+	if it.NoteBy == "" && it.NoteAt.IsZero() && !it.NoteSendback {
+		return nil
+	}
+	if it.Note == "" || it.NoteBy == "" || it.NoteAt.IsZero() {
+		return fmt.Errorf("carte %s : noteBy, noteAt et noteSendback demandent une note, noteBy et noteAt", it.ID)
+	}
+	return checkID(it.NoteBy)
 }
