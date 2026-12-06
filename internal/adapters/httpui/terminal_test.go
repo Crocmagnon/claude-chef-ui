@@ -268,6 +268,11 @@ func TestTerminalRefusals(t *testing.T) {
 			s.Kind, s.ShortID = "interactive", ""
 			return []sessions.Session{s}
 		}, code: CloseInteractive},
+		{name: "sans kind", sess: func() []sessions.Session {
+			s := liveSession()
+			s.Kind = ""
+			return []sessions.Session{s}
+		}, code: CloseInteractive},
 		{name: "sans id court", sess: func() []sessions.Session {
 			s := liveSession()
 			s.ShortID = ""
@@ -457,8 +462,8 @@ func TestTerminalEndOfAttach(t *testing.T) {
 }
 
 func TestTerminalCutAtLockExpiry(t *testing.T) {
-	// Authentification vieille de 11 h 59 min 58 s pour un plafond de 12 h : le verrou expire dans
-	// 2 s ; auth_at est à la seconde (plafond de 12 h 00 min 00 s moins 1 s ici).
+	// Plafond de 2 s, authentification vieille de 1 s : le verrou expire dans environ 1 s (auth_at
+	// est à la seconde).
 	f := newTermFixture(t, TerminalConfig{AuthMaxAge: 2 * time.Second}, claimsWith(ago(time.Second), []string{"mfa"}, ""))
 	f.login(t, "")
 	c := f.mustDial(t, "&cols=80&rows=24")
@@ -472,8 +477,19 @@ func TestTerminalCutAtLockExpiry(t *testing.T) {
 	}
 }
 
-func TestTerminalCutWhenThePageSessionStopsBeingValid(t *testing.T) {
+func TestTerminalCutByTheClockEvenIfTheTimerHasNotFired(t *testing.T) {
+	// Le timer de l'expiration ne compte pas la veille de la machine : la revérification relit l'horloge.
 	f := newTermFixture(t, TerminalConfig{RecheckEvery: 100 * time.Millisecond})
+	f.login(t, "")
+	c := f.mustDial(t, "&cols=80&rows=24")
+	readUntilWS(t, c, "size:")
+	f.advance(13 * time.Hour)
+	wantClose(t, c, CloseReauthRequired, "reconnexion Authelia requise")
+}
+
+func TestTerminalCutWhenThePageSessionStopsBeingValid(t *testing.T) {
+	// Verrou d'âge très long : seule la session de page expirée doit couper ici.
+	f := newTermFixture(t, TerminalConfig{RecheckEvery: 100 * time.Millisecond, AuthMaxAge: 1000 * 24 * time.Hour})
 	f.login(t, "")
 	c := f.mustDial(t, "&cols=80&rows=24")
 	readUntilWS(t, c, "size:")

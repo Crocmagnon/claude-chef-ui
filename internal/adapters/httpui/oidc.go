@@ -289,9 +289,10 @@ func (o *oidcClient) exchange(r *http.Request, ls loginState) (res oidcResult, r
 		AMR      []string `json:"amr"`
 		ACR      string   `json:"acr"`
 	}
-	// Une valeur de type inattendu laisse la preuve vide : le verrou du terminal refusera.
-	_ = idToken.Claims(&proof)
-	res = oidcResult{user: claims.PreferredUsername, sub: idToken.Subject, amr: proof.AMR, acr: proof.ACR}
+	// Une preuve illisible (amr qui n'est pas une liste de chaînes…) ne vaut pas « absente » : le
+	// verrou du terminal reste fermé.
+	proofErr := idToken.Claims(&proof)
+	res = oidcResult{user: claims.PreferredUsername, sub: idToken.Subject, amr: proof.AMR, acr: proof.ACR, unreadable: proofErr != nil}
 	if proof.AuthTime != nil {
 		res.authTime = time.Unix(*proof.AuthTime, 0)
 	}
@@ -300,10 +301,11 @@ func (o *oidcClient) exchange(r *http.Request, ls loginState) (res oidcResult, r
 
 // oidcResult est ce que le retour d'Authelia apporte : l'utilisateur et la preuve d'authentification.
 type oidcResult struct {
-	user, sub string
-	authTime  time.Time // zéro : le claim auth_time est absent
-	amr       []string
-	acr       string
+	user, sub  string
+	authTime   time.Time // zéro : le claim auth_time est absent
+	amr        []string
+	acr        string
+	unreadable bool // auth_time, amr ou acr n'ont pas pu être lus
 }
 
 // secondFactorAMR : la valeur d'amr qui dit qu'un second facteur a eu lieu (mesure du 06/12).
@@ -316,6 +318,10 @@ func (g *Gate) authAt(res oidcResult, terminalRoute bool) int64 {
 	now := g.now()
 	log := func(msg string, attrs ...any) {
 		slog.Warn("auth_at non posé : "+msg, append([]any{"user", res.user, "terminal", terminalRoute}, attrs...)...)
+	}
+	if res.unreadable {
+		log("auth_time, amr ou acr illisibles")
+		return 0
 	}
 	proof := len(res.amr) > 0 || res.acr != ""
 	if proof && !slices.Contains(res.amr, secondFactorAMR) {

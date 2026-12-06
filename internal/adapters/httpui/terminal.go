@@ -53,6 +53,9 @@ type TerminalConfig struct {
 	// PingEvery, IdleTimeout : un client muet IdleTimeout est fermé. RecheckEvery : revérification
 	// de la session de page.
 	PingEvery, IdleTimeout, RecheckEvery time.Duration
+	// Running, s'il est posé, compte les terminaux ouverts : srv.Shutdown ne suit pas les
+	// connexions détournées, le serveur y attend la fermeture des claude attach à l'arrêt.
+	Running *sync.WaitGroup
 }
 
 func (c TerminalConfig) withDefaults() TerminalConfig {
@@ -202,7 +205,7 @@ func (t *termRun) run() {
 	case !found:
 		t.refuse(CloseUnknownSession, "session inconnue")
 		return
-	case sess.Kind == "interactive":
+	case sess.Kind != "background":
 		t.refuse(CloseInteractive, "session interactive : pas de terminal", "session", sess.Name)
 		return
 	case !sess.Live():
@@ -218,6 +221,10 @@ func (t *termRun) run() {
 		return
 	}
 	defer t.s.term.release()
+	if wg := t.s.term.cfg.Running; wg != nil {
+		wg.Add(1)
+		defer wg.Done()
+	}
 	proc, err := t.s.term.cfg.Spawner.Start(sess.ShortID, size)
 	if err != nil {
 		slog.Error("terminal : lancement impossible", "erreur", err, "session", sess.Name)
@@ -305,7 +312,7 @@ func (t *termRun) pumpOut(ctx context.Context) {
 		}
 		if err != nil {
 			if ctx.Err() == nil {
-				t.processEnded(ctx)
+				t.processEnded()
 			}
 			return
 		}
@@ -313,7 +320,7 @@ func (t *termRun) pumpOut(ctx context.Context) {
 }
 
 // processEnded : claude attach s'est terminé de lui-même (Ctrl+Z, fin de la session…).
-func (t *termRun) processEnded(ctx context.Context) {
+func (t *termRun) processEnded() {
 	_, _ = t.proc.Wait()
 	lctx, cancel := context.WithTimeout(t.connCtx, 5*time.Second)
 	defer cancel()
@@ -399,7 +406,8 @@ func (t *termRun) ping(ctx context.Context, cfg TerminalConfig) {
 }
 
 // watch ferme le terminal quand la session de page ne passe plus (revérifiée chaque minute) et
-// à l'heure exacte où le verrou des 12 h expire.
+// à l'heure exacte où le verrou des 12 h expire (un timer, doublé par la relecture de l'horloge
+// à chaque revérification).
 func (t *termRun) watch(ctx context.Context, cfg TerminalConfig) {
 	tick := time.NewTicker(cfg.RecheckEvery)
 	defer tick.Stop()
@@ -419,6 +427,12 @@ func (t *termRun) watch(ctx context.Context, cfg TerminalConfig) {
 			t.finish(CloseReauthRequired, "reconnexion Authelia requise")
 			return
 		case <-tick.C:
+			// L'âge se relit à l'horloge à chaque minute : le timer ne compte pas la veille de la machine.
+			if t.auth.method == "oidc" && t.auth.now().Sub(time.Unix(t.auth.authAt, 0)) > cfg.AuthMaxAge {
+				slog.Info("terminal coupé : le verrou d'authentification a expiré", t.attrs()...)
+				t.finish(CloseReauthRequired, "reconnexion Authelia requise")
+				return
+			}
 			if why := t.auth.recheck(); why != "" {
 				slog.Info("terminal coupé : session de page plus valide", append(t.attrs(), "raison_session", why)...)
 				t.finish(ClosePageSessionGone, "session de page plus valide")

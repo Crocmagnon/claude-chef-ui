@@ -62,6 +62,9 @@ func TestAuthAtFromAuthTime(t *testing.T) {
 		{"amr sans second facteur", claimsWith(ago(time.Second), []string{"pwd"}, ""), "&terminal=1", 0, true},
 		{"acr sans amr : pas de preuve lisible", claimsWith(ago(time.Second), nil, "urn:x:1fa"), "", 0, true},
 		{"ni amr ni acr : Authelia ne rend pas la preuve", claimsWith(ago(time.Second), nil, ""), "", time.Second, false},
+		{"amr illisible (une chaîne) : pas de preuve, pas de verrou ouvert", func(f *fakeAuthelia) {
+			f.claims = func(m map[string]any) { m["auth_time"] = f.now().Add(-time.Second).Unix(); m["amr"] = "mfa" }
+		}, "&terminal=1", 0, true},
 		{"auth_time non entier : ignoré", claimsWith(func(time.Time) any { return "hier" }, []string{"mfa"}, ""), "", 0, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {

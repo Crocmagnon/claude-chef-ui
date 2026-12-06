@@ -126,6 +126,7 @@ func run() error {
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 
+	var terminals sync.WaitGroup
 	var served <-chan error
 	if *socket != "" {
 		ln, err := listen(*socket)
@@ -179,7 +180,7 @@ func run() error {
 		}
 		deps.Protect = gate.Protect
 		if *terminalOn {
-			deps.Terminal = &httpui.TerminalConfig{Spawner: ptyterm.New(claude, home), AuthMaxAge: *terminalAuthMaxAge, MaxOpen: *terminalMax}
+			deps.Terminal = &httpui.TerminalConfig{Spawner: ptyterm.New(claude, home), AuthMaxAge: *terminalAuthMaxAge, MaxOpen: *terminalMax, Running: &terminals}
 			slog.Info("terminal des sessions activé", "auth_max_age", *terminalAuthMaxAge, "max", *terminalMax)
 		}
 		srv.Handler = httpui.AccessLog(httpui.New(boardCtx, deps))
@@ -202,6 +203,9 @@ func run() error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("arrêt : %w", err)
 	}
+	// Shutdown ne suit pas les connexions détournées : les terminaux, fermés par l'annulation de
+	// ctx, sont attendus ici pour que leurs claude attach soient tués avant de rendre la main.
+	waitTerminals(&terminals, 5*time.Second)
 	slog.Info("arrêté")
 	return nil
 }
@@ -264,6 +268,17 @@ func serveListeners(srv *http.Server, lns []net.Listener) <-chan error {
 type oidcOptions struct {
 	issuer, clientID string
 	users            []string
+}
+
+// waitTerminals attend la fermeture des terminaux ouverts, au plus d.
+func waitTerminals(wg *sync.WaitGroup, d time.Duration) {
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(d):
+		slog.Warn("des terminaux ne se sont pas fermés à temps", "delai", d)
+	}
 }
 
 // checkTerminal refuse les réglages du terminal incohérents : -socket n'a ni TLS ni mot de passe.
