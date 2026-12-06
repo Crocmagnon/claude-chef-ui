@@ -4546,3 +4546,154 @@ test("en-tête : « Nouveau projet » est un bouton « + »", async () => {
   assert.equal(p.byId["backlog-new-project"].attrs["aria-expanded"], "true");
   assert.equal(p.doc.activeElement, descendants(p.byId["backlog-body"], "k-np-id")[0]);
 });
+
+// Points dans le kanban
+const pointsOf = (n) => texts(descendants(n, "k-pts"));
+const foldOf = (col) => descendants(col, "k-fold")[0];
+const colOf = (p, state) => columns(p).find((c) => c.className.includes(state));
+
+test("plis : le groupe « En attente » replié dit ses points sans réponse", () => {
+  const items = [waitingNew("w1", { rank: 1 }), waitingNew("w2", { rank: 2 })];
+  const points = [
+    ask("a", { item: "w1" }), ask("b", { item: "w1" }), ask("c", { item: "w2", replies: [{ pos: 1, at: T, text: "bleu" }] }),
+  ];
+  const p = backlogPage(items, { points });
+  assert.deepEqual(pointsOf(foldOf(colOf(p, "ready"))), ["2 points"]);
+  // Après la pastille « nouvelles ».
+  assert.deepEqual(foldOf(colOf(p, "ready")).children.map((c) => c.className).filter(Boolean), ["k-new", "k-pts"]);
+  const open = backlogPage(items, { points }, "#backlog", false, { storage: { kanban_waiting_open: '{"ready":true}' } });
+  assert.equal(descendants(foldOf(colOf(open, "ready")), "k-pts").length, 0);
+});
+
+test("plis : un projet replié dit, dans chaque colonne, les points de ses cartes cachées", () => {
+  const items = [item("r", "ready"), item("d", "build", { rank: 2 })];
+  const points = [ask("a", { item: "r" })];
+  const p = backlogPage(items, { points }, "#backlog", false, { storage: { kanban_projects_closed: '{"web":true}' } });
+  const head = (state) => descendants(colOf(p, state), "k-pfold")[0];
+  assert.deepEqual(pointsOf(head("ready")), ["1 point"]);
+  assert.equal(descendants(head("doing"), "k-pts").length, 0);
+  // Projet déplié : la carte porte son point, le pli n'a rien à dire.
+  const open = backlogPage(items, { points });
+  for (const h of descendants(open.byId["backlog-body"], "k-pfold")) assert.equal(descendants(h, "k-pts").length, 0);
+});
+
+test("plis : un point fermé ou répondu ne compte pas sur le pli", () => {
+  const items = [item("r", "ready")];
+  const points = [ask("a", { item: "r", open: false }), ask("b", { item: "r", replies: [{ pos: 1, at: T, text: "bleu" }] })];
+  const p = backlogPage(items, { points }, "#backlog", false, { storage: { kanban_projects_closed: '{"web":true}' } });
+  assert.equal(descendants(colOf(p, "ready"), "k-pts").length, 0);
+});
+
+const offcard = (p) => descendants(p.byId["backlog-body"], "offcard")[0];
+const bodyKids = (p) => p.byId["backlog-body"].children.map((c) => c.className.split(" ")[0]);
+
+test("hors carte : un point sans carte ou sur une carte inconnue s'affiche au-dessus du kanban", () => {
+  const points = [
+    ask("sans", { priority: 3 }), ask("inconnue", { item: "nulle-part", priority: 1 }), ask("connue", { item: "r" }),
+  ];
+  const p = backlogPage([item("r", "ready")], { points });
+  const block = offcard(p);
+  assert.equal(block.id, "offcard");
+  assert.equal(block.children[0].textContent, "Hors carte");
+  assert.deepEqual(descendants(block, "pt").map((pt) => descendants(pt, "prio")[0].textContent), ["P1", "P3"]);
+  assert.deepEqual(bodyKids(p), ["offcard", "kanban"]);
+});
+
+test("hors carte : absent sans point hors carte", () => {
+  const p = backlogPage([item("r", "ready")], { points: [ask("a", { item: "r" }), ask("fermé", { open: false })] });
+  assert.equal(offcard(p), undefined);
+});
+
+test("hors carte : affiché quel que soit le projet choisi", () => {
+  const p = backlogPage([item("r", "ready")], { points: [ask("libre")] });
+  p.byId["backlog-project"].value = "web";
+  p.byId["backlog-project"].listeners.change();
+  assert.ok(offcard(p));
+});
+
+test("hors carte : le formulaire « Nouveau projet » vient après le bloc", async () => {
+  const p = backlogPage([item("r", "ready")], { points: [ask("libre")] });
+  await click(p, p.byId["backlog-new-project"]);
+  assert.deepEqual(bodyKids(p), ["offcard", "k-newproj", "kanban"]);
+});
+
+test("hors carte : une réponse en cours garde le focus et le curseur quand un tableau arrive", () => {
+  const p = backlogPage([item("r", "ready")], { points: [ask("libre")] });
+  const area = descendants(offcard(p), "rp-text")[0];
+  area.value = "bleu ciel";
+  area.listeners.input();
+  area.focus();
+  area.setSelectionRange(3, 5);
+  boardOf(p, { items: [item("r", "ready")], points: [ask("libre"), ask("autre", { title: "Autre ?" })] });
+  const again = descendants(offcard(p), "rp-text")[0];
+  assert.notEqual(again, area);
+  assert.equal(again.value, "bleu ciel");
+  assert.equal(p.doc.activeElement, again);
+  assert.deepEqual([again.selectionStart, again.selectionEnd], [3, 5]);
+});
+
+test("hors carte : le bloc se redessine quand un point change", () => {
+  const p = backlogPage([item("r", "ready")], { points: [ask("libre")] });
+  assert.equal(descendants(offcard(p), "pt").length, 1);
+  boardOf(p, { items: [item("r", "ready")], points: [ask("libre", { open: false })] });
+  assert.equal(offcard(p), undefined);
+  boardOf(p, { items: [item("r", "ready")], points: [ask("libre", { open: false }), ask("neuf")] });
+  assert.equal(descendants(offcard(p), "pt").length, 1);
+});
+
+test("hors carte : un point sur une carte écartée y figure", () => {
+  const p = backlogPage([item("r", "ready")], { points: [ask("a", { item: "ecartee" })] });
+  assert.equal(descendants(offcard(p), "pt").length, 1);
+});
+
+test("hors carte : borné à 40vh avec défilement", () => {
+  const rule = html.match(/\n\.offcard \{([^}]*)\}/)[1];
+  assert.match(rule, /max-height:\s*40vh/);
+  assert.match(rule, /overflow-y:\s*auto/);
+});
+
+test("autres projets : le lien compte les points des autres projets et remet « Tous les projets »", async () => {
+  const items = [item("w", "ready"), item("c1", "ready", { project: "kobo", rank: 2 }), item("c2", "build", { project: "kobo" })];
+  const points = [ask("a", { item: "c1" }), ask("b", { item: "c2" }), ask("c", { item: "w" }), ask("libre")];
+  const p = backlogPage(items, { points });
+  const link = p.byId["backlog-elsewhere"];
+  assert.equal(link.hidden, true);
+  p.byId["backlog-project"].value = "web";
+  p.byId["backlog-project"].listeners.change();
+  assert.equal(link.textContent, "2 dans d'autres projets");
+  assert.equal(link.hidden, false);
+  link.focus();
+  await click(p, link);
+  assert.equal(p.byId["backlog-project"].value, "");
+  assert.equal(link.hidden, true);
+  assert.equal(p.doc.activeElement, p.byId["backlog-project"]);
+});
+
+test("autres projets : un seul se dit au singulier ; caché sans point ailleurs", () => {
+  const items = [item("w", "ready"), item("c1", "ready", { project: "kobo", rank: 2 })];
+  const p = backlogPage(items, { points: [ask("a", { item: "c1" })] });
+  p.byId["backlog-project"].value = "web";
+  p.byId["backlog-project"].listeners.change();
+  assert.equal(p.byId["backlog-elsewhere"].textContent, "1 dans d'autres projets");
+  boardOf(p, { items, points: [ask("a", { item: "c1", open: false })] });
+  assert.equal(p.byId["backlog-elsewhere"].hidden, true);
+});
+
+test("autres projets : un tableau qui cache le lien sous le focus rend le focus au sélecteur", () => {
+  const items = [item("w", "ready"), item("c1", "ready", { project: "kobo", rank: 2 })];
+  const p = backlogPage(items, { points: [ask("a", { item: "c1" })] });
+  p.byId["backlog-project"].value = "web";
+  p.byId["backlog-project"].listeners.change();
+  p.byId["backlog-elsewhere"].focus();
+  boardOf(p, { items, points: [ask("a", { item: "c1", open: false })], projects: [{ id: "web", title: "Vue web" }, { id: "kobo", title: "Liseuse" }] });
+  assert.equal(p.byId["backlog-elsewhere"].hidden, true);
+  assert.equal(p.doc.activeElement, p.byId["backlog-project"]);
+});
+
+test("autres projets : le lien est dans l'en-tête, après le titre", () => {
+  assert.match(html, /<h1>Backlog<\/h1><button id="backlog-elsewhere"[^>]*hidden/);
+});
+
+test("en-tête : un conteneur de contrôle encore vide ne montre pas sa bordure", () => {
+  assert.match(html, /\n\.ctl:empty \{\s*display:\s*none/);
+});

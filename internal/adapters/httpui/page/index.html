@@ -378,6 +378,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 
 /* Pause du chef : sélecteur à trois positions et bandeau, dans le Tableau et le Backlog. */
 /* Contrôles de l'en-tête : même hauteur (min-height : une erreur de la limite peut l'agrandir), même bordure, même texte. */
+.ctl:empty { display: none; }
 .ctl { min-height: var(--ctl-h); border: 1px solid var(--line); border-radius: 10px; box-sizing: border-box; background: var(--glass-card); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; }
 .pause-select { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 2px; }
 .pause-opt { min-height: calc(var(--ctl-h) - 6px); padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -677,6 +678,10 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .k-idea { margin: 8px 0 0; }
 .k-newproj { margin: 1rem 1.6rem 0; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass-card); }
 .k-newproj .k-error { flex-basis: 100%; }
+/* Un point ouvert que le kanban n'affiche pas : il pousse les colonnes exprès, borné pour qu'une rafale ne les chasse pas de l'écran. */
+.offcard { max-height: 40vh; overflow-y: auto; margin: 1rem 1.6rem 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass-card); }
+.offcard h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--you); }
+.k-link { padding: 0; border: 0; background: none; color: var(--you); font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 #backlog-new-project { width: var(--ctl-h); padding: 0; font-size: 18px; line-height: 1; cursor: pointer; }
 #backlog-new-project:hover:not(:disabled) { border-color: var(--run); }
 #backlog-new-project:disabled { opacity: .55; cursor: default; }
@@ -744,8 +749,9 @@ summary.res:hover b { text-decoration: underline dotted var(--muted); text-under
 .k-status-line { font-weight: 400; color: var(--muted); min-width: 0; }
 button.k-new { border: 0; font-family: inherit; cursor: pointer; }
 button.k-new:disabled { opacity: .55; cursor: default; }
-.k-new, .kcol-new, .kcol-pts { padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--you) 16%, transparent); color: var(--you); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.k-fold .k-new, .k-pfold .k-new { margin-left: 6px; font-style: normal; }
+.k-new, .k-pts, .kcol-new, .kcol-pts { padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--you) 16%, transparent); color: var(--you); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.k-fold .k-new, .k-pfold .k-new, .k-fold .k-pts, .k-pfold .k-pts { margin-left: 6px; font-style: normal; }
+.k-pts { display: inline-flex; align-items: center; gap: 4px; }
 .k-top { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 /* « nouveau » : un point orange, sans texte, pour ne rien prendre à la frise ; la cible reste de 24 px. */
 .k-note-label { color: var(--ink); font-weight: 600; }
@@ -1067,7 +1073,7 @@ button.k-new:disabled { opacity: .55; cursor: default; }
   <section id="backlog-view" class="glass view" hidden>
     <div id="backlog">
       <header class="hero">
-        <div class="hero-top"><h1>Backlog</h1><div id="backlog-pause-select" class="pause-select ctl" role="group" aria-label="Pause du chef"></div><div id="backlog-limit" class="limit-ctl ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><select id="backlog-project" class="ctl" aria-label="Projet"></select><button id="backlog-new-project" class="ctl" type="button" aria-label="Nouveau projet" title="Nouveau projet" aria-expanded="false" aria-controls="backlog-body">+</button></div>
+        <div class="hero-top"><h1>Backlog</h1><button id="backlog-elsewhere" class="k-link" type="button" hidden></button><div id="backlog-pause-select" class="pause-select ctl" role="group" aria-label="Pause du chef"></div><div id="backlog-limit" class="limit-ctl ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><select id="backlog-project" class="ctl" aria-label="Projet"></select><button id="backlog-new-project" class="ctl" type="button" aria-label="Nouveau projet" title="Nouveau projet" aria-expanded="false" aria-controls="backlog-body">+</button></div>
         <div id="backlog-pause" class="pause-banner" role="status" hidden></div>
         <div id="backlog-figs" class="figs"></div>
       </header>
@@ -2901,6 +2907,34 @@ function splitWaiting(state, list) {
   };
 }
 
+// Les points ouverts sans réponse de Gabriel sur ces cartes : ce qui l'attend encore.
+function asksOn(items) {
+  const ids = new Set(items.map((it) => it.id));
+  return (board.points || []).filter((p) => p.open && ids.has(p.item) && !(p.replies && p.replies.length)).length;
+}
+
+// La pastille d'un pli replié qui cache des cartes portant des points ; rien à zéro.
+function pointsPill(n) {
+  if (!n) return null;
+  const pill = el("span", "k-pts");
+  pill.append(spriteIcon("i-ask", "kc-ico"), plural(n, "point", "points"));
+  return pill;
+}
+
+// Les points ouverts que le kanban n'affiche sur aucune carte : sans carte, ou carte inconnue de la
+// page (le serveur n'envoie pas les cartes écartées).
+function offCardPoints(b) {
+  const known = new Set((b.items || []).map((it) => it.id));
+  return sortPoints((b.points || []).filter((p) => p.open && !(p.item && known.has(p.item))));
+}
+
+// Les points ouverts des cartes d'un autre projet que celui choisi ; 0 sans projet choisi.
+function pointsElsewhere(b, project) {
+  if (!project) return 0;
+  const home = new Map((b.items || []).map((it) => [it.id, it.project]));
+  return (b.points || []).filter((p) => p.open && home.has(p.item) && home.get(p.item) !== project).length;
+}
+
 // Le sous-groupe « En attente (N) » en bas d'une colonne, replié par défaut. Sous « Tous les
 // projets », l'en-tête de projet n'est plus au-dessus : chaque carte rappelle le sien.
 function waitingGroup(state, waiting, withProject) {
@@ -2914,6 +2948,8 @@ function waitingGroup(state, waiting, withProject) {
   // Replié, le groupe cache ses cartes nouvelles : la pastille les rappelle.
   const news = waiting.filter(isNew).length;
   if (!open && news) btn.append(el("span", "k-new", newLabel(news)));
+  const pts = open ? null : pointsPill(asksOn(waiting));
+  if (pts) btn.append(pts);
   btn.addEventListener("click", () => {
     setWaitingOpen(state, !open);
     renderBacklog();
@@ -2941,6 +2977,8 @@ function projectHead(state, id, title, shown, waiting, closed, mine) {
   // Replié, un projet cache ses cartes de la colonne, nouvelles comprises (mine : les siennes ici).
   const news = closed ? mine.filter(isNew).length : 0;
   if (news) btn.append(el("span", "k-new", newLabel(news)));
+  const pts = closed ? pointsPill(asksOn(mine)) : null;
+  if (pts) btn.append(pts);
   btn.setAttribute("type", "button");
   btn.setAttribute("aria-expanded", String(!closed));
   btn.dataset.field = "pfold:" + state + ":" + id;
@@ -2979,9 +3017,7 @@ function kanbanColumn(state, label, list, grouped) {
   badge("kcol-wait", "i-wait", all.waiting.length, "carte en attente", "cartes en attente");
   // Ce qui attend Gabriel dans la colonne, même replié : cartes nouvelles, points sans sa réponse.
   badge("kcol-new", "i-new", list.filter(isNew).length, "carte nouvelle", "cartes nouvelles");
-  const ids = new Set(list.map((it) => it.id));
-  const asks = (board.points || []).filter((p) => p.open && ids.has(p.item) && !(p.replies && p.replies.length)).length;
-  badge("kcol-pts", "i-ask", asks, "point sans ta réponse", "points sans ta réponse");
+  badge("kcol-pts", "i-ask", asksOn(list), "point sans ta réponse", "points sans ta réponse");
   head.append(counts);
   col.append(head);
   if (state === "validate" && board.projects.length) col.append(ideaForm());
@@ -3013,6 +3049,16 @@ function kanbanColumn(state, label, list, grouped) {
   }
   col.append(ul);
   return col;
+}
+
+// Le bloc « Hors carte », ou null sans point à y mettre.
+function offCardBlock() {
+  const points = offCardPoints(board);
+  if (!points.length) return null;
+  const block = el("section", "offcard");
+  block.id = "offcard";
+  block.append(el("h2", "", "Hors carte"), ...points.map((p) => pointCard(p)));
+  return block;
 }
 
 function renderBacklog() {
@@ -3055,6 +3101,12 @@ function renderBacklog() {
     fig("you", m.trial, "à tester", "à tester"),
     fig("run", inProgress, "en cours", "en cours"),
   );
+  const elsewhere = pointsElsewhere(board, backlogProject);
+  const link = $("backlog-elsewhere");
+  link.textContent = elsewhere ? elsewhere + " dans d'autres projets" : "";
+  link.hidden = !elsewhere;
+  // Le lien est hors du kanban : le focus qu'il perd en disparaissant revient au sélecteur.
+  if (!elsewhere && document.activeElement === link) sel.focus();
   if (drag) return;
   // Le rang d'une carte rangeable dans toute la colonne du projet, et celui de ses voisines
   // rangeables : la poignée n'apparaît que s'il y en a une.
@@ -3076,8 +3128,8 @@ function renderBacklog() {
     items.map((it) => contradictions[it.id] || null),
     [...gestures.pending], [...gestures.errors], [...gestures.forms].map(([id, f]) => [id, f.kind]),
     newProject.open, waitingOpen(), projectFold.load(), pauseOf(board.chef), [...detailTabs],
-    // Les points rattachés à une carte vivent dans la carte ; le seuil des 5 minutes change leur rendu.
-    (board.points || []).filter((p) => p.open && p.item), lateKey(),
+    // Un point ouvert vit dans sa carte ou dans « Hors carte » ; le seuil des 5 minutes change leur rendu.
+    (board.points || []).filter((p) => p.open), lateKey(),
     // Les lignes « pourquoi elle ne part pas » : le journal et ce que le chef en a pris (hors battements).
     board.gestures, board.chef && [board.chef.handlingAt, board.chef.handlingUpto, board.chef.pageWriteAt, board.chef.gesturesListeningSince],
   ]);
@@ -3113,7 +3165,10 @@ function renderBacklog() {
   const lists = (root) => new Map(byClass(root, "kcol").map((c) => [c.className, byClass(c, "klist")[0]]));
   const tops = [...lists($("backlog-body"))].map(([k, ul]) => [k, ul ? ul.scrollTop : 0]);
   const view = $("backlog"), viewTop = view.scrollTop, pageTop = window.scrollY;
-  $("backlog-body").replaceChildren(...(form ? [form] : []), empty ? el("p", "placeholder", "Aucune carte pour l'instant.") : body);
+  const oldOff = byClass($("backlog-body"), "offcard")[0], offTop = oldOff ? oldOff.scrollTop : 0;
+  const off = offCardBlock();
+  if (off) off.scrollTop = offTop;
+  $("backlog-body").replaceChildren(...(off ? [off] : []), ...(form ? [form] : []), empty ? el("p", "placeholder", "Aucune carte pour l'instant.") : body);
   const now = lists(body);
   if (backlogProject === drawnProject) for (const [k, top] of tops) if (top && now.get(k)) now.get(k).scrollTop = top;
   drawnProject = backlogProject;
@@ -3156,6 +3211,12 @@ $("backlog-new-project").addEventListener("click", () => {
   gestures.errors.delete(NEW_PROJECT);
   renderBacklog();
   refocus($("backlog-body"), "new-project-id");
+});
+
+$("backlog-elsewhere").addEventListener("click", () => {
+  backlogProject = "";
+  renderBacklog();
+  $("backlog-project").focus();
 });
 
 $("backlog-project").addEventListener("change", () => {

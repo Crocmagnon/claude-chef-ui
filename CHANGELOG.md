@@ -8,6 +8,10 @@ l'auteur de la création d'une carte (`created_by`), la migration 18 la limite d
 `note_sendback`), sans retour : installe `chef-board` et `claude-chef-ui` ensemble et redémarre le
 serveur.
 
+- Le backlog montre chaque point ouvert : un bloc « Hors carte » au-dessus des colonnes pour ceux
+  qui n'ont pas de carte affichée, une pastille « N points » sur un groupe « En attente » ou un
+  projet replié, et, avec un projet choisi, un lien « N dans d'autres projets ».
+
 - Les contrôles de l'en-tête (pause, limite de sessions, projet) ont la même hauteur et la même
   allure ; « Nouveau projet » devient un bouton « + ».
 
