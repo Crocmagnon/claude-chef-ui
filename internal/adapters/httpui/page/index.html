@@ -1939,9 +1939,21 @@ function readyReason(it, b, now = Date.now()) {
   return "le chef la démarre à son prochain réveil ou à sa passe " + PASS;
 }
 
-// Où en est le renvoi d'une carte en construction, au premier cas qui s'applique ; "" sans ligne.
+// Le renvoi en cours : la carte est en construction par un renvoi (à tester → construction), et
+// c'est son dernier passage en construction (la note est posée au même instant que l'état).
+const sendingBack = (it) => it.state === "build" && !!it.noteSendback && !!it.noteAt && it.noteAt === it.stateAt;
+const relayer = (by) => (by === "chef" ? "le chef" : by);
+
+// Où en est le renvoi en cours, au premier cas qui s'applique ; "" sans ligne. Un renvoi de la page
+// se suit par son geste ; un renvoi relayé par le chef ou la session n'en a pas : rien à prendre.
 function sendbackLine(it, b, now = Date.now()) {
-  if (!b || it.state !== "build") return "";
+  if (!b || !sendingBack(it)) return "";
+  if (it.noteBy !== "gabriel") {
+    if (timeOr(it.statusAt, 0) > timeOr(it.noteAt, 0)) return "";
+    const line = "renvoyée par " + relayer(it.noteBy) + " à " + gestureWhen(it.noteAt, now);
+    // Sans geste, la page ne sait pas quand le chef transmet le retour à la reprise.
+    return it.noteBy === "chef" && pauseOf(b.chef || {}) === "full" ? line + ", retenue pendant la pause complète" : line;
+  }
   const g = lastGesture(b, "sendback", it.id);
   if (!g) return "";
   const chef = b.chef || {};
@@ -2638,11 +2650,19 @@ function grip(it, li) {
   return g;
 }
 
-// Le renvoi de Gabriel : sa note est la sienne ; une autre note est celle du chef ou de la session.
-const sentBack = (it) => it.state === "build" && !!lastGesture(board, "sendback", it.id);
-const noteLabel = (it) => (it.state === "trial" ? "À tester" : sentBack(it) ? "Ta note" : "Note du chef");
-// Sa note de renvoi reste sur la face ; une autre note s'efface devant un état écrit après elle.
-const noteOnFace = (it) => !!it.note && (sentBack(it) || !(it.status && timeOr(it.statusAt, 0) > timeOr(it.stateAt, 0)));
+// De qui sont les mots de la note : un renvoi porte le retour de Gabriel, posé par lui ou relayé.
+// Une note sans auteur (d'avant noteBy) est celle du chef, comme avant.
+function noteLabel(it) {
+  if (it.state === "trial") return "À tester";
+  if (it.noteBy === "gabriel") return "Ta note";
+  if (it.noteSendback && it.noteBy === "chef") return "Ton retour (chat, relayé par le chef)";
+  if (it.noteSendback && it.noteBy) return "Ton retour (relayé par " + it.noteBy + ")";
+  if (it.noteBy && it.noteBy !== "chef") return "Note de " + it.noteBy;
+  return "Note du chef";
+}
+// La note du renvoi en cours reste sur la face ; une autre note s'efface devant un état écrit après
+// le dernier changement d'état.
+const noteOnFace = (it) => !!it.note && (sendingBack(it) || !(it.status && timeOr(it.statusAt, 0) > timeOr(it.stateAt, 0)));
 
 // project : le nom du projet à rappeler sur la carte, vide quand l'en-tête de projet est au-dessus.
 function itemCard(it, project = "") {
@@ -2673,7 +2693,7 @@ function itemCard(it, project = "") {
   for (const p of openPointsOf(it)) li.append(pointCard(p, true));
   const why = readyReason(it, board) || sendbackLine(it, board);
   if (why) {
-    const g = it.state === "ready" ? lastGesture(board, "validate", it.id, true) : lastGesture(board, "sendback", it.id, true);
+    const g = it.state === "ready" ? lastGesture(board, "validate", it.id, true) : it.noteBy === "gabriel" ? lastGesture(board, "sendback", it.id, true) : null;
     // Sur une carte prête en pause, la ligne dit déjà quel geste est en retard : la pause explique
     // l'attente, pas d'alerte rouge. Un renvoi, lui, reste à prendre.
     const paused = it.state === "ready" && pauseOf(board.chef);
@@ -2794,7 +2814,7 @@ function detailBody(it) {
     if (it.statusBy) head.append(" · " + it.statusBy);
     if (validDate(it.statusAt)) head.append(" · ", ageSpan(it.statusAt));
     out.push(head, linkified("div", "k-text k-fullstatus", it.status));
-    if (it.note && !noteOnFace(it)) out.push(el("div", "k-head", sentBack(it) ? "Ta note" : "Note du chef"), linkified("div", "k-text k-detailnote", it.note));
+    if (it.note && !noteOnFace(it)) out.push(el("div", "k-head", noteLabel(it)), linkified("div", "k-text k-detailnote", it.note));
   } else {
     // « requested » : Gabriel a demandé la carte dans le chat ; la base ne garde pas d'autre auteur.
     out.push(el("div", "k-head", it.requested ? "Demande de Gabriel" : "Carte"));
