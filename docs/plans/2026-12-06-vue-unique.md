@@ -7,7 +7,7 @@ en-tête aux contrôles harmonisés, avec un bandeau (mot du chef, ressources pr
 (ressources, rappels, consignes, notes, frictions) et un bloc « Hors carte ».
 
 **Architecture :** tout se passe dans la page, `internal/adapters/httpui/page/index.html`, et ses
-tests `page_test.mjs` (faux DOM, `node --test`). Le serveur, l'API et la CLI ne changent pas. Les
+tests `internal/adapters/httpui/page/page_test.mjs` (faux DOM, `node --test`). Le serveur, l'API et la CLI ne changent pas. Les
 trois premières phases ajoutent à la vue « Backlog » ce qui lui manque, sans rien retirer à la vue
 « Tableau » ; la dernière retire la vue « Tableau » et fusionne la navigation.
 
@@ -74,7 +74,8 @@ c'est voulu et temporaire, la phase 4 l'enlève.
   Le `<tmp>` est `$CLAUDE_JOB_DIR/tmp` dans une session de fond, jamais `/tmp` partagé.
 - Les noms qui restent : la fonction `renderBacklog` dessine le kanban (sélecteur de projet, lien
   « autres projets », « Hors carte », colonnes) ; les ids propres au kanban gardent leur préfixe
-  `backlog-` (`backlog-body`, `backlog-project`, `backlog-new-project`) ; les nouveaux éléments
+  `backlog-` (`backlog-body`, `backlog-project`, `backlog-new-project`, `backlog-elsewhere`), sans
+  renommage à la phase 4 ; les nouveaux éléments
   ont des ids sans préfixe (`strip`, `drawer`, `offcard`) ; le reste de la vue unique prend les ids
   `board-…` de la vue « Tableau ».
 
@@ -101,13 +102,13 @@ partagent leurs classes, donc les deux en profitent.
 
 **Fichiers :** `internal/adapters/httpui/page/index.html` (CSS de `.pause-select`, `.pause-opt`,
 `.limit-ctl`, `.limit-btn`, `#backlog-project`, `#backlog-new-project`, `.hero-top` ; HTML du
-bouton), `page_test.mjs`, `CHANGELOG.md`.
+bouton), `internal/adapters/httpui/page/page_test.mjs`, `CHANGELOG.md`.
 
 **Produit :** variable CSS `--ctl-h` sur `:root` ; classe `ctl` portée par les quatre contrôles
 (`pause-select`, `limit-ctl`, le `select` de projet, le bouton « + »), qui porte la hauteur, la
 bordure, le rayon, la taille et la graisse du texte. La phase 4 la réutilise.
 
-- [ ] **Tests (rouges)** dans `page_test.mjs` :
+- [ ] **Tests (rouges)** dans `internal/adapters/httpui/page/page_test.mjs` :
   - `en-tête : les contrôles partagent la classe ctl` : `byId["backlog-pause-select"]`,
     `byId["backlog-limit"]`, `byId["backlog-project"]`, `byId["backlog-new-project"]` (et les
     `board-…` de la pause et de la limite) portent `ctl` dans le HTML (regex sur `html`, comme les
@@ -143,7 +144,7 @@ Conception : § Point hors carte, § Point sur une carte cachée. Tout s'ajoute 
 « T'attend » reste dans la vue « Tableau » jusqu'à la phase 4.
 
 **Fichiers :** `index.html` (`kanbanColumn`, `waitingGroup`, `projectHead`, `renderBacklog`, HTML
-du hero du backlog, CSS), `page_test.mjs`, `CHANGELOG.md`.
+du hero du backlog, CSS), `internal/adapters/httpui/page/page_test.mjs`, `CHANGELOG.md`.
 
 **Produit :**
 - `asksOn(items) -> number` : points ouverts rattachés à l'une de ces cartes, sans réponse de
@@ -197,7 +198,8 @@ du hero du backlog, CSS), `page_test.mjs`, `CHANGELOG.md`.
   - `autres projets : le lien compte les points des autres projets et remet « Tous les projets »` :
     projet `web` choisi, deux points sur des cartes du projet `chef`, un sur `web`, un hors carte ;
     `backlog-elsewhere` dit « 2 dans d'autres projets », n'est pas `hidden` ; son clic met
-    `backlog-project` à `""` et cache le lien (Review Focus 5 : le hors carte n'y entre pas).
+    `backlog-project` à `""`, cache le lien et donne le focus au sélecteur `backlog-project` (le lien
+    qui avait le focus disparaît) (Review Focus 5 : le hors carte n'y entre pas).
   - `autres projets : caché sous « Tous les projets » ou sans point ailleurs`.
   - `hors carte : un point sur une carte écartée y figure` : la carte n'est pas dans `items` (le
     serveur ne l'envoie pas), le point est dans `#offcard` (Review Focus 5).
@@ -225,8 +227,25 @@ Conception : § Bandeau, § Tiroir, § Téléphone. Le bandeau et le tiroir s'aj
 ressources et ses plis jusqu'à la phase 4.
 
 **Fichiers :** `index.html` (HTML de la vue backlog : `#strip` après `#backlog-figs` et
-`#backlog-pause`, `#drawer` en dernier enfant de la section ; titre `h1` avec `id="backlog-title"`
-et `tabindex="-1"` ; JS ; CSS), `page_test.mjs` (faux DOM : voir tâche 3.1), `CHANGELOG.md`.
+`#backlog-pause` ; `#drawer` en dernier enfant de `main`, **hors de toute section `.glass`** : leur
+`backdrop-filter` ferait de la section le bloc contenant de `position: fixed`, et le tiroir plein
+écran du téléphone suivrait la section au lieu de la fenêtre ; `main` n'a pas de filtre. Titre `h1`
+avec `id="backlog-title"` et `tabindex="-1"` ; JS ; CSS), `internal/adapters/httpui/page/page_test.mjs` (faux DOM : voir tâche 3.1),
+`CHANGELOG.md`.
+
+**Statique ou construit :** le faux DOM ne lit pas le HTML (`getElementById` crée un nœud vide) ;
+ce qui est statique se teste par regex sur `html`, ce qui est construit par le JS se teste dans le
+faux DOM, et le JS pose lui-même tout état qui change.
+
+| Élément | Statique dans le HTML | Construit ou posé par le JS |
+|---|---|---|
+| `#strip` | l'élément, vide | `hidden` à chaque rendu ; le mot, la ressource prise, les boutons (`aria-expanded`, `aria-controls`) |
+| `#drawer` | l'élément, `role="dialog"`, `aria-modal="false"`, `aria-labelledby="drawer-title"`, `hidden` | `hidden` à chaque rendu (`!drawer.tab`) |
+| `#drawer-title` | l'élément `h2` | son texte (nom de l'onglet) |
+| `#drawer-tabs` | le conteneur, `role="group"` | les cinq boutons, créés une fois et mis à jour sur place (`aria-pressed`), comme `pause-select` |
+| `#drawer-close` | le bouton ×, `aria-label="Fermer"` | son écouteur |
+| `#drawer-body` | le conteneur | son contenu |
+| `#backlog-title` | `id`, `tabindex="-1"` | rien |
 
 **Produit :**
 - `DRAWER_TABS = [["resources", "Ressources"], ["reminders", "Rappels"], ["rules", "Consignes"], ["notes", "Notes"], ["frictions", "Frictions"]]`.
@@ -235,9 +254,15 @@ et `tabindex="-1"` ; JS ; CSS), `page_test.mjs` (faux DOM : voir tâche 3.1), `C
 - `stripButtons(b) -> [tab, label][]` : dans l'ordre Rappels (si `chef.reminders.trim()`, sans
   nombre), Consignes N, Notes N, Frictions N, chacun seulement si sa liste n'est pas vide.
 - `stripWraps(stripWidth, rightWidth, hasWord) -> boolean` : `hasWord && stripWidth - rightWidth < STRIP_WORD_MIN`.
-- `drawerTop(stripBottom, viewTop) -> number` : `Math.max(0, stripBottom - viewTop)`.
+  `rightWidth` est la largeur **naturelle** de la partie droite : somme des largeurs de ses enfants
+  (`flex: none`, indépendantes de `.wrap`) et des écarts, pas la largeur du conteneur, qui change
+  avec `.wrap` ; `stripWidth` est `#strip.clientWidth`, qui n'en dépend pas non plus. Ainsi poser ou
+  ôter `.wrap` ne change pas l'entrée du calcul, et le `ResizeObserver` ne boucle pas.
+- `drawerTop(stripBottom, mainTop) -> number` : `Math.max(0, stripBottom - mainTop)` (position
+  dans `main`, qui porte le tiroir).
 - `drawerKeyOf(b, now) -> string` : JSON de `chef.word`, `chef.wordAt`, `chef.reminders`,
-  `resources`, `rules`, `notes`, `frictions` et `parisDay(now)`.
+  `resources`, `rules`, `notes`, `frictions` et `parisDay(new Date(now).toISOString())`
+  (`parisDay` prend une chaîne ISO).
 - État : `drawer = { tab: "", opener: null }` ; `openDrawer(tab, opener)`, `closeDrawer(returnFocus = true)`,
   `renderStrip(now)`, `renderDrawer(now)`.
 - `data-field` des boutons du bandeau : `strip:<tab>` (et `strip:word`, `strip:held`), pour
@@ -246,7 +271,8 @@ et `tabindex="-1"` ; JS ; CSS), `page_test.mjs` (faux DOM : voir tâche 3.1), `C
 ### Tâche 3.1 : le bandeau
 
 - [ ] Faux DOM : `doc.addEventListener` (garde les écouteurs, exposés par `page()` en
-  `docListeners`) ; pas de `ResizeObserver` dans le contexte (la page s'en passe).
+  `docListeners`) ; `doc.body` (un nœud du faux DOM, pour la classe `drawer-open`) ; pas de
+  `ResizeObserver` dans le contexte (la page s'en passe).
 - [ ] **Tests (rouges)** :
   - `bandeau : mot du chef à gauche, coupé, entier au survol` : `chef.word` long ; `#strip` a un
     bouton `strip-word` dont le `title` est le mot entier et le texte se termine par « le chef,
@@ -309,15 +335,19 @@ et `tabindex="-1"` ; JS ; CSS), `page_test.mjs` (faux DOM : voir tâche 3.1), `C
     `aria-labelledby="drawer-title"`, `drawer-title` porte le nom de l'onglet.
   - `tiroir : sa position suit le bas du bandeau sans passer au-dessus de la vue` :
     `drawerTop(180, 60) === 120`, `drawerTop(20, 60) === 0`.
+  - `tiroir : hors de la section en verre` : dans `html`, `id="drawer"` vient après la fermeture de
+    la dernière `section` et avant `</main>`.
+  - `tiroir : la page derrière ne défile pas sur téléphone` : ouvert, `doc.body` porte la classe
+    `drawer-open` ; fermé, plus.
 - [ ] Rouges.
-- [ ] Implémenter : HTML de `#drawer` (`hidden`, titre `h2#drawer-title`, rangée d'onglets, ×
-  `aria-label="Fermer"`, `div.drawer-body`) ; `openDrawer` / `closeDrawer` / `renderDrawer`
+- [ ] Implémenter : HTML de `#drawer` selon le tableau « Statique ou construit » ; `openDrawer` / `closeDrawer` / `renderDrawer`
   (appelé par `renderBoard`, clé `drawerKeyOf` ; rendu des listes par `resourceRow`, `entry`,
   `frictionRow`, comme les plis de la vue « Tableau ») ; un écouteur `keydown` sur `document` pour
   Échap (`within($("drawer"), active) || within($("strip"), active)`) ; `select()` appelle
   `closeDrawer(false)` ; la position grand écran : `--drawer-top` posé par `drawerTop` au rendu et à
-  l'événement `scroll` de `#backlog`. CSS grand écran : `.view` en `position: relative`, `#drawer`
-  `position: absolute; right: 0; bottom: 0; top: var(--drawer-top); width: 380px; overflow-y: auto`,
+  l'événement `scroll` de `#backlog` (la phase 4 le déplace sur `#board`). CSS grand écran : `main` en
+  `position: relative`, `#drawer` (classe `glass` sur lui-même : son propre filtre ne gêne pas sa
+  position) `position: absolute; right: 0; bottom: 0; top: var(--drawer-top); width: 380px; overflow-y: auto`,
   en verre ; écran étroit : `position: fixed; inset: 0; width: auto`, × en haut, et
   `body.drawer-open { overflow: hidden }`. Le tiroir n'est pas dans la chaîne de défilement de
   `scrolled()` : rien à changer au glisser.
@@ -339,13 +369,27 @@ la vue « Tableau » ; la vue « Tableau » d'avant disparaît.
 
 **Fichiers :** `index.html` (HTML de la barre et des vues, `viewOf`, `select`, `renderBoard`,
 `renderBacklog`, `renderFigs`, `counters`, `renderPause`, `renderLimit`, `openBoard`, `scrolled`,
-CSS), `page_test.mjs`, `CHANGELOG.md`.
+CSS), `internal/adapters/httpui/page/page_test.mjs`, `CHANGELOG.md`.
+
+**Relecture en deux commits :** 4.1 (fusion et navigation) puis 4.2 (retrait du code mort et des
+tests), pour que le relecteur voie à part ce qui change de comportement et ce qui n'est que retiré.
 
 **Produit :** une section `#board-view` qui contient, dans l'ordre : `#board-error`, puis le
 conteneur qui défile `#board` (la classe `stale` y reste) avec le hero (`.hero-top` : `h1#board-title`
-`tabindex="-1"`, `#board-elsewhere`, `#board-pause-select`, `#board-limit`, `#backlog-project`,
+`tabindex="-1"`, `#backlog-elsewhere`, `#board-pause-select`, `#board-limit`, `#backlog-project`,
 `#backlog-new-project`, `#board-checked`), `#board-figs`, `#board-pause`, `#strip`, puis
-`#backlog-body` (`#offcard`, formulaire, kanban) ; `#drawer` en dernier enfant de la section.
+`#backlog-body` (`#offcard`, formulaire, kanban) ; `#drawer` reste le dernier enfant de `main`, hors
+de la section.
+
+**Lectures de `#backlog` à déplacer sur `#board`** (le faux DOM ne verrait pas l'oubli : son
+`getElementById` crée le nœud manquant, mais le vrai navigateur rendrait `null` et lèverait une
+`TypeError` à chaque rendu) :
+- `scrolled` (`index.html:2522`) ;
+- `autoScroll` (`index.html:2534`) ;
+- `renderBacklog`, le défilement de la vue gardé au redessin (`index.html:3109`, `view.scrollTop`) ;
+- l'écoute `scroll` qui pose `--drawer-top` (phase 3) ;
+- la règle CSS écran étroit `#board, #backlog { overflow: visible; }` (`index.html:1000`), qui
+  devient `#board { … }`.
 
 ### Tâche 4.1 : fusion des vues et navigation
 
@@ -372,6 +416,8 @@ conteneur qui défile `#board` (la classe `stale` y reste) avec le hero (`.hero-
   - `vue unique : l'infobulle de « Tableau » garde la pause` : « Tableau — pause complète ».
   - `vue unique : le glisser vise le nouveau conteneur` : `scrolled` lit `$("board").scrollTop`
     (test existant de `autoScroll` adapté).
+  - `vue unique : le script ne lit plus #backlog` : `assert.doesNotMatch(script, /\$\("backlog"\)/)`
+    et `assert.doesNotMatch(html, /id="backlog"/)`.
   - `vue unique : le tiroir se ferme vers une session et reste fermé au retour` (test de la phase 3
     adapté à `#tableau`).
 - [ ] Rouges.
@@ -382,7 +428,8 @@ conteneur qui défile `#board` (la classe `stale` y reste) avec le hero (`.hero-
   six chiffres sur le projet choisi (`backlogProject`) pour les cartes ; `counters` perd
   `faitsAujourdhui` et ses paramètres `done`, `now`, `items` ; `renderPause` et `renderLimit` ne
   bouclent plus sur deux vues ; l'écran de reconnexion d'`openBoard` remet `backlog-body` à
-  « Chargement du tableau… » et vide `board-checked` ; `scrolled` lit `$("board")`. Le repli du focus à la
+  « Chargement du tableau… » et vide `board-checked` ; les lectures de `#backlog` et la règle CSS listées
+  plus haut passent sur `#board`. Le repli du focus à la
   fermeture du tiroir vise `board-title` (au lieu de `backlog-title`). CSS écran étroit
   (`max-width: 720px`) : l'en-tête s'empile en titre (et lien « autres projets ») ; pause et
   limite ; sélecteur de projet et « + » sur une même ligne ; chiffres à la ligne.

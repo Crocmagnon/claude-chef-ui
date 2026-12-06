@@ -326,9 +326,8 @@ pastille comptent pourtant ce point.
   reconnexion visent aujourd'hui les deux vues (`board-…`, `backlog-…`) : ils n'en visent plus
   qu'une.
 - L'entrée de `CHANGELOG.md`.
-- Après la fusion, le chef met à jour `docs/vision.md` (« tableau ou transcript à droite » reste
-  vrai ; une ligne de décision du 06/12 sur la vue unique) : Gabriel décide de ce document, le chef
-  le tient.
+- `docs/vision.md` : la ligne de décision du 06/12 sur la vue unique est entrée avec le plan
+  d'implémentation (PR #183) ; « tableau ou transcript à droite » reste vrai.
 
 ## Handoff
 
