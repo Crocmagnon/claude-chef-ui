@@ -190,7 +190,12 @@ Dans `gestures_test.go` (sur `newMem()`, dont `memTx` gagne les méthodes du `Tx
   la pose pas.
 - `TestSetPauseUpdatedAt` : `SetPause(Gabriel, start)` depuis normal pose `ChefMeta.UpdatedAt`
   à maintenant, comme `SetChef` ; `SetPause(Gabriel, start)` à nouveau, plus tard, ne la bouge
-  pas (seule `PageWriteAt` avance).
+  pas (seule `PageWriteAt` avance). **Changement voulu** : aujourd'hui `SetPause` passe par
+  `SetChef`, qui pose `UpdatedAt` sans condition (`service.go`, `SetChef`) ; un niveau identique
+  ne la bougera plus. `SetChef` (CLI) garde son comportement. Sans effet sur la page : le JSON
+  porte `chef.updatedAt` (`board.go`), mais le script ne le lit pas, et `boardKeyOf` n'en a pas
+  besoin (un niveau identique ne change rien à dessiner ; `pageWriteAt`, qui avance, suffit à
+  changer la clé).
 - `TestGesturesDoneMarksUpto` : gestes 1 à 3 ; `MarkGesturesHandled(chef, 2)` → rend 2, 1 et 2
   traités, 3 non ; rappel → rend 0.
 - `TestGesturesDoneKeepsHandledGestures` : geste 1 retenu (`HoldGesture` à t1), geste 2 traité à
@@ -423,14 +428,22 @@ Dans `cmd/chef-board/wait_board_test.go`, horloge réelle, vraie base en répert
 Run : `go test ./internal/adapters/cli/ ./cmd/chef-board/`
 Attendu : d'abord échec (commandes inconnues), puis PASS. `gesture done` écrit « N gestes
 marqués traités » ; `hold` et `release` n'écrivent rien en cas de succès. `list items` trie par
-`CompareItemsInColumn` quand `--state` est donné sans `--project` (`run.go`, à côté du tri
-actuel).
+`CompareItemsInColumn` quand `--state` est donné sans `--project` : `entries(snap, coll)`
+(`run.go`), qui trie aujourd'hui par `CompareItems` sans connaître les filtres, doit recevoir
+`--state` et `--project` (ou un choix de tri) de son appelant `list` ; `get` n'est pas concerné.
 
 - [ ] **Étape 7 : CHANGELOG, vérifier, commit, PR en brouillon**
 
-`CHANGELOG.md` : « `chef-board wait board` attend les réponses et les gestes de la page (carte
-validée, renvoi, pause), une minute après la dernière écriture de la page ; `gesture done`,
-`gesture hold`, `gesture release` et `list gestures` tiennent le journal des gestes. »
+`CHANGELOG.md` (l'entrée couvre le tag commun des tâches 1 et 2), en tête comme v0.8.0 :
+« **Changement de schéma : sauvegarde la base avant de mettre à jour.** Cette version applique
+la migration 16 (le journal des gestes et six colonnes de la ligne du chef), sans retour : un
+binaire plus ancien refuse ensuite la base. Installe `chef-board` et `claude-chef-ui` ensemble et
+redémarre le serveur. » Puis : « `chef-board wait board` attend les réponses et les gestes de la
+page (carte validée, renvoi, pause), une minute après la dernière écriture de la page ;
+`gesture done`, `gesture hold`, `gesture release` et `list gestures` tiennent le journal des
+gestes. `list items --state <état>` sans `--project` range désormais les cartes comme la colonne
+de la page, tous projets mêlés (avant : par projet, puis par colonne) ; avec `--project`, ou sans
+`--state`, rien ne change. »
 Run : `mise run lint && mise run test` → vert. PR « Gestes : chef-board wait board et le journal ».
 
 Après la fusion : le tag commun des tâches 1 et 2 et l'installation décrits sous « Couplage de
@@ -557,8 +570,8 @@ l'installation de `chef-board` de la tâche 2. **Gabriel fusionne** ; rien n'est
   `validate` (démarrer toutes les cartes prêtes sans attente, pause relue avant chaque
   lancement) ; (3) `gesture hold` des renvois retenus d'abord, puis `gesture done --upto
   <gesturesUpto> --as chef`, **sauté quand `gesturesUpto` vaut 0** (réveil sur des réponses
-  seules ; la commande refuse `--upto 0`) ; (4) relancer `wait board`. Tour sans texte dans le chat. Un renvoi
-  transmis deux fois après un arrêt en plein traitement est accepté.
+  seules ; la commande refuse `--upto 0`) ; (4) relancer `wait board`. Tour sans texte dans le
+  chat. Un renvoi transmis deux fois après un arrêt en plein traitement est accepté.
 - **Starting work** : « take the first card » devient « démarre toutes les cartes prêtes sans
   attente, dans l'ordre de `list items --state ready` (celui de la colonne « Prêt » de la page
   depuis la tâche 2) », à chaque réveil comme à chaque passe.
