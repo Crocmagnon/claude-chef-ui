@@ -536,21 +536,29 @@ Une PR. Visible (CHANGELOG).
   `prompt=login`) ; une connexion ordinaire laisse `authAt = 0`, et sans ce renvoi le bouton
   serait refusé pour toujours. Après la reconnexion, retour sur la page, bouton à recliquer.
 
-- [ ] Reliquats de la relecture de la phase 1 (#209) : (1) `-terminal-auth-max-age` sans
+- [x] Reliquats de la relecture de la phase 1 (#209) : (1) `-terminal-auth-max-age` sans
   `-terminal` n'atteint pas `server.authMaxAge` (reste 12 h) alors que la barrière reçoit la
   valeur (`main.go`, `GateConfig`) : passer le drapeau à `Deps` même sans `-terminal`, ou le
   documenter ; (2) `TestFreshAuthOIDCNoAuthAt` ne couvre pas la branche `authAt == 0` en
   isolation : y vérifier que l'âge rendu est 0.
-- [ ] Tests Go : `TestLaunchRequiresFreshAuth` (OIDC 13 h → 403 `reauth`),
+- [x] Tests Go : `TestLaunchRequiresFreshAuth` (OIDC 13 h → 403 `reauth`),
   `TestLaunchRefusedWhenChefLive` (409), `TestLaunchRefusedWhileLaunching` (409),
   `TestLaunchCreatesHandover`, `TestSnapshotHasHandover`, `TestLaunchAuthAtZeroReauth` (session
   OIDC ordinaire, `authAt` 0 → 403 `reauth`).
-- [ ] Tests page : sans chef → bouton ; avec chef → pas de bouton ; chef interactif → message ;
+- [x] Tests page : sans chef → bouton ; avec chef → pas de bouton ; chef interactif → message ;
   bandeau pour chaque état ; passation affichée en texte, pas en HTML.
-- [ ] Les voir échouer, écrire, les voir passer ; `mise run test`, `mise run lint`, tests JS.
+- [x] Les voir échouer, écrire, les voir passer ; `mise run test`, `mise run lint`, tests JS.
 - [ ] Essai réel sur la seconde instance de la phase 3 : bouton absent tant qu'un `essai-chef`
   vit, présent sinon, et lance bien un `essai-chef` ; captures jointes à la PR.
-- [ ] CHANGELOG, commit.
+- [x] CHANGELOG, commit.
+
+**Décidé en construisant (sans Gabriel).** Le bouton « Chef » du bandeau et le bloc du tiroir
+n'existent que si le serveur envoie `handover` (donc avec `-chef-dir`) ; « Lancer un chef » se
+confirme dans la page (deux clics) plutôt que par `window.confirm`. Une relève `failed` reste au
+bandeau jusqu'à la suivante, une `done` une heure (le serveur filtre) ; la reprise `seed` n'est
+jamais annoncée. `ErrConflict` répond 409 sur toutes les écritures (il répondait 500). Le `409`
+« chef vivant » lit la liste sans cache de la CLI, comme le runner, et ignore un chef qui est le
+`NewID` d'une relève échouée de moins d'une heure.
 
 ---
 

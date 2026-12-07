@@ -122,6 +122,10 @@ func run() error {
 		Items:       boardSvc,
 		Points:      boardSvc,
 		Backlog:     300,
+		AuthMaxAge:  *terminalAuthMaxAge,
+	}
+	if ho.dir != "" {
+		deps.Chef = &httpui.ChefConfig{Name: ho.name, Lister: claudecli.New(claude, 0, 10*time.Second), Control: boardSvc}
 	}
 	if gh, err := exec.LookPath("gh"); err == nil {
 		deps.Forge = forge.NewGitHub(gh, 2*time.Minute, 10*time.Second)
@@ -365,6 +369,7 @@ func tlsDir(home string, getenv func(string) string) string {
 func withoutWrites(d httpui.Deps) httpui.Deps {
 	d.Items = nil
 	d.Points = nil
+	d.Chef = nil
 	return d
 }
 

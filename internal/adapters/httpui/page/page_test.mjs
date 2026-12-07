@@ -4556,7 +4556,7 @@ test("tiroir : le mot du chef ouvre « Rappels », mot entier en tête puis les 
 test("tiroir : cinq onglets, toujours", async () => {
   const p = drawerPage();
   await click(p, stripOf(p, "strip-btn")[0]);
-  assert.deepEqual(texts(p.byId["drawer-tabs"].children), ["Ressources", "Rappels", "Consignes", "Notes", "Frictions"]);
+  assert.deepEqual(texts(p.byId["drawer-tabs"].children), ["Ressources", "Rappels", "Consignes", "Notes", "Frictions", "Chef"]);
   const empty = {};
   for (const [label, msg] of [["Ressources", "Aucune ressource suivie."], ["Consignes", "Aucune consigne."], ["Frictions", "Aucune friction."]]) {
     await click(p, tabBtn(p, label));
@@ -5602,4 +5602,123 @@ test("onglet mémorisé : un id invalide ne laisse aucune entrée", async () => 
   const storage = { chef_key: "K1" };
   await termPage("#zzz/terminal", { storage });
   assert.equal(storage[TAB_KEY], undefined);
+});
+
+// Relève du chef : bloc « Chef » du tiroir, bouton « Lancer un chef » et bandeau.
+const relay = (state, extra = {}) => ({ id: 3, trigger: "launch", state, createdAt: "2026-12-05T12:00:00Z", updatedAt: "2026-12-05T13:45:00Z", ...extra });
+const chefPage = (handover, live = []) => {
+  const p = drawerPage(handover === undefined ? {} : { handover });
+  p.get("sessions").push(...live);
+  p.get("renderBoard")(NOW5);
+  return p;
+};
+const liveChefSession = (kind = "background") => ({ shortId: "abcd1234", name: "chef", kind, live: true, startedAt: "2026-12-05T11:00:00Z" });
+const launchBtn = (body, label) => descendants(body, "chef-go").find((b) => b.textContent === label);
+
+test("chef : sans chef vivant, le bloc propose « Lancer un chef », confirmé avant l'envoi", async () => {
+  const p = chefPage({ requestTimeoutMs: 600000 });
+  const body = openTab(p, "chef");
+  assert.match(body.textContent, /Aucun chef ne vit\./);
+  await click(p, launchBtn(body, "Lancer un chef"));
+  assert.deepEqual(plain(p.posts), [], "rien n'est envoyé avant la confirmation");
+  const confirm = launchBtn(p.byId["drawer-body"], "Confirmer");
+  assert.ok(confirm);
+  await click(p, confirm);
+  assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [["/api/chef/launch", {}]]);
+});
+
+test("chef : Annuler ne lance rien et rend le bouton", async () => {
+  const p = chefPage({});
+  await click(p, launchBtn(openTab(p, "chef"), "Lancer un chef"));
+  await click(p, descendants(p.byId["drawer-body"], "chef-cancel")[0]);
+  assert.deepEqual(plain(p.posts), []);
+  assert.ok(launchBtn(p.byId["drawer-body"], "Lancer un chef"));
+});
+
+test("chef : un chef vivant en arrière-plan : son id et son âge, pas de bouton", () => {
+  const p = chefPage({}, [liveChefSession()]);
+  const body = openTab(p, "chef");
+  assert.match(body.textContent, /Chef abcd1234 · depuis /);
+  assert.equal(descendants(body, "chef-go").length, 0);
+});
+
+test("chef : un chef interactif : message sans bouton", () => {
+  const p = chefPage({}, [liveChefSession("interactive")]);
+  const body = openTab(p, "chef");
+  assert.match(body.textContent, /[Uu]n chef tourne dans un terminal : relève impossible depuis la page/);
+  assert.equal(descendants(body, "chef-go").length, 0);
+});
+
+test("chef : pendant stopping ou launching, ni bouton ni second lancement", () => {
+  for (const state of ["stopping", "launching"]) {
+    const p = chefPage({ current: relay(state) });
+    const body = openTab(p, "chef");
+    assert.match(body.textContent, /Relève en cours/);
+    assert.equal(descendants(body, "chef-go").length, 0, state);
+  }
+});
+
+test("chef : sans relève activée, ni bouton « Chef » du bandeau ni bouton de lancement", () => {
+  const p = chefPage(undefined);
+  assert.ok(!stripOf(p, "strip-btn").some((b) => b.textContent === "Chef"));
+  const body = openTab(p, "chef");
+  assert.match(body.textContent, /pas activée/);
+  assert.equal(descendants(body, "chef-go").length, 0);
+});
+
+test("chef : la dernière passation s'affiche en texte, jamais en HTML, avec sa reprise", () => {
+  const text = "## Passation\n<img src=x onerror=alert(1)> faire X";
+  const p = chefPage({ lastPassation: { text, textAt: "2026-12-05T12:00:00Z", stale: true } });
+  const body = openTab(p, "chef");
+  const pre = descendants(body, "chef-text")[0];
+  assert.equal(pre.tagName, "pre");
+  assert.equal(pre.textContent, text);
+  assert.equal(pre.children.length, 1, "un seul nœud texte");
+  assert.match(descendants(body, "chef-stale")[0].textContent, /reprise d'une relève précédente/);
+  assert.equal(detailsIn(body)[0].open, false, "repliée");
+});
+
+test("chef : bandeau de la relève, un texte par état", () => {
+  const cases = [
+    [relay("requested"), /^Passation demandée : le chef l'écrit \(10 min au plus\)$/],
+    [relay("ready"), /^Passation remise/],
+    [relay("stopping"), /^Arrêt de l'ancien chef/],
+    [relay("launching"), /^Lancement du nouveau chef/],
+    [relay("done"), /^Nouveau chef lancé à \d\d h \d\d$/],
+    [relay("failed", { reason: "l'ancien chef ne s'arrête pas" }), /^Relève échouée : l'ancien chef ne s'arrête pas$/],
+  ];
+  for (const [current, want] of cases) {
+    const p = chefPage({ current, requestTimeoutMs: 600000 });
+    assert.match(p.byId["board-handover"].textContent, want, current.state);
+    assert.equal(p.byId["board-handover"].hidden, false);
+  }
+  const none = chefPage({});
+  assert.equal(none.byId["board-handover"].hidden, true);
+  assert.equal(chefPage(undefined).byId["board-handover"].hidden, true);
+});
+
+test("chef : un refus du serveur reste affiché sous le bouton", async () => {
+  const p = chefPage({});
+  await click(p, launchBtn(openTab(p, "chef"), "Lancer un chef"));
+  p.replies.push({ status: 409, body: JSON.stringify({ error: "un chef vit déjà (abcd1234)" }) });
+  await click(p, launchBtn(p.byId["drawer-body"], "Confirmer"));
+  assert.match(descendants(p.byId["drawer-body"], "chef-err")[0].textContent, /un chef vit déjà/);
+  assert.ok(launchBtn(p.byId["drawer-body"], "Lancer un chef"));
+});
+
+test("chef : reauth envoie vers Authelia par la voie datée, une seule fois en 2 minutes", async () => {
+  const p = chefPage({});
+  const reauth = { status: 403, body: JSON.stringify({ error: "reconnexion Authelia requise", reauth: true }) };
+  const launch = async () => {
+    await click(p, launchBtn(p.byId["drawer-body"], "Lancer un chef") || launchBtn(openTab(p, "chef"), "Lancer un chef"));
+    p.replies.push(reauth);
+    await click(p, launchBtn(p.byId["drawer-body"], "Confirmer"));
+  };
+  openTab(p, "chef");
+  await launch();
+  assert.equal(p.assigned.length, 1);
+  assert.match(p.assigned[0], /^\/auth\/login\?next=.*&terminal=1$/);
+  await launch();
+  assert.equal(p.assigned.length, 1, "pas de seconde redirection");
+  assert.match(descendants(p.byId["drawer-body"], "chef-err")[0].textContent, /n'a pas suffi/);
 });

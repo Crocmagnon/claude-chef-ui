@@ -208,6 +208,8 @@ type boardJSON struct {
 	// Gestures : les gestes non traités, les renvois retenus et les traités depuis moins d'une heure, par ID.
 	Gestures []gestureJSON `json:"gestures"`
 	ReadAt   string        `json:"readAt"`
+	// Handover : absent quand la relève du chef n'est pas activée.
+	Handover *handoverJSON `json:"handover,omitempty"`
 }
 
 // stamp rend une date RFC 3339 en UTC, vide pour la date zéro (le champ est alors omis).
@@ -250,6 +252,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		},
 		WakeQuietMs: board.WakeQuiet.Milliseconds(),
 		ReadAt:      stamp(readAt),
+		Handover:    toHandoverJSON(s, readAt),
 	}
 	for _, a := range board.ActiveSessions(s.Sessions, s.Items) {
 		out.Chef.SessionsActive = append(out.Chef.SessionsActive, string(a))

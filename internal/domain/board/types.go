@@ -421,4 +421,9 @@ type Snapshot struct {
 	Items     []Item    // par projet, puis rang croissant
 	Gestures  []Gesture // tout le journal, par ID croissant
 	Chef      ChefMeta
+	// La relève du chef n'est pas lue par la base du tableau : l'adaptateur HTTP les remplit quand
+	// la relève est activée. Handover : la relève ouverte, sinon la dernière fermée ; LastDone : la
+	// dernière relève terminée, dont le texte est la passation à reprendre.
+	HandoverOn         bool
+	Handover, LastDone *Handover
 }

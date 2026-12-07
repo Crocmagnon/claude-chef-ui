@@ -77,6 +77,7 @@ type server struct {
 	items       ItemWriter
 	points      PointWriter
 	forge       board.Forge
+	chef        *ChefConfig
 	term        *terminalState
 	// authMaxAge : âge maximal de la connexion Authelia pour une écriture sensible.
 	authMaxAge time.Duration
@@ -111,6 +112,11 @@ type Deps struct {
 	Forge board.Forge
 	// ContradictionsEvery : rythme de relecture des contradictions ; zéro : 30 s.
 	ContradictionsEvery time.Duration
+	// Chef nil : pas de relève du chef (ni bloc « Chef » actif, ni route de lancement).
+	Chef *ChefConfig
+	// AuthMaxAge : âge maximal de la connexion Authelia pour une écriture sensible ; zéro : celui du
+	// terminal, sinon le défaut.
+	AuthMaxAge time.Duration
 	// Backlog : au plus autant d'événements déjà écrits envoyés à l'ouverture d'un transcript.
 	Backlog int
 	// Terminal nil : pas de terminal (404). Il exige Protect : sans porte, refus à chaque ouverture.
@@ -120,7 +126,10 @@ type Deps struct {
 // New rend le gestionnaire HTTP, origine vérifiée puis authentifié par Deps.Protect : la page, la police, la liste des sessions, les quotas d'usage,
 // le flux d'un transcript et le tableau du chef, suivi jusqu'à la fin de ctx.
 func New(ctx context.Context, d Deps) http.Handler {
-	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board, items: d.Items, points: d.Points, forge: d.Forge, authMaxAge: authMaxAge(d.Terminal)}
+	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board, items: d.Items, points: d.Points, forge: d.Forge, chef: d.Chef, authMaxAge: authMaxAge(d.AuthMaxAge, d.Terminal)}
+	if s.chef != nil && s.board != nil {
+		s.board = withHandover{s.board, s.chef.Control}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.page)
 	mux.HandleFunc("GET /api/sessions", s.sessions)
@@ -161,6 +170,9 @@ func New(ctx context.Context, d Deps) http.Handler {
 			mux.HandleFunc("POST /api/board/projects", s.projectAdd)
 			mux.HandleFunc("POST /api/board/pause", s.pauseSet)
 			mux.HandleFunc("POST /api/board/session-limit", s.sessionLimitSet)
+			if s.chef != nil {
+				mux.HandleFunc("POST /api/chef/launch", s.chefLaunch)
+			}
 		}
 	}
 	if d.Protect == nil {
