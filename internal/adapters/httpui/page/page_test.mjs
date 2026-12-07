@@ -1189,8 +1189,15 @@ test("PR : « dépôt#n » pour GitHub, Codeberg et Bitbucket Server, URL entiè
     ["https://stash.example.test/projects/PROJ/repos/mon-service/pull-requests/42", "mon-service#42"],
     ["https://stash.example.test/stash/projects/PROJ/repos/mon-service/pull-requests/42/overview", "mon-service#42"],
     ["https://stash.example.test/users/gabriel/repos/essai/pull-requests/3?at=x", "essai#3"],
+    ["https://codeberg.org/o/d%C3%A9p%C3%B4t/pulls/4", "dépôt#4"],
+    ["https://codeberg.org/o/mal%E0form%C3/pulls/5", "mal%E0form%C3#5"],
+    // Un chemin Stash après ? ou # ne fait pas d'une autre URL une PR Stash.
+    ["https://github.com/o/r/pull/7#/projects/P/repos/z/pull-requests/1", "r#7"],
+    ["https://github.com/o/r/issues/1?x=/projects/P/repos/evil/pull-requests/9", "https://github.com/o/r/issues/1?x=/projects/P/repos/evil/pull-requests/9"],
     ["https://exemple.org/autre/chose/12", "https://exemple.org/autre/chose/12"],
   ]) assert.equal(label(url), "PR\u00a0" + want, url);
+  // Avec l'espace insécable, « PR nom-très-long#1234 » déborderait de la carte du kanban.
+  assert.match(html, /\.k-prs a \{[^}]*overflow-wrap: anywhere/);
 });
 
 test("carte : les éléments de la ligne now sont séparés par un vrai espace, pas une marge", () => {

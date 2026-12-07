@@ -445,15 +445,20 @@ function ageSpan(iso) {
 // Bitbucket Server (Stash), éventuellement sous un chemin de contexte, puis GitHub (/pull/) et
 // Forgejo (Codeberg, /pulls/) : dépôt et numéro.
 const PR_URLS = [
-  /\/(?:projects|users)\/[^/]+\/repos\/([^/?#]+)\/pull-requests\/(\d+)(?:[/?#]|$)/,
+  /^[^?#]*\/(?:projects|users)\/[^/]+\/repos\/([^/?#]+)\/pull-requests\/(\d+)(?:[/?#]|$)/,
   /^https?:\/\/[^/]+\/[^/]+\/([^/?#]+)\/pulls?\/(\d+)(?:[/?#]|$)/,
 ];
+
+// Un encodage invalide reste tel quel.
+function decoded(s) {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
 
 // « PR dépôt#n » : le numéro seul serait ambigu entre dépôts. URL non reconnue : entière.
 function prLabel(pr) {
   const m = PR_URLS.map((re) => re.exec(pr)).find(Boolean);
   // Espace insécable : « PR » et son numéro ne se séparent pas en fin de ligne.
-  return "PR\u00a0" + (m ? m[1] + "#" + m[2] : pr);
+  return "PR\u00a0" + (m ? decoded(m[1]) + "#" + m[2] : pr);
 }
 
 // Carte : nom et état ; dépôt · worktree ; now et son âge, PR, waitingFor ; sous-agents en cours.
