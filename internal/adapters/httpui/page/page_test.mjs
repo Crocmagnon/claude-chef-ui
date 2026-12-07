@@ -5498,3 +5498,25 @@ test("onglet mémorisé : localStorage refusé, la page fonctionne sans mémoire
   fromList(p);
   assert.equal(p.location.hash, "#" + ID);
 });
+
+test("onglet mémorisé : Retour ou un lien direct sur un transcript gardent la mémoire terminal", async () => {
+  const storage = { chef_key: "K1" };
+  const p = await termPage("#" + ID + "/terminal", { storage });
+  goTo(p, "#" + ID);
+  assert.equal(JSON.parse(storage[TAB_KEY])[ID].terminal, true, "Retour");
+  const direct = { chef_key: "K1", [TAB_KEY]: JSON.stringify({ [ID]: { terminal: true, at: Date.now() } }) };
+  await termPage("#" + ID, { storage: direct });
+  assert.equal(JSON.parse(direct[TAB_KEY])[ID].terminal, true, "lien direct");
+});
+
+test("onglet mémorisé : le repli d'un terminal indisponible laisse l'entrée absente", async () => {
+  const storage = { chef_key: "K1", [TAB_KEY]: JSON.stringify({ [ID]: { terminal: true, at: Date.now() } }) };
+  await termPage("#" + ID + "/terminal", { storage }, `[${termLive.replace('"terminal":true', '"terminal":false')}]`);
+  assert.equal(JSON.parse(storage[TAB_KEY])[ID], undefined);
+});
+
+test("onglet mémorisé : un id invalide ne laisse aucune entrée", async () => {
+  const storage = { chef_key: "K1" };
+  await termPage("#zzz/terminal", { storage });
+  assert.equal(storage[TAB_KEY], undefined);
+});

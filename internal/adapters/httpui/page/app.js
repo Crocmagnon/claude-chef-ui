@@ -3329,6 +3329,7 @@ function syncTerminal() {
   updateTabs();
   if (!selected || !terminalViewOf(location.hash) || tm || !loaded) return;
   if (terminalAvailable()) {
+    rememberTab(selected, true);
     openTerminal(true);
   } else {
     // Session sans terminal (finie, interactive, serveur sans -terminal) : retour au transcript.
@@ -3648,7 +3649,6 @@ function select() {
     note("Session inconnue.");
     return;
   }
-  if (selected && (!terminalView || !loaded || terminalAvailable())) rememberTab(selected, terminalView);
   syncTerminal();
   if (!terminalView) openStream();
 }
