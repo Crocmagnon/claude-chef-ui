@@ -3390,7 +3390,12 @@ function openTerminal(asked) {
 
 // Le navigateur garde Ctrl+W (fermer l'onglet) sans que la page le voie : Ctrl+Retour arrière,
 // « effacer le mot » des champs de texte, envoie ^W à sa place (xterm enverrait ^H, un caractère).
+// Une touche morte, ou une touche tapée pendant une composition, ne passe pas à xterm : Firefox
+// les lui donne avec leur vrai keyCode, et xterm 5.5 y voit une fin de composition, envoie un
+// morceau périmé de son champ caché puis la lettre de base (« tête » → « teê  te »). Le caractère
+// composé arrive ensuite par compositionend ou l'input qui suit, qu'xterm envoie une seule fois.
 function termKey(e) {
+  if (e.key === "Dead" || e.isComposing) return false;
   if (e.key !== "Backspace" || !e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return true;
   if (e.type === "keydown") {
     e.preventDefault();

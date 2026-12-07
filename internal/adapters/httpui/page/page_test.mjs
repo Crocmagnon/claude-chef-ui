@@ -4897,6 +4897,27 @@ test("terminal : les autres touches restent à xterm", async () => {
   assert.equal(p.sockets[0].sent.length, 0);
 });
 
+// Firefox sous Linux (journal relevé avec 161) : ^ mort puis e donne deux keydown « Dead » (le
+// second déjà en composition) puis deux keydown « e » en composition, avec leur vrai keyCode ;
+// le caractère composé arrive après compositionend, par un keydown « Process » (229) et un input
+// insertText « ê ». xterm 5.5 prenait chacune des touches en composition pour une fin de
+// composition : il envoyait le contenu de son champ caché (borne périmée : espaces et caractères
+// déjà tapés) puis la lettre de base, d'où « tê » → « teê ».
+test("terminal : les touches de composition (touche morte, Firefox) ne passent pas à xterm", async () => {
+  const p = await termPage();
+  p.sockets[0].readyState = 1;
+  const seq = [keyEv("Dead", { keyCode: 0 }), keyEv("Dead", { keyCode: 0, isComposing: true }), keyEv("Dead", { type: "keyup", keyCode: 0, isComposing: true }),
+    keyEv("e", { keyCode: 69, isComposing: true }), keyEv("e", { keyCode: 69, isComposing: true })];
+  for (const e of seq) {
+    assert.equal(p.terms[0].on.key(e), false, JSON.stringify(e));
+    assert.equal(e.prevented, false, "le navigateur compose toujours le caractère");
+  }
+  for (const e of [keyEv("Process", { keyCode: 229 }), keyEv("e", { type: "keyup", keyCode: 69 }), keyEv("t", { keyCode: 84 })]) {
+    assert.equal(p.terms[0].on.key(e), true, "après la composition, xterm reprend la main : " + JSON.stringify(e));
+  }
+  assert.equal(p.sockets[0].sent.length, 0);
+});
+
 // Un Ctrl+W par réflexe : le navigateur demande avant de fermer un terminal connecté.
 const unload = (p) => {
   const e = { prevented: false, returnValue: undefined };
