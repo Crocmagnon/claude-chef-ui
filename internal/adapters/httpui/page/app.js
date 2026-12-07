@@ -442,10 +442,18 @@ function ageSpan(iso) {
   return a;
 }
 
+// Bitbucket Server (Stash), éventuellement sous un chemin de contexte, puis GitHub (/pull/) et
+// Forgejo (Codeberg, /pulls/) : dépôt et numéro.
+const PR_URLS = [
+  /\/(?:projects|users)\/[^/]+\/repos\/([^/?#]+)\/pull-requests\/(\d+)(?:[/?#]|$)/,
+  /^https?:\/\/[^/]+\/[^/]+\/([^/?#]+)\/pulls?\/(\d+)(?:[/?#]|$)/,
+];
+
+// « PR dépôt#n » : le numéro seul serait ambigu entre dépôts. URL non reconnue : entière.
 function prLabel(pr) {
-  const m = /\/pull\/(\d+)/.exec(pr);
+  const m = PR_URLS.map((re) => re.exec(pr)).find(Boolean);
   // Espace insécable : « PR » et son numéro ne se séparent pas en fin de ligne.
-  return "PR\u00a0" + (m ? "#" + m[1] : pr);
+  return "PR\u00a0" + (m ? m[1] + "#" + m[2] : pr);
 }
 
 // Carte : nom et état ; dépôt · worktree ; now et son âge, PR, waitingFor ; sous-agents en cours.
@@ -475,7 +483,11 @@ function sessionCard(c) {
   const parts = [];
   if (c.now) parts.push(el("span", "", c.now));
   if (c.now && c.nowAt) parts.push(ageSpan(c.nowAt));
-  if (c.pr) parts.push(el("span", "pr", prLabel(c.pr)));
+  if (c.pr) {
+    const pr = el("span", "pr", prLabel(c.pr));
+    pr.setAttribute("title", c.pr);
+    parts.push(pr);
+  }
   if (c.session && c.session.waitingFor) parts.push(el("span", "waiting-for", c.session.waitingFor));
   if (c.lineSays) parts.push(el("span", "line-says", "sa ligne dit «\u00a0" + STATES[c.lineSays] + "\u00a0»"));
   if (c.offView) parts.push(el("span", "off", "hors de la vue agents"));
@@ -1562,6 +1574,7 @@ function itemCard(it, project = "") {
     for (const u of prs) {
       const a = el("a", "", prLabel(u));
       a.setAttribute("href", u);
+      a.setAttribute("title", u);
       a.setAttribute("target", "_blank");
       a.setAttribute("rel", "noopener noreferrer");
       box.append(a);

@@ -1169,7 +1169,7 @@ test("carte : nom, état, dépôt · worktree, now, PR, sous-agents", () => {
   const card = p.get("sessionCard")(c);
   assert.equal(card.className, "card run");
   const text = ser(card);
-  for (const want of ["w", "travaille", "r · ", "Teste", "PR\u00a0#19", "Relecture", "format inconnu"]) assert.ok(text.includes(want), want + " dans " + text);
+  for (const want of ["w", "travaille", "r · ", "Teste", "PR\u00a0r#19", "Relecture", "format inconnu"]) assert.ok(text.includes(want), want + " dans " + text);
   assert.equal(descendants(card, "sub").length, 2);
   // Comme la maquette : le dépôt en sans-serif, seul le worktree en mono.
   const [where] = descendants(card, "where");
@@ -1178,6 +1178,19 @@ test("carte : nom, état, dépôt · worktree, now, PR, sous-agents", () => {
   // Un « · » dans un nom ne coupe pas le dépôt du worktree au mauvais endroit.
   const dot = p.get("joinSessions")([], [{ name: "o", repo: "a · b", worktree: "c · d", state: "run" }], {}).live[0];
   assert.equal(ser(descendants(p.get("sessionCard")(dot), "where")[0]), "<span>a · b · <span>c · d</span></span>");
+});
+
+test("PR : « dépôt#n » pour GitHub, Codeberg et Bitbucket Server, URL entière sinon", () => {
+  const label = fns().get("prLabel");
+  for (const [url, want] of [
+    ["https://github.com/Crocmagnon/claude-chef-ui/pull/205", "claude-chef-ui#205"],
+    ["https://github.com/o/r/pull/7/files", "r#7"],
+    ["https://codeberg.org/readeck/readeck/pulls/42", "readeck#42"],
+    ["https://stash.example.test/projects/PROJ/repos/mon-service/pull-requests/42", "mon-service#42"],
+    ["https://stash.example.test/stash/projects/PROJ/repos/mon-service/pull-requests/42/overview", "mon-service#42"],
+    ["https://stash.example.test/users/gabriel/repos/essai/pull-requests/3?at=x", "essai#3"],
+    ["https://exemple.org/autre/chose/12", "https://exemple.org/autre/chose/12"],
+  ]) assert.equal(label(url), "PR\u00a0" + want, url);
 });
 
 test("carte : les éléments de la ligne now sont séparés par un vrai espace, pas une marge", () => {
@@ -2044,14 +2057,14 @@ test("backlog : un événement hors contrat garde les contradictions déjà reç
 
 test("backlog : PR en liens (http seulement), note, âge de l'état, détail replié", () => {
   const p = backlogPage([item("a", "trial", {
-    prs: ["https://example.test/web/pull/83", "javascript:alert(1)"], note: "à essayer sur la page", text: "voir https://exemple.org/plan",
+    prs: ["https://example.test/o/web/pull/83", "javascript:alert(1)"], note: "à essayer sur la page", text: "voir https://exemple.org/plan",
     stateAt: "2026-12-04T12:00:00Z",
   })]);
   const [card] = descendants(p.byId["backlog-body"], "kcard");
   const links = descendants(card, "k-prs")[0].children;
   assert.equal(links.length, 1);
-  assert.equal(links[0].textContent, "PR #83");
-  assert.deepEqual(plain(links[0].attrs), { href: "https://example.test/web/pull/83", target: "_blank", rel: "noopener noreferrer" });
+  assert.equal(links[0].textContent, "PR\u00a0web#83");
+  assert.deepEqual(plain(links[0].attrs), { href: "https://example.test/o/web/pull/83", title: "https://example.test/o/web/pull/83", target: "_blank", rel: "noopener noreferrer" });
   assert.equal(descendants(card, "k-note")[0].textContent, "À tester : à essayer sur la page");
   assert.match(descendants(card, "k-since")[0].textContent, /^depuis \d+ (j|h)$/);
   const details = card.children.find((c) => c.tagName === "details");

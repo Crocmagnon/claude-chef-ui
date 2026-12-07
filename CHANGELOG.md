@@ -1,5 +1,9 @@
 # Changelog
 
+## Non publié
+
+- Les PR d'une carte (kanban et carte de session) s'affichent « PR dépôt#n » (ex. « PR claude-chef-ui#205 ») au lieu du seul numéro, ambigu entre dépôts : GitHub, Codeberg (Forgejo) et Bitbucket Server (Stash), dont les URL s'affichaient jusqu'ici en entier. Le survol montre l'URL complète ; une URL non reconnue reste affichée en entier.
+
 ## v0.13.0 - 2026-12-07
 
 - Choisir une session dans la liste rouvre l'onglet où on l'avait laissée : repasser du tableau à la session de chef ramène au terminal, pas au transcript. La mémoire est propre à chaque navigateur (localStorage) et s'oublie au bout de 6 heures ; le bouton Retour, un lien direct ou une actualisation de la liste ne l'appliquent jamais.
