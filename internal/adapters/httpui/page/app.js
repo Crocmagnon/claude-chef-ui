@@ -3457,6 +3457,50 @@ document.addEventListener("visibilitychange", () => {
   if (tm.hiddenClosed) connectTerminal(false);
 });
 
+// Rangée de touches (écran tactile, CSS pointer: coarse) et champ de saisie : ce que le clavier d'un
+// téléphone n'a pas, et la dictée. Les touches ne prennent pas le focus (mousedown refusé), pour ne
+// pas fermer le clavier ouvert.
+const TERM_KEYS = [
+  ["Échap", "\x1b"], ["↑", "\x1b[A"], ["↓", "\x1b[B"], ["Entrée", "\r"], ["Tab", "\t"],
+  ["⇧Tab", "\x1b[Z"], ["Ctrl C", "\x03"], ["1", "1"], ["2", "2"], ["3", "3"],
+];
+for (const [label, seq] of TERM_KEYS) {
+  const b = el("button", "", label);
+  b.setAttribute("type", "button");
+  b.addEventListener("mousedown", (e) => e.preventDefault());
+  b.addEventListener("click", () => termSend(new TextEncoder().encode(seq)));
+  $("term-keys").append(b);
+}
+
+// Envoyer colle le texte comme un collage (xterm respecte le collage entre crochets de la session :
+// plusieurs lignes ne partent pas ligne par ligne) puis envoie Entrée. Sans terminal ouvert, le
+// texte reste dans le champ.
+$("term-compose").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const input = $("term-text");
+  if (!input.value || !tm || !tm.ws || tm.ws.readyState !== WS_OPEN) return;
+  tm.xterm.paste(input.value);
+  termSend(new TextEncoder().encode("\r"));
+  input.value = "";
+});
+
+// Sur le poste, le champ est replié derrière « Saisie » (dictée du système) ; au doigt, il est là.
+const coarsePointer = () => Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+$("term-compose-toggle").addEventListener("click", () => {
+  const open = $("term-compose").hidden;
+  $("term-compose").hidden = !open;
+  $("term-compose-toggle").setAttribute("aria-expanded", String(open));
+  if (open) $("term-text").focus();
+});
+
+function showTermTools(on) {
+  $("term-tools").hidden = !on;
+  const touch = coarsePointer();
+  $("term-compose").hidden = !touch;
+  $("term-compose-toggle").hidden = !on || touch;
+  $("term-compose-toggle").setAttribute("aria-expanded", "false");
+}
+
 function select() {
   closeTerminal();
   selected = viewOf(location.hash);
@@ -3476,10 +3520,12 @@ function select() {
   const terminalView = terminalViewOf(location.hash);
   $("transcript").hidden = terminalView;
   $("terminal-wrap").hidden = !terminalView;
+  showTermTools(terminalView);
   $("term-action").hidden = true;
   if (selected && !SESSION_ID.test(selected)) {
     $("transcript").hidden = false;
     $("terminal-wrap").hidden = true;
+    showTermTools(false);
     updateTabs();
     note("Session inconnue.");
     return;
