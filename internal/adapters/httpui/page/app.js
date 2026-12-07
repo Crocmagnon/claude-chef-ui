@@ -3233,6 +3233,22 @@ const TERM_CLOSES = {
   4009: { text: "erreur de la page (taille ou message refusé)", action: "Réessayer" },
   4010: { text: "erreur du serveur", action: "Réessayer" },
 };
+const ANSI_NAMES = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+  "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite"];
+
+// termTheme lit le thème du terminal dans les variables CSS de la page (clair ou sombre selon
+// prefers-color-scheme) : une valeur absente laisse celle par défaut de xterm.js.
+function termTheme() {
+  const cs = typeof getComputedStyle === "function" ? getComputedStyle(document.documentElement) : null;
+  const v = (name) => (cs ? String(cs.getPropertyValue(name)).trim() : "");
+  const theme = {
+    background: v("--term-bg"), foreground: v("--term-fg"), cursor: v("--term-cursor"),
+    cursorAccent: v("--term-bg"), selectionBackground: v("--term-sel"),
+  };
+  ANSI_NAMES.forEach((name, i) => { theme[name] = v("--ansi-" + i); });
+  return Object.fromEntries(Object.entries(theme).filter(([, x]) => x));
+}
+
 let tm = null; // { id, xterm, fit, ws, asked, attempt, timer, hideTimer, hiddenClosed, observer, onAction }
 
 const terminalAvailable = () => sessions.some((x) => x.sessionId === selected && x.terminal);
@@ -3273,7 +3289,7 @@ function openTerminal(asked) {
     return;
   }
   if (!tm) {
-    const xterm = new Terminal({ cursorBlink: true, fontFamily: '"Codelia", monospace' });
+    const xterm = new Terminal({ cursorBlink: true, fontFamily: '"Codelia", monospace', theme: termTheme() });
     const fit = new FitAddon.FitAddon();
     xterm.loadAddon(fit);
     tm = { id: selected, xterm, fit, ws: null, asked, attempt: 0, timer: null, hideTimer: null, hiddenClosed: false, observer: null, onAction: null };
@@ -3402,6 +3418,13 @@ function closeTerminal() {
   $("term-action").hidden = true;
 }
 
+// Le thème de la page change (jour, nuit) : le terminal ouvert le suit sans rechargement. La police
+// se charge après l'ouverture : la taille se recalcule quand elle est prête.
+if (window.matchMedia) {
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (tm) tm.xterm.options.theme = termTheme(); });
+}
+if (document.fonts) document.fonts.ready.then(() => { if (tm) tm.fit.fit(); });
+
 $("term-action").addEventListener("click", () => { if (tm && tm.onAction) tm.onAction(); });
 $("tab-transcript").addEventListener("click", () => { if (selected) location.hash = selected; });
 $("tab-terminal").addEventListener("click", () => { if (selected) location.hash = selected + TERMINAL_SUFFIX; });
@@ -3415,7 +3438,7 @@ document.addEventListener("visibilitychange", () => {
     clearTimeout(t.hideTimer);
     t.hideTimer = setTimeout(() => {
       if (tm !== t || document.visibilityState !== "hidden") return;
-      // Un état final (session finie, refus…) ou une reprise déjà posée : rien à fermer, rien à rouvrir.
+      // Ni connexion ni reprise en attente : un état final (session finie, refus…), rien à fermer ni à rouvrir.
       if (!t.ws && !t.timer) return;
       clearTimeout(t.timer);
       t.timer = null;
