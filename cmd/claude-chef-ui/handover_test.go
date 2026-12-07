@@ -29,3 +29,16 @@ func TestCheckHandoverEnvScopeNeedsBus(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCheckConfigDir(t *testing.T) {
+	withDir := func(k string) (string, bool) { return "/cfg", k == "CLAUDE_CONFIG_DIR" }
+	if err := checkConfigDir(nil, withDir); err == nil {
+		t.Error("CLAUDE_CONFIG_DIR défini pour le serveur mais absent de la liste : doit être refusé")
+	}
+	if err := checkConfigDir([]string{"CLAUDE_CONFIG_DIR=/cfg"}, withDir); err != nil {
+		t.Error(err)
+	}
+	if err := checkConfigDir(nil, func(string) (string, bool) { return "", false }); err != nil {
+		t.Error(err)
+	}
+}

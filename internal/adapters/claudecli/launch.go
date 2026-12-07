@@ -128,6 +128,11 @@ func (l *Launcher) Launch(ctx context.Context) (sessions.ShortID, error) {
 	if m := backgrounded.FindStringSubmatch(stdout); m != nil {
 		id = sessions.ShortID(m[1])
 	}
+	// Un enfant de `claude --bg` (le démon qu'il crée) garde stdout ouvert : la commande a réussi,
+	// seule la fermeture du tube a expiré.
+	if id != "" && errors.Is(runErr, exec.ErrWaitDelay) {
+		runErr = nil
+	}
 	if runErr != nil {
 		return id, fmt.Errorf("claude --bg : %w", runErr)
 	}

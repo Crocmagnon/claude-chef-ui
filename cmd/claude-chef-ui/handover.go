@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +53,16 @@ func checkHandoverEnv(env []string, scope bool) error {
 	return nil
 }
 
+// checkConfigDir : CLAUDE_CONFIG_DIR choisit le démon `claude`. Défini pour le serveur sans figurer
+// dans l'environnement du chef, il ferait lire au runner une autre liste de sessions que celle où
+// le chef naît : un chef serait relancé à chaque relève.
+func checkConfigDir(env []string, lookup func(string) (string, bool)) error {
+	if v, ok := lookup("CLAUDE_CONFIG_DIR"); ok && v != "" && !slices.Contains(env, "CLAUDE_CONFIG_DIR="+v) {
+		return errors.New("CLAUDE_CONFIG_DIR est défini pour le serveur : ajoute-le à -handover-env, ou retire-le (le serveur et le chef doivent parler au même démon claude)")
+	}
+	return nil
+}
+
 type handoverOptions struct {
 	dir, env, name, agent string
 	scope                 bool
@@ -71,6 +82,9 @@ func startHandover(ctx context.Context, wg *sync.WaitGroup, o handoverOptions, c
 		slog.Warn("relève : variable de -handover-env sans valeur dans l'environnement du serveur", "variable", n)
 	}
 	if err := checkHandoverEnv(env, o.scope); err != nil {
+		return err
+	}
+	if err := checkConfigDir(env, lookup); err != nil {
 		return err
 	}
 	launcher := &claudecli.Launcher{Bin: claude, Dir: o.dir, Agent: o.agent, Name: o.name, Env: env, Scope: o.scope}

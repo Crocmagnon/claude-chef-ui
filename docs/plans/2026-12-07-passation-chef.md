@@ -488,6 +488,14 @@ vrai démon (pid 731068, vérifié inchangé, 4 sessions).
   arrêté puis supprimé, nouveau `15eb2a02`, noté dans la base. Le démon est né dans
   `app.slice/claude-chef-<horodatage>.scope`. `systemctl --user restart essai-serveur` : le
   nouvel `essai-chef` vit encore. Ménage fait (unité, session, démon et dossiers jetables).
+- **Limite non résolue** : avec un démon `claude` déjà vivant, le chef lancé par le serveur naît
+  dans ce démon (son environnement, son cgroup, celui de la fenêtre kitty) : la survie et
+  l'environnement réduit ne valent que si le serveur crée lui-même le démon (l'essai ci-dessus).
+- **Pour la phase 4** (relecture de #212) : la raison « affichée » d'un `NewID` absent ne va qu'au
+  journal (`slog.Info` toutes les 5 s pendant 5 min) ; une relève `launching` sans
+  `LaunchStartedAt` dont l'essai précédent reste vivant après `Stop`+`Remove` n'a pas de délai
+  maximal ; `-db` et `chef-board` ne se retrouvent que par `XDG_STATE_HOME` (couplage à garder en
+  tête dans dotfiles#60).
 - **Vu en passant** : au démarrage sur une base absente, le serveur journalise un `WARN` toutes
   les 5 s jusqu'à la naissance de la base ; `chef-board` refuse une base dans un dossier en 755.
 

@@ -415,6 +415,21 @@ func TestLaunchNotesIDOnError(t *testing.T) {
 	}
 }
 
+func TestDoneClearsLaunchErrorReason(t *testing.T) {
+	h := newHarness(t)
+	h.w.launchErr = errors.New("WaitDelay expiré")
+	h.launchDirect(board.TriggerLaunch)
+	h.step()
+	if h.last().Reason == "" {
+		t.Fatal("l'erreur de lancement devait être notée")
+	}
+	h.step()
+	h.want(board.HandoverDone)
+	if got := h.last().Reason; got != "" {
+		t.Fatalf("raison %q sur une relève done", got)
+	}
+}
+
 func TestRemoveRefusedFails(t *testing.T) {
 	h := newHarness(t, bg("dead0001", "chef", ""))
 	h.w.removeErr = errors.New("rm refusé")
@@ -447,7 +462,9 @@ func TestOnlyNamedSessionsTouched(t *testing.T) {
 	h.ready("A")
 	h.step()
 	h.step() // stopping → launching
-	h.step()
+	h.step() // lancement
+	h.step() // done
+	h.want(board.HandoverDone)
 	for _, c := range h.w.calls {
 		if c == "stop oth00001" || c == "rm oth00002" || c == "rm oth00001" {
 			t.Fatalf("session d'un autre nom touchée : %v", h.w.calls)

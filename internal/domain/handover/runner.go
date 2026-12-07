@@ -140,6 +140,9 @@ func (r *Runner) advance(ctx context.Context, h board.Handover, to board.Handove
 	return nil
 }
 
+// noReason efface la raison d'une erreur de lancement notée mais sans suite : une relève `done` n'en garde pas.
+var noReason = ""
+
 func (r *Runner) fail(ctx context.Context, h board.Handover, reason string) error {
 	return r.advance(ctx, h, board.HandoverFailed, board.HandoverPatch{Reason: &reason})
 }
@@ -192,7 +195,7 @@ func (r *Runner) stepLaunching(ctx context.Context, h board.Handover, list []ses
 	case h.NewID != "":
 		for _, s := range list {
 			if s.ShortID == h.NewID && s.Live() {
-				return r.advance(ctx, h, board.HandoverDone, board.HandoverPatch{})
+				return r.advance(ctx, h, board.HandoverDone, board.HandoverPatch{Reason: &noReason})
 			}
 		}
 		if now.Sub(h.LaunchedAt) > r.cfg.LiveWait {
@@ -202,7 +205,7 @@ func (r *Runner) stepLaunching(ctx context.Context, h board.Handover, list []ses
 	case h.LaunchEndedAt.IsZero() && !h.LaunchStartedAt.IsZero():
 		for _, s := range r.named(list) {
 			if s.Live() && s.Kind == "background" {
-				return r.advance(ctx, h, board.HandoverDone, board.HandoverPatch{NewID: &s.ShortID, LaunchEndedAt: &now, LaunchedAt: &now})
+				return r.advance(ctx, h, board.HandoverDone, board.HandoverPatch{Reason: &noReason, NewID: &s.ShortID, LaunchEndedAt: &now, LaunchedAt: &now})
 			}
 		}
 		if now.Sub(h.LaunchStartedAt) >= r.cfg.UnknownStartWait {

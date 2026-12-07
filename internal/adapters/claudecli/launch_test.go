@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -97,6 +99,14 @@ func TestLaunchTimeoutKeepsPartialID(t *testing.T) {
 	}
 }
 
+func TestLaunchIgnoresChildHoldingStdout(t *testing.T) {
+	l, _ := launcher(t, `[]`, `printf 'backgrounded · ab12cd34 · chef\n'; (sleep 5 &); exit 0`)
+	id, err := l.Launch(context.Background())
+	if err != nil || id != "ab12cd34" {
+		t.Fatalf("id %q, err %v", id, err)
+	}
+}
+
 func TestLaunchScopePrefix(t *testing.T) {
 	l, out := launcher(t, `[]`, `printf 'backgrounded · ab12cd34 · chef\n'`)
 	l.Scope = true
@@ -124,15 +134,25 @@ func TestLaunchSkipsWhenNamedSessionLives(t *testing.T) {
 }
 
 func TestCommandTimeout(t *testing.T) {
-	l, _ := launcher(t, `[]`, `exec sleep 30`)
+	l, out := launcher(t, `[]`, `echo $$ > "$OUT/pid"; exec sleep 30`)
 	l.Timeout = 300 * time.Millisecond
 	start := time.Now()
 	err := l.Stop(context.Background(), "ab12cd34")
 	if err == nil || time.Since(start) > 10*time.Second {
 		t.Fatalf("err %v après %v", err, time.Since(start))
 	}
-	if got := read(t, l.Env[0][len("OUT="):], "args"); got != "stop ab12cd34" {
+	if got := read(t, out, "args"); got != "stop ab12cd34" {
 		t.Errorf("args %q", got)
+	}
+	pid, perr := strconv.Atoi(read(t, out, "pid"))
+	if perr != nil {
+		t.Fatal(perr)
+	}
+	if syscall.Kill(pid, 0) == nil {
+		// zombie non réclamé mis à part, le processus doit avoir disparu
+		if b, _ := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat"); !strings.Contains(string(b), ") Z") {
+			t.Errorf("le processus %d vit encore", pid)
+		}
 	}
 }
 
