@@ -35,8 +35,8 @@ Faits utiles du serveur (v0.12.0) :
 - Il lit déjà `claude agents --json --all` (adaptateur `claudecli`) : il sait quel `chef` vit, son
   id, s'il est occupé (`status`).
 - Il lance déjà `claude attach <id>` dans un pseudo-terminal (adaptateur `ptyterm`), derrière un
-  verrou : connexion Authelia de moins de 12 h avec second facteur
-  (`docs/plans/2026-12-06-terminal-design.md`).
+  verrou : connexion Authelia de moins de 12 h (le second facteur y est encore à trancher,
+  `docs/plans/2026-12-06-terminal-design.md`).
 - La page écrit déjà des gestes (valider, renvoyer, pause, limite) que le chef reçoit par
   `chef-board wait board`, regroupés, 15 s après le dernier.
 - Le chef vivant tourne en arrière-plan (`kind: background`), donc `claude attach` l'ouvre, y
@@ -94,8 +94,10 @@ flowchart TD
 
 Pour : une seule mécanique, ordonnée et observable (états en base, journal) ; marche aussi quand
 le chef est mort, qui est le cas où Gabriel a le plus besoin d'un bouton. Contre : le serveur lance
-des sessions, donc une nouvelle surface de sécurité (voir « Garde-fous ») ; trois morceaux à
-changer (serveur, CLI, `chef.md`).
+des sessions, donc une nouvelle surface de sécurité (voir « Sécurité des boutons »), et le
+contrôle d'authentification du terminal à sortir pour des routes `POST` ; un lancement depuis le
+service à éprouver d'abord (voir « Environnement du lancement ») ; trois morceaux à changer
+(serveur, CLI, `chef.md` et la fonction fish).
 
 ### B. Le chef lance lui-même son successeur ; le bouton n'est qu'un geste
 
@@ -136,47 +138,104 @@ Une relève est une ligne en base (table `handovers`), visible sur la page et da
 | État | Qui l'écrit | Sens |
 |---|---|---|
 | `requested` | la page (bouton « Nouveau chef ») | Gabriel demande une relève ; le chef est réveillé par `wait board`. |
-| `ready` | le chef sortant (`chef-board chef handover ready`) | passation écrite et committée ; relève automatique : cet état est le premier. |
+| `ready` | le chef sortant (`chef-board chef handover ready`) | passation écrite et committée, `wait board` arrêté ; relève automatique : cet état est le premier. |
 | `stopping` | le serveur | il a attendu que l'ancien chef soit inactif et l'arrête. |
-| `launching` | le serveur | l'ancien est arrêté ; il lance le nouveau. |
-| `done` | le serveur | le nouveau `chef` vit ; son id est noté. |
-| `failed` | le serveur | avec la raison (l'ancien ne s'arrête pas, le lancement échoue, aucun nouveau `chef` après 2 min). |
+| `launching` | le serveur | l'ancien est arrêté ; il lance le nouveau et note l'id que `claude --bg` affiche. |
+| `done` | le serveur | ce `chef`-là vit ; son id est noté. |
+| `failed` | le serveur | avec la raison (l'ancien reste occupé, ne s'arrête pas, le lancement échoue, l'id lancé n'est pas vivant après 2 min). |
 
-Une seule relève ouverte à la fois. Le lancement direct (« Lancer un chef ») passe par les mêmes
-états à partir de `launching`.
+Une seule relève ouverte (ni `done` ni `failed`) à la fois. Le lancement direct (« Lancer un
+chef ») passe par les mêmes états à partir de `launching`.
+
+### Le chef sortant
+
+Dans cet ordre, dans un même tour :
+
+1. Finir le traitement des gestes et réponses en cours, jusqu'à `chef-board gesture done`.
+2. Écrire `## Passation` dans `BOARD.md`, avec la liste de pause si une pause est en cours
+   (obligatoire avant `ready`), et la committer.
+3. Arrêter `chef-board wait board` (comme aujourd'hui, `chef.md` l. 282).
+4. Dernière action du tour : `chef-board chef handover ready`. Le chef ne s'arrête plus lui-même.
+
+Un geste arrivé après l'étape 1 n'est pas marqué fait : le nouveau chef le lit à son démarrage par
+`chef-board list gestures --pending` (`wait board` le rend aussi). Un geste à moitié traité par
+l'ancien (transmis, pas encore marqué) est transmis deux fois : déjà accepté par `chef.md`
+(« mieux deux fois que perdu »).
 
 ### Ce que fait le serveur
 
 - Sur `ready` : attendre que l'ancien chef soit inactif (`status` de `claude agents --json`),
-  2 min au plus ; puis `claude stop <ancien>`, et attendre qu'il ne vive plus.
-- Avant de lancer : supprimer (`claude rm`) les `chef` en arrière-plan arrêtés **sauf le plus
-  récent**, pour garder l'ancien chef lisible (`claude attach`) jusqu'à la relève suivante. La
-  fonction fish actuelle les supprime tous ; garder le dernier aide à retrouver ce qu'une passation
-  aurait oublié. (Mon choix, à vérifier : qu'un `chef` arrêté ne gêne pas l'envoi par nom aux
-  `chef` vivant. Sinon, tout supprimer comme aujourd'hui.)
+  2 min au plus. Encore occupé après 2 min : `failed` (« l'ancien chef est resté occupé »), pas
+  d'arrêt forcé ; la page propose « Arrêter et relancer ». Inactif : `claude stop <ancien>`, puis
+  attendre qu'il ne vive plus.
+- Avant de lancer : supprimer (`claude rm`) les `chef` en arrière-plan arrêtés, tous, comme la
+  fonction fish aujourd'hui. Un chef arrêté ne se garde pas « pour le relire » : `claude attach` le
+  reprendrait, et deux chefs vivraient. Sa conversation reste après `claude rm` (`claude --resume`
+  la liste) pour retrouver ce qu'une passation aurait oublié.
 - Lancer, dans le dossier du board (configuration du serveur, comme le chemin de la base) :
   `claude --bg --agent chef -n chef "Reprends depuis BOARD.md, section Passation."`. La commande
-  est fixe : rien de ce que la page envoie n'y entre.
-- Vérifier qu'un `chef` vit dans les 2 min, noter son id, passer à `done`.
+  est fixe : rien de ce que la page envoie n'y entre. Noter l'id affiché.
+- Vérifier que **cet id** vit dans les 2 min, passer à `done`. Sinon `failed`, et l'id reste noté :
+  un lancement suivant vérifie d'abord qu'il n'est pas devenu vivant entre-temps (voir
+  « Garde-fous »).
 - Journaliser chaque étape (id ancien, id nouveau, durées, erreurs).
+
+### Environnement du lancement
+
+La fonction fish lance le chef depuis le shell de Gabriel ; le serveur est un service, avec un
+`PATH` de service, et `ptyterm` ne passe au processus qu'une liste blanche de variables (`HOME`,
+`USER`, `PATH`, `LANG`, `XDG_*`… : ni `SSH_AUTH_SOCK`, ni `DBUS_SESSION_BUS_ADDRESS`, ni variables
+de `gh`). Un chef lancé ainsi doit pouvoir faire ce qu'il fait aujourd'hui : committer et pousser
+`BOARD.md`, appeler `gh` et `chef-board`, lancer des workers, avec le même mode de permission et
+un dossier du board déjà approuvé (confiance du dossier).
+
+> [!WARNING]
+> Avant tout code : un essai à la main de `claude --bg --agent chef -n chef` lancé depuis le
+> service (même unité, même environnement), sur une session jetable, pour établir la liste des
+> variables à passer et vérifier le mode de permission et la confiance du dossier. Si un chef
+> lancé ainsi ne peut pas travailler comme celui lancé depuis le shell, l'approche A ne tient pas :
+> on le saurait là.
 
 ### Garde-fous
 
-- **Un seul chef vivant** : le serveur ne lance que si aucun `chef` ne vit (vérifié juste avant le
-  lancement), et c'est lui qui arrête l'ancien.
+- **Un seul chef vivant** :
+  - le serveur ne lance que si aucun `chef` ne vit **et** si aucun id lancé par une relève
+    précédente n'est vivant ni en train de démarrer (un `failed` à 2 min peut démarrer plus tard) ;
+  - c'est lui qui arrête l'ancien ;
+  - la fonction fish `chef` refuse (sauf « o ») quand une relève est ouverte, comme quand un chef
+    vit (`chef-board chef handover status`, petite retouche dotfiles).
 - **Pas de boucle** : un chef de moins d'une heure ne déclenche pas de relève automatique ; le
-  serveur refuse un lancement moins de 5 min après le précédent ; une relève en échec n'est pas
-  relancée seule.
+  serveur refuse une relève (automatique, « Nouveau chef » ou « Arrêter et relancer ») moins de
+  5 min après le lancement précédent ; une relève en échec n'est pas relancée seule. « Lancer un
+  chef » n'a pas cette garde des 5 min (sinon un chef mort à son démarrage bloquerait le secours) :
+  seulement celle du chef unique.
 - **Moment calme** : la relève automatique attend la fin d'un tour sans geste, réponse ou message
   de Gabriel en attente, et 30 min sans message de Gabriel dans la session du chef. Le bouton passe
   outre (c'est Gabriel qui le demande).
+- **Pause** : pas de relève automatique en pause complète (`full`) : la pause se met quand le quota
+  manque, et un démarrage de chef en coûte. En pause démarrage (`start`), permise. Le bouton
+  « Nouveau chef » marche dans les deux. La liste de pause est dans `## Passation` avant `ready`.
 - **Le chef ne répond pas** à un `requested` (bloqué, mort entre deux) : après 10 min, la page le
-  dit et propose « Arrêter et relancer », qui fait la relève sans passation neuve.
-- **Sécurité des boutons** : les deux boutons qui lancent une session passent par le même verrou
-  que le terminal (connexion Authelia de moins de 12 h avec second facteur, ou la machine
-  elle-même) et la même protection des écritures de la page. « Lancer un chef » et « Arrêter et
-  relancer » demandent une confirmation ; « Nouveau chef » aussi. Le risque reste plus faible que
-  celui du terminal, qui donne déjà toute la session : ici la commande et la consigne sont fixes.
+  dit et propose « Arrêter et relancer », qui arrête l'ancien et lance le nouveau sans passation
+  neuve. Le nouveau démarre sur l'état de la base (dont la pause et les lignes `en pause`) et sur
+  la `## Passation` qui reste dans `BOARD.md` ; ce que l'ancien savait sans l'avoir écrit est
+  perdu, et la confirmation le dit.
+
+### Sécurité des boutons
+
+- Les trois boutons qui lancent ou arrêtent le chef (« Nouveau chef », « Lancer un chef »,
+  « Arrêter et relancer ») passent par la même exigence que le terminal : une connexion Authelia de
+  moins de 12 h (ou un navigateur de la machine elle-même, que `isLocal` laisse passer comme pour le
+  terminal). Le second facteur reste ce que tranchera le plan du terminal (« à trancher » dans
+  `docs/plans/2026-12-06-terminal-design.md`) : ce document ne le suppose pas acquis.
+- Ce contrôle vit aujourd'hui dans `terminal.go`, à l'ouverture du websocket ; une route `POST` ne
+  l'hérite pas. Il faut le sortir en un contrôle commun aux deux, avec la protection des écritures
+  de la page : du travail en plus, compté dans le « Contre » de A.
+- Chaque bouton demande une confirmation.
+- Risques qui restent, à qui vole une page ouverte depuis moins de 12 h : arrêter et relancer le
+  chef (déni de service, borné par la garde des 5 min). Il ne choisit ni la commande ni la
+  consigne, et n'écrit pas `## Passation` : le nouveau chef ne lit que ce que l'ancien a committé.
+  Le terminal, derrière le même verrou, donne déjà bien plus (la session entière).
 
 ### Sur la page
 
@@ -194,25 +253,28 @@ Une seule relève ouverte à la fois. Le lancement direct (« Lancer un chef »)
 bandeau : ⟳ Relève · passation écrite · arrêt de l'ancien chef…
 ```
 
-### Ce qui change dans `chef.md` (PR dotfiles, relue et fusionnée par Gabriel)
+### Ce qui change dans `chef.md` et la fonction fish (PR dotfiles, relue et fusionnée par Gabriel)
 
-- « Handing over » : plus de oui à attendre ; relève au moment calme ; dernier geste du tour :
-  `chef-board chef handover ready` ; plus de `claude stop` de soi-même.
+- « Handing over » : plus de oui à attendre ; relève au moment calme, jamais en pause complète ;
+  la suite de « Le chef sortant » ci-dessus ; plus de `claude stop` de soi-même.
 - « Page wake-ups » : le geste `handover` déclenche la même suite, sans attendre de moment calme.
 - Au démarrage : pas de relève automatique dans la première heure.
-- La fonction fish `chef` reste pour le terminal, inchangée.
+- La fonction fish `chef` reste pour le terminal ; elle refuse aussi quand une relève est ouverte.
 
 ### Ordre de livraison
 
-1. Serveur et CLI : table `handovers`, `chef-board chef handover ready`, la relève menée par le
-   serveur, le bouton « Lancer un chef » (utile seul : le chef mort).
+0. L'essai à la main du lancement depuis le service (« Environnement du lancement »).
+1. Serveur et CLI : table `handovers`, `chef-board chef handover ready|status`, la relève menée
+   par le serveur, le contrôle d'authentification commun au terminal et aux routes `POST`, le
+   bouton « Lancer un chef » (utile seul : le chef mort).
 2. Le bouton « Nouveau chef » et le geste `handover`, avec la PR dotfiles qui apprend au chef à le
-   traiter et à marquer la relève prête (c'est l'approche C).
+   traiter et à marquer la relève prête, et la retouche de la fonction fish (c'est l'approche C).
 3. La relève automatique dans `chef.md` (PR dotfiles).
 
 ## Laissé au constructeur
 
 - Le nom exact des routes, de la table et des sous-commandes.
+- La liste des variables d'environnement à passer au chef lancé, d'après l'essai à la main.
 - Les délais (2 min, 10 min, 5 min, 1 h, 30 min) en configuration du serveur, avec ces valeurs par
   défaut.
 - La façon de détecter « 30 min sans message de Gabriel » côté chef (transcript, horodatage du
