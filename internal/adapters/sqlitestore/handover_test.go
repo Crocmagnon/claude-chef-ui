@@ -210,3 +210,20 @@ func TestHandoverCooldownThroughRealStore(t *testing.T) {
 		t.Fatalf("lancement il y a 6 min : %v", err)
 	}
 }
+
+func TestHandoversFailedSinceFiltersByDateAndState(t *testing.T) {
+	_, s := newHandoverService(t)
+	old := addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverFailed, Reason: "vieux", CreatedAt: hAt, UpdatedAt: hAt.Add(-2 * time.Hour)})
+	recent := addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverFailed, Reason: "récent", CreatedAt: hAt, UpdatedAt: hAt.Add(-10 * time.Minute)})
+	addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverDone, CreatedAt: hAt, UpdatedAt: hAt})
+	var got []board.Handover
+	if err := s.Update(context.Background(), func(tx board.Tx) (err error) {
+		got, err = tx.HandoversFailedSince(hAt.Add(-time.Hour))
+		return
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != recent || got[0].ID == old {
+		t.Fatalf("%+v", got)
+	}
+}

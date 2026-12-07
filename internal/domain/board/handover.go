@@ -247,6 +247,16 @@ func (s *Service) LastDoneHandover(ctx context.Context) (*Handover, error) {
 	return out, err
 }
 
+// FailedHandoversSince rend les relèves échouées depuis t (par UpdatedAt).
+func (s *Service) FailedHandoversSince(ctx context.Context, t time.Time) ([]Handover, error) {
+	var out []Handover
+	err := s.store.Update(ctx, func(tx Tx) (err error) {
+		out, err = tx.HandoversFailedSince(t)
+		return err
+	})
+	return out, err
+}
+
 // AdvanceHandover : réservé au runner. Passer to == l'état courant ne fait qu'appliquer le patch.
 func (s *Service) AdvanceHandover(ctx context.Context, id HandoverID, to HandoverState, patch HandoverPatch) error {
 	return s.store.Update(ctx, func(tx Tx) error {

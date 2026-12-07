@@ -66,6 +66,12 @@ func run() error {
 	terminalOn := flag.Bool("terminal", false, "ouvre le terminal des sessions dans la page (claude attach par WebSocket) ; refusé avec -socket")
 	terminalAuthMaxAge := flag.Duration("terminal-auth-max-age", httpui.DefaultTerminalAuthMaxAge, "âge maximal de la connexion Authelia pour ouvrir un terminal")
 	terminalMax := flag.Int("terminal-max", 4, "terminaux ouverts en même temps")
+	var ho handoverOptions
+	flag.StringVar(&ho.dir, "chef-dir", "", "dossier du board où le serveur lance le chef (sans lui, ni relève ni boutons)")
+	flag.StringVar(&ho.env, "handover-env", defaultHandoverEnv, "variables de l'environnement du serveur passées au chef qu'il lance (séparées par des virgules)")
+	flag.StringVar(&ho.name, "chef-name", "chef", "nom de la session du chef")
+	flag.StringVar(&ho.agent, "chef-agent", "chef", "agent (claude --agent) du chef lancé")
+	flag.BoolVar(&ho.scope, "handover-scope", true, "lance le chef dans son scope systemd, pour qu'il survive au redémarrage du service")
 	flag.Parse()
 	if err := checkTerminal(*terminalOn, *socket, *oidcIssuer != "", *terminalAuthMaxAge, *terminalMax); err != nil {
 		return err
@@ -103,6 +109,9 @@ func run() error {
 	defer stopBoard()
 	purging.Go(func() { purgeEvery(boardCtx, boardDB, time.Hour) })
 	boardSvc := board.New(boardDB, time.Now)
+	if err := startHandover(boardCtx, &purging, ho, claude, boardSvc, boardDB.Watch, os.LookupEnv); err != nil {
+		return err
+	}
 	files := transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond, 15*time.Minute)
 	deps := httpui.Deps{
 		Lister:      claudecli.New(claude, 2*time.Second, 10*time.Second),
