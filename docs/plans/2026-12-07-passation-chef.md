@@ -397,6 +397,9 @@ Préparation puis lancement, dans cet ordre, chaque échec → `failed` avec sa 
    relève `failed` : `failed` « un chef vit encore ») ;
 4. écrire `LaunchStartedAt`, puis `Launch`, puis écrire `LaunchEndedAt`, et `NewID` et
    `LaunchedAt` s'il a rendu un id (même avec une erreur ou un délai dépassé : point 1).
+   Si un chef naît entre le point 3 et `Launch`, le garde-fou de `Launch` rend l'id de cette session
+   sans rien lancer : le pas l'écrit comme `NewID` et la relève passe `done`, comme pour un
+   lancement normal.
 
 Journal `slog` à chaque transition : `releve`, `declencheur`, `etat`, `ancien`, `nouveau`,
 `duree`, `raison`.
@@ -430,7 +433,9 @@ sinon l'environnement du gestionnaire utilisateur, `systemctl --user import-envi
   `TestReadyIdleStops`, `TestReadyWaitingStops`, `TestReadyBusyTimesOut`,
   `TestStoppingRepeatsStop`, `TestStoppingTimesOut`, `TestStoppingOldGoneLaunches`,
   `TestLaunchOrder` (appels vérifiés : `Remove`… puis `Launch`, `LaunchStartedAt` écrit avant),
-  `TestLaunchInterruptedAdoptsLiveChef`, `TestLaunchInterruptedWaits` (4 min → rien ; 6 min →
+  `TestLaunchInterruptedAdoptsLiveChef`, `TestLaunchGuardIdBecomesNewID` (faux `Claude` dont
+  `Launch` rend l'id d'une session déjà vivante : `NewID` = cet id, relève `done`),
+  `TestLaunchInterruptedWaits` (4 min → rien ; 6 min →
   `failed`), `TestLaunchingDone`, `TestLaunchingNotLiveFails`, `TestNoLaunchWhileChefLive`,
   `TestFailedIDStoppedBeforeLaunch` (un `NewID` d'une `failed` **vivant** sous `Name` : arrêté
   et supprimé, puis lancement), `TestUnknownFailedIDBlocksFiveMinutes`,
@@ -444,7 +449,8 @@ sinon l'environnement du gestionnaire utilisateur, `systemctl --user import-envi
 - [ ] Tests adaptateur (faux binaires `claude` et `systemd-run` en scripts dans `testdata`, comme
   `agents_test.go`) : `TestLaunchArgsAndDir`, `TestLaunchEnvExact` (aucune variable hors
   liste), `TestLaunchParsesID`, `TestLaunchNotesIDOnError` (point 1), `TestLaunchScopePrefix`,
-  `TestLaunchTimeoutKeepsPartialID`,
+  `TestLaunchTimeoutKeepsPartialID`, `TestLaunchSkipsWhenNamedSessionLives` (faux `claude agents`
+  listant `Name` vivant : id rendu, aucun `claude --bg` appelé),
   `TestCommandTimeout` (faux `claude` qui dort : erreur après `Timeout`, processus tué).
 - [ ] Les voir échouer, écrire le code, les voir passer ; `mise run test`, `mise run lint`.
 - [ ] Essai réel, sans toucher au vrai chef ni à la vraie base : une seconde instance du serveur
