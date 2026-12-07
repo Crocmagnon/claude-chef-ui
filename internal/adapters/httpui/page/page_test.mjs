@@ -4960,6 +4960,54 @@ test("terminal : les touches de composition (touche morte, Firefox) ne passent p
   assert.equal(p.sockets[0].sent.length, 0);
 });
 
+// Même suite, vue du conteneur du terminal : la composition finit sans texte et le caractère composé
+// arrive par un input insertText séparé. xterm 5.5 relit son champ caché un tour de boucle après
+// compositionend ; quand ce tour passe avant l'input (journal relevé avec Firefox 161), il n'émet
+// rien. xterm2 : ce qu'xterm émet entre l'input et le tour suivant.
+async function deadKeyCommit({ xterm2 = [], end = "" } = {}) {
+  const p = await termPage();
+  p.sockets[0].readyState = 1;
+  const box = p.byId.terminal;
+  const ev = (type, o = {}) => box.listeners[type]?.({ type, isComposing: false, ...o });
+  ev("keydown", { key: "Dead" });
+  ev("compositionstart", { data: "" });
+  ev("keydown", { key: "Dead", isComposing: true });
+  ev("input", { inputType: "insertCompositionText", data: "^", isComposing: true });
+  ev("keydown", { key: "e", isComposing: true });
+  ev("compositionend", { data: end });
+  ev("keydown", { key: "Process" });
+  ev("input", { inputType: "insertText", data: "ê" });
+  for (const d of xterm2) p.terms[0].on.data(d);
+  for (const t of p.delayed.filter((t) => !t.delay)) t.f();
+  return p.sockets[0].sent.map(dec);
+}
+
+test("terminal : le caractère d'une touche morte part quand xterm le perd (Firefox)", async () => {
+  assert.deepEqual(await deadKeyCommit(), ["ê"]);
+});
+
+test("terminal : le caractère d'une touche morte émis par xterm ne part pas deux fois", async () => {
+  assert.deepEqual(await deadKeyCommit({ xterm2: ["ê"] }), ["ê"]);
+  assert.deepEqual(await deadKeyCommit({ xterm2: ["\x1b[<35;1;1M", " ê"] }), ["\x1b[<35;1;1M", " ê"], "un mouvement de souris n'est pas le caractère");
+});
+
+test("terminal : une composition qui finit avec son texte reste à xterm", async () => {
+  assert.deepEqual(await deadKeyCommit({ end: "ê" }), []);
+});
+
+test("terminal : une saisie ordinaire après une composition reste à xterm", async () => {
+  const p = await termPage();
+  p.sockets[0].readyState = 1;
+  const box = p.byId.terminal;
+  const ev = (type, o = {}) => box.listeners[type]?.({ type, isComposing: false, ...o });
+  ev("compositionstart", { data: "" });
+  ev("compositionend", { data: "" });
+  ev("keydown", { key: " " });
+  ev("input", { inputType: "insertText", data: " " });
+  for (const t of p.delayed.filter((t) => !t.delay)) t.f();
+  assert.deepEqual(p.sockets[0].sent, [], "xterm a déjà envoyé l'espace à l'appui");
+});
+
 // Un Ctrl+W par réflexe : le navigateur demande avant de fermer un terminal connecté.
 const unload = (p) => {
   const e = { prevented: false, returnValue: undefined };

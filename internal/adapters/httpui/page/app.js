@@ -3568,7 +3568,10 @@ function openTerminal(asked) {
     $("term-text").setAttribute("aria-invalid", "false");
     xterm.open($("terminal"));
     fit.fit();
-    xterm.onData((d) => termSend(new TextEncoder().encode(d)));
+    xterm.onData((d) => {
+      if (termCommit) termCommit.seen.push(d);
+      termSend(new TextEncoder().encode(d));
+    });
     xterm.onBinary((d) => termSend(Uint8Array.from(d, (c) => c.charCodeAt(0))));
     xterm.attachCustomKeyEventHandler(termKey);
     xterm.parser.registerOscHandler(52, termCopy);
@@ -3602,6 +3605,29 @@ function termKey(e) {
   }
   return false;
 }
+
+// Firefox (Linux) finit la composition d'une touche morte sans texte, puis dépose le caractère composé
+// par un input insertText à part. xterm 5.5 relit son champ caché un tour de boucle après
+// compositionend ou le keydown « Process » : quand ce tour passe avant l'input (l'ordre varie d'une
+// frappe à l'autre), il n'émet rien et ignore l'input qui suit. La page attend donc un tour après
+// cet input et envoie le caractère si xterm ne l'a pas émis entre-temps.
+// termCommit : null, ou { armed : l'input du caractère est encore attendu, seen : ce qu'xterm a émis depuis }.
+let termCommit = null;
+function termCompose(e) {
+  if (e.type === "compositionstart") termCommit = null;
+  else if (e.type === "compositionend") termCommit = e.data ? null : { armed: true, seen: [] };
+  else if (e.type === "keydown") { if (e.key !== "Process" && termCommit && termCommit.armed) termCommit = null; }
+  else if (termCommit && termCommit.armed && e.inputType === "insertText" && !e.isComposing && e.data) {
+    const c = termCommit, data = e.data;
+    c.armed = false;
+    setTimeout(() => {
+      if (termCommit === c) termCommit = null;
+      if (!c.seen.some((d) => d.includes(data))) termSend(new TextEncoder().encode(data));
+    }, 0);
+  }
+}
+// En capture sur le conteneur : avant les écouteurs qu'xterm pose sur son champ caché.
+for (const type of ["compositionstart", "compositionend", "keydown", "input"]) $("terminal").addEventListener(type, termCompose, true);
 
 function termKeySeq(e) {
   if (e.altKey || e.metaKey) return null;
