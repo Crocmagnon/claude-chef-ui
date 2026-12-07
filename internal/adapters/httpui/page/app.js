@@ -676,6 +676,9 @@ function sortPoints(points) {
   return [...points].sort((a, b) => prioRank(a) - prioRank(b) || cmp(timeOr(a.createdAt, Infinity), timeOr(b.createdAt, Infinity)));
 }
 
+// Un point ouvert auquel une réponse a été transmise attend la session, plus Gabriel.
+const unanswered = (p) => p.open && !(p.replies && p.replies.length);
+
 function headline(openCount) {
   if (openCount === 0) return "Rien ne t'attend";
   if (openCount === 1) return "1 point t'attend";
@@ -1733,7 +1736,7 @@ function splitWaiting(state, list) {
 // Les points ouverts sans réponse de Gabriel sur ces cartes : ce qui l'attend encore.
 function asksOn(items) {
   const ids = new Set(items.map((it) => it.id));
-  return (board.points || []).filter((p) => p.open && ids.has(p.item) && !(p.replies && p.replies.length)).length;
+  return (board.points || []).filter((p) => unanswered(p) && ids.has(p.item)).length;
 }
 
 // La pastille d'un pli replié qui cache des cartes portant des points ; rien à zéro.
@@ -2429,7 +2432,7 @@ $("board").addEventListener("scroll", updateDrawerTop);
 if (typeof ResizeObserver === "function") new ResizeObserver(() => { measureStrip(); updateDrawerTop(); }).observe($("strip"));
 
 function renderBoard(now = Date.now()) {
-  const n = board ? board.points.filter((p) => p.open).length : 0;
+  const n = board ? board.points.filter(unanswered).length : 0;
   $("board-badge").textContent = String(n);
   $("board-badge").hidden = n === 0;
   const icon = n ? "/favicon.svg?n=" + n : "/favicon.svg";

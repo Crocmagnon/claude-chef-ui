@@ -1223,6 +1223,22 @@ test("tableau : le flux donne le nombre de points ouverts dans la pastille", asy
   assert.match(banner(p), /base absente/);
 });
 
+test("tableau : un point répondu en attente de fermeture n'est compté ni dans le titre, ni dans la pastille, ni dans l'icône", () => {
+  const p = page([ok("[]")]);
+  const pt = (id, extra) => ({ id, session: "s", kind: "question", title: "T " + id, open: true, createdAt: "2026-12-05T09:00:00Z", ...extra });
+  const points = [pt("a", { replies: [{ pos: 1, text: "ok", at: "2026-12-05T09:30:00Z" }] }), pt("b")];
+  p.board.on.board({ data: JSON.stringify({ points, sessions: [], resources: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(p.byId["board-title"].textContent, "1 point t'attend");
+  assert.equal(p.byId["board-badge"].textContent, "1");
+  assert.equal(p.byId.favicon.href, "/favicon.svg?n=1");
+  p.board.on.board({ data: JSON.stringify({ points: [points[0]], sessions: [], resources: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:01Z" }) });
+  p.get("renderBoard")(NOW5);
+  assert.equal(p.byId["board-title"].textContent, "Rien ne t'attend");
+  assert.equal(p.byId["board-badge"].hidden, true);
+  assert.equal(p.byId.favicon.href, "/favicon.svg");
+});
+
 test("tableau : le favicon porte le nombre de points ouverts, rien quand il n'y en a pas", async () => {
   const p = page([ok("[]")]);
   await p.tick();
