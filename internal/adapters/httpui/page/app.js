@@ -1924,6 +1924,8 @@ function renderBacklog() {
     newProject.open, waitingOpen(), projectFold.load(), pauseOf(board.chef), [...detailTabs],
     // Un point ouvert vit dans sa carte ou dans « Hors carte » ; le seuil des 5 minutes change leur rendu.
     (board.points || []).filter((p) => p.open), lateKey(),
+    // Le bouton « Ouvrir le terminal » d'un point suit la liste des sessions, qui arrive après le tableau.
+    sessions.filter((x) => x.terminal && x.shortId).map((x) => [x.shortId, x.sessionId]),
     // Les lignes « pourquoi elle ne part pas » : le journal et ce que le chef en a pris (hors battements).
     board.gestures, board.chef && [board.chef.handlingAt, board.chef.handlingUpto, board.chef.pageWriteAt, board.chef.gesturesListeningSince],
   ]);

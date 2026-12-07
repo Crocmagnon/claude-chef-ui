@@ -5289,3 +5289,17 @@ test("point : pas de bouton sans terminal possible (sans sessionId, session abse
     assert.equal(n, 0, "cas " + i);
   }
 });
+
+test("point : le bouton suit la liste des sessions, qu'elle arrive après le tableau ou qu'elle retire le terminal", async () => {
+  const live = [agent({ sessionId: TERM_ID, shortId: "abcd1234", terminal: true })];
+  const p = page([ok("[]"), ok(JSON.stringify(live)), ok(JSON.stringify([{ ...live[0], terminal: false }]))]);
+  await p.tick();
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), points: [termPoint()] }) });
+  p.get("renderBoard")(NOW5);
+  const buttons = () => inBoard(p, "copy").filter((b) => b.textContent === "Ouvrir le terminal").length;
+  assert.equal(buttons(), 0);
+  await p.refresh();
+  assert.equal(buttons(), 1);
+  await p.refresh();
+  assert.equal(buttons(), 0);
+});
