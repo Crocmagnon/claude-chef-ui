@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sessions Claude</title>
 <link id="favicon" rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/vendor/xterm-5.5.0.css">
 <style>
 @font-face {
   font-family: "Inter";
@@ -366,6 +367,12 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
   background: var(--idle);
   vertical-align: .05em;
 }
+#view-tabs { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
+#view-tabs button { padding: 2px 12px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+#view-tabs button[aria-current="true"] { background: var(--line); color: var(--ink); font-weight: 600; }
+#term-action { font: inherit; font-size: 12.5px; cursor: pointer; }
+#terminal-wrap { flex: 1; min-height: 0; padding: .5rem; }
+#terminal { height: 100%; }
 #conn[data-state="live"]::before { background: var(--done); }
 #conn[data-state="retry"]::before { background: var(--you); }
 #board-error { margin: 14px 14px 0; }
@@ -988,6 +995,7 @@ button.k-new:disabled { opacity: .55; cursor: default; }
   main { min-height: 85vh; }
   .view-head { padding: .8rem 1rem; }
   #transcript { padding-left: 1rem; padding-right: 1rem; overflow: visible; }
+  #terminal-wrap { height: 70vh; flex: none; }
   #board { overflow: visible; }
   /* En-tête empilé : titre (et lien « autres projets »), pause, limite, puis projet et « + » sur une ligne. */
   .hero-top .limit-ctl { flex: 1 1 100%; }
@@ -1058,9 +1066,15 @@ button.k-new:disabled { opacity: .55; cursor: default; }
         <span id="title-cwd"></span>
         <span id="title-model"></span>
       </div>
+      <div id="view-tabs" role="group" aria-label="Vue de la session" hidden>
+        <button id="tab-transcript" type="button">Transcript</button>
+        <button id="tab-terminal" type="button" title="Le terminal est celui de claude attach : si tu changes de session avec ← dans le terminal, il montre l'autre session sous ce nom.">Terminal</button>
+      </div>
       <span id="conn"></span>
+      <button id="term-action" type="button" hidden></button>
     </header>
     <div id="transcript"></div>
+    <div id="terminal-wrap" hidden><div id="terminal"></div></div>
   </section>
   <div id="drawer" class="drawer glass" role="dialog" aria-modal="false" aria-labelledby="drawer-title" hidden>
     <header class="drawer-head"><h2 id="drawer-title"></h2><button id="drawer-close" type="button" aria-label="Fermer">×</button></header>
@@ -1068,6 +1082,8 @@ button.k-new:disabled { opacity: .55; cursor: default; }
     <div id="drawer-body"></div>
   </div>
 </main>
+<script src="/vendor/xterm-5.5.0.js"></script>
+<script src="/vendor/xterm-addon-fit-0.10.0.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

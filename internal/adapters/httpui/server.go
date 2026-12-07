@@ -43,10 +43,24 @@ var interFont []byte
 //go:embed fonts/LICENSE.txt
 var interLicense []byte
 
+// xterm.js et son module d'ajustement : versions exactes, dans le nom des fichiers.
+//
+//go:embed vendor/xterm-5.5.0.js
+var xtermJS []byte
+
+//go:embed vendor/xterm-5.5.0.css
+var xtermCSS []byte
+
+//go:embed vendor/xterm-addon-fit-0.10.0.js
+var xtermFitJS []byte
+
+//go:embed vendor/xterm-LICENSE.txt
+var xtermLicense []byte
+
 const pingInterval = 15 * time.Second
 
 var securityHeaders = map[string]string{
-	"Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+	"Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'",
 	"X-Frame-Options":         "DENY",
 	"Cache-Control":           "no-store",
 	"Referrer-Policy":         "no-referrer",
@@ -119,6 +133,10 @@ func New(ctx context.Context, d Deps) http.Handler {
 	mux.HandleFunc("GET /favicon.svg", faviconHandler)
 	mux.HandleFunc("GET /fonts/inter.woff2", static("font/woff2", interFont))
 	mux.HandleFunc("GET /fonts/LICENSE.txt", static("text/plain; charset=utf-8", interLicense))
+	mux.HandleFunc("GET /vendor/xterm-5.5.0.js", static("text/javascript; charset=utf-8", xtermJS))
+	mux.HandleFunc("GET /vendor/xterm-addon-fit-0.10.0.js", static("text/javascript; charset=utf-8", xtermFitJS))
+	mux.HandleFunc("GET /vendor/xterm-5.5.0.css", static("text/css; charset=utf-8", xtermCSS))
+	mux.HandleFunc("GET /vendor/xterm-LICENSE.txt", static("text/plain; charset=utf-8", xtermLicense))
 	if s.board != nil {
 		s.boards = newBroadcaster()
 		s.contradictions = newBroadcaster()
@@ -215,17 +233,20 @@ func (s *server) page(w http.ResponseWriter, _ *http.Request) {
 }
 
 type sessionJSON struct {
-	SessionID  string         `json:"sessionId"`
-	ShortID    string         `json:"shortId"`
-	Name       string         `json:"name"`
-	Cwd        string         `json:"cwd"`
-	Kind       string         `json:"kind"`
-	State      string         `json:"state"`
-	Status     string         `json:"status"`
-	WaitingFor string         `json:"waitingFor"`
-	StartedAt  string         `json:"startedAt"`
-	Live       bool           `json:"live"`
-	Subagents  []subagentJSON `json:"subagents"`
+	SessionID  string `json:"sessionId"`
+	ShortID    string `json:"shortId"`
+	Name       string `json:"name"`
+	Cwd        string `json:"cwd"`
+	Kind       string `json:"kind"`
+	State      string `json:"state"`
+	Status     string `json:"status"`
+	WaitingFor string `json:"waitingFor"`
+	StartedAt  string `json:"startedAt"`
+	Live       bool   `json:"live"`
+	// Terminal : la page peut ouvrir le terminal de cette session (le serveur l'a activé, la
+	// session est vivante, d'arrière-plan, avec son id court).
+	Terminal  bool           `json:"terminal"`
+	Subagents []subagentJSON `json:"subagents"`
 }
 
 type subagentJSON struct {
@@ -257,6 +278,7 @@ func (s *server) sessions(w http.ResponseWriter, r *http.Request) {
 			WaitingFor: x.WaitingFor,
 			StartedAt:  x.StartedAt.Format(time.RFC3339),
 			Live:       x.Live(),
+			Terminal:   s.term != nil && x.Kind == "background" && x.Live() && x.ShortID != "",
 			Subagents:  s.runningSubagents(r.Context(), x, failed),
 		})
 	}

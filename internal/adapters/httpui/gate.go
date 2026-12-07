@@ -179,7 +179,8 @@ func isShell(r *http.Request) bool {
 		return false
 	}
 	switch r.URL.Path {
-	case "/", "/app.js", "/return.js", "/favicon.svg", "/fonts/inter.woff2", "/fonts/LICENSE.txt":
+	case "/", "/app.js", "/return.js", "/favicon.svg", "/fonts/inter.woff2", "/fonts/LICENSE.txt",
+		"/vendor/xterm-5.5.0.js", "/vendor/xterm-addon-fit-0.10.0.js", "/vendor/xterm-5.5.0.css", "/vendor/xterm-LICENSE.txt":
 		return true
 	}
 	return false

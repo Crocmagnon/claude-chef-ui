@@ -77,6 +77,9 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   // Les autres timers (reconnexions), avec leur délai : ils ne se mêlent pas à ceux de la liste.
   const delayed = [];
   const sources = [];
+  const sockets = [];
+  const terms = [];
+  const winListeners = {};
   const copied = [];
   // Écritures de la page : chacune notée, réponses prises dans replies (204 par défaut).
   const posts = [];
@@ -85,6 +88,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   const docListeners = {};
   doc = {
     activeElement: null,
+    visibilityState: "visible",
     addEventListener: (type, fn) => { docListeners[type] = fn; },
     body: make("body"),
     getElementById: (id) => (byId[id] ??= Object.assign(make(), { hidden: id === "empty" })),
@@ -96,7 +100,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
       querySelectorAll: (sel) => all.filter((n) => sel.startsWith(".") && (n.className || "").split(" ").includes(sel.slice(1))),
   };
   const replaced = [];
-  const location = { hash, pathname: opts.pathname ?? "/", search: opts.search ?? "", assign: (u) => { assigned.push(u); } };
+  const location = { hash, host: "chef.test", protocol: "https:", pathname: opts.pathname ?? "/", search: opts.search ?? "", assign: (u) => { assigned.push(u); } };
   const ctx = {
     document: doc,
     location,
@@ -104,7 +108,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     localStorage: opts.refuseWrites ? { ...store(storage), setItem: () => { throw new Error("QuotaExceededError"); } } : store(storage),
     sessionStorage: store(session),
     navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
-    window: { addEventListener() {}, matchMedia: () => ({ matches: narrow, addEventListener: (type, f) => opts.mediaListeners?.push([type, f]) }) },
+    window: { addEventListener: (type, fn) => { winListeners[type] = fn; }, matchMedia: () => ({ matches: narrow, addEventListener: (type, f) => opts.mediaListeners?.push([type, f]) }) },
     fetch: async (url, init) => {
       fetched.push({ url, key: init?.headers?.["X-Chef-Key"] });
       if (init?.method === "POST") {
@@ -126,8 +130,28 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
       addEventListener(type, fn) { this.on[type] = fn; }
       close() {}
     },
+    // Le terminal : xterm.js et le WebSocket sont des doublures qui notent ce que la page leur fait.
+    WebSocket: opts.noTerminal ? undefined : class {
+      constructor(url) { this.url = url; this.sent = []; this.readyState = 0; this.closed = null; sockets.push(this); }
+      send(d) { this.sent.push(d); }
+      close(code) { this.closed = code; this.readyState = 3; }
+    },
+    Terminal: opts.noTerminal ? undefined : class {
+      constructor(o) { this.options = o; this.cols = 80; this.rows = 24; this.written = []; this.on = {}; this.resets = 0; this.disposed = false; terms.push(this); }
+      loadAddon() {}
+      open(e) { this.el = e; }
+      onData(f) { this.on.data = f; }
+      onBinary(f) { this.on.binary = f; }
+      onResize(f) { this.on.resize = f; }
+      write(d) { this.written.push(d); }
+      reset() { this.resets++; }
+      focus() { this.focused = true; }
+      dispose() { this.disposed = true; }
+    },
+    TextEncoder,
+    FitAddon: opts.noTerminal ? undefined : { FitAddon: class { fit() {} } },
     // Seuls les timers de la liste (3 s) vont dans timers ; ceux de /api/usage (60 s) sont ignorés.
-    setTimeout: (f, delay) => { if (delay === 3000) timers.push(f); else if (delay !== 60000) delayed.push({ f, delay }); },
+    setTimeout: (f, delay) => { if (delay === 3000) timers.push(f); else if (delay !== 60000) delayed.push({ f, delay }); return 1; },
     clearTimeout() {},
   };
   // Horloge de la page : la réelle, sauf si le test en fige une (frozen).
@@ -143,6 +167,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   const tick = () => new Promise((r) => setImmediate(r));
   return {
     setClock: (t) => { at = Date.parse(t); },
+    sockets, terms, winListeners, location,
     byId, sources, tick, copied, doc, docListeners, delayed, fetched, assigned, replaced, storage, session, posts, replies,
     // Le flux du transcript ouvert en dernier ; celui du tableau s'ouvre aussi au chargement.
     get tx() { return sources.filter((x) => x.url.includes("/transcript")).at(-1); },
@@ -4745,4 +4770,306 @@ test("tiroir : les frictions, la plus récente d'abord, liens cliquables", () =>
   ]);
   const [link] = descendants(rows[0], "").filter((n) => n.tagName === "a");
   assert.equal(link.attrs.href, "https://exemple.org/x");
+});
+
+// Terminal d'une session (WebSocket vers claude attach, xterm.js).
+const termLive = `{"sessionId":"${ID}","name":"x","cwd":"/","live":true,"terminal":true,"startedAt":"2026-01-01T00:00:00Z"}`;
+const KEYED = () => ({ storage: { chef_key: "K1" } });
+
+async function termPage(hash = "#" + ID + "/terminal", opts = {}, body = `[${termLive}]`) {
+  const p = page([ok(body)], hash, undefined, false, { ...KEYED(), ...opts });
+  await p.tick();
+  return p;
+}
+
+const connected = (p) => { p.sockets.at(-1).onmessage({ data: new Uint8Array([104, 105]).buffer }); };
+const closeWith = (p, code) => p.sockets.at(-1).onclose({ code });
+
+test("terminal : le fragment #id/terminal ouvre le WebSocket de la session, avec la taille et la clé", async () => {
+  const p = await termPage();
+  assert.equal(p.sockets.length, 1);
+  assert.equal(p.sockets[0].url, `wss://chef.test/api/sessions/${ID}/terminal?cols=80&rows=24&k=K1`);
+  assert.equal(p.sockets[0].binaryType, "arraybuffer");
+  assert.equal(p.terms[0].focused, true);
+  assert.equal(p.terms[0].options.fontFamily, '"Codelia", monospace');
+  assert.equal(p.byId.transcript.hidden, true);
+  assert.equal(p.byId["terminal-wrap"].hidden, false);
+  assert.equal(p.tx, undefined, "pas de flux de transcript derrière le terminal");
+  assert.equal(p.byId.conn.textContent, "connexion…");
+  assert.equal(p.byId["view-tabs"].hidden, false);
+  assert.equal(p.byId["tab-terminal"].attrs["aria-current"], "true");
+  assert.equal(p.byId["tab-transcript"].attrs["aria-current"], "false");
+});
+
+test("terminal : sans clé de page ni TLS, ws:// sans k", async () => {
+  const p = page([ok(`[${termLive}]`)], "#" + ID + "/terminal");
+  p.location.protocol = "http:";
+  await p.tick();
+  assert.equal(p.sockets[0].url, `ws://chef.test/api/sessions/${ID}/terminal?cols=80&rows=24`);
+});
+
+test("terminal : « connecté » seulement à la première sortie, jamais à l'ouverture du WebSocket", async () => {
+  const p = await termPage();
+  p.sockets[0].onopen();
+  assert.equal(p.byId.conn.textContent, "connexion…");
+  connected(p);
+  assert.equal(p.byId.conn.textContent, "connecté");
+  assert.equal(p.byId.conn.dataset.state, "live");
+  assert.deepEqual([...p.terms[0].written[0]], [104, 105]);
+});
+
+test("terminal : la frappe part en binaire, la taille en JSON", async () => {
+  const p = await termPage();
+  const ws = p.sockets[0];
+  ws.readyState = 1;
+  p.terms[0].on.data("é");
+  assert.deepEqual([...ws.sent[0]], [0xc3, 0xa9]);
+  p.terms[0].on.binary("\x1b\xff");
+  assert.deepEqual([...ws.sent[1]], [0x1b, 0xff]);
+  p.terms[0].on.resize({ cols: 100, rows: 30 });
+  assert.equal(ws.sent[2], '{"resize":{"cols":100,"rows":30}}');
+  ws.readyState = 0;
+  p.terms[0].on.data("x");
+  assert.equal(ws.sent.length, 3, "rien n'est envoyé tant que le WebSocket n'est pas ouvert");
+});
+
+for (const [code, text, action] of [
+  [4001, "la session s'est terminée", undefined],
+  [4002, "terminal fermé, la session continue", "Rouvrir"],
+  [4003, "session inconnue", undefined],
+  [4004, "session arrêtée", undefined],
+  [4005, "pas une session d'arrière-plan : pas de terminal", undefined],
+  [1009, "message trop gros pour le terminal", "Réessayer"],
+  [4007, "session de page plus valide", "Recharger"],
+  [4008, "trop de terminaux ouverts", "Réessayer"],
+  [4009, "erreur de la page (taille ou message refusé)", "Réessayer"],
+  [4010, "erreur du serveur", "Réessayer"],
+]) {
+  test(`terminal : fermeture ${code} → « ${text} », sans nouvelle tentative`, async () => {
+    const p = await termPage();
+    connected(p);
+    closeWith(p, code);
+    assert.equal(p.byId.conn.textContent, text);
+    assert.notEqual(p.byId.conn.dataset.state, "live");
+    assert.equal(p.byId["term-action"].hidden, !action);
+    if (action) assert.equal(p.byId["term-action"].textContent, action);
+    assert.equal(p.delayed.length, 0, "aucune reprise automatique");
+    assert.equal(p.assigned.length, 0);
+    assert.equal(p.sockets.length, 1);
+  });
+}
+
+test("terminal : un collage de plus de 64 Kio part en morceaux de 32 Kio, dans l'ordre", async () => {
+  const p = await termPage();
+  const ws = p.sockets[0];
+  ws.readyState = 1;
+  p.terms[0].on.data("a".repeat(32768) + "b".repeat(32768) + "c".repeat(4464));
+  assert.deepEqual(ws.sent.map((m) => m.length), [32768, 32768, 4464]);
+  assert.deepEqual(ws.sent.map((m) => String.fromCharCode(m[0])), ["a", "b", "c"]);
+});
+
+for (const code of [4001, 4003, 4004, 4005, 4008]) {
+  test(`terminal : l'arrière-plan ne touche pas l'état final ${code} et ne reconnecte pas au retour`, async () => {
+    const p = await termPage();
+    connected(p);
+    closeWith(p, code);
+    const text = p.byId.conn.textContent;
+    p.doc.visibilityState = "hidden";
+    p.docListeners.visibilitychange();
+    p.delayed.find((d) => d.delay === 30000).f();
+    assert.equal(p.byId.conn.textContent, text);
+    p.doc.visibilityState = "visible";
+    p.docListeners.visibilitychange();
+    assert.equal(p.sockets.length, 1);
+  });
+}
+
+test("terminal : en arrière-plan pendant une reprise, la reprise est annulée et reprend au retour", async () => {
+  const p = await termPage();
+  connected(p);
+  closeWith(p, 1006);
+  p.doc.visibilityState = "hidden";
+  p.docListeners.visibilitychange();
+  p.delayed.find((d) => d.delay === 30000).f();
+  assert.equal(p.byId.conn.textContent, "terminal fermé, page en arrière-plan");
+  p.doc.visibilityState = "visible";
+  p.docListeners.visibilitychange();
+  assert.equal(p.sockets.length, 2);
+});
+
+test("terminal : « Rouvrir » ouvre un nouveau WebSocket, « Recharger » recharge la page", async () => {
+  const p = await termPage();
+  connected(p);
+  closeWith(p, 4002);
+  p.byId["term-action"].listeners.click();
+  assert.equal(p.sockets.length, 2);
+  assert.equal(p.byId.conn.textContent, "connexion…");
+  assert.equal(p.byId["term-action"].hidden, true);
+  assert.equal(p.terms.length, 1, "le même terminal xterm sert à la réouverture");
+});
+
+test("terminal : coupure réseau → reconnexion, délai croissant plafonné à 30 s, état jamais « connecté »", async () => {
+  const p = await termPage();
+  connected(p);
+  const delays = [];
+  for (let i = 0; i < 7; i++) {
+    closeWith(p, 1006);
+    assert.equal(p.byId.conn.textContent, "déconnecté, reconnexion…");
+    assert.equal(p.byId.conn.dataset.state, "retry");
+    const d = p.delayed.pop();
+    delays.push(d.delay);
+    d.f();
+    assert.equal(p.sockets.length, i + 2);
+  }
+  assert.deepEqual(delays, [1000, 2000, 4000, 8000, 16000, 30000, 30000]);
+  connected(p);
+  closeWith(p, 1006);
+  assert.equal(p.delayed.pop().delay, 1000, "une sortie reçue remet le délai à 1 s");
+});
+
+test("terminal : 4006 après une demande de Gabriel → départ vers Authelia, voie du terminal, retour sur la vue terminal", async () => {
+  const p = await termPage("#" + ID + "/terminal", { pathname: "/", search: "" });
+  closeWith(p, 4006);
+  assert.deepEqual(p.assigned, [`/auth/login?next=${encodeURIComponent("/#" + ID + "/terminal")}&terminal=1`]);
+  assert.ok(p.session.chef_term_login_at);
+});
+
+test("terminal : 4006 deux fois en moins de 2 min → la page s'arrête sur l'état et son bouton (anti-boucle)", async () => {
+  const session = { chef_term_login_at: String(Date.now() - 60000) };
+  const p = await termPage("#" + ID + "/terminal", { session });
+  closeWith(p, 4006);
+  assert.deepEqual(p.assigned, []);
+  assert.equal(p.byId.conn.textContent, "reconnexion Authelia requise (la reconnexion n'a pas suffi)");
+  assert.equal(p.byId["term-action"].textContent, "Reconnexion Authelia");
+  p.byId["term-action"].listeners.click();
+  assert.equal(p.assigned.length, 1, "le bouton, lui, part chez Authelia");
+});
+
+test("terminal : 4006 après 2 min → nouveau départ automatique", async () => {
+  const session = { chef_term_login_at: String(Date.now() - 3 * 60000) };
+  const p = await termPage("#" + ID + "/terminal", { session });
+  closeWith(p, 4006);
+  assert.equal(p.assigned.length, 1);
+});
+
+test("terminal : 4006 sur une réouverture automatique (coupure puis expiration) → état et bouton, jamais de redirection", async () => {
+  const p = await termPage();
+  connected(p);
+  closeWith(p, 4006); // le verrou expire pendant que le terminal est ouvert
+  assert.deepEqual(p.assigned, []);
+  assert.equal(p.byId.conn.textContent, "reconnexion Authelia requise");
+  assert.equal(p.byId["term-action"].hidden, false);
+  p.byId["term-action"].listeners.click();
+  assert.equal(p.assigned.length, 1);
+  const q = await termPage();
+  connected(q);
+  closeWith(q, 1006);
+  q.delayed.pop().f();
+  closeWith(q, 4006);
+  assert.deepEqual(q.assigned, [], "une reconnexion après coupure ne redirige pas");
+});
+
+test("terminal : sans mémoire de session du navigateur, pas de départ automatique", async () => {
+  const p = await termPage("#" + ID + "/terminal", { session: {} });
+  p.get("sessionStorage").setItem = () => { throw new Error("SecurityError"); };
+  closeWith(p, 4006);
+  assert.deepEqual(p.assigned, []);
+  assert.equal(p.byId["term-action"].hidden, false);
+});
+
+test("terminal : page en arrière-plan → fermé au bout de 30 s, rouvert au retour ; revenue avant, rien ne se ferme", async () => {
+  const p = await termPage();
+  connected(p);
+  p.doc.visibilityState = "hidden";
+  p.docListeners.visibilitychange();
+  const t = p.delayed.find((d) => d.delay === 30000);
+  assert.ok(t);
+  t.f();
+  assert.equal(p.sockets[0].closed, 1000);
+  assert.equal(p.byId.conn.textContent, "terminal fermé, page en arrière-plan");
+  p.doc.visibilityState = "visible";
+  p.docListeners.visibilitychange();
+  assert.equal(p.sockets.length, 2);
+  assert.equal(p.byId.conn.textContent, "connexion…");
+
+  const q = await termPage();
+  connected(q);
+  q.doc.visibilityState = "hidden";
+  q.docListeners.visibilitychange();
+  q.doc.visibilityState = "visible";
+  q.docListeners.visibilitychange();
+  q.delayed.find((d) => d.delay === 30000).f();
+  assert.equal(q.sockets[0].closed, null);
+});
+
+test("terminal : quitter la vue ferme le terminal tout de suite", async () => {
+  const p = await termPage();
+  connected(p);
+  p.location.hash = "#tableau";
+  p.winListeners.hashchange();
+  assert.equal(p.sockets[0].closed, 1000);
+  assert.equal(p.terms[0].disposed, true);
+  assert.equal(p.byId["view-tabs"].hidden, true);
+  p.location.hash = "#" + ID + "/terminal";
+  p.winListeners.hashchange();
+  assert.equal(p.sockets.length, 2, "revenir sur la vue terminal en ouvre un autre");
+  p.location.hash = "#" + ID;
+  p.winListeners.hashchange();
+  assert.equal(p.sockets[1].closed, 1000, "« Transcript » le ferme");
+  assert.equal(p.byId.transcript.hidden, false);
+  assert.equal(p.byId["terminal-wrap"].hidden, true);
+  assert.ok(p.tx, "le transcript reprend son flux");
+});
+
+test("terminal : les onglets mènent aux deux fragments, et ne se montrent que pour une session qui a un terminal", async () => {
+  const p = await termPage("#" + ID);
+  assert.equal(p.byId["view-tabs"].hidden, false);
+  assert.equal(p.sockets.length, 0, "l'onglet Transcript n'ouvre aucun terminal");
+  assert.equal(p.byId["tab-transcript"].attrs["aria-current"], "true");
+  p.byId["tab-terminal"].listeners.click();
+  assert.equal(p.location.hash, ID + "/terminal");
+  p.byId["tab-transcript"].listeners.click();
+  assert.equal(p.location.hash, ID);
+  for (const body of [`[${live}]`, `[${termLive.replace('"terminal":true', '"terminal":false')}]`, "[]"]) {
+    const q = await termPage("#" + ID, {}, body);
+    assert.equal(q.byId["view-tabs"].hidden, true, body);
+  }
+});
+
+test("terminal : fragment terminal d'une session sans terminal → retour au transcript", async () => {
+  const p = await termPage("#" + ID + "/terminal", {}, `[${live}]`);
+  assert.equal(p.sockets.length, 0);
+  assert.equal(p.location.hash, "#" + ID);
+  assert.equal(p.byId.transcript.hidden, false);
+  assert.ok(p.tx);
+});
+
+test("terminal : la liste pas encore chargée, rien ne s'ouvre ; la session qui finit ne coupe pas le terminal ouvert", async () => {
+  const ended = termLive.replace('"terminal":true', '"terminal":false').replace('"live":true', '"live":false');
+  const p = page([ok(`[${termLive}]`), ok(`[${ended}]`)], "#" + ID + "/terminal", undefined, false, KEYED());
+  assert.equal(p.sockets.length, 0);
+  await p.tick();
+  assert.equal(p.sockets.length, 1);
+  connected(p);
+  await p.refresh();
+  assert.equal(p.sockets.length, 1);
+  assert.equal(p.sockets[0].closed, null);
+  assert.equal(p.byId["view-tabs"].hidden, false, "l'onglet reste pour lire l'état du terminal");
+});
+
+test("terminal : navigateur sans xterm ni WebSocket → l'état le dit", async () => {
+  const p = await termPage("#" + ID + "/terminal", { noTerminal: true });
+  assert.equal(p.byId.conn.textContent, "terminal indisponible dans ce navigateur");
+});
+
+test("terminal : viewOf ignore le suffixe /terminal (la vue d'une session reste celle de son id)", async () => {
+  const p = page([ok("[]")], "#" + ID + "/terminal");
+  assert.equal(p.get("selected"), ID);
+  assert.equal(page([ok("[]")], "#tableau/terminal").get("selected"), "");
+});
+
+test("terminal : index.html charge xterm avant app.js, feuille de style servie par le serveur", () => {
+  const order = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(order, ["/vendor/xterm-5.5.0.js", "/vendor/xterm-addon-fit-0.10.0.js", "/app.js"]);
+  assert.match(html, /<link rel="stylesheet" href="\/vendor\/xterm-5\.5\.0\.css">/);
 });

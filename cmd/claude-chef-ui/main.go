@@ -67,7 +67,7 @@ func run() error {
 	terminalAuthMaxAge := flag.Duration("terminal-auth-max-age", httpui.DefaultTerminalAuthMaxAge, "âge maximal de la connexion Authelia pour ouvrir un terminal")
 	terminalMax := flag.Int("terminal-max", 4, "terminaux ouverts en même temps")
 	flag.Parse()
-	if err := checkTerminal(*terminalOn, *socket, *terminalAuthMaxAge, *terminalMax); err != nil {
+	if err := checkTerminal(*terminalOn, *socket, *oidcIssuer != "", *terminalAuthMaxAge, *terminalMax); err != nil {
 		return err
 	}
 	addrs, err := resolveListen(listens, *socket)
@@ -200,12 +200,14 @@ func run() error {
 	slog.Info("arrêt demandé")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("arrêt : %w", err)
-	}
+	shutdownErr := srv.Shutdown(shutdownCtx)
 	// Shutdown ne suit pas les connexions détournées : les terminaux, fermés par l'annulation de
-	// ctx, sont attendus ici pour que leurs claude attach soient tués avant de rendre la main.
+	// ctx, sont attendus ici, même après une erreur d'arrêt (le cas lent), pour que leurs
+	// claude attach soient tués avant de rendre la main.
 	waitTerminals(&terminals, 5*time.Second)
+	if shutdownErr != nil {
+		return fmt.Errorf("arrêt : %w", shutdownErr)
+	}
 	slog.Info("arrêté")
 	return nil
 }
@@ -282,10 +284,12 @@ func waitTerminals(wg *sync.WaitGroup, d time.Duration) {
 }
 
 // checkTerminal refuse les réglages du terminal incohérents : -socket n'a ni TLS ni mot de passe.
-func checkTerminal(on bool, socket string, authMaxAge time.Duration, max int) error {
+func checkTerminal(on bool, socket string, oidc bool, authMaxAge time.Duration, max int) error {
 	switch {
 	case on && socket != "":
 		return errors.New("-terminal et -socket s'excluent : le terminal exige la connexion par TLS et mot de passe")
+	case on && !oidc:
+		return errors.New("-terminal exige -oidc-issuer : sans OIDC, la porte ne sait pas dater la connexion et chaque terminal serait refusé")
 	case authMaxAge <= 0:
 		return errors.New("-terminal-auth-max-age doit être positif")
 	case max < 1:

@@ -521,3 +521,17 @@ Dans chaque PR visible : son entrée de `CHANGELOG.md` ; le README avec la PR 2 
 `-terminal`, `-terminal-auth-max-age`). Le WebSocket à travers `tailscale serve` et en HTTP/2 est
 à essayer pour de vrai avec la PR 3 (la mesure de la bascule n'a couvert que les SSE).
 Non lus pendant la conception : le code de `coder/websocket` et de `creack/pty`.
+
+## Notes de la PR 3 (la page)
+
+- **CSP et xterm.js** : xterm injecte des éléments `<style>`. Retirer un jour `'unsafe-inline'` de
+  `style-src` casserait le terminal (`style-src 'self'` ne sert que sa feuille de style
+  `/vendor/xterm-5.5.0.css`).
+- **Collage** : le serveur ferme en 1009 au-delà de 64 Kio par message ; la page découpe ce qu'elle
+  envoie en morceaux de 32 Kio.
+- **Soupçon, non traité** : un 401 ou un 429 à la poignée de main (session de page expirée, limite)
+  arrive au navigateur comme une fermeture 1006 sans code lisible ; la page reprend alors toutes
+  les 30 s au plus, sans le dire. À reprendre si cela se voit à l'usage (sonder `/api/sessions`
+  avant une reprise, par exemple).
+- **`-terminal` exige `-oidc-issuer`** : sans OIDC, la porte (`Auth.Wrap`) ne passe pas `termAuth` et
+  chaque terminal serait refusé en 4007.

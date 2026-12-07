@@ -214,6 +214,43 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	t.Fatalf("jamais vrai : %s", what)
 }
 
+// Le groupe Running est ce que main attend à l'arrêt : il compte un terminal ouvert, de son
+// lancement à la mort de son processus.
+func TestTerminalRunningGroupCountsTheOpenTerminal(t *testing.T) {
+	var running sync.WaitGroup
+	f := newTermFixture(t, TerminalConfig{Running: &running})
+	f.login(t, "")
+	conn := f.mustDial(t, "&cols=80&rows=24")
+	readUntilWS(t, conn, "size:")
+	done := make(chan struct{})
+	go func() { running.Wait(); close(done) }()
+	select {
+	case <-done:
+		t.Fatal("Running est libre alors qu'un terminal est ouvert")
+	case <-time.After(200 * time.Millisecond):
+	}
+	_ = conn.Close(websocket.StatusNormalClosure, "")
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Running n'est pas libéré par la fermeture du terminal")
+	}
+}
+
+// Une fermeture normale par la page (quitter la vue) n'est pas une erreur de la page.
+func TestTerminalCleanCloseByThePageIsNotLoggedAsAnError(t *testing.T) {
+	f := newTermFixture(t, TerminalConfig{})
+	f.login(t, "")
+	conn := f.mustDial(t, "&cols=80&rows=24")
+	readUntilWS(t, conn, "size:")
+	_ = conn.Close(websocket.StatusNormalClosure, "")
+	eventually(t, "fermeture journalisée", func() bool { return strings.Contains(f.logs.String(), "terminal fermé") })
+	logs := f.logs.String()
+	if !strings.Contains(logs, "fermé par la page") || strings.Contains(logs, "code=4009") {
+		t.Errorf("journal :\n%s", logs)
+	}
+}
+
 func TestTerminalTypesIntoTheFakeClaudeThroughTheGate(t *testing.T) {
 	f := newTermFixture(t, TerminalConfig{})
 	f.login(t, "")
@@ -267,12 +304,12 @@ func TestTerminalRefusals(t *testing.T) {
 			s := liveSession()
 			s.Kind, s.ShortID = "interactive", ""
 			return []sessions.Session{s}
-		}, code: CloseInteractive},
+		}, code: CloseInteractive, reason: "pas une session d'arrière-plan"},
 		{name: "sans kind", sess: func() []sessions.Session {
 			s := liveSession()
 			s.Kind = ""
 			return []sessions.Session{s}
-		}, code: CloseInteractive},
+		}, code: CloseInteractive, reason: "pas une session d'arrière-plan"},
 		{name: "sans id court", sess: func() []sessions.Session {
 			s := liveSession()
 			s.ShortID = ""
@@ -332,7 +369,11 @@ func TestTerminalHTTPRefusalsBeforeTheHandshake(t *testing.T) {
 		}
 	}
 	// Clé fausse, clé absente : la porte refuse en 401.
-	f.key = "x" + f.key[1:]
+	wrong := "x"
+	if f.key[:1] == wrong { // la clé tirée peut commencer par x : sans cela, la « fausse » serait la bonne
+		wrong = "y"
+	}
+	f.key = wrong + f.key[1:]
 	if _, resp, err := f.dial(t, good); err == nil || resp == nil || resp.StatusCode != 401 {
 		t.Errorf("clé fausse : %v %v", resp, err)
 	}

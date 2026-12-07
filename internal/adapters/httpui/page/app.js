@@ -13,7 +13,13 @@ const KIND = { user: "Utilisateur", command: "Utilisateur", assistant: "Claude",
 // Fragment de la vue du tableau ; tout autre fragment désigne une session.
 const BOARD_VIEW = "tableau";
 const BACKLOG_VIEW = "backlog";
-const viewOf = (hash) => (hash.slice(1) === BOARD_VIEW || hash.slice(1) === BACKLOG_VIEW ? "" : hash.slice(1));
+// Fragment de la vue terminal d'une session : #<sessionId>/terminal.
+const TERMINAL_SUFFIX = "/terminal";
+const viewOf = (hash) => {
+  const h = hash.slice(1).replace(/\/terminal$/, "");
+  return h === BOARD_VIEW || h === BACKLOG_VIEW ? "" : h;
+};
+const terminalViewOf = (hash) => Boolean(viewOf(hash)) && hash.endsWith(TERMINAL_SUFFIX);
 
 let sessions = [];
 let board = null;
@@ -616,6 +622,7 @@ async function refreshList() {
       sessions = body;
       loaded = true;
       renderList();
+      syncTerminal();
       listText = text;
     }
   } catch (e) {
@@ -3205,7 +3212,230 @@ function openStream() {
   };
 }
 
+// Terminal d'une session : `claude attach` par WebSocket (xterm.js). Un seul à la fois, celui de la
+// session affichée ; quitter la vue ou revenir sur « Transcript » le ferme.
+const TERM_LOGIN_MARK = "chef_term_login_at";
+const TERM_LOGIN_RETRY_MS = 120000;
+const TERM_HIDDEN_CLOSE_MS = 30000;
+const TERM_RETRY_MAX_MS = 30000;
+const WS_OPEN = 1;
+// Codes de fermeture applicatifs du serveur (terminal.go) : texte, et bouton le cas échéant.
+// Aucune nouvelle tentative sur ces codes ; 4006 a son propre chemin (Authelia).
+const TERM_CLOSES = {
+  4001: { text: "la session s'est terminée" },
+  4002: { text: "terminal fermé, la session continue", action: "Rouvrir" },
+  4003: { text: "session inconnue" },
+  4004: { text: "session arrêtée" },
+  4005: { text: "pas une session d'arrière-plan : pas de terminal" },
+  1009: { text: "message trop gros pour le terminal", action: "Réessayer" },
+  4007: { text: "session de page plus valide", action: "Recharger" },
+  4008: { text: "trop de terminaux ouverts", action: "Réessayer" },
+  4009: { text: "erreur de la page (taille ou message refusé)", action: "Réessayer" },
+  4010: { text: "erreur du serveur", action: "Réessayer" },
+};
+let tm = null; // { id, xterm, fit, ws, asked, attempt, timer, hideTimer, hiddenClosed, observer, onAction }
+
+const terminalAvailable = () => sessions.some((x) => x.sessionId === selected && x.terminal);
+
+function setTermState(text, state, action, onAction) {
+  setConn(text, state);
+  const b = $("term-action");
+  b.hidden = !action;
+  b.textContent = action || "";
+  if (tm) tm.onAction = onAction || null;
+}
+
+// Les onglets se montrent pour une session qui a un terminal, et tant que son terminal est ouvert
+// (la session peut finir sous lui : l'onglet reste pour lire l'état).
+function updateTabs() {
+  const terminalView = terminalViewOf(location.hash);
+  $("view-tabs").hidden = !selected || !(terminalAvailable() || terminalView);
+  $("tab-transcript").setAttribute("aria-current", String(!terminalView));
+  $("tab-terminal").setAttribute("aria-current", String(terminalView));
+}
+
+// syncTerminal ouvre le terminal demandé par le fragment dès que la liste dit que la session en a un.
+function syncTerminal() {
+  updateTabs();
+  if (!selected || !terminalViewOf(location.hash) || tm || !loaded) return;
+  if (terminalAvailable()) {
+    openTerminal(true);
+  } else {
+    // Session sans terminal (finie, interactive, serveur sans -terminal) : retour au transcript.
+    history.replaceState(null, "", "#" + selected);
+    select();
+  }
+}
+
+function openTerminal(asked) {
+  if (typeof Terminal !== "function" || typeof FitAddon !== "object" || typeof WebSocket !== "function") {
+    setTermState("terminal indisponible dans ce navigateur", "");
+    return;
+  }
+  if (!tm) {
+    const xterm = new Terminal({ cursorBlink: true, fontFamily: '"Codelia", monospace' });
+    const fit = new FitAddon.FitAddon();
+    xterm.loadAddon(fit);
+    tm = { id: selected, xterm, fit, ws: null, asked, attempt: 0, timer: null, hideTimer: null, hiddenClosed: false, observer: null, onAction: null };
+    xterm.open($("terminal"));
+    fit.fit();
+    xterm.onData((d) => termSend(new TextEncoder().encode(d)));
+    xterm.onBinary((d) => termSend(Uint8Array.from(d, (c) => c.charCodeAt(0))));
+    xterm.onResize(({ cols, rows }) => {
+      if (tm && tm.ws && tm.ws.readyState === WS_OPEN) tm.ws.send(JSON.stringify({ resize: { cols, rows } }));
+    });
+    if (typeof ResizeObserver === "function") {
+      tm.observer = new ResizeObserver(() => { if (tm) tm.fit.fit(); });
+      tm.observer.observe($("terminal"));
+    }
+    xterm.focus();
+  }
+  connectTerminal(asked);
+}
+
+// Le serveur ferme le WebSocket (1009) au-delà de 64 Kio par message : un gros collage part par
+// morceaux.
+const TERM_CHUNK = 32 * 1024;
+function termSend(bytes) {
+  if (!tm || !tm.ws || tm.ws.readyState !== WS_OPEN) return;
+  for (let i = 0; i < bytes.length; i += TERM_CHUNK) tm.ws.send(bytes.subarray(i, i + TERM_CHUNK));
+}
+
+function connectTerminal(asked) {
+  const t = tm;
+  clearTimeout(t.timer);
+  t.timer = null;
+  t.asked = asked;
+  t.hiddenClosed = false;
+  const { cols, rows } = t.xterm;
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const url = withKey(proto + "//" + location.host + "/api/sessions/" + encodeURIComponent(t.id) + "/terminal?cols=" + cols + "&rows=" + rows);
+  setTermState("connexion…", "retry");
+  let ws;
+  try {
+    ws = new WebSocket(url);
+  } catch (_) {
+    setTermState("terminal indisponible", "");
+    return;
+  }
+  ws.binaryType = "arraybuffer";
+  t.ws = ws;
+  let seen = false;
+  ws.onopen = () => { if (tm === t && t.ws === ws) t.xterm.reset(); };
+  // « connecté » seulement à la première sortie de la session : un refus du serveur est une
+  // fermeture qui suit la poignée de main, sans rien avoir écrit.
+  ws.onmessage = (e) => {
+    if (tm !== t || t.ws !== ws || typeof e.data === "string") return;
+    if (!seen) {
+      seen = true;
+      t.attempt = 0;
+      t.asked = false;
+      setTermState("connecté", "live");
+    }
+    t.xterm.write(new Uint8Array(e.data));
+  };
+  ws.onclose = (e) => { if (tm === t && t.ws === ws) onTermClose(e.code); };
+}
+
+function onTermClose(code) {
+  const t = tm;
+  t.ws = null;
+  if (code === 4006) return onReauth();
+  const info = TERM_CLOSES[code];
+  if (info) {
+    setTermState(info.text, "", info.action, () => (info.action === "Recharger" ? location.reload() : openTerminal(true)));
+    return;
+  }
+  // Coupure du réseau ou du serveur : nouvelle tentative, délai croissant.
+  const delay = Math.min(TERM_RETRY_MAX_MS, 1000 * 2 ** t.attempt++);
+  setTermState("déconnecté, reconnexion…", "retry");
+  t.timer = setTimeout(() => { if (tm === t) connectTerminal(false); }, delay);
+}
+
+// Reconnexion Authelia : la page n'y part d'elle-même que si Gabriel vient de demander le terminal
+// (asked), et pas deux fois en moins de 2 minutes : sinon un retour refusé ferait boucler. Une
+// réouverture automatique montre l'état et son bouton.
+function termLoginMark() {
+  try {
+    const last = Number(sessionStorage.getItem(TERM_LOGIN_MARK));
+    if (last && Date.now() - last < TERM_LOGIN_RETRY_MS) return false;
+    sessionStorage.setItem(TERM_LOGIN_MARK, String(Date.now()));
+    return true;
+  } catch (_) {
+    return false; // sans mémoire du passage, pas de départ automatique
+  }
+}
+
+function termLoginURL() {
+  const next = location.pathname + location.search + "#" + tm.id + TERMINAL_SUFFIX;
+  return "/auth/login?next=" + encodeURIComponent(next) + "&terminal=1";
+}
+
+function onReauth() {
+  const go = () => {
+    try { sessionStorage.setItem(TERM_LOGIN_MARK, String(Date.now())); } catch (_) { /* sans effet */ }
+    location.assign(termLoginURL());
+  };
+  if (tm.asked && termLoginMark()) {
+    setTermState("redirection vers Authelia…", "retry");
+    location.assign(termLoginURL());
+    return;
+  }
+  const refused = tm.asked ? " (la reconnexion n'a pas suffi)" : "";
+  setTermState("reconnexion Authelia requise" + refused, "", "Reconnexion Authelia", go);
+}
+
+// closeTerminal ferme et libère le terminal (quitter la vue, revenir sur « Transcript »).
+function closeTerminal() {
+  if (!tm) return;
+  const t = tm;
+  tm = null;
+  clearTimeout(t.timer);
+  clearTimeout(t.hideTimer);
+  if (t.observer) t.observer.disconnect();
+  if (t.ws) {
+    t.ws.onclose = t.ws.onmessage = t.ws.onopen = null;
+    t.ws.close(1000);
+  }
+  t.xterm.dispose();
+  $("terminal").replaceChildren();
+  $("term-action").hidden = true;
+}
+
+$("term-action").addEventListener("click", () => { if (tm && tm.onAction) tm.onAction(); });
+$("tab-transcript").addEventListener("click", () => { if (selected) location.hash = selected; });
+$("tab-terminal").addEventListener("click", () => { if (selected) location.hash = selected + TERMINAL_SUFFIX; });
+
+// La page passée en arrière-plan ferme le terminal au bout de 30 s (le téléphone verrouillé ne
+// garde pas la largeur de la session pour Herdr) ; revenue au premier plan, elle le rouvre.
+document.addEventListener("visibilitychange", () => {
+  if (!tm) return;
+  if (document.visibilityState === "hidden") {
+    const t = tm;
+    clearTimeout(t.hideTimer);
+    t.hideTimer = setTimeout(() => {
+      if (tm !== t || document.visibilityState !== "hidden") return;
+      // Un état final (session finie, refus…) ou une reprise déjà posée : rien à fermer, rien à rouvrir.
+      if (!t.ws && !t.timer) return;
+      clearTimeout(t.timer);
+      t.timer = null;
+      if (t.ws) {
+        t.ws.onclose = null;
+        t.ws.close(1000);
+        t.ws = null;
+      }
+      t.hiddenClosed = true;
+      setTermState("terminal fermé, page en arrière-plan", "");
+    }, TERM_HIDDEN_CLOSE_MS);
+    return;
+  }
+  clearTimeout(tm.hideTimer);
+  tm.hideTimer = null;
+  if (tm.hiddenClosed) connectTerminal(false);
+});
+
 function select() {
+  closeTerminal();
   selected = viewOf(location.hash);
   closeStream();
   lastId = null;
@@ -3220,11 +3450,19 @@ function select() {
   $("nav-board").setAttribute("aria-current", String(!selected));
   renderList();
   if (selected && narrow()) fold(true);
+  const terminalView = terminalViewOf(location.hash);
+  $("transcript").hidden = terminalView;
+  $("terminal-wrap").hidden = !terminalView;
+  $("term-action").hidden = true;
   if (selected && !SESSION_ID.test(selected)) {
+    $("transcript").hidden = false;
+    $("terminal-wrap").hidden = true;
+    updateTabs();
     note("Session inconnue.");
     return;
   }
-  openStream();
+  syncTerminal();
+  if (!terminalView) openStream();
 }
 
 window.addEventListener("hashchange", select);

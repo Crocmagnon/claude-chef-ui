@@ -395,8 +395,12 @@ func TestBoardRoutesAbsentWithoutSource(t *testing.T) {
 func TestFontsServed(t *testing.T) {
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
 	for target, ct := range map[string]string{
-		"/fonts/inter.woff2": "font/woff2",
-		"/fonts/LICENSE.txt": "text/plain; charset=utf-8",
+		"/fonts/inter.woff2":                "font/woff2",
+		"/fonts/LICENSE.txt":                "text/plain; charset=utf-8",
+		"/vendor/xterm-5.5.0.js":            "text/javascript; charset=utf-8",
+		"/vendor/xterm-addon-fit-0.10.0.js": "text/javascript; charset=utf-8",
+		"/vendor/xterm-5.5.0.css":           "text/css; charset=utf-8",
+		"/vendor/xterm-LICENSE.txt":         "text/plain; charset=utf-8",
 	} {
 		rec := get(t, h, target, nil)
 		if rec.Code != http.StatusOK {
