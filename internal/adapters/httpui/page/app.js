@@ -1054,7 +1054,6 @@ let backlogProject = "";
 // Le projet affiché au dernier dessin du kanban : ses colonnes ne reprennent leur défilement que
 // pour ce même projet.
 let drawnProject = "";
-const kanbanOpen = new Map();
 
 // Gestes de Gabriel en cours, refusés, et notes en cours de saisie, par carte ; l'idée en cours de
 // saisie. Gardés d'un rendu au suivant : un nouveau tableau ne les efface pas.
@@ -1721,6 +1720,9 @@ function foldStore(storageKey) {
 // projets », dans toutes les colonnes : déplié par défaut, la table garde les projets repliés.
 const waitingFold = foldStore("kanban_waiting_open");
 const projectFold = foldStore("kanban_projects_closed");
+// Colonnes du kanban ouvertes ou fermées par le choix de Gabriel ; sans choix, le défaut (selon
+// l'écran) vaut.
+const columnFold = foldStore("kanban_columns_open");
 const waitingOpen = waitingFold.load;
 const setWaitingOpen = waitingFold.set;
 
@@ -1823,8 +1825,9 @@ function projectHead(state, id, title, shown, waiting, closed, mine) {
 
 function kanbanColumn(state, label, list, grouped) {
   const col = el("details", "kcol " + state);
-  col.open = kanbanOpen.has(state) ? kanbanOpen.get(state) : narrow() ? state === "validate" || state === "trial" : state !== "done";
-  col.addEventListener("toggle", () => kanbanOpen.set(state, col.open));
+  const chosen = columnFold.load()[state];
+  col.open = typeof chosen === "boolean" ? chosen : narrow() ? state === "validate" || state === "trial" : state !== "done";
+  col.addEventListener("toggle", () => columnFold.set(state, col.open));
   const head = el("summary", "", label);
   // Comme l'en-tête d'un projet : les cartes à lancer, puis à part celles en attente.
   const all = splitWaiting(state, list);

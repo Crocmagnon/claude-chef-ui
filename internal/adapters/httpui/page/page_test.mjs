@@ -5842,3 +5842,27 @@ test("chef : « Nouveau chef lancé » disparaît après une heure même si le t
 test("chef : le bandeau de relève n'a pas le pictogramme de pause", () => {
   assert.match(html, /\.handover-banner::before \{ content: none; \}/);
 });
+
+test("backlog : colonnes ouvertes ou fermées gardées d'un chargement au suivant, par navigateur", () => {
+  const items = [item("a", "validate"), item("b", "build"), item("c", "trial")];
+  const p = backlogPage(items, {}, "#backlog", true);
+  // Téléphone : À valider fermée, En cours ouverte (l'inverse du défaut).
+  const [validate, build] = columns(p);
+  validate.open = false; validate.listeners.toggle();
+  build.open = true; build.listeners.toggle();
+  const again = backlogPage(items, {}, "#backlog", true, { storage: p.storage });
+  assert.deepEqual(columns(again).map((c) => c.open), [false, true, false, true, false]);
+  // Un navigateur sans mémoire garde les défauts.
+  assert.deepEqual(columns(backlogPage(items, {}, "#backlog", true)).map((c) => c.open), [true, false, false, true, false]);
+});
+
+test("backlog : mémoire des colonnes illisible ou stockage refusé, les défauts valent et le choix tient pour la page", () => {
+  const items = [item("a", "validate"), item("b", "build")];
+  for (const opts of [{ refuseWrites: true }, { storage: { kanban_columns_open: "5" } }, { storage: { kanban_columns_open: '{"build":"x"}' } }]) {
+    const p = backlogPage(items, {}, "#backlog", true, opts);
+    assert.deepEqual(columns(p).map((c) => c.open), [true, false, false, true, false], JSON.stringify(opts));
+    columns(p)[1].open = true; columns(p)[1].listeners.toggle();
+    p.get("renderBoard")(NOW5);
+    assert.equal(columns(p)[1].open, true, JSON.stringify(opts));
+  }
+});
