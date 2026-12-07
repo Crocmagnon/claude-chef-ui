@@ -504,3 +504,37 @@ de bout en bout de cette phase se fait avec ce chef démarré après la fusion.
 Phase 0 d'abord (elle peut arrêter le chantier). Phases 1 et 2 indépendantes, en parallèle si
 voulu. Phase 3 après 2, avec sa PR dotfiles de service. Phase 4 après 1 et 3. Phase 5 après 4,
 sa PR dotfiles fusionnée avant elle. Phase 6 en dernier.
+
+## Handoff
+
+Écrit le 07/12 par la session `passation-chef` (conception et plan), qui s'arrête ici.
+
+- **But** : la passation du chef sans terminal ni intervention de Gabriel (carte
+  `chef-le-serveur-gere-la-passation-d-un-chef`). Conception fusionnée (#204,
+  `docs/plans/2026-12-07-passation-chef-design.md`, page
+  <https://claude.ai/artifact/AsLSLBd7VrdCTHcLUDv517>) ; ce plan (#206, page
+  <https://claude.ai/artifact/LC1vcC1QbYNgdRW3E7T7s5>).
+- **Décisions de Gabriel (07/12)** : approche A, le serveur mène la relève (« l'approche A me
+  convient sur le principe ») ; passation dans la base (« dans la base »). Points
+  `passation-chef-approche` et `passation-chef-stockage` fermés.
+- **Décisions du chef (07/12)** : le chef lancé par le serveur survit au redémarrage du service ;
+  `409` de « Lancer un chef » pendant `stopping`/`launching` gardé sans point ; l'ancien chef
+  arrêté est supprimé (`claude rm`), pas gardé pour relecture (`claude attach` le reprendrait).
+- **Décidé sans Gabriel, réversible** : délais par défaut (voir « Contraintes globales ») ;
+  options `-chef-name`/`-chef-agent` pour les essais.
+- **Suite** : construire phase par phase, une PR en brouillon chacune, **phase 0 d'abord** (essais
+  à la main : environnement, démon `claude`, survie au redémarrage), qui peut arrêter le chantier.
+  Ne pas écrire de code avant son résultat, consigné dans « Résultat des essais ».
+- **À savoir avant la phase 0** : `claude --bg` confie la session au démon `claude daemon run`
+  (pid 731068 le 07/12), qui vit dans le scope d'une fenêtre kitty ; ne jamais arrêter ce démon
+  (il porte le vrai chef et les workers). Carte à valider ouverte :
+  `chef-demon-claude-dans-kitty` (fermer cette fenêtre pourrait tuer toutes les sessions) ; elle
+  n'est pas de ce chantier.
+- **Accords de Gabriel à demander dans la session** : l'essai « sans démon » de la phase 0 s'il
+  faut un moment sans session ; les essais sur le vrai chef des phases 5 et 6. Les PR dotfiles
+  (service en phase 3, `chef.md` et fonction fish en phases 5 et 6) sont fusionnées par Gabriel.
+- **Ne pas refaire** : les deux relectures de la conception et les trois du plan (défauts
+  traités dans les commits de #204 et #206) ; le choix de l'approche et du stockage.
+- **Branche et worktree** : `passation-chef-plan` dans
+  `.claude/worktrees/passation-chef` (le worktree de cette session) ; la construction part de
+  `main` après la fusion de #206, une branche par phase.
