@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Terminal : Ctrl+W reste au navigateur (fermer l'onglet), la page ne le reçoit jamais ; Ctrl+Retour arrière envoie ^W (effacer le mot précédent) à sa place, au lieu d'effacer un seul caractère. Au téléphone, un bouton « Ctrl W » rejoint la rangée de touches. Tant que le terminal est connecté, quitter la page (un Ctrl+W par réflexe) demande confirmation. Dans Chromium, une fenêtre d'application (Menu › Enregistrer et partager › Créer un raccourci › « Ouvrir dans une fenêtre ») laisse passer Ctrl+W lui-même ; Firefox le garde toujours.
+
 ## v0.11.0 - 2026-12-07
 
 - Le terminal des sessions suit le thème de la page : fond, encre et palette ANSI claire le jour, sombre la nuit, avec bascule à `prefers-color-scheme` sans recharger ; police `"Codelia", monospace`, taille recalculée quand elle est chargée. Toutes les couleurs ANSI ont un contraste d'au moins 4,5 : 1 sur le fond, sauf le noir ANSI du thème sombre (couleur de fond de badges, volontairement discrète). Le cadre du terminal prend le fond du thème, avec une marge et des coins arrondis.
