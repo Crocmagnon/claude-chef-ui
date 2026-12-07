@@ -43,6 +43,12 @@ func (s *server) requireFreshAuth(w http.ResponseWriter, r *http.Request) (termA
 	if ok {
 		return auth, true
 	}
+	if _, has := r.Context().Value(termAuthKey{}).(termAuth); !has {
+		// Sans OIDC, la barrière ne date que la basic locale : se reconnecter n'y changerait rien.
+		slog.Info("écriture refusée : sans connexion datable, réservée à la machine locale", "adresse", clientAddr(r))
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "lancement réservé à la machine locale (sans connexion Authelia)"})
+		return auth, false
+	}
 	slog.Info("écriture refusée : reconnexion Authelia requise", "user", auth.user, "age_auth", age.Round(time.Second), "adresse", clientAddr(r))
 	writeJSON(w, http.StatusForbidden, map[string]any{"error": "reconnexion Authelia requise", "reauth": true})
 	return auth, false

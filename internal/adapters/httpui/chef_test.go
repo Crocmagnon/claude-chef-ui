@@ -149,7 +149,7 @@ func TestSnapshotHasHandover(t *testing.T) {
 	}
 	out := snapshotOf(t, ctl)
 	h := out.Handover
-	if h == nil || h.Current == nil || h.Current.ID != 7 || h.Current.State != "launching" || h.Current.OldID != "aa" ||
+	if h == nil || h.Name != "chef" || h.Current == nil || h.Current.ID != 7 || h.Current.State != "launching" || h.Current.OldID != "aa" ||
 		h.LastPassation == nil || h.LastPassation.Text != "## Passation\nfaire X" || !h.LastPassation.Stale || h.RequestTimeoutMs != 600000 {
 		t.Fatalf("%+v", out.Handover)
 	}
@@ -181,5 +181,16 @@ func TestSnapshotWithoutChefConfigHasNoHandover(t *testing.T) {
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
 	if w := get(t, h, "/api/board", nil); strings.Contains(w.Body.String(), `"handover"`) {
 		t.Fatal(w.Body.String())
+	}
+}
+
+func TestLaunchWithoutDatableAuthRefusedWithoutReauth(t *testing.T) {
+	ctl := &fakeControl{}
+	// Sans Protect, comme sans OIDC pour une requête distante : aucune authentification datée.
+	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Items: &fakeItems{}, Backlog: 300,
+		Chef: &ChefConfig{Name: "chef", Lister: &fakeLister{}, Control: ctl}})
+	w := post(t, h, "/api/chef/launch", `{}`, nil)
+	if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "reauth") || !strings.Contains(w.Body.String(), "machine locale") || len(ctl.starts) != 0 {
+		t.Fatalf("%d %s, lancements %v", w.Code, w.Body.String(), ctl.starts)
 	}
 }

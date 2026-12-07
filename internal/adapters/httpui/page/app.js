@@ -618,6 +618,7 @@ function updateAges() {
   for (const a of document.querySelectorAll(".age")) a.textContent = age(a.dataset.at);
   for (const a of document.querySelectorAll(".ago")) a.textContent = a.dataset.prefix + ago(a.dataset.at);
   // Minuit à Paris : « Fait aujourd'hui » change de jour sans que le serveur envoie rien.
+  renderHandover(Date.now());
   if (board && boardDay !== parisDay(new Date().toISOString())) renderBoard();
   // Une réponse ou un geste qui vient de passer les 5 minutes sans transmission passe en alerte, et
   // le chef qui cesse d'écouter change les lignes des gestes.
@@ -2177,9 +2178,10 @@ function renderPause(now = Date.now()) {
 
 // Relève du chef : le bloc « Chef » du tiroir et le bandeau de la relève. Le serveur sert
 // board.handover (absent quand la relève n'est pas activée) ; la page ne décide de rien.
-const CHEF_NAME = "chef";
+// Le nom de la session du chef vient du serveur (-chef-name).
 const liveChef = () => {
-  const c = sessions.find((x) => x.name === CHEF_NAME && x.live);
+  const name = board && board.handover && board.handover.name;
+  const c = name && sessions.find((x) => x.name === name && x.live);
   return c ? { shortId: c.shortId, kind: c.kind, startedAt: c.startedAt } : null;
 };
 
@@ -2188,6 +2190,10 @@ const chefLaunch = { confirming: false, pending: false, error: "" };
 
 // "" sans relève à dire : en cours, échouée (jusqu'à la suivante) ou terminée depuis moins d'une heure
 // (le serveur ne l'envoie plus passé ce délai).
+// Combien de temps « Nouveau chef lancé » reste affiché : le serveur le filtre à chaque envoi, la page
+// aussi, car le tableau peut ne plus bouger.
+const HANDOVER_DONE_MS = 3600 * 1000;
+
 function handoverBanner(handover, now) {
   const cur = handover && handover.current;
   if (!cur) return "";
@@ -2199,16 +2205,16 @@ function handoverBanner(handover, now) {
     case "ready": return "Passation remise : arrêt de l'ancien chef…";
     case "stopping": return "Arrêt de l'ancien chef…";
     case "launching": return "Lancement du nouveau chef…";
-    case "done": return "Nouveau chef lancé à " + parisTime(cur.updatedAt).replace(":", " h ");
+    case "done": return Date.parse(cur.updatedAt) + HANDOVER_DONE_MS <= now ? "" :  "Nouveau chef lancé à " + parisTime(cur.updatedAt).replace(":", " h ");
     case "failed": return "Relève échouée : " + (cur.reason || "raison inconnue");
     default: return "";
   }
 }
 
-function renderHandover() {
+function renderHandover(now = renderedAt) {
   const box = $("board-handover");
   const handover = board && board.handover;
-  const text = handoverBanner(handover, renderedAt);
+  const text = handoverBanner(handover, now);
   const failed = !!handover && !!handover.current && handover.current.state === "failed";
   box.className = "pause-banner handover-banner" + (failed ? " failed" : "");
   box.replaceChildren(...(text ? [el("span", "", text)] : []));

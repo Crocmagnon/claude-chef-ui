@@ -425,5 +425,6 @@ type Snapshot struct {
 	// la relève est activée. Handover : la relève ouverte, sinon la dernière fermée ; LastDone : la
 	// dernière relève terminée, dont le texte est la passation à reprendre.
 	HandoverOn         bool
+	HandoverChef       string // le nom de la session du chef (-chef-name)
 	Handover, LastDone *Handover
 }

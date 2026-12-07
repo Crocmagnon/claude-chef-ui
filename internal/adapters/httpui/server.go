@@ -128,7 +128,7 @@ type Deps struct {
 func New(ctx context.Context, d Deps) http.Handler {
 	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board, items: d.Items, points: d.Points, forge: d.Forge, chef: d.Chef, authMaxAge: authMaxAge(d.AuthMaxAge, d.Terminal)}
 	if s.chef != nil && s.board != nil {
-		s.board = withHandover{s.board, s.chef.Control}
+		s.board = withHandover{s.board, s.chef.Control, s.chef.Name}
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.page)

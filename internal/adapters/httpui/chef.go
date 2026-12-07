@@ -42,6 +42,7 @@ const doneBannerFor = time.Hour
 type withHandover struct {
 	BoardSource
 	ctrl HandoverControl
+	name string
 }
 
 func (w withHandover) Read(ctx context.Context) (board.Snapshot, error) {
@@ -58,7 +59,7 @@ func (w withHandover) Read(ctx context.Context) (board.Snapshot, error) {
 		slog.Warn("relève : lecture impossible, le tableau part sans elle", "erreur", err)
 		return snap, nil
 	}
-	snap.HandoverOn = true
+	snap.HandoverOn, snap.HandoverChef = true, w.name
 	snap.Handover = open
 	if open == nil {
 		snap.Handover = last
@@ -85,6 +86,8 @@ type passationJSON struct {
 }
 
 type handoverJSON struct {
+	// Name : le nom de la session du chef, que la page cherche parmi les sessions vivantes.
+	Name          string         `json:"name"`
 	Current       *relayJSON     `json:"current,omitempty"`
 	LastPassation *passationJSON `json:"lastPassation,omitempty"`
 	// RequestTimeoutMs : le délai du chef pour remettre une passation demandée.
@@ -98,7 +101,7 @@ func toHandoverJSON(s board.Snapshot, now time.Time) *handoverJSON {
 	if !s.HandoverOn {
 		return nil
 	}
-	out := &handoverJSON{RequestTimeoutMs: handoverRequestTimeout.Milliseconds()}
+	out := &handoverJSON{Name: s.HandoverChef, RequestTimeoutMs: handoverRequestTimeout.Milliseconds()}
 	if h := s.Handover; h != nil && h.Trigger != board.TriggerSeed &&
 		(h.State.Open() || h.State == board.HandoverFailed || now.Sub(h.UpdatedAt) < doneBannerFor) {
 		out.Current = &relayJSON{

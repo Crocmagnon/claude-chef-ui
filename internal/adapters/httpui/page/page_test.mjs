@@ -5607,7 +5607,7 @@ test("onglet mémorisé : un id invalide ne laisse aucune entrée", async () => 
 // Relève du chef : bloc « Chef » du tiroir, bouton « Lancer un chef » et bandeau.
 const relay = (state, extra = {}) => ({ id: 3, trigger: "launch", state, createdAt: "2026-12-05T12:00:00Z", updatedAt: "2026-12-05T13:45:00Z", ...extra });
 const chefPage = (handover, live = []) => {
-  const p = drawerPage(handover === undefined ? {} : { handover });
+  const p = drawerPage(handover === undefined ? {} : { handover: { name: "chef", ...handover } });
   p.get("sessions").push(...live);
   p.get("renderBoard")(NOW5);
   return p;
@@ -5721,4 +5721,29 @@ test("chef : reauth envoie vers Authelia par la voie datée, une seule fois en 2
   await launch();
   assert.equal(p.assigned.length, 1, "pas de seconde redirection");
   assert.match(descendants(p.byId["drawer-body"], "chef-err")[0].textContent, /n'a pas suffi/);
+});
+
+test("chef : le nom de la session du chef vient du serveur, pas de la page", () => {
+  const other = { ...liveChefSession(), name: "review214-fake" };
+  const p = chefPage({ name: "review214-fake" }, [{ ...liveChefSession(), shortId: "ffff0000" }, other]);
+  const body = openTab(p, "chef");
+  assert.match(body.textContent, /Chef abcd1234/);
+  assert.equal(descendants(body, "chef-go").length, 0);
+  const none = chefPage({ name: "autre" }, [liveChefSession()]);
+  assert.ok(launchBtn(openTab(none, "chef"), "Lancer un chef"), "le chef nommé « chef » n'est pas celui de ce serveur");
+});
+
+test("chef : « Nouveau chef lancé » disparaît après une heure même si le tableau ne bouge pas", () => {
+  const p = chefPage({ current: relay("done") });
+  assert.notEqual(p.byId["board-handover"].textContent, "");
+  const h = p.get("board").handover;
+  const at = Date.parse(h.current.updatedAt);
+  assert.equal(p.get("handoverBanner")(h, at + 59 * 60000) !== "", true);
+  assert.equal(p.get("handoverBanner")(h, at + 61 * 60000), "");
+  p.get("renderHandover")(at + 61 * 60000);
+  assert.equal(p.byId["board-handover"].hidden, true);
+});
+
+test("chef : le bandeau de relève n'a pas le pictogramme de pause", () => {
+  assert.match(html, /\.handover-banner::before \{ content: none; \}/);
 });
