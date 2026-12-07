@@ -243,8 +243,9 @@ La fonction fish lance le chef depuis le shell de Gabriel ; le serveur est un se
 `PATH` de service, et `ptyterm` ne passe au processus qu'une liste blanche de variables (`HOME`,
 `USER`, `PATH`, `LANG`, `XDG_*`… : ni `SSH_AUTH_SOCK`, ni `DBUS_SESSION_BUS_ADDRESS`, ni variables
 de `gh`). Un chef lancé ainsi doit pouvoir faire ce qu'il fait aujourd'hui : committer
-(si la passation reste dans `BOARD.md`), appeler `gh` et `chef-board`, lancer des workers, avec
-le même mode de permission et un dossier du board déjà approuvé (confiance du dossier).
+dans le board (si la passation reste dans `BOARD.md`), tirer et pousser dans les dépôts de code
+(tags de version, clones), appeler `gh` (dont `gh pr merge`) et `chef-board`, lancer des workers,
+avec le même mode de permission et un dossier du board déjà approuvé (confiance du dossier).
 
 > [!WARNING]
 > Avant tout code : un essai à la main de `claude --bg --agent chef -n chef` lancé depuis le
