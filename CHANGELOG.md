@@ -1,6 +1,6 @@
 # Changelog
 
-## Non publié
+## v0.14.1 - 2026-12-07
 
 - Terminal : une touche morte (^ puis o ou e) n'est plus avalée par intermittence dans Firefox sous Linux : quand xterm.js relisait son champ trop tôt, ô ou ê ne partait pas du tout. La page envoie désormais le caractère composé quand xterm.js ne l'a pas émis.
 
