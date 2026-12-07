@@ -949,11 +949,17 @@ function pointCard(p, onCard = false) {
   if (p.context) body.append(linkified("div", "ctx", p.context));
   // Seul claude attach se copie : un « où répondre » libre (« sur la forge ») n'est pas une commande.
   const cmd = p.sessionId ? "claude attach " + p.sessionId : "";
+  const term = p.open && p.sessionId ? sessions.find((x) => x.terminal && x.shortId === p.sessionId) : null;
   if (p.where || cmd) {
     const reply = el("div", "reply");
     reply.append(el("span", "", "Où répondre :"));
     if (p.where && p.where !== cmd) reply.append(linkified("span", "", p.where));
     if (cmd) reply.append(el("code", "", cmd), copyButton(cmd));
+    if (term) {
+      const a = el("a", "copy", "Ouvrir le terminal");
+      a.setAttribute("href", "#" + term.sessionId + TERMINAL_SUFFIX);
+      reply.append(a);
+    }
     body.append(reply);
   }
   if (p.replies && p.replies.length) body.append(replyList(p));
@@ -1918,6 +1924,8 @@ function renderBacklog() {
     newProject.open, waitingOpen(), projectFold.load(), pauseOf(board.chef), [...detailTabs],
     // Un point ouvert vit dans sa carte ou dans « Hors carte » ; le seuil des 5 minutes change leur rendu.
     (board.points || []).filter((p) => p.open), lateKey(),
+    // Le bouton « Ouvrir le terminal » d'un point suit la liste des sessions, qui arrive après le tableau.
+    sessions.filter((x) => x.terminal && x.shortId).map((x) => [x.shortId, x.sessionId]),
     // Les lignes « pourquoi elle ne part pas » : le journal et ce que le chef en a pris (hors battements).
     board.gestures, board.chef && [board.chef.handlingAt, board.chef.handlingUpto, board.chef.pageWriteAt, board.chef.gesturesListeningSince],
   ]);
