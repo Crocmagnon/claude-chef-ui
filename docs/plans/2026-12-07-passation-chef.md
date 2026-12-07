@@ -74,19 +74,41 @@ Aucun code. Résultat écrit dans ce plan (« Résultat des essais »), par une 
 - [ ] Lire l'unité (`systemctl --user cat claude-chef-ui`) et l'environnement réel du serveur
   (`/proc/<pid>/environ`). Aujourd'hui : `EnvironmentFile=…/hash.env`, `PATH` fixé, ni
   `KillMode` ni `Delegate` (donc `KillMode=control-group` : tout le groupe meurt au redémarrage).
+- [ ] **Ce qui porte les sessions.** `claude --bg` ne garde pas lui-même la session : il la
+  confie à un démon, `claude daemon run --origin transient` (constaté le 07/12 : pid 731068,
+  parent `systemd --user`, cgroup `app.slice/kitty-1716-0.scope`, **le scope du terminal où il
+  est né**), dont chaque session est un `claude bg-pty-host` enfant. L'environnement et le cgroup
+  qui comptent sont donc ceux du démon, pas ceux de `claude --bg`. Relever pour chaque essai :
+  le démon existait-il avant ? `ps -o pid,ppid,args`, `/proc/<pid>/cgroup` et
+  `/proc/<pid>/environ` du démon et du `bg-pty-host` de la session d'essai. **Ne jamais arrêter
+  le démon en place** : il porte le vrai chef et les workers.
 - [ ] **Environnement.** Créer une unité jetable identique (`~/.config/systemd/user/
-  essai-releve.service` : même `EnvironmentFile`, même `PATH`, `ExecStart` = un script qui lance
+  essai-releve.service` : même `EnvironmentFile`, même `PATH`, `WorkingDirectory=` le dossier du
+  board, pour éprouver sa confiance, `ExecStart` = un script qui lance
   `claude --bg -n essai-releve --model haiku "<consigne>"` puis dort), avec la consigne :
   `git -C <un clone de code> fetch --dry-run`, `gh auth status`, `chef-board get chef --json`,
   `claude agents --json`, puis s'arrêter. **Pas** `--agent chef` : un chef jetable agirait sur
   le vrai tableau. Lire `claude logs essai-releve` : chaque commande a-t-elle marché ? un prompt
   de permission ? une confiance de dossier demandée ? Noter les variables manquantes
   (`SSH_AUTH_SOCK` attendu ; peut-être `DBUS_SESSION_BUS_ADDRESS`, `GH_*`) et pourquoi chacune.
-- [ ] **Survie au redémarrage.** Avec la même unité, `systemctl --user restart essai-releve` :
-  la session `essai-releve` vit-elle encore (`claude agents --json`) ? Puis essayer la parade
-  retenue par défaut : le lanceur passe par `systemd-run --user --scope --collect --unit
-  claude-chef-<horodatage> -- claude --bg …`, qui met le processus hors du groupe de l'unité ;
-  refaire le redémarrage. Parade de repli : `KillMode=process` dans l'unité (PR dotfiles).
+- [ ] **Survie au redémarrage, démon déjà vivant** (le cas courant) : `systemctl --user restart
+  essai-releve` ; la session `essai-releve` vit-elle encore ? Attendu : oui, elle est chez le
+  démon ; l'essai le confirme sans rien prouver pour l'autre cas.
+- [ ] **Survie au redémarrage, sans démon** : le premier `claude --bg` du service crée alors le
+  démon **dans le cgroup de l'unité**, et un redémarrage le tuerait avec toutes ses sessions,
+  workers compris. Chercher d'abord si le démon s'isole (variable ou option qui déplace son socket
+  `/tmp/cc-daemon-<uid>` ou son dossier, `claude daemon --help`) : si oui, l'essai se fait avec
+  un démon jetable isolé, sans toucher au vrai. Sinon, l'essai attend un moment sans aucune
+  session vivante, avec l'accord de Gabriel donné dans la session (point `approval`). Essayer
+  sans parade, puis avec la parade par défaut : le lanceur passe par `systemd-run --user --scope
+  --collect --unit claude-chef-<horodatage> -- claude --bg …`, de sorte qu'un démon créé là vit
+  dans ce scope, hors de l'unité ; refaire le redémarrage. Parade de repli : `KillMode=process`
+  dans l'unité (PR dotfiles). Noter aussi que le démon actuel vit dans le scope d'une fenêtre
+  kitty : la fermer pourrait tuer toutes les sessions, hors de ce chantier mais à dire à Gabriel
+  (carte à valider).
+- [ ] **Environnement selon le cas** : avec un démon déjà vivant, l'environnement de la session
+  est celui du démon (celui du terminal qui l'a créé), et `Env` du lanceur ne compte pas ; sans
+  démon, c'est celui du lanceur. La liste des variables vaut pour ce second cas.
 - [ ] Ménage : `claude stop essai-releve`, `claude rm essai-releve`, unité jetable retirée,
   `systemctl --user daemon-reload`.
 - [ ] Écrire le résultat ici : liste des variables, mode de permission, parade de survie
@@ -137,8 +159,8 @@ Une PR. Visible dans la CLI ; **change le schéma**.
 
 **Fichiers :**
 - Créer : `internal/domain/board/handover.go`, `internal/domain/board/handover_test.go`.
-- Modifier : `internal/domain/board/ports.go` (méthodes de `Tx`), `internal/domain/board/types.go`
-  (`Snapshot.Handovers`), `internal/adapters/sqlitestore/schema.go` (nouvelle entrée de
+- Modifier : `internal/domain/board/ports.go` (méthodes de `Tx`),
+  `internal/adapters/sqlitestore/schema.go` (nouvelle entrée de
   `migrations`), `internal/adapters/sqlitestore/store.go` (lecture, écriture, `handovers` dans
   `tableNames`, l. 563), `internal/adapters/cli/run.go` et `parse.go`, `docs/install.md`
   (table des versions de schéma, l. 345), `CHANGELOG.md`.
@@ -153,11 +175,18 @@ Une PR. Visible dans la CLI ; **change le schéma**.
   (« Lancer un chef »), `restart` (« Arrêter et relancer »), `seed` (reprise unique de
   `## Passation`, phase 5).
 - `type Handover struct { ID HandoverID; Trigger HandoverTrigger; State HandoverState;
-  Text string; Stale bool; OldID, NewID sessions.ShortID; LaunchStartedAt, LaunchedAt,
-  CreatedAt, UpdatedAt time.Time; Reason string }`. `OldID` est posé par le runner (phase 3),
-  jamais par le domaine. `Stale` : passation reprise d'une relève précédente (`launch`,
-  `restart`). `LaunchStartedAt` est écrit **avant** l'appel à `claude --bg`, `NewID` et
-  `LaunchedAt` après.
+  Text string; TextAt time.Time; Stale bool; OldID, NewID sessions.ShortID; LaunchStartedAt,
+  LaunchEndedAt, LaunchedAt, CreatedAt, UpdatedAt time.Time; Reason string }`. `OldID` est posé
+  par le runner (phase 3), jamais par le domaine. `Stale` : le texte n'a pas été écrit pour
+  cette relève (`launch`, `restart`) ; `TextAt` dit quand il l'a été. `LaunchStartedAt` est
+  écrit **avant** l'appel à `claude --bg`, `LaunchEndedAt` dès qu'il rend (succès ou échec),
+  `NewID` et `LaunchedAt` s'il a rendu un id : `LaunchStartedAt` sans `LaunchEndedAt` veut dire
+  « lancement interrompu » (plantage du serveur), `LaunchEndedAt` sans `NewID` « lancement
+  refusé net ».
+- Les relèves ne sont pas dans `Snapshot` (ni export, ni `Import`, ni `onlyItems`, qui restent
+  inchangés) : la page les lit par `Service.HandoverView(ctx) (open, last *Handover, err
+  error)` (la relève ouverte, la dernière fermée). `Empty()` les compte (`tableNames`) : un
+  import exige toujours une base vide.
 - `Tx` : `AddHandover(Handover) (HandoverID, error)`, `Handover(HandoverID) (Handover, bool,
   error)`, `PutHandover(Handover) error`, `OpenHandover() (Handover, bool, error)` (au plus une),
   `LastHandover(state HandoverState) (Handover, bool, error)` (la plus récente dans cet état),
@@ -175,11 +204,14 @@ Une PR. Visible dans la CLI ; **change le schéma**.
     trigger `launch` ou `restart`. Une relève ouverte en `requested` ou `ready` passe en `failed`
     (« remplacée par un lancement direct ») ; en `stopping` ou `launching` → `ErrConflict`
     (« relève en cours »). `restart` subit la garde des 5 min, `launch` non. Crée la relève en
-    `stopping` (`restart`) ou `launching` sans `LaunchStartedAt` (`launch`), avec `Text` = celui
-    de la dernière `done` (vide s'il n'y en a pas) et `Stale = true`. Elle ne lance rien : seul
-    le runner lance.
+    `stopping` (`restart`) ou `launching` sans `LaunchStartedAt` (`launch`), avec `Text` et
+    `TextAt` = **le texte non vide le plus récent de toutes les relèves** (`done`, `failed`,
+    remplacée : le texte qu'un chef vient d'envoyer avant un échec n'est pas perdu), vide s'il n'y
+    en a aucun, et `Stale = true`. Elle ne lance rien : seul le runner lance.
   - `SeedHandover(ctx, as string, text string) (HandoverID, error)` : `as == "chef"` ; refusé
-    (`ErrConflict`) si la table a déjà une ligne ; crée une relève `done`, trigger `seed`.
+    (`ErrConflict`) dès qu'une relève a un texte non vide (pas seulement dès qu'une ligne existe :
+    un « Lancer un chef » cliqué avant la bascule crée une ligne au texte vide) ; crée une relève
+    `done`, trigger `seed`. `get handover` rend la dernière `done`, donc la reprise.
   - `AdvanceHandover(ctx, id HandoverID, to HandoverState, patch HandoverPatch) error` : réservé
     au runner ; transitions permises : `ready→stopping`, `ready→launching` (ancien déjà parti),
     `stopping→launching`, `launching→done`, tout état ouvert → `failed` (raison obligatoire) ;
@@ -190,7 +222,8 @@ Une PR. Visible dans la CLI ; **change le schéma**.
 **Base :** une nouvelle entrée de `migrations` (jamais une modification d'une publiée) :
 `CREATE TABLE handovers (id INTEGER PRIMARY KEY AUTOINCREMENT, trigger TEXT NOT NULL, state TEXT
 NOT NULL, text TEXT NOT NULL, stale INTEGER NOT NULL, old_id TEXT NOT NULL, new_id TEXT NOT NULL,
-launch_started_at TEXT NOT NULL, launched_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at
+text_at TEXT NOT NULL, launch_started_at TEXT NOT NULL, launch_ended_at TEXT NOT NULL,
+launched_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at
 TEXT NOT NULL, reason TEXT NOT NULL) STRICT` (valeurs vides plutôt que `NULL`, comme les autres
 tables), et `CREATE UNIQUE INDEX handovers_one_open ON handovers((1)) WHERE state NOT IN
 ('done','failed')`.
@@ -215,7 +248,9 @@ base refuse de démarrer, `ErrSchemaTooNew`).
   `TestReadyAfterStoppingRefused`, `TestStartLaunchReplacesRequested` (→ `failed` « remplacée par
   un lancement direct », nouvelle en `launching`, `Stale`), `TestStartLaunchConflictsWhenLaunching`,
   `TestStartLaunchNoCooldown`, `TestRestartCooldown`, `TestStartLaunchEmptyTextWithoutDone`,
-  `TestSeedOnlyOnEmptyTable`, `TestAdvanceOnlyAllowedTransitions` (table de toutes les paires),
+  `TestStartLaunchTakesFreshestText` (`ready` puis `failed` avec texte « B » après une `done`
+  « A » → « B », `Stale`, `TextAt` de « B »), `TestSeedAfterEmptyLaunch` (une `done` au texte
+  vide → seed accepté), `TestSeedRefusedAfterText`, `TestHandoverView`, `TestAdvanceOnlyAllowedTransitions` (table de toutes les paires),
   `TestFailedNeedsReason`.
 - [ ] Tests base : `TestHandoverRoundTrip`, `TestOneOpenHandoverEnforced`,
   `TestStartLaunchTwiceOneHandover` (point 3), `TestReadyKeepsTextVerbatim` (point 4 : 8 Ko,
@@ -253,12 +288,16 @@ Une PR ici, et une PR dotfiles pour l'unité du service.
   cache** (TTL 0) : le contrôle « aucun chef vivant » ne lit jamais une liste vieille de 2 s.
 - `func (r *Runner) Step(ctx context.Context) error` : un pas, idempotent ; appelé au démarrage
   du serveur (c'est la réconciliation), toutes les 5 s et à chaque changement de la base.
-- `func (r *Runner) Run(ctx context.Context, changes <-chan struct{})`.
-- Adaptateur `claudecli.Launcher{Bin, Dir, Agent, Name string; Env []string; Scope bool}` :
-  `claude stop <id>`, `claude rm <id>`, et le lancement fixe dans `Dir`, avec `Env` exactement,
-  sans shell ; avec `Scope`, préfixé de `systemd-run --user --scope --collect --unit
-  claude-chef-<horodatage> --` (parade de la phase 0). L'id est lu dans la sortie de
-  `claude --bg`.
+- `func (r *Runner) Run(ctx context.Context, changes <-chan struct{})`. Le canal est nourri par
+  `sqlitestore.(*Store).Watch` (`watch.go`), le même sondage de la version de la base que le flux
+  de la page : il voit les écritures de `chef-board`, autre processus.
+- Adaptateur `claudecli.Launcher{Bin, Dir, Agent, Name string; Env []string; Scope bool;
+  Timeout time.Duration}` : `claude stop <id>`, `claude rm <id>`, et le lancement fixe dans
+  `Dir`, avec `Env` exactement, sans shell, chaque commande bornée par `Timeout` (défaut 60 s ;
+  dépassé : processus tué, erreur rendue, le pas suivant reprend) ; avec `Scope`, préfixé de
+  `systemd-run --user --scope --collect --unit claude-chef-<horodatage> --` (parade de la
+  phase 0), et `Env` doit alors contenir `XDG_RUNTIME_DIR` et `DBUS_SESSION_BUS_ADDRESS`
+  (`systemd-run --user` en a besoin). L'id est lu dans la sortie de `claude --bg`.
 - Configuration du serveur : `-chef-dir` (sans lui, pas de runner ni de boutons),
   `-handover-env` (noms de variables, défaut : liste de la phase 0), `-chef-name`, `-chef-agent`
   (défaut `chef` ; pour les essais), `-handover-scope` (défaut : le résultat de la phase 0).
@@ -280,7 +319,8 @@ prompt) ne le sont pas.
 | `stopping` | ancien vivant après `StopWait` | `failed` « l'ancien chef ne s'arrête pas » |
 | `stopping` | aucun ancien | → `launching` |
 | `launching` | sans `LaunchStartedAt` | préparation puis lancement (ci-dessous) |
-| `launching` | `LaunchStartedAt` posé, `NewID` vide (plantage pendant le lancement) | une session `Name` vit → `done` avec son id ; sinon, avant `UnknownStartWait` : rien ; après : `failed` « lancement interrompu » |
+| `launching` | `LaunchStartedAt` posé, `LaunchEndedAt` vide (plantage pendant le lancement) | une session `Name` vit → `done` avec son id ; sinon, avant `UnknownStartWait` : rien ; après : `failed` « lancement interrompu » |
+| `launching` | `LaunchEndedAt` posé, `NewID` vide (`claude --bg` a refusé net) | `failed` avec l'erreur rendue |
 | `launching` | `NewID` vivant | `done` |
 | `launching` | `NewID` pas vivant après `LiveWait` depuis `LaunchedAt` | `failed` |
 
@@ -288,12 +328,14 @@ Préparation puis lancement, dans cet ordre, chaque échec → `failed` avec sa 
 1. revérifier qu'aucune session `Name` ne vit ;
 2. `Remove` de chaque session `Name` en arrière-plan arrêtée (un refus de `claude rm` → `failed`
    avec ce qu'il dit) ;
-3. pour chaque relève `failed` de moins d'une heure avec un `NewID` : `Stop` puis `Remove` ; un
-   id que `claude` ne connaît pas et dont le `LaunchStartedAt` a moins d'`UnknownStartWait` :
-   rien ce pas-ci (raison affichée, on réessaie au pas suivant) ; les relèves `failed` avec
-   `LaunchStartedAt` et sans `NewID` suivent la même règle des 5 min ;
-4. écrire `LaunchStartedAt`, puis `Launch`, puis écrire `NewID` et `LaunchedAt` (même si
-   `Launch` a rendu une erreur avec un id : point 1).
+3. pour chaque relève `failed` de moins d'une heure avec un `NewID` : si cet id est dans la
+   liste **sous le nom `Name`**, `Stop` puis `Remove` ; listé sous un autre nom : on n'y touche
+   pas (contrainte globale) ; absent de la liste et `LaunchStartedAt` de moins
+   d'`UnknownStartWait` : rien ce pas-ci (raison affichée, on réessaie au pas suivant). Une relève
+   `failed` interrompue (`LaunchStartedAt` sans `LaunchEndedAt`) suit la même règle des 5 min ;
+   une relève refusée net (`LaunchEndedAt` sans `NewID`) ne bloque rien ;
+4. écrire `LaunchStartedAt`, puis `Launch`, puis écrire `LaunchEndedAt`, et `NewID` et
+   `LaunchedAt` s'il a rendu un id (même avec une erreur : point 1).
 
 Journal `slog` à chaque transition : `releve`, `declencheur`, `etat`, `ancien`, `nouveau`,
 `duree`, `raison`.
@@ -316,6 +358,7 @@ déployées montent le tag de même. Le lanceur du bureau ne change pas.
   `TestLaunchInterruptedAdoptsLiveChef`, `TestLaunchInterruptedWaits` (4 min → rien ; 6 min →
   `failed`), `TestLaunchingDone`, `TestLaunchingNotLiveFails`, `TestNoLaunchWhileChefLive`,
   `TestFailedIDStoppedBeforeLaunch`, `TestUnknownFailedIDBlocksFiveMinutes`,
+  `TestFailedIDOtherNameUntouched`, `TestCleanRefusalFailsWithoutBlocking`,
   `TestRemoveRefusedFails`, `TestInteractiveChefBlocks` (point 5), `TestTwoLiveChefsFail`,
   `TestOnlyNamedSessionsTouched` (une session `autre` n'est jamais arrêtée),
   `TestOldIDFromListNotChefMeta` (`ChefSessionID` d'une autre session : ignoré),
@@ -324,7 +367,8 @@ déployées montent le tag de même. Le lanceur du bureau ne change pas.
   `TestTriggerLaunchEndToEnd` (de la création à `done`, faux `Claude`).
 - [ ] Tests adaptateur (faux binaires `claude` et `systemd-run` en scripts dans `testdata`, comme
   `agents_test.go`) : `TestLaunchArgsAndDir`, `TestLaunchEnvExact` (aucune variable hors
-  liste), `TestLaunchParsesID`, `TestLaunchNotesIDOnError` (point 1), `TestLaunchScopePrefix`.
+  liste), `TestLaunchParsesID`, `TestLaunchNotesIDOnError` (point 1), `TestLaunchScopePrefix`,
+  `TestCommandTimeout` (faux `claude` qui dort : erreur après `Timeout`, processus tué).
 - [ ] Les voir échouer, écrire le code, les voir passer ; `mise run test`, `mise run lint`.
 - [ ] Essai réel, sans toucher au vrai chef ni à la vraie base : une seconde instance du serveur
   (`-db` sur une copie de la base dans `$CLAUDE_JOB_DIR/tmp`, `-listen 127.0.0.1:<autre port>`,
@@ -346,29 +390,37 @@ Une PR. Visible (CHANGELOG).
 
 **Fichiers :**
 - Modifier : `internal/adapters/httpui/server.go` (routes), `internal/adapters/httpui/board.go`
-  (la relève dans l'instantané envoyé à la page) ; créer `internal/adapters/httpui/chef.go` et
+  (la relève dans l'instantané envoyé à la page), `cmd/claude-chef-ui/main.go` (câblage des
+  routes avec le runner et la liste sans cache) ; créer `internal/adapters/httpui/chef.go` et
   `chef_test.go` ; `internal/adapters/httpui/page/app.js`, `index.html`, `page_test.mjs`.
 
 **Interfaces :**
 - `POST /api/chef/launch` : `requireFreshAuth` (phase 1), protection des écritures habituelle
   (`s.write`), puis `StartLaunch(ctx, Gabriel, launch)` ; `409` si une session `<chef-name>`
   vit (contrôle de confort sur la liste sans cache ; le runner revérifie) ou si une relève est
-  en `stopping`/`launching`. Le handler ne lance rien.
-- L'instantané de `/api/board` gagne `handover` (relève ouverte, ou dernière fermée de moins
-  d'une heure), `lastPassation` (texte de la dernière `done`) et `requestTimeout` (10 min, pour
-  l'affichage).
+  en `stopping`/`launching`. Le handler ne lance rien. Ce `409` précise la conception (« Lancer
+  un chef reste permis quand une relève est ouverte, si aucun chef ne vit ») : elle visait une
+  relève bloquée après un plantage du serveur, que `Step` reprend désormais au démarrage ; en
+  `stopping`/`launching`, la relève va elle-même lancer un chef, et le bouton en lancerait un
+  second. `requested`/`ready` restent remplacées comme la conception le dit.
+- L'instantané de `/api/board` gagne, par `Service.HandoverView`, `handover` (relève ouverte, ou
+  dernière fermée de moins d'une heure), `lastPassation` (texte et `TextAt` de la dernière
+  `done`) et `requestTimeout` (10 min, pour l'affichage).
 - Tiroir de droite, bloc « Chef » : id court du chef vivant et son âge ; « Lancer un chef »
   seulement quand aucun ne vit ; un chef interactif vivant : « un chef tourne dans un terminal :
   relève impossible depuis la page », sans bouton ; dernière passation repliée (`stale` : « reprise
   d'une relève précédente »).
 - Bandeau : une relève ouverte s'affiche selon l'état ; `done` : « Nouveau chef lancé à HH h MM »
   pendant 1 h ; `failed` : la raison, jusqu'à la relève suivante.
-- Confirmation avant « Lancer un chef » ; réponse `reauth` → même renvoi vers Authelia que le
-  terminal.
+- Confirmation avant « Lancer un chef ». Réponse `reauth` → `onReauth()` de `app.js`, le renvoi
+  du terminal : `authAt` n'est posé que par la voie de connexion du terminal (`oidc.go`,
+  `prompt=login`) ; une connexion ordinaire laisse `authAt = 0`, et sans ce renvoi le bouton
+  serait refusé pour toujours. Après la reconnexion, retour sur la page, bouton à recliquer.
 
 - [ ] Tests Go : `TestLaunchRequiresFreshAuth` (OIDC 13 h → 403 `reauth`),
   `TestLaunchRefusedWhenChefLive` (409), `TestLaunchRefusedWhileLaunching` (409),
-  `TestLaunchCreatesHandover`, `TestSnapshotHasHandover`.
+  `TestLaunchCreatesHandover`, `TestSnapshotHasHandover`, `TestLaunchAuthAtZeroReauth` (session
+  OIDC ordinaire, `authAt` 0 → 403 `reauth`).
 - [ ] Tests page : sans chef → bouton ; avec chef → pas de bouton ; chef interactif → message ;
   bandeau pour chaque état ; passation affichée en texte, pas en HTML.
 - [ ] Les voir échouer, écrire, les voir passer ; `mise run test`, `mise run lint`, tests JS.
@@ -402,11 +454,15 @@ HandoverID`), `handover.go` (`RequestHandover` ajoute le geste), `internal/adapt
   `chef-board chef handover ready --text -` ; plus de `## Passation` ni de `claude stop` de
   soi-même ; le oui de Gabriel reste demandé hors geste (la relève automatique vient en
   phase 6).
-- « On start » : lire `chef-board get handover --json` (`null` ou texte vide : pas de passation ;
-  `stale` : le dire dans le mot). **Bascule, une seule fois** : si `BOARD.md` a encore une
-  `## Passation` qui dit autre chose que « Rien en cours », la reprendre dans la base par
-  `chef-board chef handover seed --text -` (refusé si la table a déjà une relève), puis retirer
-  la section de `BOARD.md` et committer ; `BOARD.md` ne garde que `## Vue`.
+- « On start », dans cet ordre :
+  1. **Bascule, une seule fois** : si `BOARD.md` a encore une `## Passation` qui dit autre chose
+     que « Rien en cours », la reprendre dans la base par `chef-board chef handover seed
+     --text -`. Accepté même après un « Lancer un chef » (sa relève a un texte vide). Refusé
+     (une relève a déjà un texte, donc plus récent que `BOARD.md`) : garder celui de la base, dire
+     dans le mot que la section de `BOARD.md` est ignorée. Dans les deux cas, retirer la section
+     et committer ; `BOARD.md` ne garde que `## Vue`.
+  2. Lire `chef-board get handover --json` : `null` ou texte vide, pas de passation ; `stale`, le
+     dire dans le mot, avec `TextAt`.
 - « Page wake-ups » : le geste `handover` déclenche la suite si `handoverState == requested`,
   sinon il est marqué fait sans rien faire.
 - Un chef qui trouve sa relève en `failed` relance `wait board` et le dit dans son mot.
