@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Le terminal des sessions suit le thème de la page : fond, encre et palette ANSI claire le jour, sombre la nuit, avec bascule à `prefers-color-scheme` sans recharger ; police `"Codelia", monospace`, taille recalculée quand elle est chargée. Toutes les couleurs ANSI ont un contraste d'au moins 4,5 : 1 sur le fond, sauf le noir ANSI du thème sombre (couleur de fond de badges, volontairement discrète).
+
 ## v0.10.0 - 2026-12-07
 
 **Changement de schéma : sauvegarde la base avant de mettre à jour.** La migration 17 ajoute

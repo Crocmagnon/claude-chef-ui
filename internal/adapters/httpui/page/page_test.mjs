@@ -79,6 +79,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   const sources = [];
   const sockets = [];
   const terms = [];
+  const fits = { n: 0 };
   const winListeners = {};
   const copied = [];
   // Écritures de la page : chacune notée, réponses prises dans replies (204 par défaut).
@@ -149,7 +150,8 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
       dispose() { this.disposed = true; }
     },
     TextEncoder,
-    FitAddon: opts.noTerminal ? undefined : { FitAddon: class { fit() {} } },
+    FitAddon: opts.noTerminal ? undefined : { FitAddon: class { fit() { fits.n++; } } },
+    getComputedStyle: opts.computedStyle,
     // Seuls les timers de la liste (3 s) vont dans timers ; ceux de /api/usage (60 s) sont ignorés.
     setTimeout: (f, delay) => { if (delay === 3000) timers.push(f); else if (delay !== 60000) delayed.push({ f, delay }); return 1; },
     clearTimeout() {},
@@ -167,7 +169,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   const tick = () => new Promise((r) => setImmediate(r));
   return {
     setClock: (t) => { at = Date.parse(t); },
-    sockets, terms, winListeners, location,
+    sockets, terms, fits, winListeners, location,
     byId, sources, tick, copied, doc, docListeners, delayed, fetched, assigned, replaced, storage, session, posts, replies,
     // Le flux du transcript ouvert en dernier ; celui du tableau s'ouvre aussi au chargement.
     get tx() { return sources.filter((x) => x.url.includes("/transcript")).at(-1); },
@@ -3216,6 +3218,7 @@ test("rail : un nom qui tient ne coûte qu'une mesure, un nom trop haut en coût
   assert.ok(reads <= 8, "lectures : " + reads);
 });
 
+// Le rail et le terminal suivent chacun une fois les polices et un changement de média : un rendu de plus n'en ajoute pas.
 test("rail : les polices et la largeur d'écran sont suivies une seule fois, pas à chaque rendu", async () => {
   let ready = 0;
   const mediaListeners = [];
@@ -3224,8 +3227,8 @@ test("rail : les polices et la largeur d'écran sont suivies une seule fois, pas
   await p.tick();
   await p.refresh();
   await p.refresh();
-  assert.equal(ready, 1);
-  assert.deepEqual(mediaListeners.map(([type]) => type), ["change"]);
+  assert.equal(ready, 2);
+  assert.deepEqual(mediaListeners.map(([type]) => type), ["change", "change"]);
 });
 
 test("rail : une ligne sans session n'est pas un bouton, un emoji dans le nom reste entier", async () => {
@@ -5072,4 +5075,62 @@ test("terminal : index.html charge xterm avant app.js, feuille de style servie p
   const order = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(order, ["/vendor/xterm-5.5.0.js", "/vendor/xterm-addon-fit-0.10.0.js", "/app.js"]);
   assert.match(html, /<link rel="stylesheet" href="\/vendor\/xterm-5\.5\.0\.css">/);
+});
+
+// Thème et police du terminal.
+const cssVars = (vars) => () => ({ getPropertyValue: (n) => ` ${vars[n] ?? ""} ` });
+
+test("terminal : le thème vient des variables CSS de la page (fond, encre, curseur, sélection, 16 couleurs ANSI)", async () => {
+  const vars = { "--term-bg": "#111", "--term-fg": "#eee", "--term-cursor": "#fa0", "--term-sel": "rgb(1 2 3 / .3)" };
+  for (let i = 0; i < 16; i++) vars["--ansi-" + i] = "#00" + i.toString(16) + "000";
+  const p = await termPage("#" + ID + "/terminal", { computedStyle: cssVars(vars) });
+  const th = p.terms[0].options.theme;
+  assert.equal(th.background, "#111");
+  assert.equal(th.cursorAccent, "#111");
+  assert.equal(th.foreground, "#eee");
+  assert.equal(th.cursor, "#fa0");
+  assert.equal(th.selectionBackground, "rgb(1 2 3 / .3)");
+  assert.equal(th.black, "#000000");
+  assert.equal(th.red, "#001000");
+  assert.equal(th.brightWhite, "#00f000");
+  assert.equal(Object.keys(th).length, 5 + 16);
+});
+
+test("terminal : sans variables lisibles, le thème par défaut de xterm reste", async () => {
+  assert.equal(JSON.stringify((await termPage()).terms[0].options.theme), "{}");
+  const p = await termPage("#" + ID + "/terminal", { computedStyle: cssVars({ "--term-bg": "#111" }) });
+  assert.equal(JSON.stringify(p.terms[0].options.theme), '{"background":"#111","cursorAccent":"#111"}');
+});
+
+test("terminal : un changement de prefers-color-scheme change le thème du terminal ouvert, sans rechargement", async () => {
+  const mediaListeners = [];
+  let dark = false;
+  const computedStyle = () => ({ getPropertyValue: (n) => (n === "--term-bg" ? (dark ? "#1c1d24" : "#fdfbfc") : "") });
+  const p = await termPage("#" + ID + "/terminal", { computedStyle, mediaListeners });
+  assert.equal(p.terms[0].options.theme.background, "#fdfbfc");
+  dark = true;
+  for (const [type, f] of mediaListeners) if (type === "change") f();
+  assert.equal(p.terms[0].options.theme.background, "#1c1d24");
+  assert.equal(p.sockets.length, 1, "la connexion ne bouge pas");
+  p.location.hash = "#tableau";
+  p.winListeners.hashchange();
+  for (const [type, f] of mediaListeners) if (type === "change") f(); // sans terminal ouvert : sans effet
+});
+
+test("terminal : la taille se recalcule quand la police est prête", async () => {
+  const ready = [];
+  const p = await termPage("#" + ID + "/terminal", { fonts: { ready: { then: (f) => ready.push(f) } } });
+  const before = p.fits.n;
+  ready.forEach((f) => f());
+  assert.equal(p.fits.n, before + 1);
+});
+
+test("terminal : index.html définit fond, encre et 16 couleurs ANSI en clair et en sombre", () => {
+  const [light, dark] = html.split("@media (prefers-color-scheme: dark)");
+  for (const [name, css] of [["clair", light], ["sombre", dark.split("* { box-sizing")[0]]]) {
+    for (const v of ["--term-bg", "--term-fg", "--term-cursor", "--term-sel", ...Array.from({ length: 16 }, (_, i) => "--ansi-" + i)]) {
+      assert.match(css, new RegExp(v + ":"), `${v} (${name})`);
+    }
+  }
+  assert.notEqual(light.match(/--term-bg: (#\w+)/)[1], dark.match(/--term-bg: (#\w+)/)[1]);
 });
