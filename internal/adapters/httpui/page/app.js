@@ -456,7 +456,7 @@ function sessionCard(c) {
   if (id) {
     b.type = "button";
     b.setAttribute("aria-current", String(id === selected));
-    b.addEventListener("click", () => { location.hash = id; });
+    b.addEventListener("click", () => { location.hash = hashFor(id); });
   }
   const l1 = el("span", "l1");
   l1.append(el("span", "n", c.name));
@@ -558,7 +558,7 @@ function railDot(c) {
   if (id) {
     b.type = "button";
     b.setAttribute("aria-current", String(id === selected));
-    b.addEventListener("click", () => { location.hash = id; });
+    b.addEventListener("click", () => { location.hash = hashFor(id); });
   } else {
     b.setAttribute("role", "img");
   }
@@ -3259,7 +3259,7 @@ function termTheme() {
 
 let tm = null; // { id, xterm, fit, ws, asked, attempt, timer, hideTimer, hiddenClosed, observer, onAction }
 
-const terminalAvailable = () => sessions.some((x) => x.sessionId === selected && x.terminal);
+const terminalAvailable = (id = selected) => sessions.some((x) => x.sessionId === id && x.terminal);
 
 function setTermState(text, state, action, onAction) {
   setConn(text, state);
@@ -3304,27 +3304,35 @@ function rememberTab(id, terminal) {
   }
 }
 
-// Vrai quand le fragment désigne une session sans onglet et que son terminal est celui à rouvrir ;
-// l'appelant remplace alors le fragment par celui du terminal.
-function wantsRememberedTerminal() {
-  if (!selected || !loaded || terminalViewOf(location.hash) || !terminalAvailable()) return false;
-  const t = tabMemory()[selected];
-  return Boolean(t && t.terminal && Date.now() - t.at < TAB_MEMORY_MS);
+function forgetTab(id) {
+  const m = tabMemory();
+  if (!(id in m)) return;
+  delete m[id];
+  try {
+    localStorage.setItem(TAB_STORAGE, JSON.stringify(m));
+  } catch {
+    // Stockage refusé : rien à oublier de plus.
+  }
+}
+
+// Le fragment à ouvrir quand on choisit une session dans la liste : son terminal si c'est là qu'on
+// l'avait laissée (et qu'il existe encore). Seule cette entrée applique la mémoire : Retour, un lien
+// ou un favori ouvrent le fragment tel quel, et un rafraîchissement de la liste ne déplace rien.
+function hashFor(id) {
+  const t = tabMemory()[id];
+  const fresh = t && t.terminal && Date.now() - t.at < TAB_MEMORY_MS;
+  return fresh && terminalAvailable(id) ? id + TERMINAL_SUFFIX : id;
 }
 
 // syncTerminal ouvre le terminal demandé par le fragment dès que la liste dit que la session en a un.
 function syncTerminal() {
-  if (wantsRememberedTerminal()) {
-    history.replaceState(null, "", "#" + selected + TERMINAL_SUFFIX);
-    select();
-    return;
-  }
   updateTabs();
   if (!selected || !terminalViewOf(location.hash) || tm || !loaded) return;
   if (terminalAvailable()) {
     openTerminal(true);
   } else {
     // Session sans terminal (finie, interactive, serveur sans -terminal) : retour au transcript.
+    forgetTab(selected);
     history.replaceState(null, "", "#" + selected);
     select();
   }
@@ -3614,8 +3622,6 @@ function showTermTools(on) {
 function select() {
   closeTerminal();
   selected = viewOf(location.hash);
-  if (wantsRememberedTerminal()) history.replaceState(null, "", "#" + selected + TERMINAL_SUFFIX);
-  if (selected && terminalViewOf(location.hash)) rememberTab(selected, true);
   closeStream();
   lastId = null;
   clearView();
@@ -3642,6 +3648,7 @@ function select() {
     note("Session inconnue.");
     return;
   }
+  if (selected && (!terminalView || !loaded || terminalAvailable())) rememberTab(selected, terminalView);
   syncTerminal();
   if (!terminalView) openStream();
 }
