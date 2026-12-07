@@ -192,8 +192,8 @@ Aujourd'hui, `BOARD.md` (276 octets) ne tient plus que `## Vue` (l'adresse de la
     nouveau chef a reçu.
   - L'historique des relèves, texte compris, reste dans la table : il remplace l'historique git de
     `BOARD.md`. Taille : quelques Ko par relève, négligeable.
-  - Plus de commit ni de `git push` au milieu d'une relève : une étape qui peut échouer (réseau,
-    clé SSH absente de l'environnement du service) en moins.
+  - Plus de commit au milieu d'une relève (le dépôt du board n'a pas de remote : la passation
+    n'est que committée, jamais poussée).
   - `BOARD.md` ne garde que `## Vue`. La passation qui s'y trouve à la bascule est reprise une fois
     dans la base (ou abandonnée si c'est « Rien en cours »), et `chef.md` cesse de lire et
     d'écrire `## Passation`.
@@ -203,7 +203,7 @@ Aujourd'hui, `BOARD.md` (276 octets) ne tient plus que `## Vue` (l'adresse de la
     hors de cette conception.
 - **Dans `BOARD.md`, comme aujourd'hui** : rien à migrer ; l'historique est dans git. Mais le
   serveur ne peut pas vérifier qu'une passation a été écrite avant `ready`, la page ne la montre
-  pas, et le chef lancé par le service doit pouvoir committer et pousser.
+  pas, et le chef lancé par le service doit pouvoir committer.
 
 > [!TIP]
 > La passation dans la base, livrée avec la relève menée par le serveur (premier temps de
@@ -242,7 +242,7 @@ Aujourd'hui, `BOARD.md` (276 octets) ne tient plus que `## Vue` (l'adresse de la
 La fonction fish lance le chef depuis le shell de Gabriel ; le serveur est un service, avec un
 `PATH` de service, et `ptyterm` ne passe au processus qu'une liste blanche de variables (`HOME`,
 `USER`, `PATH`, `LANG`, `XDG_*`… : ni `SSH_AUTH_SOCK`, ni `DBUS_SESSION_BUS_ADDRESS`, ni variables
-de `gh`). Un chef lancé ainsi doit pouvoir faire ce qu'il fait aujourd'hui : committer et pousser
+de `gh`). Un chef lancé ainsi doit pouvoir faire ce qu'il fait aujourd'hui : committer
 (si la passation reste dans `BOARD.md`), appeler `gh` et `chef-board`, lancer des workers, avec
 le même mode de permission et un dossier du board déjà approuvé (confiance du dossier).
 
