@@ -1827,7 +1827,14 @@ function kanbanColumn(state, label, list, grouped) {
   const col = el("details", "kcol " + state);
   const chosen = columnFold.load()[state];
   col.open = typeof chosen === "boolean" ? chosen : narrow() ? state === "validate" || state === "trial" : state !== "done";
-  col.addEventListener("toggle", () => columnFold.set(state, col.open));
+  // Le navigateur livre aussi « toggle » pour l'ouverture posée ci-dessus : seul un changement
+  // venu de toi est un choix à garder.
+  let applied = col.open;
+  col.addEventListener("toggle", () => {
+    if (col.open === applied) return;
+    applied = col.open;
+    columnFold.set(state, col.open);
+  });
   const head = el("summary", "", label);
   // Comme l'en-tête d'un projet : les cartes à lancer, puis à part celles en attente.
   const all = splitWaiting(state, list);

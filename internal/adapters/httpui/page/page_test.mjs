@@ -5856,6 +5856,18 @@ test("backlog : colonnes ouvertes ou fermées gardées d'un chargement au suivan
   assert.deepEqual(columns(backlogPage(items, {}, "#backlog", true)).map((c) => c.open), [true, false, false, true, false]);
 });
 
+test("backlog : le toggle livré pour l'ouverture par défaut n'est pas un choix et ne s'enregistre pas", () => {
+  const items = [item("a", "validate"), item("b", "build")];
+  const p = backlogPage(items, {}, "#backlog", true);
+  for (const c of columns(p)) c.listeners.toggle();
+  assert.equal(p.storage.kanban_columns_open, undefined);
+  // Un vrai clic, même vers la valeur par défaut après un autre choix, s'enregistre.
+  const build = columns(p)[1];
+  build.open = true; build.listeners.toggle();
+  build.open = false; build.listeners.toggle();
+  assert.equal(p.storage.kanban_columns_open, '{"ready":false}');
+});
+
 test("backlog : mémoire des colonnes illisible ou stockage refusé, les défauts valent et le choix tient pour la page", () => {
   const items = [item("a", "validate"), item("b", "build")];
   for (const opts of [{ refuseWrites: true }, { storage: { kanban_columns_open: "5" } }, { storage: { kanban_columns_open: '{"build":"x"}' } }]) {
