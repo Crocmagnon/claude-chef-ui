@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.10.0 - 2026-12-07
 
 **Changement de schéma : sauvegarde la base avant de mettre à jour.** La migration 17 ajoute
 l'auteur de la création d'une carte (`created_by`), la migration 18 la limite de sessions en cours
