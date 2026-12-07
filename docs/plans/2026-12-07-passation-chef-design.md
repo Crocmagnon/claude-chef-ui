@@ -1,8 +1,9 @@
 # La passation du chef par le serveur : conception
 
 Carte : `chef-le-serveur-gere-la-passation-d-un-chef`. Session de conception : `passation-chef`,
-07/12. Statut : **en attente de la décision de Gabriel** (point `passation-chef-approche`). Pas de
-code avant.
+07/12. Statut : **approche A choisie par Gabriel** (07/12, « l'approche A me convient sur le
+principe ») ; reste à trancher où vit la passation (point `passation-chef-stockage`). Pas de code
+avant.
 
 ## Intention
 
@@ -50,7 +51,8 @@ Faits utiles du serveur (v0.12.0) :
   - Un bouton pour lancer un chef quand il n'y en a plus (mort, arrêté, quota), sans terminal.
   - Voir sur la page où en est une relève, et pourquoi elle a échoué si elle échoue.
 - **Non-objectifs**
-  - Changer ce que contient la passation (`## Passation` de `BOARD.md`) ou le démarrage d'un chef.
+  - Changer ce que contient la passation (où elle vit est en revanche une question : voir « Où vit
+    la passation »).
   - Lancer d'autres sessions que le chef depuis la page (workers, relecteurs).
   - Le bureau : la relève ne vaut que là où tournent le board et son serveur.
 - **Anti-objectifs**
@@ -72,23 +74,22 @@ Une seule mécanique de relève, dans le serveur, que trois déclencheurs démar
 flowchart TD
   H["Relève due (hook d'âge), au moment calme"] --> R
   B["Bouton « Nouveau chef » (geste handover)"] --> R
-  R["Chef sortant : écrit ## Passation, committe,<br>chef-board chef handover ready"] --> S
+  R["Chef sortant : enregistre la passation,<br>chef-board chef handover ready"] --> S
   S["Serveur : attend que l'ancien soit inactif,<br>claude stop &lt;ancien&gt;"] --> M
   L["Bouton « Lancer un chef » (aucun chef vivant)"] --> M
   M["Serveur : claude rm des chefs arrêtés avant lui"] --> N
-  N["Serveur, dossier du board :<br>claude --bg --agent chef -n chef « Reprends depuis BOARD.md… »"]
+  N["Serveur, dossier du board :<br>claude --bg --agent chef -n chef « Reprends depuis la passation… »"]
 ```
 
 - **Relève automatique** : quand la relève est due, le chef n'attend plus le oui ; il attend un
   moment calme (fin d'un tour, aucun geste ni réponse en attente, pas de message de Gabriel depuis
-  30 min), écrit la passation, la committe et marque la relève prête. Il le dit dans son mot :
+  30 min), enregistre la passation et marque la relève prête. Il le dit dans son mot :
   « Relève faite à 14 h 32 ».
 - **Bouton « Nouveau chef »** : un geste `handover` de plus, reçu par `wait board` comme les
   autres ; le chef fait la même chose que pour une relève automatique, sans attendre de moment
   calme.
 - **Bouton « Lancer un chef »**, affiché seulement quand aucun `chef` ne vit : le serveur lance
-  directement un chef, qui démarre comme sur tout démarrage (avec la passation si elle reste dans
-  `BOARD.md`).
+  directement un chef, qui démarre comme sur tout démarrage (avec la dernière passation).
 - **Le serveur seul arrête l'ancien et lance le nouveau**, dans cet ordre : jamais deux chefs
   vivants. Le chef n'a plus à s'arrêter lui-même.
 
@@ -122,6 +123,9 @@ moment calme dans la conversation du chef, et le hook d'âge de session le dit d
 
 ## Recommandation : A
 
+> [!IMPORTANT]
+> Décision de Gabriel (07/12) : « l'approche A me convient sur le principe ».
+
 > [!TIP]
 > A est la seule approche qui tienne les deux moitiés de la demande (sans intervention, et des
 > boutons) et qui sauve le cas du chef mort. B est moins de travail mais garde un terminal pour ce
@@ -138,7 +142,7 @@ Une relève est une ligne en base (table `handovers`), visible sur la page et da
 | État | Qui l'écrit | Sens |
 |---|---|---|
 | `requested` | la page (bouton « Nouveau chef ») | Gabriel demande une relève ; le chef est réveillé par `wait board`. |
-| `ready` | le chef sortant (`chef-board chef handover ready`) | passation écrite et committée, `wait board` arrêté ; relève automatique : cet état est le premier. |
+| `ready` | le chef sortant (`chef-board chef handover ready`) | passation enregistrée, `wait board` arrêté ; relève automatique : cet état est le premier. |
 | `stopping` | le serveur | il a attendu que l'ancien chef soit inactif et l'arrête. |
 | `launching` | le serveur | l'ancien est arrêté ; il lance le nouveau et note l'id que `claude --bg` affiche. |
 | `done` | le serveur | ce `chef`-là vit ; son id est noté. |
@@ -152,8 +156,8 @@ chef ») passe par les mêmes états à partir de `launching`.
 Dans cet ordre, dans un même tour :
 
 1. Finir le traitement des gestes et réponses en cours, jusqu'à `chef-board gesture done`.
-2. Écrire `## Passation` dans `BOARD.md`, avec la liste de pause si une pause est en cours
-   (obligatoire avant `ready`), et la committer.
+2. Enregistrer la passation (voir « Où vit la passation »), avec la liste de pause si une pause
+   est en cours (obligatoire avant `ready`).
 3. Arrêter `chef-board wait board` (comme aujourd'hui, `chef.md` l. 282).
 4. Dernière action du tour : `chef-board chef handover ready`. Le chef ne s'arrête plus lui-même.
 
@@ -166,6 +170,45 @@ Si la relève échoue (`failed`) alors que l'ancien chef vit encore, il n'écout
 `wait board` est arrêté. La page le dit (« l'ancien chef vit mais n'écoute plus la page ») et
 propose « Arrêter et relancer » ; de son côté, un chef qui trouve sa relève en `failed` à son tour
 suivant relance `wait board` et le dit dans son mot.
+
+### Où vit la passation
+
+Question de Gabriel (07/12) : « aujourd'hui les passations passent par un fichier committé. ce ne
+serait pas pertinent de les faire passer par le serveur plutôt ? le contenu de la passation serait
+stocké dans le serveur plutôt qu'un fichier committé ».
+
+Aujourd'hui, `BOARD.md` (276 octets) ne tient plus que `## Vue` (l'adresse de la page) et
+`## Passation`, souvent « Rien en cours » : tout le reste du tableau est déjà dans la base
+(`~/.local/state/claude-chef-ui/board.db`).
+
+- **Dans la base (recommandé)** : le texte de la passation est une colonne de la relève.
+  - Le chef sortant l'envoie avec `chef-board chef handover ready --text -` (sur l'entrée
+    standard) ; un texte vide est refusé : la relève ne peut pas partir sans passation.
+  - Le nouveau chef la lit avec `chef-board get handover --json` (la dernière relève `done`, son
+    texte, l'id de l'ancien chef, et si elle est ancienne, après un « Arrêter et relancer »). La
+    consigne fixe du lancement devient « Reprends depuis la dernière passation (chef-board get
+    handover). ».
+  - La page la montre dans le bloc « Chef » (dernière passation, repliée) : Gabriel voit ce que le
+    nouveau chef a reçu.
+  - L'historique des relèves, texte compris, reste dans la table : il remplace l'historique git de
+    `BOARD.md`. Taille : quelques Ko par relève, négligeable.
+  - Plus de commit ni de `git push` au milieu d'une relève : une étape qui peut échouer (réseau,
+    clé SSH absente de l'environnement du service) en moins.
+  - `BOARD.md` ne garde que `## Vue`. La passation qui s'y trouve à la bascule est reprise une fois
+    dans la base (ou abandonnée si c'est « Rien en cours »), et `chef.md` cesse de lire et
+    d'écrire `## Passation`.
+  - Contre : la base n'a pas de sauvegarde régulière (seulement les copies faites avant une
+    migration, `docs/install.md`). Mais elle tient déjà les points, cartes, consignes et notes :
+    une base perdue coûte bien plus qu'une passation, et cela relève d'une sauvegarde de la base,
+    hors de cette conception.
+- **Dans `BOARD.md`, comme aujourd'hui** : rien à migrer ; l'historique est dans git. Mais le
+  serveur ne peut pas vérifier qu'une passation a été écrite avant `ready`, la page ne la montre
+  pas, et le chef lancé par le service doit pouvoir committer et pousser.
+
+> [!TIP]
+> La passation dans la base, livrée avec la relève menée par le serveur (premier temps de
+> l'ordre de livraison) : elle rend la relève vérifiable et visible, et retire le commit de la
+> procédure.
 
 ### Ce que fait le serveur
 
@@ -183,7 +226,7 @@ suivant relance `wait board` et le dit dans son mot.
   abouti), il est tenu pour encore capable de démarrer jusqu'à 5 min après son lancement : avant,
   le serveur refuse de lancer et dit pourquoi.
 - Lancer, dans le dossier du board (configuration du serveur, comme le chemin de la base) :
-  `claude --bg --agent chef -n chef "Reprends depuis BOARD.md, section Passation."`. La commande
+  `claude --bg --agent chef -n chef "<consigne fixe : reprendre depuis la passation>"`. La commande
   est fixe : rien de ce que la page envoie n'y entre. Noter l'id affiché.
 - Vérifier que **cet id** vit dans les 2 min, passer à `done`. Sinon `failed`, et l'id reste noté
   pour le point précédent.
@@ -200,8 +243,8 @@ La fonction fish lance le chef depuis le shell de Gabriel ; le serveur est un se
 `PATH` de service, et `ptyterm` ne passe au processus qu'une liste blanche de variables (`HOME`,
 `USER`, `PATH`, `LANG`, `XDG_*`… : ni `SSH_AUTH_SOCK`, ni `DBUS_SESSION_BUS_ADDRESS`, ni variables
 de `gh`). Un chef lancé ainsi doit pouvoir faire ce qu'il fait aujourd'hui : committer et pousser
-`BOARD.md`, appeler `gh` et `chef-board`, lancer des workers, avec le même mode de permission et
-un dossier du board déjà approuvé (confiance du dossier).
+(si la passation reste dans `BOARD.md`), appeler `gh` et `chef-board`, lancer des workers, avec
+le même mode de permission et un dossier du board déjà approuvé (confiance du dossier).
 
 > [!WARNING]
 > Avant tout code : un essai à la main de `claude --bg --agent chef -n chef` lancé depuis le
@@ -232,11 +275,11 @@ un dossier du board déjà approuvé (confiance du dossier).
 - **Pause** : pas de relève automatique en pause complète (`full`) : la pause se met quand le quota
   manque, et un démarrage de chef en coûte. En pause démarrage (`start`), permise. Le bouton
   « Nouveau chef » marche dans les deux, « Lancer un chef » aussi (un geste de Gabriel ; le chef
-  lancé en pause complète ne lance rien). La liste de pause est dans `## Passation` avant `ready`.
+  lancé en pause complète ne lance rien). La liste de pause est dans la passation avant `ready`.
 - **Le chef ne répond pas** à un `requested` (bloqué, mort entre deux) : après 10 min, la page le
   dit et propose « Arrêter et relancer », qui arrête l'ancien et lance le nouveau sans passation
   neuve. Le nouveau démarre sur l'état de la base (dont la pause et les lignes `en pause`) et sur
-  la `## Passation` qui reste dans `BOARD.md` ; ce que l'ancien savait sans l'avoir écrit est
+  la dernière passation enregistrée, que le serveur marque alors comme ancienne ; ce que l'ancien savait sans l'avoir écrit est
   perdu, et la confirmation le dit.
 
 ### Sécurité des boutons
@@ -253,7 +296,7 @@ un dossier du board déjà approuvé (confiance du dossier).
 - Chaque bouton demande une confirmation.
 - Risques qui restent, à qui vole une page ouverte depuis moins de 12 h : arrêter et relancer le
   chef (déni de service, borné par la garde des 5 min). Il ne choisit ni la commande ni la
-  consigne, et n'écrit pas `## Passation` : le nouveau chef ne lit que ce que l'ancien a committé.
+  consigne, et n'écrit pas la passation : le nouveau chef ne lit que ce que l'ancien a écrit.
   Le terminal, derrière le même verrou, donne déjà bien plus (la session entière).
 
 ### Sur la page
@@ -282,14 +325,17 @@ bandeau : ⟳ Relève · passation écrite · arrêt de l'ancien chef…
   de `wait board`, relancerait une relève.
 - Un chef qui trouve sa relève en `failed` relance `wait board` et le dit dans son mot.
 - Au démarrage : pas de relève automatique dans la première heure.
+- Si la passation passe dans la base : le chef l'envoie avec `handover ready --text -` et la lit au
+  démarrage avec `chef-board get handover --json` ; il ne lit ni n'écrit plus `## Passation`.
 - La fonction fish `chef` reste pour le terminal ; elle refuse aussi quand une relève est ouverte.
 
 ### Ordre de livraison
 
 0. L'essai à la main du lancement depuis le service (« Environnement du lancement »).
-1. Serveur et CLI : table `handovers`, `chef-board chef handover ready|status`, la relève menée
-   par le serveur, le contrôle d'authentification commun au terminal et aux routes `POST`, le
-   bouton « Lancer un chef » (utile seul : le chef mort).
+1. Serveur et CLI : table `handovers` (avec le texte de la passation si elle passe dans la base),
+   `chef-board chef handover ready|status`, la relève menée par le serveur, le contrôle
+   d'authentification commun au terminal et aux routes `POST`, le bouton « Lancer un chef » (utile
+   seul : le chef mort).
 2. Le bouton « Nouveau chef » et le geste `handover`, avec la PR dotfiles qui apprend au chef à le
    traiter et à marquer la relève prête, et la retouche de la fonction fish (c'est l'approche C).
 3. La relève automatique dans `chef.md` (PR dotfiles).
@@ -305,4 +351,6 @@ bandeau : ⟳ Relève · passation écrite · arrêt de l'ancien chef…
 
 ## Questions pour Gabriel
 
-Point `passation-chef-approche` : A, B ou C (recommandation : A, livrée dans l'ordre ci-dessus).
+- Point `passation-chef-approche` : A, B ou C. Tranché : A (07/12).
+- Point `passation-chef-stockage` : la passation dans la base (recommandé) ou dans `BOARD.md`
+  comme aujourd'hui (« Où vit la passation »).
