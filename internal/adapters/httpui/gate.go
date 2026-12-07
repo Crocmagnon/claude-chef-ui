@@ -94,7 +94,13 @@ func NewGate(c GateConfig) (*Gate, error) {
 //   - le reste : session et clé, sinon basic auth, mais seulement en local.
 func (g *Gate) Protect(next http.Handler) http.Handler {
 	if g.codec == nil {
-		return g.basic.Wrap(next)
+		// Sans OIDC, la basic auth est la seule porte : une requête locale y est fraîche, comme plus bas.
+		return g.basic.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if isLocal(r) {
+				r = r.WithContext(withTermAuth(r.Context(), termAuth{method: "basic", user: g.basic.User(), now: g.now, recheck: func() string { return "" }}))
+			}
+			next.ServeHTTP(w, r)
+		}))
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !validHostPort(r.Host) {

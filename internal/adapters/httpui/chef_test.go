@@ -45,7 +45,9 @@ func (f *fakeControl) FailedHandoversSince(context.Context, time.Time) ([]board.
 func chefHandler(t *testing.T, ctl *fakeControl, list []sessions.Session, a termAuth) http.Handler {
 	t.Helper()
 	protect := func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r.WithContext(withTermAuth(r.Context(), a))) })
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h.ServeHTTP(w, r.WithContext(withTermAuth(r.Context(), a)))
+		})
 	}
 	return New(t.Context(), Deps{
 		Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Items: &fakeItems{}, Backlog: 300,

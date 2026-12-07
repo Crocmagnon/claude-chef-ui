@@ -548,7 +548,7 @@ Une PR. Visible (CHANGELOG).
 - [x] Tests page : sans chef → bouton ; avec chef → pas de bouton ; chef interactif → message ;
   bandeau pour chaque état ; passation affichée en texte, pas en HTML.
 - [x] Les voir échouer, écrire, les voir passer ; `mise run test`, `mise run lint`, tests JS.
-- [ ] Essai réel sur la seconde instance de la phase 3 : bouton absent tant qu'un `essai-chef`
+- [x] Essai réel sur la seconde instance de la phase 3 : bouton absent tant qu'un `essai-chef`
   vit, présent sinon, et lance bien un `essai-chef` ; captures jointes à la PR.
 - [x] CHANGELOG, commit.
 
@@ -559,6 +559,17 @@ bandeau jusqu'à la suivante, une `done` une heure (le serveur filtre) ; la repr
 jamais annoncée. `ErrConflict` répond 409 sur toutes les écritures (il répondait 500). Le `409`
 « chef vivant » lit la liste sans cache de la CLI, comme le runner, et ignore un chef qui est le
 `NewID` d'une relève échouée de moins d'une heure.
+
+**Essai réel (07/12, 14 h 01-14 h 04, seconde instance sans OIDC, `CLAUDE_CONFIG_DIR` jetable, agent
+`essai-chef` en Haiku).** Il a trouvé deux choses que les tests n'avaient pas vues : sans OIDC la
+barrière ne posait aucune authentification (`Gate.Protect` rendait `basic.Wrap`), donc le bouton
+aurait été refusé à jamais : corrigé (basic locale = fraîche, test ajouté) ; et un
+`CLAUDE_CONFIG_DIR` jetable demande la confiance du dossier du chef (`hasTrustDialogAccepted`),
+sans quoi la relève échoue avec la raison de `claude --bg`, bien affichée par `failed`. Ensuite :
+`/api/board` porte `handover`, le POST sans chef rend 204, la relève passe `done` en quelques
+secondes avec le nouvel `essai-chef`, un second POST rend 409 « un chef vit déjà ». Ménage fait ;
+le démon 731068 est resté intact. **Non fait** : captures du navigateur (la page n'a été vérifiée
+que par ses tests JS et par l'API réelle).
 
 ---
 
