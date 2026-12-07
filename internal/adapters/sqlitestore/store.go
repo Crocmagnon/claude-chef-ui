@@ -538,6 +538,91 @@ func (x txn) LastGestureID() (board.GestureID, error) {
 	return board.GestureID(seq.Int64), err
 }
 
+// AddHandover laisse la base poser l'ID (AUTOINCREMENT) ; l'index unique refuse une seconde relève
+// ouverte.
+func (x txn) AddHandover(h board.Handover) (board.HandoverID, error) {
+	r, err := x.tx.ExecContext(x.ctx,
+		`INSERT INTO handovers ("trigger", state, text, stale, old_id, new_id, text_at, launch_started_at, launch_ended_at,
+			launched_at, created_at, updated_at, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		h.Trigger, h.State, h.Text, h.Stale, h.OldID, h.NewID, ts(h.TextAt), ts(h.LaunchStartedAt), ts(h.LaunchEndedAt),
+		ts(h.LaunchedAt), ts(h.CreatedAt), ts(h.UpdatedAt), h.Reason)
+	if err != nil {
+		return 0, fmt.Errorf("handovers : %w", err)
+	}
+	id, err := r.LastInsertId()
+	return board.HandoverID(id), err
+}
+
+func (x txn) Handover(id board.HandoverID) (board.Handover, bool, error) {
+	return get(x.ctx, x.tx, handoversT, id)
+}
+
+// PutHandover met à jour une relève existante. Pas de put (INSERT OR REPLACE) : avec l'index
+// unique partiel, le REPLACE supprimerait en silence l'autre relève ouverte.
+func (x txn) PutHandover(h board.Handover) error {
+	r, err := x.tx.ExecContext(x.ctx,
+		`UPDATE handovers SET "trigger" = ?, state = ?, text = ?, stale = ?, old_id = ?, new_id = ?, text_at = ?,
+			launch_started_at = ?, launch_ended_at = ?, launched_at = ?, created_at = ?, updated_at = ?, reason = ? WHERE id = ?`,
+		h.Trigger, h.State, h.Text, h.Stale, h.OldID, h.NewID, ts(h.TextAt), ts(h.LaunchStartedAt), ts(h.LaunchEndedAt),
+		ts(h.LaunchedAt), ts(h.CreatedAt), ts(h.UpdatedAt), h.Reason, h.ID)
+	if err != nil {
+		return fmt.Errorf("handovers : %w", err)
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return fmt.Errorf("handovers : relève %d : %w", h.ID, board.ErrNotFound)
+	}
+	return nil
+}
+
+func (x txn) OpenHandover() (board.Handover, bool, error) {
+	hs, err := where(x.ctx, x.tx, handoversT, "state NOT IN ('done', 'failed')")
+	if err != nil || len(hs) == 0 {
+		return board.Handover{}, false, err
+	}
+	return hs[0], true, nil
+}
+
+// LastHandover : la plus récente par id décroissant, pas par UpdatedAt.
+func (x txn) LastHandover(state board.HandoverState) (board.Handover, bool, error) {
+	hs, err := where(x.ctx, x.tx, handoversT, "state = ?", state)
+	if err != nil || len(hs) == 0 {
+		return board.Handover{}, false, err
+	}
+	return hs[len(hs)-1], true, nil
+}
+
+// LatestHandoverText : le texte non vide de TextAt le plus récent, puis d'id le plus grand.
+func (x txn) LatestHandoverText() (string, time.Time, bool, error) {
+	hs, err := where(x.ctx, x.tx, handoversT, "text <> ''")
+	if err != nil || len(hs) == 0 {
+		return "", time.Time{}, false, err
+	}
+	best := hs[0]
+	for _, h := range hs[1:] {
+		if !h.TextAt.Before(best.TextAt) {
+			best = h
+		}
+	}
+	return best.Text, best.TextAt, true, nil
+}
+
+func (x txn) HandoversFailedSince(t time.Time) ([]board.Handover, error) {
+	return where(x.ctx, x.tx, handoversT, "state = 'failed' AND updated_at >= ?", ts(t))
+}
+
+func (x txn) LastLaunchStartedAt() (time.Time, error) {
+	var s sql.NullString
+	if err := x.tx.QueryRowContext(x.ctx, `SELECT MAX(launch_started_at) FROM handovers WHERE launch_started_at <> ''`).Scan(&s); err != nil {
+		return time.Time{}, err
+	}
+	var t time.Time
+	if !s.Valid {
+		return t, nil
+	}
+	err := textTime{&t}.Scan(s.String)
+	return t, err
+}
+
 func (x txn) AnyUnforwardedReplyUpTo(at time.Time) (bool, error) {
 	if at.IsZero() {
 		return false, nil

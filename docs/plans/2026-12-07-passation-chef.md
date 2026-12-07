@@ -291,7 +291,8 @@ tables), et `CREATE UNIQUE INDEX handovers_one_open ON handovers((1)) WHERE stat
 
 **CHANGELOG :** « Change le schéma de la base : sauvegarde-la avant (`docs/install.md`). Mets à
 jour `chef-board` d'abord (il migre), puis redémarre le serveur » (un serveur plus ancien que la
-base refuse de démarrer, `ErrSchemaTooNew`).
+base démarre mais `/api/board` répond « base indisponible : base en version N, ce binaire connaît
+N-1 » jusqu'à son redémarrage ; seul l'ancien `chef-board` refuse, `ErrSchemaTooNew`).
 
 - [ ] Tests domaine : `TestRequestHandoverCreatesRequested`, `TestRequestHandoverRefusesWhenOpen`,
   `TestRequestHandoverCooldown` (lancement il y a 4 min → `ErrConflict` ; 6 min → ok),
@@ -502,6 +503,11 @@ Une PR. Visible (CHANGELOG).
   `prompt=login`) ; une connexion ordinaire laisse `authAt = 0`, et sans ce renvoi le bouton
   serait refusé pour toujours. Après la reconnexion, retour sur la page, bouton à recliquer.
 
+- [ ] Reliquats de la relecture de la phase 1 (#209) : (1) `-terminal-auth-max-age` sans
+  `-terminal` n'atteint pas `server.authMaxAge` (reste 12 h) alors que la barrière reçoit la
+  valeur (`main.go`, `GateConfig`) : passer le drapeau à `Deps` même sans `-terminal`, ou le
+  documenter ; (2) `TestFreshAuthOIDCNoAuthAt` ne couvre pas la branche `authAt == 0` en
+  isolation : y vérifier que l'âge rendu est 0.
 - [ ] Tests Go : `TestLaunchRequiresFreshAuth` (OIDC 13 h → 403 `reauth`),
   `TestLaunchRefusedWhenChefLive` (409), `TestLaunchRefusedWhileLaunching` (409),
   `TestLaunchCreatesHandover`, `TestSnapshotHasHandover`, `TestLaunchAuthAtZeroReauth` (session
@@ -546,7 +552,8 @@ HandoverID`), `handover.go` (`RequestHandover` ajoute le geste), `internal/adapt
      (une relève a déjà un texte, donc plus récent que `BOARD.md`) : garder celui de la base, dire
      dans le mot que la section de `BOARD.md` est ignorée. Dans les deux cas, retirer la section
      et committer ; `BOARD.md` ne garde que `## Vue`.
-  2. Lire `chef-board get handover --json` : `null` ou texte vide, pas de passation ; `stale`, le
+  2. Lire `chef-board get handover --json` (`--json` omet `text` et `at` vides : une `done` au texte
+     vide rend `{"id":n,"stale":true}`, à dire au chef) : `null` ou texte vide, pas de passation ; `stale`, le
      dire dans le mot, avec `TextAt`.
 - « Page wake-ups » : le geste `handover` déclenche la suite si `handoverState == requested`,
   sinon il est marqué fait sans rien faire.

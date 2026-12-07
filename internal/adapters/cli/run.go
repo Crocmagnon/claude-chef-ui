@@ -30,6 +30,9 @@ func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader
 	case "list":
 		return list(ctx, c, svc, stdout)
 	case "get":
+		if c.Collection == "handover" {
+			return getHandover(ctx, c, svc, stdout)
+		}
 		return get(ctx, c, svc, stdout)
 	case "import":
 		return importExport(ctx, c.File, svc, stdin, stdout)
@@ -37,6 +40,10 @@ func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader
 		return errors.New("wait board se lance par cmd/chef-board : elle suit la base sans la créer ni la migrer et n'y écrit que ses battements")
 	case "gesture":
 		return gestureCommand(ctx, c, svc, stdout)
+	case "chef":
+		if strings.HasPrefix(c.Verb, "handover ") {
+			return handoverCommand(ctx, c, svc, stdout)
+		}
 	case "friction":
 		if c.Verb == "import" {
 			return importFrictions(ctx, c, svc, stdin, stdout)

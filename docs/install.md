@@ -342,7 +342,7 @@ collection à l'export, puis supprime l'export. Il faut les outils `claude-artif
 (`ToolSearch` les trouve) : sinon il s'arrête et te le dit.
 
 *Cas C (base d'une version plus ancienne)* : après la sauvegarde et l'installation des binaires,
-le premier appel de `chef-board` migre (v0.3.0 : schéma 1 ; v0.4.0 : 3 ; v0.5.0 : 4 ; v0.5.2 : 5 ; v0.5.3 : 6 ; v0.6.0 : 6 ; v0.7.0 : 9 ; v0.8.0 : 15).
+le premier appel de `chef-board` migre (v0.3.0 : schéma 1 ; v0.4.0 : 3 ; v0.5.0 : 4 ; v0.5.2 : 5 ; v0.5.3 : 6 ; v0.6.0 : 6 ; v0.7.0 : 9 ; v0.8.0 : 15 ; la table des relèves du chef : schéma 20).
 Les lignes de session existantes gardent un rôle vide ; les projets passent de « fait / reste »
 en étapes. Rien d'autre à faire. Seules exceptions : la migration qui retire les étapes de projet
 (schéma 7) et celle qui retire « Plus tard » (schéma 9) refusent une base qui en a encore, sans la

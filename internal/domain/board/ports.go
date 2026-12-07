@@ -75,6 +75,19 @@ type Tx interface {
 	// AnyUnforwardedReplyUpTo : une réponse non transmise, d'At au plus at, existe (faux pour at nul).
 	AnyUnforwardedReplyUpTo(at time.Time) (bool, error)
 
+	// Les relèves du chef. OpenHandover : la relève ouverte (au plus une). LastHandover : la plus
+	// récente dans cet état, par id décroissant. LatestHandoverText : le texte non vide le plus
+	// récent, toutes relèves confondues (TextAt, puis id décroissants). LastLaunchStartedAt : le
+	// dernier lancement démarré, nul s'il n'y en a pas.
+	AddHandover(Handover) (HandoverID, error)
+	Handover(HandoverID) (Handover, bool, error)
+	PutHandover(Handover) error
+	OpenHandover() (Handover, bool, error)
+	LastHandover(state HandoverState) (Handover, bool, error)
+	LatestHandoverText() (text string, at time.Time, ok bool, err error)
+	HandoversFailedSince(t time.Time) ([]Handover, error)
+	LastLaunchStartedAt() (time.Time, error)
+
 	// Chef rend la valeur zéro tant que rien n'a été écrit.
 	Chef() (ChefMeta, error)
 	PutChef(ChefMeta) error

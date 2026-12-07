@@ -35,6 +35,7 @@ type memData struct {
 	gestures  []board.Gesture
 	lastGest  board.GestureID // jamais réutilisé, comme AUTOINCREMENT
 	chef      *board.ChefMeta
+	handovers []board.Handover
 }
 
 func newMem() *memStore {
@@ -91,7 +92,7 @@ func (m *memStore) Update(_ context.Context, fn func(board.Tx) error) error {
 		resources: maps.Clone(m.d.resources),
 		notes:     maps.Clone(m.d.notes), done: maps.Clone(m.d.done), rules: maps.Clone(m.d.rules),
 		projects: maps.Clone(m.d.projects), frictions: maps.Clone(m.d.frictions), items: maps.Clone(m.d.items), chef: m.d.chef,
-		gestures: slices.Clone(m.d.gestures), lastGest: m.d.lastGest,
+		gestures: slices.Clone(m.d.gestures), lastGest: m.d.lastGest, handovers: slices.Clone(m.d.handovers),
 	}
 	if err := fn(&memTx{&c}); err != nil {
 		return err
@@ -170,7 +171,7 @@ func (x *memTx) Chef() (board.ChefMeta, error) {
 }
 func (x *memTx) Empty() (bool, error) {
 	return len(x.d.points)+len(x.d.sessions)+len(x.d.resources)+len(x.d.notes)+len(x.d.done)+
-		len(x.d.rules)+len(x.d.projects)+len(x.d.frictions)+len(x.d.items)+len(x.d.gestures) == 0 && x.d.chef == nil, nil
+		len(x.d.rules)+len(x.d.projects)+len(x.d.frictions)+len(x.d.items)+len(x.d.gestures)+len(x.d.handovers) == 0 && x.d.chef == nil, nil
 }
 func (x *memTx) AddGesture(g board.Gesture) (board.GestureID, error) {
 	x.d.lastGest++

@@ -28,6 +28,8 @@ var (
 	ErrHasItems   = errors.New("projet qui a encore des cartes")
 	ErrTransition = errors.New("transition impossible")
 	ErrForbidden  = errors.New("acteur non autorisé")
+	// ErrConflict : l'état actuel refuse la demande (relève déjà ouverte ou dans la garde).
+	ErrConflict = errors.New("conflit avec l'état actuel")
 	// ErrUnavailable : la base ne peut pas être ouverte (absente, en migration) ; réessayer plus tard.
 	ErrUnavailable = errors.New("base indisponible")
 	// ErrInvalid : une donnée refusée avant tout accès à la base (identifiant, titre, état,

@@ -232,6 +232,20 @@ var specs = map[string]spec{
 		values: []string{"word", "session-id", "reminders", "pause", "session-limit"},
 		bools:  []string{"checked", "resume"},
 	},
+	"chef handover ready": {
+		usage:    "chef handover ready --text … --as chef (la passation du chef pour le suivant ; --text - la lit sur l'entrée standard)",
+		values:   []string{"text", "as"},
+		required: []string{"text", "as"},
+	},
+	"chef handover seed": {
+		usage:    "chef handover seed --text … --as chef (reprend une seule fois l'ancienne passation dans la base)",
+		values:   []string{"text", "as"},
+		required: []string{"text", "as"},
+	},
+	"chef handover status": {
+		usage: "chef handover status [--json] (la relève ouverte)",
+		bools: []string{"json"},
+	},
 	"list": {
 		usage:  "list <collection> [--open] [--today] [--project <projet>] [--state <état>] [--due] [--pending] [--json] (--project, --state et --due, échéance atteinte : list items ; --pending, gestes non traités : list gestures)",
 		args:   []string{"collection"},
@@ -239,7 +253,7 @@ var specs = map[string]spec{
 		bools:  []string{"open", "today", "due", "pending", "json"},
 	},
 	"get": {
-		usage: "get <collection> <id> [--json] (get chef, sans id)",
+		usage: "get <collection> <id> [--json] (get chef et get handover, sans id : la dernière passation reprise)",
 		args:  []string{"collection", "id"},
 		bools: []string{"json"},
 	},
@@ -258,7 +272,7 @@ func Usage() string {
 	for _, k := range keys {
 		b.WriteString("  " + specs[k].usage + "\n")
 	}
-	b.WriteString("Collections : " + strings.Join(collections, ", ") + ". Un texte \"-\" se lit sur l'entrée standard (un seul par commande).")
+	b.WriteString("Collections : " + strings.Join(collections, ", ") + " (get seulement : handover). Un texte \"-\" se lit sur l'entrée standard (un seul par commande).")
 	return b.String()
 }
 
@@ -286,6 +300,12 @@ func Parse(args []string) (Command, error) {
 		return Command{}, errors.New(stepsRemoved)
 	}
 	if key == "item pr" {
+		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
+			return Command{}, fmt.Errorf("commande incomplète : %q\n%s", key, Usage())
+		}
+		c.Verb, key, rest = c.Verb+" "+rest[0], key+" "+rest[0], rest[1:]
+	}
+	if key == "chef handover" {
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
 			return Command{}, fmt.Errorf("commande incomplète : %q\n%s", key, Usage())
 		}
@@ -421,7 +441,7 @@ func Parse(args []string) (Command, error) {
 	}
 
 	need := sp.args
-	if key == "get" && len(positional) > 0 && positional[0] == "chef" {
+	if key == "get" && len(positional) > 0 && (positional[0] == "chef" || positional[0] == "handover") {
 		need = need[:1] // meta/chef n'a pas d'identifiant
 	}
 	for _, p := range positional {
@@ -444,7 +464,7 @@ func Parse(args []string) (Command, error) {
 		case "id":
 			c.ID = v
 		case "collection":
-			if !slices.Contains(collections, v) {
+			if !slices.Contains(collections, v) && (key != "get" || v != "handover") {
 				return fail("collection inconnue : %q (collections : %s)", v, strings.Join(collections, ", "))
 			}
 			c.Collection = v
