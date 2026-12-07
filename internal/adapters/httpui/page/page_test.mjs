@@ -144,6 +144,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
       onData(f) { this.on.data = f; }
       onBinary(f) { this.on.binary = f; }
       onResize(f) { this.on.resize = f; }
+      attachCustomKeyEventHandler(f) { this.on.key = f; }
       write(d) { this.written.push(d); }
       paste(t) { this.pasted = (this.pasted ?? []).concat(t); this.on.data?.(t); }
       reset() { this.resets++; }
@@ -4837,6 +4838,61 @@ test("terminal : la frappe part en binaire, la taille en JSON", async () => {
   assert.equal(ws.sent.length, 3, "rien n'est envoyé tant que le WebSocket n'est pas ouvert");
 });
 
+// Ctrl+W ferme l'onglet sans que la page le voie : Ctrl+Retour arrière envoie ^W à sa place.
+const keyEv = (key, mods = {}) => {
+  const e = { type: "keydown", key, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, prevented: false, ...mods };
+  e.preventDefault = () => { e.prevented = true; };
+  return e;
+};
+
+test("terminal : Ctrl+Retour arrière envoie ^W (effacer le mot) au lieu de ^H", async () => {
+  const p = await termPage();
+  const ws = p.sockets[0];
+  ws.readyState = 1;
+  const down = keyEv("Backspace", { ctrlKey: true });
+  assert.equal(p.terms[0].on.key(down), false, "xterm ne traite pas la touche");
+  assert.equal(down.prevented, true);
+  assert.equal(p.terms[0].on.key(keyEv("Backspace", { ctrlKey: true, type: "keyup" })), false);
+  assert.deepEqual(ws.sent.map(dec), ["\x17"], "un seul ^W, à l'appui");
+});
+
+test("terminal : les autres touches restent à xterm", async () => {
+  const p = await termPage();
+  p.sockets[0].readyState = 1;
+  for (const e of [keyEv("Backspace"), keyEv("Backspace", { altKey: true }), keyEv("Backspace", { ctrlKey: true, altKey: true }),
+    keyEv("Backspace", { ctrlKey: true, metaKey: true }),
+    keyEv("Backspace", { ctrlKey: true, shiftKey: true }), keyEv("w", { ctrlKey: true }), keyEv("c", { ctrlKey: true })]) {
+    assert.equal(p.terms[0].on.key(e), true, JSON.stringify(e));
+    assert.equal(e.prevented, false);
+  }
+  assert.equal(p.sockets[0].sent.length, 0);
+});
+
+// Un Ctrl+W par réflexe : le navigateur demande avant de fermer un terminal connecté.
+const unload = (p) => {
+  const e = { prevented: false, returnValue: undefined };
+  e.preventDefault = () => { e.prevented = true; };
+  p.winListeners.beforeunload(e);
+  return e;
+};
+
+test("terminal : quitter la page demande confirmation tant que le terminal est connecté", async () => {
+  const p = await termPage();
+  assert.equal(unload(p).prevented, false, "pas encore connecté");
+  p.sockets[0].readyState = 1;
+  const e = unload(p);
+  assert.equal(e.prevented, true);
+  assert.equal(e.returnValue, "");
+  closeWith(p, 4001);
+  p.sockets[0].readyState = 3;
+  assert.equal(unload(p).prevented, false, "session terminée : rien à perdre");
+});
+
+test("terminal : pas de confirmation sur le transcript", async () => {
+  const p = await termPage("#" + ID);
+  assert.equal(unload(p).prevented, false);
+});
+
 for (const [code, text, action] of [
   [4001, "la session s'est terminée", undefined],
   [4002, "terminal fermé, la session continue", "Rouvrir"],
@@ -5144,14 +5200,14 @@ test("téléphone : chaque touche envoie sa séquence, sans prendre le focus", a
   const ws = p.sockets[0];
   ws.readyState = 1;
   const keys = p.byId["term-keys"].children;
-  assert.deepEqual(keys.map((k) => k.textContent), ["Échap", "↑", "↓", "Entrée", "Tab", "⇧Tab", "Ctrl C", "1", "2", "3"]);
+  assert.deepEqual(keys.map((k) => k.textContent), ["Échap", "↑", "↓", "Entrée", "Tab", "⇧Tab", "Ctrl C", "Ctrl W", "1", "2", "3"]);
   keys.forEach((k) => {
     let prevented = false;
     k.listeners.mousedown({ preventDefault: () => { prevented = true; } });
     assert.equal(prevented, true, k.textContent);
     k.listeners.click();
   });
-  assert.deepEqual(ws.sent.map(dec), ["\x1b", "\x1b[A", "\x1b[B", "\r", "\t", "\x1b[Z", "\x03", "1", "2", "3"]);
+  assert.deepEqual(ws.sent.map(dec), ["\x1b", "\x1b[A", "\x1b[B", "\r", "\t", "\x1b[Z", "\x03", "\x17", "1", "2", "3"]);
   assert.ok(keys.every((k) => k.attrs.type === "button"));
 });
 

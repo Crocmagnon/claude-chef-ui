@@ -3308,6 +3308,7 @@ function openTerminal(asked) {
     fit.fit();
     xterm.onData((d) => termSend(new TextEncoder().encode(d)));
     xterm.onBinary((d) => termSend(Uint8Array.from(d, (c) => c.charCodeAt(0))));
+    xterm.attachCustomKeyEventHandler(termKey);
     xterm.onResize(({ cols, rows }) => {
       if (tm && tm.ws && tm.ws.readyState === WS_OPEN) tm.ws.send(JSON.stringify({ resize: { cols, rows } }));
     });
@@ -3319,6 +3320,24 @@ function openTerminal(asked) {
   }
   connectTerminal(asked);
 }
+
+// Le navigateur garde Ctrl+W (fermer l'onglet) sans que la page le voie : Ctrl+Retour arrière,
+// « effacer le mot » des champs de texte, envoie ^W à sa place (xterm enverrait ^H, un caractère).
+function termKey(e) {
+  if (e.key !== "Backspace" || !e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return true;
+  if (e.type === "keydown") {
+    e.preventDefault();
+    termSend(new TextEncoder().encode("\x17"));
+  }
+  return false;
+}
+
+// Un Ctrl+W par réflexe ferme l'onglet : tant que le terminal est connecté, le navigateur demande d'abord.
+window.addEventListener("beforeunload", (e) => {
+  if (!tm || !tm.ws || tm.ws.readyState !== WS_OPEN) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
 
 // Le serveur ferme le WebSocket (1009) au-delà de 64 Kio par message : un gros collage part par
 // morceaux.
@@ -3475,7 +3494,7 @@ document.addEventListener("visibilitychange", () => {
 const arrow = (letter) => (app) => (app ? "\x1bO" : "\x1b[") + letter;
 const TERM_KEYS = [
   ["Échap", "\x1b"], ["↑", arrow("A")], ["↓", arrow("B")], ["Entrée", "\r"], ["Tab", "\t"],
-  ["⇧Tab", "\x1b[Z"], ["Ctrl C", "\x03"], ["1", "1"], ["2", "2"], ["3", "3"],
+  ["⇧Tab", "\x1b[Z"], ["Ctrl C", "\x03"], ["Ctrl W", "\x17"], ["1", "1"], ["2", "2"], ["3", "3"],
 ];
 for (const [label, seq] of TERM_KEYS) {
   const b = el("button", "", label);
