@@ -2,8 +2,8 @@
 
 Carte : `chef-le-serveur-gere-la-passation-d-un-chef`. Session de conception : `passation-chef`,
 07/12. Statut : **approche A choisie par Gabriel** (07/12, « l'approche A me convient sur le
-principe ») ; reste à trancher où vit la passation (point `passation-chef-stockage`). Pas de code
-avant.
+principe »), passation dans la base (07/12, « dans la base »). Prochaine étape : le plan
+d'implémentation.
 
 ## Intention
 
@@ -205,10 +205,10 @@ Aujourd'hui, `BOARD.md` (276 octets) ne tient plus que `## Vue` (l'adresse de la
   serveur ne peut pas vérifier qu'une passation a été écrite avant `ready`, la page ne la montre
   pas, et le chef lancé par le service doit pouvoir committer.
 
-> [!TIP]
-> La passation dans la base, livrée avec la relève menée par le serveur (premier temps de
-> l'ordre de livraison) : elle rend la relève vérifiable et visible, et retire le commit de la
-> procédure.
+> [!IMPORTANT]
+> Décision de Gabriel (07/12, point `passation-chef-stockage`) : « dans la base ». Livrée avec la
+> relève menée par le serveur (premier temps de l'ordre de livraison) : elle rend la relève
+> vérifiable et visible, et retire le commit de la procédure.
 
 ### Ce que fait le serveur
 
@@ -326,14 +326,14 @@ bandeau : ⟳ Relève · passation écrite · arrêt de l'ancien chef…
   de `wait board`, relancerait une relève.
 - Un chef qui trouve sa relève en `failed` relance `wait board` et le dit dans son mot.
 - Au démarrage : pas de relève automatique dans la première heure.
-- Si la passation passe dans la base : le chef l'envoie avec `handover ready --text -` et la lit au
+- La passation passe dans la base : le chef l'envoie avec `handover ready --text -` et la lit au
   démarrage avec `chef-board get handover --json` ; il ne lit ni n'écrit plus `## Passation`.
 - La fonction fish `chef` reste pour le terminal ; elle refuse aussi quand une relève est ouverte.
 
 ### Ordre de livraison
 
 0. L'essai à la main du lancement depuis le service (« Environnement du lancement »).
-1. Serveur et CLI : table `handovers` (avec le texte de la passation si elle passe dans la base),
+1. Serveur et CLI : table `handovers` (avec le texte de la passation),
    `chef-board chef handover ready|status`, la relève menée par le serveur, le contrôle
    d'authentification commun au terminal et aux routes `POST`, le bouton « Lancer un chef » (utile
    seul : le chef mort).
@@ -353,5 +353,5 @@ bandeau : ⟳ Relève · passation écrite · arrêt de l'ancien chef…
 ## Questions pour Gabriel
 
 - Point `passation-chef-approche` : A, B ou C. Tranché : A (07/12).
-- Point `passation-chef-stockage` : la passation dans la base (recommandé) ou dans `BOARD.md`
-  comme aujourd'hui (« Où vit la passation »).
+- Point `passation-chef-stockage` : la passation dans la base ou dans `BOARD.md` comme
+  aujourd'hui (« Où vit la passation »). Tranché : dans la base (07/12).
