@@ -1,5 +1,9 @@
 # Changelog
 
+## Non publié
+
+- Terminal : une touche morte (^ puis o ou e) n'est plus avalée par intermittence dans Firefox sous Linux : quand xterm.js relisait son champ trop tôt, ô ou ê ne partait pas du tout. La page envoie désormais le caractère composé quand xterm.js ne l'a pas émis.
+
 ## v0.14.0 - 2026-12-07
 
 - Page : avec un chef vivant en arrière-plan, le bloc « Chef » offre « Nouveau chef » (confirmé avant l'envoi) : le chef écrit sa passation, le serveur l'arrête et lance le suivant. Si la demande reste sans passation plus de 10 minutes, ou si la relève a échoué alors que l'ancien chef vit encore, « Arrêter et relancer » arrête le chef sans nouvelle passation et en lance un autre ; sa confirmation dit que ce que l'ancien savait sans l'avoir écrit est perdu. Les deux exigent une connexion Authelia récente et respectent la garde anti-boucle de 5 minutes (409). La demande est aussi un geste de la page : `chef-board wait board` et `list gestures` rendent `handover` (l'id de la relève) et `handoverState` (son état actuel) ; `chef-board chef handover status` montre aussi la dernière relève quand elle a échoué ; `chef-board` migre la base (colonne ajoutée à `gestures`), mets-le à jour avant le serveur.
