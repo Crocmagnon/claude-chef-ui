@@ -78,7 +78,9 @@ type server struct {
 	points      PointWriter
 	forge       board.Forge
 	term        *terminalState
-	boards      *broadcaster
+	// authMaxAge : âge maximal de la connexion Authelia pour une écriture sensible.
+	authMaxAge time.Duration
+	boards     *broadcaster
 	// contradictions : le dernier calcul des contradictions, poussé sur le flux du tableau.
 	contradictions *broadcaster
 	recheck        chan struct{}
@@ -118,7 +120,7 @@ type Deps struct {
 // New rend le gestionnaire HTTP, origine vérifiée puis authentifié par Deps.Protect : la page, la police, la liste des sessions, les quotas d'usage,
 // le flux d'un transcript et le tableau du chef, suivi jusqu'à la fin de ctx.
 func New(ctx context.Context, d Deps) http.Handler {
-	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board, items: d.Items, points: d.Points, forge: d.Forge}
+	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board, items: d.Items, points: d.Points, forge: d.Forge, authMaxAge: authMaxAge(d.Terminal)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.page)
 	mux.HandleFunc("GET /api/sessions", s.sessions)

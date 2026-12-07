@@ -184,15 +184,9 @@ func (t *termRun) run() {
 		t.refuse(ClosePageError, "taille de terminal invalide")
 		return
 	}
-	if auth.method == "oidc" {
-		age := time.Duration(0)
-		if auth.authAt != 0 {
-			age = auth.now().Sub(time.Unix(auth.authAt, 0))
-		}
-		if auth.authAt == 0 || age > t.s.term.cfg.AuthMaxAge {
-			t.refuse(CloseReauthRequired, "reconnexion Authelia requise", "user", auth.user, "age_auth", age.Round(time.Second))
-			return
-		}
+	if _, age, ok := freshAuth(ctx, t.s.term.cfg.AuthMaxAge); !ok && auth.method == "oidc" {
+		t.refuse(CloseReauthRequired, "reconnexion Authelia requise", "user", auth.user, "age_auth", age.Round(time.Second))
+		return
 	}
 	list, err := t.s.lister.List(ctx)
 	if err != nil {
