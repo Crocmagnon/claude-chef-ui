@@ -392,6 +392,15 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #terminal { height: 100%; }
 #conn[data-state="live"]::before { background: var(--done); }
 #conn[data-state="retry"]::before { background: var(--you); }
+#term-tools { display: flex; flex-direction: column; gap: 6px; padding: 6px .5rem .5rem; border-top: 1px solid var(--line); }
+#term-keys { display: none; gap: 6px; overflow-x: auto; }
+#term-keys button { flex: none; min-width: 44px; min-height: 40px; padding: 0 10px; font: 14px var(--mono); }
+#term-compose { display: flex; gap: 6px; }
+#term-text { flex: 1; min-width: 0; min-height: 40px; padding: 0 10px; font: 16px var(--sans); }
+#term-text[aria-invalid="true"] { outline: 2px solid var(--err); }
+#term-send { min-height: 40px; padding: 0 14px; font: inherit; }
+#term-compose-toggle { font: inherit; font-size: 12.5px; cursor: pointer; }
+@media (pointer: coarse) { #term-keys { display: flex; } }
 #board-error { margin: 14px 14px 0; }
 /* Vide, le bandeau reste dans le DOM visible : sa région annoncée doit exister avant le message. */
 #board-error.empty { margin: 0; padding: 0; background: none; }
@@ -1089,9 +1098,17 @@ button.k-new:disabled { opacity: .55; cursor: default; }
       </div>
       <span id="conn"></span>
       <button id="term-action" type="button" hidden></button>
+      <button id="term-compose-toggle" type="button" hidden aria-expanded="false" title="Champ de saisie : dicter avec le système, ou écrire une phrase avec correction">Saisie</button>
     </header>
     <div id="transcript"></div>
     <div id="terminal-wrap" hidden><div id="terminal"></div></div>
+    <div id="term-tools" hidden>
+      <div id="term-keys" role="group" aria-label="Touches du terminal"></div>
+      <form id="term-compose" autocomplete="off">
+        <input id="term-text" type="text" enterkeyhint="send" autocapitalize="off" aria-label="Texte à envoyer à la session" placeholder="Écrire ou dicter, puis Envoyer">
+        <button id="term-send" type="submit">Envoyer</button>
+      </form>
+    </div>
   </section>
   <div id="drawer" class="drawer glass" role="dialog" aria-modal="false" aria-labelledby="drawer-title" hidden>
     <header class="drawer-head"><h2 id="drawer-title"></h2><button id="drawer-close" type="button" aria-label="Fermer">×</button></header>

@@ -138,13 +138,14 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
       close(code) { this.closed = code; this.readyState = 3; }
     },
     Terminal: opts.noTerminal ? undefined : class {
-      constructor(o) { this.options = o; this.cols = 80; this.rows = 24; this.written = []; this.on = {}; this.resets = 0; this.disposed = false; terms.push(this); }
+      constructor(o) { this.options = o; this.modes = { applicationCursorKeysMode: false }; this.cols = 80; this.rows = 24; this.written = []; this.on = {}; this.resets = 0; this.disposed = false; terms.push(this); }
       loadAddon() {}
       open(e) { this.el = e; }
       onData(f) { this.on.data = f; }
       onBinary(f) { this.on.binary = f; }
       onResize(f) { this.on.resize = f; }
       write(d) { this.written.push(d); }
+      paste(t) { this.pasted = (this.pasted ?? []).concat(t); this.on.data?.(t); }
       reset() { this.resets++; }
       focus() { this.focused = true; }
       dispose() { this.disposed = true; }
@@ -5133,4 +5134,126 @@ test("terminal : index.html définit fond, encre et 16 couleurs ANSI en clair et
     }
   }
   assert.notEqual(light.match(/--term-bg: (#\w+)/)[1], dark.match(/--term-bg: (#\w+)/)[1]);
+});
+
+// Téléphone : rangée de touches et champ de saisie.
+const dec = (m) => new TextDecoder().decode(m);
+
+test("téléphone : chaque touche envoie sa séquence, sans prendre le focus", async () => {
+  const p = await termPage();
+  const ws = p.sockets[0];
+  ws.readyState = 1;
+  const keys = p.byId["term-keys"].children;
+  assert.deepEqual(keys.map((k) => k.textContent), ["Échap", "↑", "↓", "Entrée", "Tab", "⇧Tab", "Ctrl C", "1", "2", "3"]);
+  keys.forEach((k) => {
+    let prevented = false;
+    k.listeners.mousedown({ preventDefault: () => { prevented = true; } });
+    assert.equal(prevented, true, k.textContent);
+    k.listeners.click();
+  });
+  assert.deepEqual(ws.sent.map(dec), ["\x1b", "\x1b[A", "\x1b[B", "\r", "\t", "\x1b[Z", "\x03", "1", "2", "3"]);
+  assert.ok(keys.every((k) => k.attrs.type === "button"));
+});
+
+test("téléphone : une touche sans WebSocket ouvert n'envoie rien", async () => {
+  const p = await termPage();
+  p.byId["term-keys"].children[0].listeners.click();
+  assert.equal(p.sockets[0].sent.length, 0);
+});
+
+test("téléphone : « Envoyer » colle le texte puis envoie Entrée, et vide le champ", async () => {
+  const p = await termPage();
+  p.sockets[0].readyState = 1;
+  p.doc.getElementById("term-text").value = "oui, vas-y\ndeuxième ligne";
+  let prevented = false;
+  p.byId["term-compose"].listeners.submit({ preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.deepEqual([...p.terms[0].pasted], ["oui, vas-y\ndeuxième ligne"]);
+  assert.deepEqual(p.sockets[0].sent.map(dec), ["oui, vas-y\ndeuxième ligne", "\r"]);
+  assert.equal(p.doc.getElementById("term-text").value, "");
+});
+
+test("téléphone : champ vide, ou terminal pas connecté → rien ne part, le texte reste", async () => {
+  const p = await termPage();
+  const submit = () => p.byId["term-compose"].listeners.submit({ preventDefault() {} });
+  p.sockets[0].readyState = 1;
+  p.doc.getElementById("term-text").value = "";
+  submit();
+  assert.equal(p.sockets[0].sent.length, 0);
+  p.sockets[0].readyState = 0;
+  p.doc.getElementById("term-text").value = "garde-moi";
+  submit();
+  assert.equal(p.sockets[0].sent.length, 0);
+  assert.equal(p.doc.getElementById("term-text").value, "garde-moi");
+});
+
+test("téléphone : les outils ne se montrent que dans la vue terminal ; au doigt le champ est là, au poste il est replié derrière « Saisie »", async () => {
+  const p = await termPage("#" + ID);
+  assert.equal(p.byId["term-tools"].hidden, true);
+  const touch = page([ok(`[${termLive}]`)], "#" + ID + "/terminal", undefined, true, KEYED());
+  await touch.tick();
+  assert.equal(touch.byId["term-tools"].hidden, false);
+  assert.equal(touch.byId["term-compose"].hidden, false);
+  assert.equal(touch.byId["term-compose-toggle"].hidden, true);
+  const desk = await termPage();
+  assert.equal(desk.byId["term-tools"].hidden, false);
+  assert.equal(desk.byId["term-compose"].hidden, true);
+  assert.equal(desk.byId["term-compose-toggle"].hidden, false);
+  desk.byId["term-compose-toggle"].listeners.click();
+  assert.equal(desk.byId["term-compose"].hidden, false);
+  assert.equal(desk.byId["term-compose-toggle"].attrs["aria-expanded"], "true");
+  assert.equal(doc_active(desk), desk.doc.getElementById("term-text"));
+  desk.byId["term-compose-toggle"].listeners.click();
+  assert.equal(desk.byId["term-compose"].hidden, true);
+  desk.location.hash = "#tableau";
+  desk.winListeners.hashchange();
+  assert.equal(desk.byId["term-tools"].hidden, true);
+});
+const doc_active = (p) => p.doc.activeElement;
+
+test("téléphone : la rangée de touches n'est visible que sur un écran tactile (CSS), le champ fait 16 px (pas de zoom iOS)", () => {
+  assert.match(html, /@media \(pointer: coarse\) \{ #term-keys \{ display: flex; \} \}/);
+  assert.match(html, /#term-keys \{ display: none;/);
+  assert.match(html, /#term-text \{[^}]*font: 16px/);
+});
+
+test("téléphone : les flèches suivent le mode des touches de curseur de la session (DECCKM)", async () => {
+  const p = await termPage();
+  const ws = p.sockets[0];
+  ws.readyState = 1;
+  const [up, down] = p.byId["term-keys"].children.slice(1, 3);
+  up.listeners.click();
+  p.terms[0].modes.applicationCursorKeysMode = true;
+  up.listeners.click();
+  down.listeners.click();
+  assert.deepEqual(ws.sent.map(dec), ["\x1b[A", "\x1bOA", "\x1bOB"]);
+});
+
+test("téléphone : le texte du champ ne passe pas d'un terminal à l'autre", async () => {
+  const p = await termPage();
+  p.doc.getElementById("term-text").value = "pour A";
+  p.location.hash = "#22222222-2222-4222-8222-222222222222/terminal";
+  p.winListeners.hashchange();
+  // La liste ne connaît pas B : retour au transcript ; le terminal de A est fermé, son texte reste dans le champ caché.
+  p.location.hash = "#" + ID + "/terminal";
+  p.winListeners.hashchange();
+  assert.equal(p.sockets.length, 2);
+  assert.equal(p.doc.getElementById("term-text").value, "", "un nouveau terminal ouvre un champ vide");
+});
+
+test("téléphone : « Envoyer » refuse aussi mousedown ; un envoi refusé souligne le champ jusqu'à la prochaine frappe", async () => {
+  const p = await termPage();
+  let prevented = false;
+  p.byId["term-send"].listeners.mousedown({ preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+  const input = p.doc.getElementById("term-text");
+  input.value = "texte";
+  p.byId["term-compose"].listeners.submit({ preventDefault() {} });
+  assert.equal(input.attrs["aria-invalid"], "true");
+  input.listeners.input();
+  assert.equal(input.attrs["aria-invalid"], "false");
+  p.sockets[0].readyState = 1;
+  p.byId["term-compose"].listeners.submit({ preventDefault() {} });
+  assert.equal(input.attrs["aria-invalid"], "false");
+  assert.equal(input.value, "");
 });
