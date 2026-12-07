@@ -109,7 +109,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     history: { replaceState: (state, title, url) => { replaced.push(url); if (url.startsWith("#")) location.hash = url; } },
     localStorage: opts.refuseWrites ? { ...store(storage), setItem: () => { throw new Error("QuotaExceededError"); } } : store(storage),
     sessionStorage: store(session),
-    navigator: { clipboard: { writeText: async (t) => { if (opts.clipboardRefuses) throw new Error("NotAllowedError"); copied.push(t); } } },
+    navigator: { clipboard: { writeText: async (t) => { if (opts.clipboard?.refuses) throw new Error("NotAllowedError"); copied.push(t); } } },
     console: { warn: (...a) => warned.push(a) },
     window: { addEventListener: (type, fn) => { winListeners[type] = fn; }, matchMedia: () => ({ matches: narrow, addEventListener: (type, f) => opts.mediaListeners?.push([type, f]) }) },
     fetch: async (url, init) => {
@@ -4926,7 +4926,8 @@ for (const [what, data] of [["une lecture du presse-papiers (?)", "c;?"], ["du b
 }
 
 test("terminal : copie OSC 52 refusée par le navigateur → l'état le dit, sans fermer le terminal", async () => {
-  const p = await termPage("#" + ID + "/terminal", { clipboardRefuses: true });
+  const clipboard = { refuses: true };
+  const p = await termPage("#" + ID + "/terminal", { clipboard });
   connected(p);
   p.terms[0].osc[52]("c;" + b64("x"));
   await p.tick();
@@ -4935,6 +4936,30 @@ test("terminal : copie OSC 52 refusée par le navigateur → l'état le dit, san
   assert.equal(p.byId.conn.dataset.state, "live");
   assert.equal(p.warned.length, 1);
   assert.equal(p.sockets[0].closed, null);
+
+  clipboard.refuses = false;
+  p.terms[0].osc[52]("c;" + b64("y"));
+  await p.tick();
+  assert.deepEqual(p.copied, ["y"]);
+  assert.equal(p.byId.conn.textContent, "connecté", "la copie suivante réussie efface le refus");
+  assert.equal(p.byId.conn.dataset.state, "live");
+});
+
+test("terminal : une copie OSC 52 réussie ne touche pas un état autre que le refus", async () => {
+  const p = await termPage();
+  connected(p);
+  closeWith(p, 1006);
+  p.terms[0].osc[52]("c;" + b64("z"));
+  await p.tick();
+  assert.deepEqual(p.copied, ["z"]);
+  assert.equal(p.byId.conn.textContent, "déconnecté, reconnexion…");
+});
+
+test("terminal : une copie OSC 52 garde un U+FEFF en tête", async () => {
+  const p = await termPage();
+  p.terms[0].osc[52]("c;" + b64("﻿x"));
+  await p.tick();
+  assert.deepEqual(p.copied, ["﻿x"]);
 });
 
 for (const [code, text, action] of [
