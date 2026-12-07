@@ -636,12 +636,11 @@ Mis à jour le 07/12 par la session `passation-chef` (contexte plein), au milieu
   `passation-chef-phase3`, worktree `.claude/worktrees/passation-chef`) : runner
   `internal/domain/handover`, lanceur `internal/adapters/claudecli/launch.go`, câblage
   `cmd/claude-chef-ui/handover.go`. `mise run test` et `lint` verts. Pas encore relue.
-- **Reste de la phase 3** (cases décochées ci-dessus) : (1) trancher les variables absentes ;
-  (2) essai avec la liste réduite ; (3) **essai réel** d'une seconde instance (voir ci-dessous) ;
-  (4) la PR dotfiles de l'unité (`-chef-dir`, options, tag du serveur) — Gabriel la fusionne ;
-  (5) reporter les retouches de relecture de #212 en commits séparés. Une fois fait, `chef-board
-  item move <carte> review` quand la dernière PR part en relecture (la carte est en `build`,
-  `--more-prs true` posé : phases 4 à 6 restent).
+- **Reste de la phase 3** (mis à jour le 07/12 13 h 40) : variables, liste réduite et essai réel
+  faits (voir « Résultat des essais de la phase 3 ») ; PR dotfiles en brouillon
+  (Crocmagnon/dotfiles#60, tag à monter à la release) ; reste à reporter les retouches de la
+  relecture de #212 en commits séparés, puis `chef-board item move <carte> review` (carte en
+  `build`, `--more-prs true` posé : phases 4 à 6 restent).
 - **Découvertes à ne pas refaire** : la sortie de `claude --bg` est `backgrounded · <id8> · <nom>`
   (+ lignes d'aide) ; un dossier non approuvé donne « Workspace not trusted » (le dossier du board
   l'est) ; le dossier de socket du démon dérive de `sha256(CLAUDE_CONFIG_DIR)` : un
