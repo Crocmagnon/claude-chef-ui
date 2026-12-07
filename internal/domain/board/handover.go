@@ -102,9 +102,38 @@ func (s *Service) RequestHandover(ctx context.Context, as string) (HandoverID, e
 		}
 		var err error
 		id, err = tx.AddHandover(Handover{Trigger: TriggerPage, State: HandoverRequested, CreatedAt: now, UpdatedAt: now})
-		return err
+		if err != nil {
+			return err
+		}
+		if err := journal(tx, as, Gesture{At: now, Kind: GestureHandover, Handover: id}); err != nil {
+			return err
+		}
+		return pageWrite(tx, as, now)
 	})
 	return id, err
+}
+
+// HandoverStatesOf rend l'état actuel des relèves que gs demandent (gestes handover) ; une relève
+// inconnue est absente.
+func (s *Service) HandoverStatesOf(ctx context.Context, gs []Gesture) (map[HandoverID]HandoverState, error) {
+	out := map[HandoverID]HandoverState{}
+	err := s.store.Update(ctx, func(tx Tx) error {
+		clear(out)
+		for _, g := range gs {
+			if g.Kind != GestureHandover {
+				continue
+			}
+			h, found, err := tx.Handover(g.Handover)
+			if err != nil {
+				return err
+			}
+			if found {
+				out[g.Handover] = h.State
+			}
+		}
+		return nil
+	})
+	return out, err
 }
 
 // ReadyHandover : le chef remet sa passation. Elle répond à la demande ouverte, ou crée une relève

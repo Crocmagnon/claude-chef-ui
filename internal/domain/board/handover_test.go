@@ -274,3 +274,41 @@ func TestFailedNeedsReason(t *testing.T) {
 		t.Fatalf("got %v, want ErrInvalid", err)
 	}
 }
+
+func TestRequestHandoverAddsGesture(t *testing.T) {
+	s, m, _ := newService(t)
+	id, err := s.RequestHandover(ctx, board.Gabriel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gs := m.d.gestures
+	if len(gs) != 1 || gs[0].Kind != board.GestureHandover || gs[0].Handover != id || !gs[0].Pending() {
+		t.Fatalf("gestes : %+v", gs)
+	}
+	if m.d.chef == nil || m.d.chef.PageWriteAt.IsZero() {
+		t.Error("la demande est une écriture de la page : PageWriteAt devrait être posé")
+	}
+}
+
+func TestRequestHandoverRefusedAddsNoGesture(t *testing.T) {
+	s, m, _ := newService(t)
+	if _, err := s.RequestHandover(ctx, board.Gabriel); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RequestHandover(ctx, board.Gabriel); !errors.Is(err, board.ErrConflict) {
+		t.Fatal(err)
+	}
+	if n := len(m.d.gestures); n != 1 {
+		t.Fatalf("%d gestes, un seul attendu", n)
+	}
+}
+
+func TestHandoverStatesOf(t *testing.T) {
+	s, _, _ := newService(t)
+	id, _ := s.RequestHandover(ctx, board.Gabriel)
+	gs := []board.Gesture{{Kind: board.GestureHandover, Handover: id}, {Kind: board.GestureHandover, Handover: id + 10}, {Kind: board.GestureLimit}}
+	got, err := s.HandoverStatesOf(ctx, gs)
+	if err != nil || len(got) != 1 || got[id] != board.HandoverRequested {
+		t.Fatalf("%v %v", got, err)
+	}
+}

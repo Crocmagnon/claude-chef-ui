@@ -427,4 +427,7 @@ type Snapshot struct {
 	HandoverOn         bool
 	HandoverChef       string // le nom de la session du chef (-chef-name)
 	Handover, LastDone *Handover
+	// HandoverStates : l'état actuel des relèves que les gestes handover demandent, rempli par la
+	// CLI (HandoverStatesOf) pour ce qu'elle sert.
+	HandoverStates map[HandoverID]HandoverState
 }

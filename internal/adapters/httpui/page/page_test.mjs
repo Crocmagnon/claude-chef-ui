@@ -5639,7 +5639,7 @@ test("chef : un chef vivant en arrière-plan : son id et son âge, pas de bouton
   const p = chefPage({}, [liveChefSession()]);
   const body = openTab(p, "chef");
   assert.match(body.textContent, /Chef abcd1234 · depuis /);
-  assert.equal(descendants(body, "chef-go").length, 0);
+  assert.deepEqual(labelsOf(body), ["Nouveau chef"], "pas de « Lancer un chef » avec un chef vivant");
 });
 
 test("chef : un chef interactif : message sans bouton", () => {
@@ -5697,6 +5697,85 @@ test("chef : bandeau de la relève, un texte par état", () => {
   assert.equal(chefPage(undefined).byId["board-handover"].hidden, true);
 });
 
+const agoISO = (ms) => new Date(NOW5 - ms).toISOString();
+// livePage : comme chefPage, mais les sessions vivantes survivent aux rafraîchissements de la liste
+// que les clics laissent passer (la liste du faux serveur est vide).
+const livePage = async (handover, live) => {
+  const p = chefPage(handover);
+  await p.tick();
+  await p.tick();
+  p.get("sessions = " + JSON.stringify(live));
+  p.get("renderBoard")(NOW5);
+  return p;
+};
+const labelsOf = (body) => descendants(body, "chef-go").map((b) => b.textContent);
+
+test("chef : un chef vivant sans relève offre « Nouveau chef », confirmé avant l'envoi", async () => {
+  const p = await livePage({ requestTimeoutMs: 600000 }, [liveChefSession()]);
+  const body = openTab(p, "chef");
+  assert.deepEqual(labelsOf(body), ["Nouveau chef"]);
+  await click(p, launchBtn(body, "Nouveau chef"));
+  assert.deepEqual(plain(p.posts), [], "rien n'est envoyé avant la confirmation");
+  assert.match(descendants(p.byId["drawer-body"], "chef-ask")[0].textContent, /passation au chef/);
+  await click(p, launchBtn(p.byId["drawer-body"], "Confirmer"));
+  assert.deepEqual(plain(p.posts.map((x) => [x.url, x.body])), [["/api/chef/handover", {}]]);
+});
+
+test("chef : une demande récente n'offre aucun bouton, la demande trop vieille offre « Arrêter et relancer »", async () => {
+  const live = [liveChefSession()];
+  const recent = chefPage({ requestTimeoutMs: 600000, current: relay("requested", { trigger: "page", createdAt: agoISO(9 * 60000) }) }, live);
+  assert.deepEqual(labelsOf(openTab(recent, "chef")), []);
+  const old = await livePage({ requestTimeoutMs: 600000, current: relay("requested", { trigger: "page", createdAt: agoISO(11 * 60000) }) }, live);
+  const body = openTab(old, "chef");
+  assert.deepEqual(labelsOf(body), ["Arrêter et relancer"]);
+  await click(old, launchBtn(body, "Arrêter et relancer"));
+  const ask = descendants(old.byId["drawer-body"], "chef-ask")[0].textContent;
+  assert.match(ask, /savait sans l'avoir écrit est perdu/);
+  assert.deepEqual(plain(old.posts), []);
+  await click(old, launchBtn(old.byId["drawer-body"], "Confirmer"));
+  assert.deepEqual(plain(old.posts.map((x) => [x.url, x.body])), [["/api/chef/restart", {}]]);
+});
+
+test("chef : après un échec dont l'ancien vit, « Nouveau chef » et « Arrêter et relancer » avec la raison", () => {
+  const failed = relay("failed", { reason: "x", newId: "" });
+  const p = chefPage({ current: failed }, [liveChefSession()]);
+  const body = openTab(p, "chef");
+  assert.deepEqual(labelsOf(body), ["Nouveau chef", "Arrêter et relancer"]);
+  assert.match(body.textContent, /L'ancien chef vit mais n'écoute plus la page/);
+  // Le chef vivant est le nouveau, démarré en retard : rien à relancer.
+  const late = chefPage({ current: relay("failed", { newId: "abcd1234" }) }, [liveChefSession()]);
+  assert.deepEqual(labelsOf(openTab(late, "chef")), ["Nouveau chef"]);
+});
+
+test("chef : pendant ready, stopping ou launching avec l'ancien vivant, aucun bouton", () => {
+  for (const state of ["ready", "stopping", "launching"]) {
+    const p = chefPage({ current: relay(state, { createdAt: agoISO(60 * 60000) }) }, [liveChefSession()]);
+    assert.deepEqual(labelsOf(openTab(p, "chef")), [], state);
+  }
+});
+
+test("chef : le tick fait apparaître « Arrêter et relancer » quand la demande passe le délai", () => {
+  const real = (ms) => new Date(Date.now() - ms).toISOString();
+  const p = drawerPage({ handover: { name: "chef", requestTimeoutMs: 600000, current: relay("requested", { trigger: "page", createdAt: real(60000) }) } });
+  p.get("sessions").push(liveChefSession());
+  // Rendu au jour d'aujourd'hui : seul le tick peut redessiner le tiroir (pas le changement de jour).
+  p.get("renderBoard")(Date.now());
+  assert.deepEqual(labelsOf(openTab(p, "chef")), []);
+  p.get("board").handover.current.createdAt = real(11 * 60000);
+  p.get("updateAges")();
+  assert.deepEqual(labelsOf(p.byId["drawer-body"]), ["Arrêter et relancer"]);
+});
+
+test("chef : le tick efface « Nouveau chef lancé » passé l'heure", () => {
+  const real = (ms) => new Date(Date.now() - ms).toISOString();
+  const p = drawerPage({ handover: { name: "chef", current: relay("done", { updatedAt: real(30 * 60000) }) } });
+  p.get("renderBoard")(Date.now());
+  assert.equal(p.byId["board-handover"].hidden, false);
+  p.get("board").handover.current.updatedAt = real(61 * 60000);
+  p.get("updateAges")();
+  assert.equal(p.byId["board-handover"].hidden, true);
+});
+
 test("chef : un refus du serveur reste affiché sous le bouton", async () => {
   const p = chefPage({});
   await click(p, launchBtn(openTab(p, "chef"), "Lancer un chef"));
@@ -5728,7 +5807,7 @@ test("chef : le nom de la session du chef vient du serveur, pas de la page", () 
   const p = chefPage({ name: "review214-fake" }, [{ ...liveChefSession(), shortId: "ffff0000" }, other]);
   const body = openTab(p, "chef");
   assert.match(body.textContent, /Chef abcd1234/);
-  assert.equal(descendants(body, "chef-go").length, 0);
+  assert.ok(!labelsOf(body).includes("Lancer un chef"));
   const none = chefPage({ name: "autre" }, [liveChefSession()]);
   assert.ok(launchBtn(openTab(none, "chef"), "Lancer un chef"), "le chef nommé « chef » n'est pas celui de ce serveur");
 });

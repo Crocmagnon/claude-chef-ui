@@ -39,7 +39,10 @@ func (t tx) Handover(id board.HandoverID) (board.Handover, bool, error) {
 	}
 	return board.Handover{}, false, nil
 }
-func (t tx) PutHandover(h board.Handover) error { t.s.hs[h.ID-1] = h; return nil }
+func (t tx) AddGesture(board.Gesture) (board.GestureID, error) { return 1, nil }
+func (t tx) Chef() (board.ChefMeta, error)                     { return board.ChefMeta{}, nil }
+func (t tx) PutChef(board.ChefMeta) error                      { return nil }
+func (t tx) PutHandover(h board.Handover) error                { t.s.hs[h.ID-1] = h; return nil }
 func (t tx) OpenHandover() (board.Handover, bool, error) {
 	for _, h := range t.s.hs {
 		if h.State.Open() {

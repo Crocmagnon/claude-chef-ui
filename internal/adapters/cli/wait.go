@@ -54,6 +54,10 @@ type gestureOut struct {
 	Note      string `json:"note,omitempty"`
 	PauseFrom string `json:"pauseFrom,omitempty"`
 	PauseTo   string `json:"pauseTo,omitempty"`
+	// Handover : la relève d'un geste handover, et HandoverState son état actuel (pas celui d'à la
+	// demande) : le chef n'agit que sur requested.
+	Handover      int64  `json:"handover,omitempty"`
+	HandoverState string `json:"handoverState,omitempty"`
 }
 
 // wakeOut est la sortie de `wait board`, sur une ligne : replies et gestures sont toujours des
@@ -73,7 +77,8 @@ func gesturesOut(snap board.Snapshot, gs []board.Gesture) []gestureOut {
 	for _, g := range gs {
 		out = append(out, gestureOut{ID: int64(g.ID), At: g.At.UTC().Format(time.RFC3339), Kind: string(g.Kind),
 			Item: string(g.Item), ItemTitle: string(titles[g.Item]), Note: string(g.Note),
-			PauseFrom: string(g.PauseFrom), PauseTo: string(g.PauseTo)})
+			PauseFrom: string(g.PauseFrom), PauseTo: string(g.PauseTo),
+			Handover: int64(g.Handover), HandoverState: string(snap.HandoverStates[g.Handover])})
 	}
 	return out
 }
@@ -197,6 +202,11 @@ func deliver(ctx context.Context, svc *board.Service, snap board.Snapshot, pendi
 	}
 	slog.Info("wait board : sortie", "points", len(pending.Replies), "gestes", len(pending.Gestures),
 		"gestePlusAncien", oldest.Round(time.Second))
+	if states, err := svc.HandoverStatesOf(ctx, pending.Gestures); err != nil {
+		slog.Warn("wait board : état des relèves illisible, les gestes handover partent sans", "err", err)
+	} else {
+		snap.HandoverStates = states
+	}
 	out := wakeOut{Replies: pendingOutputs(pending.Replies), Gestures: gesturesOut(snap, pending.Gestures),
 		GesturesUpto: int64(pending.GesturesUpto)}
 	_, err := w.Write(append(marshal(out), '\n'))

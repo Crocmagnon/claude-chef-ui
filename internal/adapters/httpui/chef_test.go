@@ -14,14 +14,23 @@ import (
 )
 
 type fakeControl struct {
-	mu      sync.Mutex
-	starts  []board.HandoverTrigger
-	startAs []string
-	startEr error
-	open    *board.Handover
-	last    *board.Handover
-	done    *board.Handover
-	failed  []board.Handover
+	mu       sync.Mutex
+	requests []string
+	reqErr   error
+	starts   []board.HandoverTrigger
+	startAs  []string
+	startEr  error
+	open     *board.Handover
+	last     *board.Handover
+	done     *board.Handover
+	failed   []board.Handover
+}
+
+func (f *fakeControl) RequestHandover(_ context.Context, as string) (board.HandoverID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.requests = append(f.requests, as)
+	return 1, f.reqErr
 }
 
 func (f *fakeControl) StartLaunch(_ context.Context, as string, tr board.HandoverTrigger) (board.HandoverID, error) {
@@ -192,5 +201,36 @@ func TestLaunchWithoutDatableAuthRefusedWithoutReauth(t *testing.T) {
 	w := post(t, h, "/api/chef/launch", `{}`, nil)
 	if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "reauth") || !strings.Contains(w.Body.String(), "machine locale") || len(ctl.starts) != 0 {
 		t.Fatalf("%d %s, lancements %v", w.Code, w.Body.String(), ctl.starts)
+	}
+}
+
+func TestHandoverRouteFreshAuth(t *testing.T) {
+	ctl := &fakeControl{}
+	now := time.Now().Truncate(time.Second)
+	if w := post(t, chefHandler(t, ctl, nil, oidcAuth(now, 13*time.Hour)), "/api/chef/handover", `{}`, nil); w.Code != http.StatusForbidden || len(ctl.requests) != 0 {
+		t.Fatalf("%d %s, demandes %v", w.Code, w.Body.String(), ctl.requests)
+	}
+	w := post(t, chefHandler(t, ctl, nil, localBasic()), "/api/chef/handover", `{}`, nil)
+	if w.Code != http.StatusNoContent || len(ctl.requests) != 1 || ctl.requests[0] != board.Gabriel {
+		t.Fatalf("%d %s, demandes %v", w.Code, w.Body.String(), ctl.requests)
+	}
+}
+
+func TestHandoverRouteConflict(t *testing.T) {
+	ctl := &fakeControl{reqErr: board.ErrConflict}
+	if w := post(t, chefHandler(t, ctl, nil, localBasic()), "/api/chef/handover", `{}`, nil); w.Code != http.StatusConflict {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRestartRouteCooldown(t *testing.T) {
+	ctl := &fakeControl{}
+	w := post(t, chefHandler(t, ctl, nil, localBasic()), "/api/chef/restart", `{}`, nil)
+	if w.Code != http.StatusNoContent || len(ctl.starts) != 1 || ctl.starts[0] != board.TriggerRestart {
+		t.Fatalf("%d %s, lancements %v", w.Code, w.Body.String(), ctl.starts)
+	}
+	ctl.startEr = board.ErrConflict
+	if w := post(t, chefHandler(t, ctl, nil, localBasic()), "/api/chef/restart", `{}`, nil); w.Code != http.StatusConflict {
+		t.Fatalf("garde anti-boucle : %d %s", w.Code, w.Body.String())
 	}
 }

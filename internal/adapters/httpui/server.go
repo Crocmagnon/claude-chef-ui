@@ -172,6 +172,8 @@ func New(ctx context.Context, d Deps) http.Handler {
 			mux.HandleFunc("POST /api/board/session-limit", s.sessionLimitSet)
 			if s.chef != nil {
 				mux.HandleFunc("POST /api/chef/launch", s.chefLaunch)
+				mux.HandleFunc("POST /api/chef/handover", s.chefHandover)
+				mux.HandleFunc("POST /api/chef/restart", s.chefRestart)
 			}
 		}
 	}

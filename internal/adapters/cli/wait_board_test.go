@@ -16,12 +16,13 @@ import (
 // boardStore garde un Snapshot modifiable, dont la meta du chef que les écritures du domaine lisent
 // et réécrivent (seules Tx.Chef et Tx.PutChef existent).
 type boardStore struct {
-	mu      sync.Mutex
-	snap    board.Snapshot
-	readErr error
-	putErr  error // rendu par PutChef quand failPut est vrai
-	failPut bool
-	beats   int
+	mu        sync.Mutex
+	snap      board.Snapshot
+	handovers map[board.HandoverID]board.Handover
+	readErr   error
+	putErr    error // rendu par PutChef quand failPut est vrai
+	failPut   bool
+	beats     int
 }
 
 type boardTx struct {
@@ -30,6 +31,11 @@ type boardTx struct {
 }
 
 func (t boardTx) Chef() (board.ChefMeta, error) { return t.s.snap.Chef, nil }
+
+func (t boardTx) Handover(id board.HandoverID) (board.Handover, bool, error) {
+	h, ok := t.s.handovers[id]
+	return h, ok, nil
+}
 
 func (t boardTx) PutChef(c board.ChefMeta) error {
 	if t.s.failPut {
@@ -76,6 +82,8 @@ type wakeJSON struct {
 		ID                              int
 		At, Kind, Item, ItemTitle, Note string
 		PauseFrom, PauseTo              string
+		Handover                        int
+		HandoverState                   string
 	}
 	GesturesUpto int
 }
@@ -404,4 +412,21 @@ func eventually(t *testing.T, what string, ok func() bool) {
 		}
 	}
 	t.Fatalf("pas atteint : %s", what)
+}
+
+func TestWaitBoardRendersHandover(t *testing.T) {
+	at := time.Now().UTC().Add(-time.Hour)
+	store := &boardStore{
+		snap:      board.Snapshot{Gestures: []board.Gesture{{ID: 3, At: at, Kind: board.GestureHandover, Handover: 9}, {ID: 4, At: at, Kind: board.GestureHandover, Handover: 10}}},
+		handovers: map[board.HandoverID]board.Handover{9: {ID: 9, State: board.HandoverRequested}, 10: {ID: 10, State: board.HandoverFailed}},
+	}
+	r := awaitBoard(t, startBoard(t.Context(), store, blockingWatch, time.Hour, time.Minute), time.Second)
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	w := decodeWake(t, r.out)
+	if len(w.Gestures) != 2 || w.Gestures[0].Kind != "handover" || w.Gestures[0].Handover != 9 || w.Gestures[0].HandoverState != "requested" ||
+		w.Gestures[1].Handover != 10 || w.Gestures[1].HandoverState != "failed" {
+		t.Errorf("sortie : %s", r.out)
+	}
 }

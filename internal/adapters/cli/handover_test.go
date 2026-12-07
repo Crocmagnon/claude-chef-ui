@@ -108,6 +108,18 @@ func TestHandoverStatusNone(t *testing.T) {
 	}
 }
 
+func TestHandoverStatusShowsLastFailed(t *testing.T) {
+	svc, st := newHandoverSvc()
+	st.hs = []board.Handover{{ID: 1, State: board.HandoverDone}, {ID: 2, State: board.HandoverFailed, Reason: "x"}}
+	if got := runCLI(t, svc, "", "chef", "handover", "status"); got != "relève 2 : failed ()\n" {
+		t.Fatalf("échouée %q", got)
+	}
+	st.hs = append(st.hs, board.Handover{ID: 3, State: board.HandoverDone})
+	if got := runCLI(t, svc, "", "chef", "handover", "status", "--json"); got != "null\n" {
+		t.Fatalf("après une relève terminée %q", got)
+	}
+}
+
 func TestGetHandoverJSON(t *testing.T) {
 	svc, st := newHandoverSvc()
 	st.hs = []board.Handover{{ID: 1, State: board.HandoverDone, Text: "passation\nsuite", Stale: true, OldID: "aaaaaaaa", NewID: "bbbbbbbb",
