@@ -676,7 +676,7 @@ function sortPoints(points) {
   return [...points].sort((a, b) => prioRank(a) - prioRank(b) || cmp(timeOr(a.createdAt, Infinity), timeOr(b.createdAt, Infinity)));
 }
 
-// Un point ouvert auquel une réponse a été transmise attend la session, plus Gabriel.
+// Un point ouvert auquel Gabriel a déjà répondu n'attend plus que la session.
 const unanswered = (p) => p.open && !(p.replies && p.replies.length);
 
 function headline(openCount) {
@@ -1758,7 +1758,7 @@ function offCardPoints(b) {
 function pointsElsewhere(b, project) {
   if (!project) return 0;
   const home = new Map((b.items || []).map((it) => [it.id, it.project]));
-  return (b.points || []).filter((p) => p.open && home.has(p.item) && home.get(p.item) !== project).length;
+  return (b.points || []).filter((p) => unanswered(p) && home.has(p.item) && home.get(p.item) !== project).length;
 }
 
 // Le sous-groupe « En attente (N) » en bas d'une colonne, replié par défaut. Sous « Tous les

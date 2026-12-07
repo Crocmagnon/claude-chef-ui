@@ -4418,6 +4418,15 @@ test("autres projets : le lien compte les points des autres projets et remet « 
   assert.equal(p.doc.activeElement, p.byId["backlog-project"]);
 });
 
+test("autres projets : le lien ne compte pas un point déjà répondu", () => {
+  const items = [item("w", "ready"), item("c1", "ready", { project: "kobo", rank: 2 }), item("c2", "build", { project: "kobo" })];
+  const points = [ask("a", { item: "c1" }), ask("b", { item: "c2", replies: [{ pos: 1, text: "ok", at: "2026-12-05T09:30:00Z" }] })];
+  const p = backlogPage(items, { points });
+  p.byId["backlog-project"].value = "web";
+  p.byId["backlog-project"].listeners.change();
+  assert.equal(p.byId["backlog-elsewhere"].textContent, "1 dans d'autres projets");
+});
+
 test("autres projets : un seul se dit au singulier ; caché sans point ailleurs", () => {
   const items = [item("w", "ready"), item("c1", "ready", { project: "kobo", rank: 2 })];
   const p = backlogPage(items, { points: [ask("a", { item: "c1" })] });
