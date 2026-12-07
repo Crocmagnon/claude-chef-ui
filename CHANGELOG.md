@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.11.0 - 2026-12-07
 
 - Le terminal des sessions suit le thème de la page : fond, encre et palette ANSI claire le jour, sombre la nuit, avec bascule à `prefers-color-scheme` sans recharger ; police `"Codelia", monospace`, taille recalculée quand elle est chargée. Toutes les couleurs ANSI ont un contraste d'au moins 4,5 : 1 sur le fond, sauf le noir ANSI du thème sombre (couleur de fond de badges, volontairement discrète). Le cadre du terminal prend le fond du thème, avec une marge et des coins arrondis.
 - Terminal sur téléphone : sous le terminal, une rangée de touches (Échap, ↑, ↓, Entrée, Tab, ⇧Tab, Ctrl C, 1, 2, 3) sur les écrans tactiles, qui ne ferme pas le clavier ouvert, et un champ de saisie pour écrire une phrase avec la correction du téléphone ou la dicter : « Envoyer » la colle dans la session (collage entre crochets respecté) puis envoie Entrée. Au poste, le champ est replié derrière un bouton « Saisie ».
