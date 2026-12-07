@@ -1,92 +1,99 @@
-# Terminal : passation vers la session de la PR 3
+# Terminal : passation (état après la PR du téléphone, #196)
 
-Carte `chef-terminal`. Session sortante : `terminal` (contexte plein). Écrit le 07/12/2026.
-Plan : `docs/plans/2026-12-06-terminal-design.md` (conception, fusionnée, tient lieu de plan ;
-« Mesure d'Authelia » y a sa note). Ce fichier ne répète pas la conception : il dit où on en est
-et ce qu'il ne faut pas refaire.
+Carte `chef-terminal`. Sessions sortantes : `terminal` (deuxième du nom, contexte plein). Écrit le
+07/12/2026. Plan : `docs/plans/2026-12-06-terminal-design.md` (conception, tient lieu de plan ; ses
+« Notes de la PR 3 » y sont). Ce fichier dit où on en est et ce qu'il ne faut pas refaire.
 
 ## Où on en est
 
-| PR | État |
+| Étape du document | PR / état |
 | --- | --- |
-| 0 CSP durcie (#187) | fusionnée, déployée |
-| 1 Mesure d'Authelia (#190, note du document) | fusionnée |
-| 2 Verrou et serveur WebSocket (#191) | fusionnée (1331a9a), déployée, `-terminal` **désactivé** |
-| 3 La page : terminal de base | **à faire** (voir ci-dessous) |
-| 4 Thème et police, 5 téléphone, 6 bouton des points… | après la 3, dans l'ordre du document |
+| 0 CSP durcie | #187, fusionnée, déployée |
+| 1 Mesure d'Authelia | #190 (note du document), fusionnée |
+| 2 Verrou et serveur WebSocket | #191, fusionnée, déployée |
+| 3 La page : terminal de base (inclut la fermeture automatique et le lien direct `#<id>/terminal`, étape 5 du document) | #193, fusionnée ; retouches de relecture comprises |
+| Release v0.10.0 | #194 fusionnée, tag `v0.10.0` posé. **Le tag précède #195 et #196** : v0.10.0 n'a ni le thème ni le téléphone |
+| 4 Thème et police | #195, fusionnée en squash, déployée en local |
+| 6 Téléphone (touches, champ de saisie) | #196 : retouches vérifiées par le chef, il la fusionne dès que la CI est verte. À contrôler avant de s'y fier : `gh pr view 196` |
+| 7 Bouton « Ouvrir le terminal » sur les points | **à faire** (voir plus bas) |
+| 8 Déploiement à la maison | dotfiles #55 (version v0.10.0) fusionnée ; dotfiles #54 (`-terminal` à l'unité de la maison, prête) **attend Gabriel** |
 
-Une PR par étape, brouillon, fusionnée et déployée par le chef avant la suivante ; relecture
-indépendante lancée par le chef (ne pas lancer la sienne) ; retouches en commits séparés.
+Une PR par étape, en brouillon, relue par un relecteur indépendant lancé par le chef (ne pas lancer
+la sienne), fusionnée (squash) et déployée par le chef ; retouches de relecture en commits séparés.
 
-## Décisions de Gabriel (prises, ne pas redemander)
+## Points ouverts
 
-Connexion Authelia de moins de 12 h ; terminal coupé à l'expiration ; onglet « Transcript |
-Terminal » ; téléphone avec rangée de touches et champ de dictée ; bouton sur les points ;
-fermeture automatique ; CSP durcie en première PR ; `-terminal` désactivé par défaut ; second
-facteur exigé si Authelia le rend.
+- `terminal-essai-page` (trial, pour Gabriel, carte `chef-terminal`) : Gabriel fusionne dotfiles#54,
+  lance `chezmoi update` (installe v0.10.0, redémarre le service avec `-terminal`), puis essaie. Le
+  point dit déjà que l'essai porte sur le terminal de base : v0.10.0 n'a ni thème ni téléphone.
+  Il couvre aussi ce qui n'a **jamais** été vérifié : un vrai navigateur, un vrai `claude attach`,
+  `wss://` par `tailscale serve` en HTTP/2 (si le terminal reste sur « connexion… » : ajouter
+  `wss://<hôte>` à `connect-src`), un vrai téléphone (clavier gardé ouvert, dictée, défilement de la
+  rangée, collage entre crochets de xterm).
+- `terminal-2fa-frais` (decision, priorité 2, sans réponse) : le serveur est construit sur l'option 1
+  (second facteur déjà dans la session Authelia, mot de passe de moins de 12 h). Si Gabriel choisit
+  le second facteur frais, c'est une PR séparée.
+- Rien d'autre n'est ouvert ; la carte est en `review`/`build` selon l'état de #196 (`chef-board get items chef-terminal`).
 
-**Point ouvert, sans réponse** : `terminal-2fa-frais` (decision, priorité 2). La mesure a montré
-qu'`amr` garde `mfa` après un simple `prompt=login` : le serveur est construit sur l'option 1
-(second facteur déjà dans la session Authelia, mot de passe de moins de 12 h). Si Gabriel choisit
-le second facteur frais, c'est une PR séparée, la PR 2 ne se défait pas. Il faut aussi lui
-demander (le point le fait) si `prompt=login` a redemandé un second facteur.
+## À faire ensuite
 
-## PR 3 : ce qu'il y a à faire
+1. **Bouton sur les points** (étape 7 du document, « Depuis un point du kanban »). Un point porte
+   l'id **court** de sa session (`sessionId`, 8 caractères) ; la page route sur l'id long. La
+   liste `/api/sessions` donne déjà `shortId` et, depuis #193, `terminal` (vrai pour une session
+   vivante, d'arrière-plan, avec id court, serveur avec `-terminal`). Un point ouvert dont l'id
+   court correspond à une session de la liste avec `terminal: true` gagne un bouton « Ouvrir le
+   terminal » (à côté de « où répondre », dans `pointCard`), qui mène à `#<id long>/terminal`.
+   Aucun bouton pour : point sans `sessionId`, session absente de la liste, arrêtée, interactive,
+   sans `shortId`, `terminal: false`. Tests `page_test.mjs` pour chaque cas sans bouton. Le lien
+   direct passe par Authelia si le verrou l'exige (déjà géré par la page).
+2. Une release (tag v0.11.0 ?) quand #196 et le bouton sont dedans : PR de version (CHANGELOG
+   « Unreleased » → « ## vX.Y.Z - date », tiret simple), le chef fusionne et tague, puis une PR
+   dotfiles qui ne change que `claudeChefUi.version` dans `.chezmoidata/claude-chef-ui.yaml` (le
+   chef la fusionne).
+3. Étape 8 du document, ce qui reste : l'essai de Gabriel, et son retour (carte en `trial`).
+4. Ménage : branches locales fusionnées à supprimer (`terminal-handoff`, `terminal-page`,
+   `terminal-theme`, `release-v0.10.0`, `terminal-phone` après sa fusion), et dans le dépôt
+   dotfiles les worktrees `.claude/worktrees/terminal-flag` et `chef-ui-version` (via
+   `git worktree remove`) une fois #54 fusionnée.
 
-Selon « La page » et « Découpage » du document : xterm.js et son module d'ajustement embarqués
-(versions exactes figées, licence servie comme celle d'Inter, fichiers dans `isShell` pour passer
-sans session), onglet « Transcript | Terminal » dans l'en-tête de la vue d'une session (visible
-pour une session vivante d'arrière-plan, quand le serveur annonce le terminal : un champ de
-`/api/sessions` ou de configuration reste à définir), fragment `#<sessionId>/terminal`, WebSocket
-vers `/api/sessions/{id}/terminal?k=<clé>&cols=&rows=`, états et codes de fermeture 4001-4010
-(constantes de `terminal.go`), redirection vers `/auth/login?next=…&terminal=1` avec garde-fou
-anti-boucle, fermeture automatique (vue quittée, arrière-plan 30 s). Tests `page_test.mjs` pour
-chaque état. `connect-src 'self'` doit couvrir `wss://` : **à essayer sur le téléphone de
-Gabriel**, sinon ajouter `wss://<hôte>` à la CSP de la page.
+## Décisions prises sans Gabriel (il peut vouloir y revenir)
 
-Les trois remarques mineures de la relecture de #191, à mettre dans cette PR (chef) :
-
-- a) un test httpui pour le câblage de `TerminalConfig.Running` (sans `wg.Add`/`wg.Done` de
-  `terminal.go`, toute la suite reste verte) ;
-- b) `cmd/claude-chef-ui/main.go` : si `srv.Shutdown` rend une erreur, `run` retourne avant
-  `waitTerminals`, alors que c'est le cas lent : appeler `waitTerminals` avant le `return` ;
-- c) le code 4005 et sa raison disent « session interactive » aussi pour un `kind` vide ou
-  inconnu : un libellé juste (« pas une session d'arrière-plan »).
-
-L'essai d'un vrai `claude attach` sur une session vivante n'est **pas fait** : à ouvrir comme
-point `trial` pour Gabriel (Gabriel est court en quota : pas de session jetable sans nécessité),
-ou sur une session jetable `claude --bg` Haiku si c'est sobre. Le vrai `claude` démarre avec
-l'environnement en liste blanche (vérifié : « No session matching » sur un id inconnu) ; le
-service tourne sans `CLAUDE_CONFIG_DIR` ni `TMPDIR`.
+- « connecté » s'affiche à la **première sortie** de la session, pas à l'ouverture du WebSocket
+  (un refus du serveur est une fermeture qui suit la poignée de main).
+- `-terminal` exige `-oidc-issuer` (sinon la porte ne passe pas `termAuth`, chaque terminal serait
+  refusé en 4007) : refus de démarrer, décision du chef.
+- Un collage de plus de 64 Kio part en morceaux de 32 Kio (le serveur ferme en 1009 au-delà).
+- Le noir ANSI du thème sombre (contraste 1,99) est accepté (convention) ; le CHANGELOG le dit.
+- La page ne redirige vers Authelia que sur demande de Gabriel (onglet, lien direct) et pas deux
+  fois en moins de 2 minutes ; une reprise automatique montre l'état et son bouton.
 
 ## Pièges rencontrés (ne pas les refaire)
 
-- `coder/websocket` ferme la connexion **sans code** quand le contexte d'une lecture, d'une
-  écriture ou d'un ping est annulé : les opérations sur la connexion utilisent `connCtx`
-  (`context.WithoutCancel`), jamais le contexte annulé par `finish`.
-- `conn.Close` attend la poignée de fermeture jusqu'à 5 s : pour un client parti ou muet,
-  `CloseNow` (champ `clientGone`), sinon la place sous le plafond reste prise.
-- Un client WebSocket de test ne répond aux pings que lorsqu'il lit : un client qui ne lit pas
-  simule le téléphone muet.
-- `slog.Default` est global : le journal capturé d'un essai peut recevoir la fermeture tardive
-  d'un terminal d'un essai précédent (les attentes `srvOpen() <= 0`).
-- Les timers Go ne comptent pas la veille : le verrou relit l'horloge à chaque revérification.
-- `AccessLog` et `statusRecorder` laissent passer `Hijack` (WebSocket) ; la porte passe
-  `termAuth` par le contexte (`withTermAuth`), à ne pas confondre avec `authInfo` d'`accesslog.go`.
-- L'unité systemd lance avec `EnvironmentFile` (hash) et `PATH` seulement.
+- **Faux DOM de `page_test.mjs`** : `byId` ne crée un nœud qu'au premier `getElementById` de la
+  page (pour un nœud que la page n'a pas encore demandé, passer par `p.doc.getElementById`) ;
+  `deepEqual` d'un objet créé dans le contexte `vm` échoue (prototypes de deux mondes) : comparer
+  en `JSON.stringify` ; `TextEncoder` doit être injecté dans le contexte ; `setTimeout` du faux
+  rend `1` (un `t.timer` doit être vrai) et `clearTimeout` ne fait rien ; `location.hash` du faux
+  n'a pas de `#` quand la page l'assigne ; `window.addEventListener` range un seul écouteur par type.
+- Le test « rail : polices et largeur suivies une seule fois » compte désormais les écouteurs du
+  terminal aussi (2 `fonts.ready`, 2 `change`) : une nouvelle écoute de média ou de polices le change.
+- Une branche de release supprimée à la fusion : rebaser avec `git rebase --onto origin/main
+  <ancien SHA de la branche de base> <ma-branche>`.
+- `chef-board item status` : première ligne de 120 caractères au plus.
+- Un `Monitor` qui fait `pgrep -f "mise run"` se voit lui-même : ne jamais l'écrire ainsi.
+- Un 401 ou un 429 à la poignée de main arrive au navigateur comme une fermeture 1006 : la page
+  reprend toutes les 30 s au plus, sans le dire (noté dans le document, non traité).
+- xterm injecte des `<style>` : retirer un jour `'unsafe-inline'` de `style-src` casserait le terminal.
+- Les anciens pièges de la PR 2 (contextes de `coder/websocket`, `CloseNow`, `slog.Default` global,
+  timers qui ne comptent pas la veille) restent vrais : voir `terminal.go` et ses tests.
+- `go test` des `httpui` dure ~45 s ; la suite complète (`mise run test`, `-race`) ~2,5 min : la
+  lancer sous `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0`, sans `tail` qui
+  retient la sortie.
 
-## État du dépôt et des branches
+## État du dépôt
 
-- Dépôt : `~/Projects/github.com/Crocmagnon/claude-chef-ui`, worktree de la session sortante :
-  `.claude/worktrees/terminal` (la session suivante y est lancée sous le même nom). `main` à jour
-  sur 1331a9a au moment de l'écriture.
-- Branches locales à supprimer quand la suite est lancée : `terminal-conception`, `terminal-csp`,
-  `terminal-mesure`, `terminal-mesure-note`, `terminal-verrou` (toutes fusionnées en squash).
-  Partir d'une **nouvelle branche** sur `origin/main` pour la PR 3.
-- La sonde Authelia (binaire et branche `terminal-probe`) est supprimée.
-
-## À savoir sur la coordination
-
-La vue unique (`vue-build`, #188/#189) a modifié `index.html` et `app.js` : repartir de `main`.
-`app.js` est le seul script de la page (`script-src 'self'`, aucun script ni `on…=` en ligne :
-un test le garde) ; `page_test.mjs` le charge.
+- Dépôt : `~/Projects/github.com/Crocmagnon/claude-chef-ui`, worktree `.claude/worktrees/terminal`
+  (la session suivante y est lancée sous le même nom). Partir d'une **nouvelle branche** sur
+  `origin/main` à jour.
+- `app.js` est le seul script de la page (`script-src 'self'`, aucun script ni `on…=` en ligne : un
+  test le garde) ; xterm 5.5.0 et addon-fit 0.10.0 sont dans `internal/adapters/httpui/vendor/`.
