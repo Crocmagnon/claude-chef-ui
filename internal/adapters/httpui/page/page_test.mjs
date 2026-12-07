@@ -4897,6 +4897,23 @@ test("terminal : les autres touches restent à xterm", async () => {
   assert.equal(p.sockets[0].sent.length, 0);
 });
 
+// xterm envoie \r pour Entrée avec ou sans Maj : claude envoyait le message. Alt+Entrée (ESC CR)
+// est le retour à la ligne de claude ; Maj+Entrée l'envoie aussi.
+test("terminal : Maj+Entrée envoie un retour à la ligne (ESC CR), comme Alt+Entrée", async () => {
+  const p = await termPage();
+  const ws = p.sockets[0];
+  ws.readyState = 1;
+  const down = keyEv("Enter", { shiftKey: true });
+  assert.equal(p.terms[0].on.key(down), false, "xterm ne traite pas la touche");
+  assert.equal(down.prevented, true);
+  for (const type of ["keypress", "keyup"]) assert.equal(p.terms[0].on.key(keyEv("Enter", { shiftKey: true, type })), false, type);
+  assert.deepEqual(ws.sent.map(dec), ["\x1b\r"], "un seul retour à la ligne, à l'appui");
+  for (const e of [keyEv("Enter"), keyEv("Enter", { altKey: true }), keyEv("Enter", { shiftKey: true, ctrlKey: true })]) {
+    assert.equal(p.terms[0].on.key(e), true, "reste à xterm : " + JSON.stringify(e));
+  }
+  assert.equal(ws.sent.length, 1);
+});
+
 // Firefox sous Linux (journal relevé avec 161) : ^ mort puis e donne deux keydown « Dead » (le
 // second déjà en composition) puis deux keydown « e » en composition, avec leur vrai keyCode ;
 // le caractère composé arrive après compositionend, par un keydown « Process » (229) et un input
