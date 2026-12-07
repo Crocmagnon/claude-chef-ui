@@ -3293,6 +3293,9 @@ function openTerminal(asked) {
     const fit = new FitAddon.FitAddon();
     xterm.loadAddon(fit);
     tm = { id: selected, xterm, fit, ws: null, asked, attempt: 0, timer: null, hideTimer: null, hiddenClosed: false, observer: null, onAction: null };
+    // Une phrase tapée pour une session ne part pas dans une autre.
+    $("term-text").value = "";
+    $("term-text").setAttribute("aria-invalid", "false");
     xterm.open($("terminal"));
     fit.fit();
     xterm.onData((d) => termSend(new TextEncoder().encode(d)));
@@ -3460,25 +3463,37 @@ document.addEventListener("visibilitychange", () => {
 // Rangée de touches (écran tactile, CSS pointer: coarse) et champ de saisie : ce que le clavier d'un
 // téléphone n'a pas, et la dictée. Les touches ne prennent pas le focus (mousedown refusé), pour ne
 // pas fermer le clavier ouvert.
+// Les flèches suivent le mode des touches de curseur de la session (DECCKM) : \x1bO… quand elle l'a demandé.
+const arrow = (letter) => (app) => (app ? "\x1bO" : "\x1b[") + letter;
 const TERM_KEYS = [
-  ["Échap", "\x1b"], ["↑", "\x1b[A"], ["↓", "\x1b[B"], ["Entrée", "\r"], ["Tab", "\t"],
+  ["Échap", "\x1b"], ["↑", arrow("A")], ["↓", arrow("B")], ["Entrée", "\r"], ["Tab", "\t"],
   ["⇧Tab", "\x1b[Z"], ["Ctrl C", "\x03"], ["1", "1"], ["2", "2"], ["3", "3"],
 ];
 for (const [label, seq] of TERM_KEYS) {
   const b = el("button", "", label);
   b.setAttribute("type", "button");
   b.addEventListener("mousedown", (e) => e.preventDefault());
-  b.addEventListener("click", () => termSend(new TextEncoder().encode(seq)));
+  b.addEventListener("click", () => {
+    if (!tm) return;
+    const bytes = typeof seq === "function" ? seq(tm.xterm.modes.applicationCursorKeysMode) : seq;
+    termSend(new TextEncoder().encode(bytes));
+  });
   $("term-keys").append(b);
 }
 
 // Envoyer colle le texte comme un collage (xterm respecte le collage entre crochets de la session :
 // plusieurs lignes ne partent pas ligne par ligne) puis envoie Entrée. Sans terminal ouvert, le
 // texte reste dans le champ.
+$("term-send").addEventListener("mousedown", (e) => e.preventDefault());
+$("term-text").addEventListener("input", () => $("term-text").setAttribute("aria-invalid", "false"));
 $("term-compose").addEventListener("submit", (e) => {
   e.preventDefault();
   const input = $("term-text");
-  if (!input.value || !tm || !tm.ws || tm.ws.readyState !== WS_OPEN) return;
+  if (!input.value) return;
+  // Envoi refusé : le champ se souligne (aria-invalid) et garde le texte.
+  const refused = !tm || !tm.ws || tm.ws.readyState !== WS_OPEN;
+  input.setAttribute("aria-invalid", String(refused));
+  if (refused) return;
   tm.xterm.paste(input.value);
   termSend(new TextEncoder().encode("\r"));
   input.value = "";

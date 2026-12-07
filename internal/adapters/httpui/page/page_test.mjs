@@ -138,7 +138,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
       close(code) { this.closed = code; this.readyState = 3; }
     },
     Terminal: opts.noTerminal ? undefined : class {
-      constructor(o) { this.options = o; this.cols = 80; this.rows = 24; this.written = []; this.on = {}; this.resets = 0; this.disposed = false; terms.push(this); }
+      constructor(o) { this.options = o; this.modes = { applicationCursorKeysMode: false }; this.cols = 80; this.rows = 24; this.written = []; this.on = {}; this.resets = 0; this.disposed = false; terms.push(this); }
       loadAddon() {}
       open(e) { this.el = e; }
       onData(f) { this.on.data = f; }
@@ -5215,4 +5215,45 @@ test("téléphone : la rangée de touches n'est visible que sur un écran tactil
   assert.match(html, /@media \(pointer: coarse\) \{ #term-keys \{ display: flex; \} \}/);
   assert.match(html, /#term-keys \{ display: none;/);
   assert.match(html, /#term-text \{[^}]*font: 16px/);
+});
+
+test("téléphone : les flèches suivent le mode des touches de curseur de la session (DECCKM)", async () => {
+  const p = await termPage();
+  const ws = p.sockets[0];
+  ws.readyState = 1;
+  const [up, down] = p.byId["term-keys"].children.slice(1, 3);
+  up.listeners.click();
+  p.terms[0].modes.applicationCursorKeysMode = true;
+  up.listeners.click();
+  down.listeners.click();
+  assert.deepEqual(ws.sent.map(dec), ["\x1b[A", "\x1bOA", "\x1bOB"]);
+});
+
+test("téléphone : le texte du champ ne passe pas d'un terminal à l'autre", async () => {
+  const p = await termPage();
+  p.doc.getElementById("term-text").value = "pour A";
+  p.location.hash = "#22222222-2222-4222-8222-222222222222/terminal";
+  p.winListeners.hashchange();
+  // La liste ne connaît pas B : retour au transcript ; le terminal de A est fermé, son texte reste dans le champ caché.
+  p.location.hash = "#" + ID + "/terminal";
+  p.winListeners.hashchange();
+  assert.equal(p.sockets.length, 2);
+  assert.equal(p.doc.getElementById("term-text").value, "", "un nouveau terminal ouvre un champ vide");
+});
+
+test("téléphone : « Envoyer » refuse aussi mousedown ; un envoi refusé souligne le champ jusqu'à la prochaine frappe", async () => {
+  const p = await termPage();
+  let prevented = false;
+  p.byId["term-send"].listeners.mousedown({ preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+  const input = p.doc.getElementById("term-text");
+  input.value = "texte";
+  p.byId["term-compose"].listeners.submit({ preventDefault() {} });
+  assert.equal(input.attrs["aria-invalid"], "true");
+  input.listeners.input();
+  assert.equal(input.attrs["aria-invalid"], "false");
+  p.sockets[0].readyState = 1;
+  p.byId["term-compose"].listeners.submit({ preventDefault() {} });
+  assert.equal(input.attrs["aria-invalid"], "false");
+  assert.equal(input.value, "");
 });

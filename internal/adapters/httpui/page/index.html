@@ -397,6 +397,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #term-keys button { flex: none; min-width: 44px; min-height: 40px; padding: 0 10px; font: 14px var(--mono); }
 #term-compose { display: flex; gap: 6px; }
 #term-text { flex: 1; min-width: 0; min-height: 40px; padding: 0 10px; font: 16px var(--sans); }
+#term-text[aria-invalid="true"] { outline: 2px solid var(--err); }
 #term-send { min-height: 40px; padding: 0 14px; font: inherit; }
 #term-compose-toggle { font: inherit; font-size: 12.5px; cursor: pointer; }
 @media (pointer: coarse) { #term-keys { display: flex; } }
