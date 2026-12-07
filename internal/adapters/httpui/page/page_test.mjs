@@ -5257,3 +5257,35 @@ test("téléphone : « Envoyer » refuse aussi mousedown ; un envoi refusé soul
   assert.equal(input.attrs["aria-invalid"], "false");
   assert.equal(input.value, "");
 });
+
+const TERM_ID = "abcd1234-0000-4000-8000-000000000001";
+const termButtons = async (sess, pt) => {
+  const p = page([ok(JSON.stringify(sess))]);
+  await p.tick();
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), points: [pt] }) });
+  p.get("renderBoard")(NOW5);
+  return inBoard(p, "copy").filter((b) => b.textContent === "Ouvrir le terminal");
+};
+const termPoint = (extra = {}) => ask("q1", { sessionId: "abcd1234", where: "claude attach abcd1234", ...extra });
+
+test("point : « Ouvrir le terminal » mène au terminal de la session par son id long", async () => {
+  const [b] = await termButtons([agent({ sessionId: TERM_ID, shortId: "abcd1234", terminal: true })], termPoint());
+  assert.equal(b.tagName, "a");
+  assert.equal(b.attrs.href, "#" + TERM_ID + "/terminal");
+});
+
+test("point : pas de bouton sans terminal possible (sans sessionId, session absente, terminal faux, interactive, point fermé)", async () => {
+  const live = agent({ sessionId: TERM_ID, shortId: "abcd1234", terminal: true });
+  const cases = [
+    [[live], termPoint({ sessionId: undefined })],
+    [[], termPoint()],
+    [[agent({ sessionId: TERM_ID, shortId: "abcd1234", terminal: false })], termPoint()],
+    [[agent({ sessionId: TERM_ID, shortId: "abcd1234" })], termPoint()],
+    [[agent({ sessionId: "abcd1234-0000-4000-8000-000000000002", shortId: "", terminal: true })], termPoint()],
+    [[live], termPoint({ open: false })],
+  ];
+  for (const [i, [sess, pt]] of cases.entries()) {
+    const n = (await termButtons(sess, pt)).length;
+    assert.equal(n, 0, "cas " + i);
+  }
+});

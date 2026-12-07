@@ -15,7 +15,7 @@ Carte `chef-terminal`. Sessions sortantes : `terminal` (deuxième du nom, contex
 | Release v0.10.0 | #194 fusionnée, tag `v0.10.0` posé. **Le tag précède #195 et #196** : v0.10.0 n'a ni le thème ni le téléphone |
 | 4 Thème et police | #195, fusionnée en squash, déployée en local |
 | 6 Téléphone (touches, champ de saisie) | #196 : retouches vérifiées par le chef, il la fusionne dès que la CI est verte. À contrôler avant de s'y fier : `gh pr view 196` |
-| 7 Bouton « Ouvrir le terminal » sur les points | **à faire** (voir plus bas) |
+| 7 Bouton « Ouvrir le terminal » sur les points | PR `terminal-point-button` (voir plus bas, point 1 fait) |
 | 8 Déploiement à la maison | dotfiles #55 (version v0.10.0) fusionnée ; dotfiles #54 (`-terminal` à l'unité de la maison, prête) **attend Gabriel** |
 
 Une PR par étape, en brouillon, relue par un relecteur indépendant lancé par le chef (ne pas lancer
@@ -37,7 +37,7 @@ la sienne), fusionnée (squash) et déployée par le chef ; retouches de relectu
 
 ## À faire ensuite
 
-1. **Bouton sur les points** (étape 7 du document, « Depuis un point du kanban »). Un point porte
+1. **(Fait dans la PR `terminal-point-button`)** Bouton sur les points (étape 7 du document, « Depuis un point du kanban »). Un point porte
    l'id **court** de sa session (`sessionId`, 8 caractères) ; la page route sur l'id long. La
    liste `/api/sessions` donne déjà `shortId` et, depuis #193, `terminal` (vrai pour une session
    vivante, d'arrière-plan, avec id court, serveur avec `-terminal`). Un point ouvert dont l'id
@@ -50,7 +50,7 @@ la sienne), fusionnée (squash) et déployée par le chef ; retouches de relectu
    « Unreleased » → « ## vX.Y.Z - date », tiret simple), le chef fusionne et tague, puis une PR
    dotfiles qui ne change que `claudeChefUi.version` dans `.chezmoidata/claude-chef-ui.yaml` (le
    chef la fusionne).
-3. Étape 8 du document, ce qui reste : l'essai de Gabriel, et son retour (carte en `trial`).
+3. Étape 8 du document, ce qui reste : l'essai de Gabriel, et son retour (carte en `trial`). Ses essais sont la liste 5 de la conception (« Essais de Gabriel ») : le 2 (bouton sur un point) et le 3 (rangée et dictée) attendent v0.11.0 ; le 4 (/voice) et le 5 (bureau) ne sont pas encore couverts ici.
 4. Ménage : branches locales fusionnées à supprimer (`terminal-handoff`, `terminal-page`,
    `terminal-theme`, `release-v0.10.0`, `terminal-phone` après sa fusion), et dans le dépôt
    dotfiles les worktrees `.claude/worktrees/terminal-flag` et `chef-ui-version` (via
