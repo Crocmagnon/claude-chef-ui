@@ -39,8 +39,8 @@ func TestFreshAuthOIDCOld(t *testing.T) {
 
 func TestFreshAuthOIDCNoAuthAt(t *testing.T) {
 	a := termAuth{method: "oidc", user: "u", now: time.Now}
-	if _, _, ok := freshAuth(authCtx(a), 12*time.Hour); ok {
-		t.Fatal("oidc sans auth_at accepté")
+	if _, age, ok := freshAuth(authCtx(a), 12*time.Hour); ok || age != 0 {
+		t.Fatalf("oidc sans auth_at : ok=%v age=%v, refus à l'âge 0 attendu", ok, age)
 	}
 }
 
@@ -51,11 +51,14 @@ func TestFreshAuthMissing(t *testing.T) {
 }
 
 func TestFreshAuthMaxAgeWithoutTerminal(t *testing.T) {
-	if got := authMaxAge(nil); got != 12*time.Hour {
+	if got := authMaxAge(0, nil); got != 12*time.Hour {
 		t.Fatalf("sans -terminal : %v", got)
 	}
-	if got := authMaxAge(&TerminalConfig{AuthMaxAge: time.Hour}); got != time.Hour {
+	if got := authMaxAge(0, &TerminalConfig{AuthMaxAge: time.Hour}); got != time.Hour {
 		t.Fatalf("avec -terminal : %v", got)
+	}
+	if got := authMaxAge(2*time.Hour, nil); got != 2*time.Hour {
+		t.Fatalf("-terminal-auth-max-age sans -terminal : %v", got)
 	}
 }
 

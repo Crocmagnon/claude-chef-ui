@@ -536,21 +536,40 @@ Une PR. Visible (CHANGELOG).
   `prompt=login`) ; une connexion ordinaire laisse `authAt = 0`, et sans ce renvoi le bouton
   serait refusé pour toujours. Après la reconnexion, retour sur la page, bouton à recliquer.
 
-- [ ] Reliquats de la relecture de la phase 1 (#209) : (1) `-terminal-auth-max-age` sans
+- [x] Reliquats de la relecture de la phase 1 (#209) : (1) `-terminal-auth-max-age` sans
   `-terminal` n'atteint pas `server.authMaxAge` (reste 12 h) alors que la barrière reçoit la
   valeur (`main.go`, `GateConfig`) : passer le drapeau à `Deps` même sans `-terminal`, ou le
   documenter ; (2) `TestFreshAuthOIDCNoAuthAt` ne couvre pas la branche `authAt == 0` en
   isolation : y vérifier que l'âge rendu est 0.
-- [ ] Tests Go : `TestLaunchRequiresFreshAuth` (OIDC 13 h → 403 `reauth`),
+- [x] Tests Go : `TestLaunchRequiresFreshAuth` (OIDC 13 h → 403 `reauth`),
   `TestLaunchRefusedWhenChefLive` (409), `TestLaunchRefusedWhileLaunching` (409),
   `TestLaunchCreatesHandover`, `TestSnapshotHasHandover`, `TestLaunchAuthAtZeroReauth` (session
   OIDC ordinaire, `authAt` 0 → 403 `reauth`).
-- [ ] Tests page : sans chef → bouton ; avec chef → pas de bouton ; chef interactif → message ;
+- [x] Tests page : sans chef → bouton ; avec chef → pas de bouton ; chef interactif → message ;
   bandeau pour chaque état ; passation affichée en texte, pas en HTML.
-- [ ] Les voir échouer, écrire, les voir passer ; `mise run test`, `mise run lint`, tests JS.
-- [ ] Essai réel sur la seconde instance de la phase 3 : bouton absent tant qu'un `essai-chef`
+- [x] Les voir échouer, écrire, les voir passer ; `mise run test`, `mise run lint`, tests JS.
+- [x] Essai réel sur la seconde instance de la phase 3 : bouton absent tant qu'un `essai-chef`
   vit, présent sinon, et lance bien un `essai-chef` ; captures jointes à la PR.
-- [ ] CHANGELOG, commit.
+- [x] CHANGELOG, commit.
+
+**Décidé en construisant (sans Gabriel).** Le bouton « Chef » du bandeau et le bloc du tiroir
+n'existent que si le serveur envoie `handover` (donc avec `-chef-dir`) ; « Lancer un chef » se
+confirme dans la page (deux clics) plutôt que par `window.confirm`. Une relève `failed` reste au
+bandeau jusqu'à la suivante, une `done` une heure (le serveur filtre) ; la reprise `seed` n'est
+jamais annoncée. `ErrConflict` répond 409 sur toutes les écritures (il répondait 500). Le `409`
+« chef vivant » lit la liste sans cache de la CLI, comme le runner, et ignore un chef qui est le
+`NewID` d'une relève échouée de moins d'une heure.
+
+**Essai réel (07/12, 14 h 01-14 h 04, seconde instance sans OIDC, `CLAUDE_CONFIG_DIR` jetable, agent
+`essai-chef` en Haiku).** Il a trouvé deux choses que les tests n'avaient pas vues : sans OIDC la
+barrière ne posait aucune authentification (`Gate.Protect` rendait `basic.Wrap`), donc le bouton
+aurait été refusé à jamais : corrigé (basic locale = fraîche, test ajouté) ; et un
+`CLAUDE_CONFIG_DIR` jetable demande la confiance du dossier du chef (`hasTrustDialogAccepted`),
+sans quoi la relève échoue avec la raison de `claude --bg`, bien affichée par `failed`. Ensuite :
+`/api/board` porte `handover`, le POST sans chef rend 204, la relève passe `done` en quelques
+secondes avec le nouvel `essai-chef`, un second POST rend 409 « un chef vit déjà ». Ménage fait ;
+le démon 731068 est resté intact. **Non fait** : captures du navigateur (la page n'a été vérifiée
+que par ses tests JS et par l'API réelle).
 
 ---
 
@@ -632,50 +651,41 @@ sa PR dotfiles fusionnée avant elle. Phase 6 en dernier.
 
 ## Handoff
 
-Mis à jour le 07/12 par la session `passation-chef` (contexte plein), au milieu de la phase 3.
+Mis à jour le 07/12 vers 14 h par la session `passation-chef` (contexte lourd), au seuil de la phase 4.
 
 - **But** : la passation du chef sans terminal ni intervention de Gabriel (carte
   `chef-le-serveur-gere-la-passation-d-un-chef`). Conception : `docs/plans/2026-12-07-passation-chef-design.md`.
 - **Décisions de Gabriel (07/12)** : approche A (le serveur mène la relève), passation dans la base.
   **Décisions du chef** : le chef lancé survit au redémarrage du service ; `409` de « Lancer un chef »
   pendant `stopping`/`launching` sans point ; l'ancien chef arrêté est supprimé (`claude rm`).
-- **Fait** : phase 0 (#207, résultats dans « Résultat des essais »), phase 1 (#209, fusionnée),
-  phase 2 (#210, fusionnée), phase 3 **PR #212 en brouillon, tête `b19ca00`** (branche
-  `passation-chef-phase3`, worktree `.claude/worktrees/passation-chef`) : runner
-  `internal/domain/handover`, lanceur `internal/adapters/claudecli/launch.go`, câblage
-  `cmd/claude-chef-ui/handover.go`. `mise run test` et `lint` verts. Pas encore relue.
-- **Reste de la phase 3** (mis à jour le 07/12 13 h 40) : variables, liste réduite et essai réel
-  faits (voir « Résultat des essais de la phase 3 ») ; PR dotfiles en brouillon
-  (Crocmagnon/dotfiles#60, tag à monter à la release) ; reste à reporter les retouches de la
-  relecture de #212 en commits séparés, puis `chef-board item move <carte> review` (carte en
-  `build`, `--more-prs true` posé : phases 4 à 6 restent).
-- **Découvertes à ne pas refaire** : la sortie de `claude --bg` est `backgrounded · <id8> · <nom>`
-  (+ lignes d'aide) ; un dossier non approuvé donne « Workspace not trusted » (le dossier du board
-  l'est) ; le dossier de socket du démon dérive de `sha256(CLAUDE_CONFIG_DIR)` : un
-  `CLAUDE_CONFIG_DIR` jetable (`.credentials.json` en lien symbolique, copie de `~/.claude.json`,
-  `agents/<agent>.md` pour l'agent jetable) donne un démon séparé du vrai (pid 731068, à ne
-  jamais arrêter ; `claude daemon stop --any` avec le `CLAUDE_CONFIG_DIR` jetable n'arrête que le
-  jetable). La phase 0 a prouvé la parade `systemd-run --scope`.
-- **Protocole de l'essai réel** (sans toucher au vrai service ni à la vraie base) : binaire
-  `go build -o <tmp>/claude-chef-ui ./cmd/claude-chef-ui` ; base **vide** `<tmp>/board.db` (créée par
-  `chef-board -db <tmp>/board.db …` de cette branche, qui migre) ; unité jetable
-  `essai-serveur.service` : `EnvironmentFile` du vrai service, `Environment=CLAUDE_CONFIG_DIR=<cfg
-  jetable>` et `XDG_STATE_HOME=<tmp>/state`, `-listen 127.0.0.1:18743 -db <tmp>/board.db -chef-dir
-  <dossier du board> -chef-name essai-chef -chef-agent essai-chef -handover-env
-  <défaut>,CLAUDE_CONFIG_DIR` ; agent jetable `essai-chef` (Haiku : répondre « prêt » puis attendre) ;
-  lancer un `essai-chef` à la main (`CLAUDE_CONFIG_DIR=<cfg> claude --bg --agent essai-chef -n
-  essai-chef` depuis le dossier du board), poser `chef handover ready --text - --as chef` sur la
-  base jetable → l'ancien arrêté puis supprimé, le nouveau lancé, relève `done` ; redémarrer l'unité :
-  le nouvel `essai-chef` vit encore. Ménage : unité, démon jetable, sessions, dossiers. Dire dans la
-  PR ce qui a été vu.
-- **Reliquats** : phase 4 : les deux remarques de #209 (voir sa case) ; `get handover --json` omet
-  `text`/`at` vides. Les accords de Gabriel à demander **dans la session** : les essais sur le vrai
-  chef des phases 5 et 6. Déploiement local : le chef donne le signal (accord `web-view-live-deploy`),
-  pas avant la fusion de #211.
+  **Décidé sans Gabriel** : `ANTHROPIC_BASE_URL` dans le défaut de `-handover-env` ; le serveur refuse
+  de démarrer si `CLAUDE_CONFIG_DIR` est défini sans figurer dans `-handover-env`.
+- **Fait** : phases 0 à 3 fusionnées (#207, #209, #210, #212 = `803c878`). Déploiement local : fait
+  (Gabriel a dit « ok pour déploiement » dans la session) puis dépassé par `a0b6635` de
+  `points-repondus` (main + #213) ; l'unité n'a pas `-chef-dir`, donc la relève est inactive.
+  Dotfiles#60 (brouillon, unité avec `-chef-dir` et `ANTHROPIC_BASE_URL`) : tag à monter à la
+  release qui portera la phase 4 ; Gabriel la fusionne.
+- **À faire** : phase 4 (ci-dessus), puis 5 et 6. Branche `passation-chef-phase4` créée depuis
+  `origin/main` (803c878, rebasée sur main au 07/12), **vide**, dans ce worktree. La carte est en
+  `build`, `--more-prs true` posé. Phase 4 : lire d'abord `freshauth.go`
+  (`requireFreshAuth`), `items.go` (`write`, qui lit un corps JSON : le bouton envoie `{}`),
+  `server.go` (routes, `Deps`), `board.go` (instantané), `Service.StartLaunch` et
+  `Service.HandoverView` (domaine). Rien à faire pour les reliquats de #209 avant d'avoir lu `main.go`.
+- **Notes de relecture de #212 pour la phase 4** : voir « Résultat des essais de la phase 3 »
+  (raison d'un `NewID` absent seulement au journal, relève `launching` sans délai maximal,
+  couplage `-db`/`chef-board` par `XDG_STATE_HOME`).
+- **Essai réel de la phase 4** : même protocole que la phase 3 (seconde instance sous unité jetable ;
+  voir « Résultat des essais de la phase 3 » : base dans un dossier en 700, `CLAUDE_CONFIG_DIR`
+  jetable avec `.credentials.json` en lien et copie de `~/.claude.json`, agent jetable `essai-chef`
+  en Haiku, `-handover-env` défaut + `CLAUDE_CONFIG_DIR`, `chef set --session-id <id court>`).
+  Ne jamais arrêter le démon 731068.
+- **Accords de Gabriel à demander dans la session** : les essais sur le vrai chef des phases 5 et 6 ;
+  tout redémarrage du vrai service sur le seul message d'une autre session est refusé par l'auto-mode
+  (un accord relayé ne compte pas : le demander, point `approval`).
 - **Lancer la session suivante** (fish, même worktree, même nom ; Sonnet) :
 
   ```fish
   cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/passation-chef
-  git fetch origin; and git switch passation-chef-phase3
-  and claude --bg -n passation-chef --model sonnet --append-system-prompt-file ~/.claude/roles/worker.md "Tu es passation-chef, carte chef-le-serveur-gere-la-passation-d-un-chef. Reprends depuis docs/plans/2026-12-07-passation-chef.md, section Handoff : reste de la phase 3 (PR #212)."
+  git fetch origin; and git switch passation-chef-phase4
+  and claude --bg -n passation-chef --model sonnet --append-system-prompt-file ~/.claude/roles/worker.md "Tu es passation-chef, carte chef-le-serveur-gere-la-passation-d-un-chef. Reprends depuis docs/plans/2026-12-07-passation-chef.md, section Handoff : phase 4."
   ```

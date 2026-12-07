@@ -424,6 +424,18 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .kcol-pause.pause-full { --pause: var(--pause-full); }
 .pause-banner > span { flex: 1 1 0; min-width: 0; }
 .pause-banner > span.pause-gesture { flex: 1 1 100%; }
+.handover-banner { --pause: var(--muted); }
+.handover-banner::before { content: none; }
+.handover-banner.failed { --pause: var(--err); }
+.chef-line { margin: 0 0 8px; font-size: 14px; }
+.chef-launch { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 0 0 12px; }
+.chef-launch button { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--glass-cover); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.chef-launch button[aria-disabled="true"] { opacity: .5; cursor: default; }
+.chef-ask { font-size: 14px; }
+.chef-err { flex-basis: 100%; margin: 0; color: var(--err); font-size: 13px; font-weight: 500; }
+.chef-passation summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); }
+.chef-stale { margin: 6px 0 0; font-size: 12px; color: var(--faint); }
+.chef-text { margin: 6px 0 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pause-err { flex-basis: 100%; margin: 0; color: var(--err); font-weight: 500; }
 .kcol-pause { --pause: var(--pause-start); padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--pause) 16%, transparent); color: var(--pause); font-size: 12px; font-weight: 600; }
 @media (max-width: 720px) { .pause-select { flex-basis: 100%; } .pause-opt { flex: 1 1 auto; } }
@@ -1081,6 +1093,7 @@ button.k-new:disabled { opacity: .55; cursor: default; }
         <div class="hero-top"><h1 id="board-title" tabindex="-1">Tableau</h1><button id="backlog-elsewhere" class="k-link" type="button" hidden></button><div id="board-pause-select" class="pause-select ctl" role="group" aria-label="Pause du chef"></div><div id="board-limit" class="limit-ctl ctl" role="group" aria-label="Limite de sessions en cours" hidden></div><select id="backlog-project" class="ctl" aria-label="Projet"></select><button id="backlog-new-project" class="ctl" type="button" aria-label="Nouveau projet" title="Nouveau projet" aria-expanded="false" aria-controls="backlog-body">+</button><span id="board-checked"></span></div>
         <div id="board-figs" class="figs"></div>
         <div id="board-pause" class="pause-banner" role="status" hidden></div>
+        <div id="board-handover" class="pause-banner handover-banner" role="status" hidden></div>
         <div id="strip" class="strip glass" hidden></div>
       </header>
       <div id="backlog-body"><p class="placeholder">Chargement du tableau…</p></div>

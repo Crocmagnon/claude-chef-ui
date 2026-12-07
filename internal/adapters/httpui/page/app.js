@@ -591,6 +591,7 @@ function renderList() {
   // Les compteurs dépendent aussi des faits du tableau, absents de la clé : avant la garde.
   renderFigs();
   renderPause();
+  if (drawer.tab === "chef") renderDrawer(renderedAt);
   const key = JSON.stringify([selected, loaded, joined]);
   if (key === shown) {
     updateAges();
@@ -617,6 +618,7 @@ function updateAges() {
   for (const a of document.querySelectorAll(".age")) a.textContent = age(a.dataset.at);
   for (const a of document.querySelectorAll(".ago")) a.textContent = a.dataset.prefix + ago(a.dataset.at);
   // Minuit à Paris : « Fait aujourd'hui » change de jour sans que le serveur envoie rien.
+  renderHandover(Date.now());
   if (board && boardDay !== parisDay(new Date().toISOString())) renderBoard();
   // Une réponse ou un geste qui vient de passer les 5 minutes sans transmission passe en alerte, et
   // le chef qui cesse d'écouter change les lignes des gestes.
@@ -2174,6 +2176,140 @@ function renderPause(now = Date.now()) {
   $("nav-board").setAttribute("title", level ? "Tableau — " + PAUSE_LEVELS.find(([v]) => v === level)[1].toLowerCase() : "Tableau");
 }
 
+// Relève du chef : le bloc « Chef » du tiroir et le bandeau de la relève. Le serveur sert
+// board.handover (absent quand la relève n'est pas activée) ; la page ne décide de rien.
+// Le nom de la session du chef vient du serveur (-chef-name).
+const liveChef = () => {
+  const name = board && board.handover && board.handover.name;
+  const c = name && sessions.find((x) => x.name === name && x.live);
+  return c ? { shortId: c.shortId, kind: c.kind, startedAt: c.startedAt } : null;
+};
+
+// confirming : « Lancer un chef » attend sa confirmation ; pending : envoyé ; error : le refus.
+const chefLaunch = { confirming: false, pending: false, error: "" };
+
+// "" sans relève à dire : en cours, échouée (jusqu'à la suivante) ou terminée depuis moins d'une heure
+// (le serveur ne l'envoie plus passé ce délai).
+// Combien de temps « Nouveau chef lancé » reste affiché : le serveur le filtre à chaque envoi, la page
+// aussi, car le tableau peut ne plus bouger.
+const HANDOVER_DONE_MS = 3600 * 1000;
+
+function handoverBanner(handover, now) {
+  const cur = handover && handover.current;
+  if (!cur) return "";
+  switch (cur.state) {
+    case "requested": {
+      const minutes = Math.round((handover.requestTimeoutMs || 0) / 60000);
+      return "Passation demandée : le chef l'écrit" + (minutes ? " (" + minutes + " min au plus)" : "");
+    }
+    case "ready": return "Passation remise : arrêt de l'ancien chef…";
+    case "stopping": return "Arrêt de l'ancien chef…";
+    case "launching": return "Lancement du nouveau chef…";
+    case "done": return Date.parse(cur.updatedAt) + HANDOVER_DONE_MS <= now ? "" :  "Nouveau chef lancé à " + parisTime(cur.updatedAt).replace(":", " h ");
+    case "failed": return "Relève échouée : " + (cur.reason || "raison inconnue");
+    default: return "";
+  }
+}
+
+function renderHandover(now = renderedAt) {
+  const box = $("board-handover");
+  const handover = board && board.handover;
+  const text = handoverBanner(handover, now);
+  const failed = !!handover && !!handover.current && handover.current.state === "failed";
+  box.className = "pause-banner handover-banner" + (failed ? " failed" : "");
+  box.replaceChildren(...(text ? [el("span", "", text)] : []));
+  box.hidden = !text;
+}
+
+function refreshChef() {
+  renderHandover();
+  renderDrawer(renderedAt);
+}
+
+// Une relève ouverte qui mène elle-même le lancement (stopping, launching) : le bouton en lancerait un second.
+const handoverBusy = (handover) => {
+  const cur = handover && handover.current;
+  return !!cur && (cur.state === "stopping" || cur.state === "launching");
+};
+
+async function launchChef() {
+  if (chefLaunch.pending) return;
+  Object.assign(chefLaunch, { confirming: false, pending: true, error: "" });
+  refreshChef();
+  try {
+    const r = await postJSON("/api/chef/launch", {});
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 403 && j.reauth) chefReauth();
+      else chefLaunch.error = j.error || "Refusé (" + r.status + ")";
+    }
+  } catch (err) {
+    chefLaunch.error = "Échec réseau : " + err.message;
+  }
+  chefLaunch.pending = false;
+  refreshChef();
+}
+
+// Le lancement exige une connexion Authelia récente : la page y envoie Gabriel une fois, et pas
+// deux fois en moins de 2 minutes (un retour refusé ferait boucler). Il revient sur la page et
+// reclique.
+function chefReauth() {
+  if (!termLoginMark()) {
+    chefLaunch.error = "Reconnexion Authelia requise, et la dernière n'a pas suffi.";
+    return;
+  }
+  chefLaunch.error = "Reconnexion Authelia requise : redirection…";
+  location.assign(reauthURL(location.hash));
+}
+
+function launchControl() {
+  const box = el("div", "chef-launch");
+  const button = (cls, text, fn) => {
+    const b = el("button", cls, text);
+    b.type = "button";
+    // aria-disabled et non disabled : un bouton désactivé perd le focus clavier.
+    b.setAttribute("aria-disabled", String(chefLaunch.pending));
+    b.addEventListener("click", fn);
+    return b;
+  };
+  if (chefLaunch.confirming) {
+    box.append(el("span", "chef-ask", "Lancer un chef maintenant ?"),
+      button("chef-go", "Confirmer", launchChef),
+      button("chef-cancel", "Annuler", () => { chefLaunch.confirming = false; refreshChef(); }));
+  } else {
+    box.append(button("chef-go", "Lancer un chef", () => { if (!chefLaunch.pending) { chefLaunch.confirming = true; refreshChef(); } }));
+  }
+  if (chefLaunch.error) box.append(el("p", "chef-err", chefLaunch.error));
+  return box;
+}
+
+function chefBlock(now) {
+  const handover = board && board.handover;
+  if (!handover) return [el("p", "empty-note", "La relève du chef n'est pas activée sur ce serveur.")];
+  const live = liveChef();
+  const out = [];
+  if (live && live.kind !== "background") {
+    out.push(el("p", "chef-line", "Un chef tourne dans un terminal : relève impossible depuis la page."));
+  } else if (live) {
+    const since = age(live.startedAt, now);
+    out.push(el("p", "chef-line", "Chef " + live.shortId + (since ? " · depuis " + since : "")));
+  } else if (handoverBusy(handover)) {
+    out.push(el("p", "chef-line", "Relève en cours : " + handoverBanner(handover, now)));
+  } else {
+    out.push(el("p", "chef-line", "Aucun chef ne vit."), launchControl());
+  }
+  const last = handover.lastPassation;
+  if (last && last.text) {
+    const d = el("details", "chef-passation");
+    const when = wordWhen(last.textAt, now);
+    d.append(el("summary", "", "Dernière passation" + (when ? ", " + when : "")));
+    if (last.stale) d.append(el("p", "chef-stale", "reprise d'une relève précédente"));
+    d.append(el("pre", "chef-text", last.text));
+    out.push(d);
+  }
+  return out;
+}
+
 // Limite de sessions en cours : le serveur sert la limite effective et les sessions qu'elle compte
 // (chef.sessionLimit, chef.sessionsActive) ; la page ne refait pas le calcul du domaine.
 const LIMIT_MIN = 1;
@@ -2240,7 +2376,7 @@ let boardDay = "";
 
 // Bandeau sous l'en-tête du backlog : le mot du chef et les ressources prises d'un coup d'œil, des
 // boutons qui ouvrent le tiroir sur leur liste.
-const DRAWER_TABS = [["resources", "Ressources"], ["reminders", "Rappels"], ["rules", "Consignes"], ["notes", "Notes"], ["frictions", "Frictions"]];
+const DRAWER_TABS = [["resources", "Ressources"], ["reminders", "Rappels"], ["rules", "Consignes"], ["notes", "Notes"], ["frictions", "Frictions"], ["chef", "Chef"]];
 // Place minimale du mot du chef avant que le bandeau passe sur deux lignes.
 const STRIP_WORD_MIN = 200;
 
@@ -2255,6 +2391,7 @@ function heldLabel(resources) {
 function stripButtons(b) {
   const lists = [["rules", "Consignes", b.rules], ["notes", "Notes", b.notes], ["frictions", "Frictions", b.frictions]];
   return [
+    ...(b.handover ? [["chef", "Chef"]] : []),
     ...(b.chef && b.chef.reminders && b.chef.reminders.trim() ? [["reminders", "Rappels"]] : []),
     ...lists.filter(([, , l]) => l && l.length).map(([tab, label, l]) => [tab, label + " " + l.length]),
   ];
@@ -2268,7 +2405,7 @@ const drawerTop = (stripBottom, mainTop) => Math.max(0, stripBottom - mainTop);
 // Ce que le tiroir montre, et le jour de Paris pour que « hier 21:58 » se mette à jour après minuit.
 const drawerKeyOf = (b, now) => JSON.stringify([
   b.chef && b.chef.word, b.chef && b.chef.wordAt, b.chef && b.chef.reminders, b.resources, b.rules, b.notes, b.frictions,
-  parisDay(new Date(now).toISOString()),
+  b.handover, liveChef(), chefLaunch, parisDay(new Date(now).toISOString()),
 ]);
 
 // tab : l'onglet ouvert, "" fermé ; opener : le data-field du bouton qui l'a ouvert.
@@ -2371,6 +2508,7 @@ function drawerContent(tab, now) {
     case "rules": return list(board.rules, (r) => entry("rule:" + r.id, r.title, [when(r.given)], r.text), "Aucune consigne.");
     case "notes": return list(board.notes, (n) => entry("note:" + n.id, n.title, [], n.text), "Aucune note.");
     case "frictions": return list(board.frictions, frictionRow, "Aucune friction.");
+    case "chef": return chefBlock(now);
     default: {
       const out = [];
       if (chef.word) {
@@ -2440,6 +2578,7 @@ function renderBoard(now = Date.now()) {
   // l'URL absolue, d'où la copie.
   if (faviconHref !== icon) $("favicon").href = faviconHref = icon;
   renderPause(now);
+  renderHandover();
   renderLimit();
   renderBacklog();
   renderFigs();
@@ -3525,10 +3664,13 @@ function termLoginMark() {
   }
 }
 
-function termLoginURL() {
-  const next = location.pathname + location.search + "#" + tm.id + TERMINAL_SUFFIX;
-  return "/auth/login?next=" + encodeURIComponent(next) + "&terminal=1";
+// Connexion par la voie qui date la connexion (terminal=1) : seule elle pose auth_at, que les
+// actions sensibles exigent récent. hash : où revenir.
+function reauthURL(hash) {
+  return "/auth/login?next=" + encodeURIComponent(location.pathname + location.search + hash) + "&terminal=1";
 }
+
+const termLoginURL = () => reauthURL("#" + tm.id + TERMINAL_SUFFIX);
 
 function onReauth() {
   const go = () => {

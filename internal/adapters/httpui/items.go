@@ -224,7 +224,7 @@ func writeStatus(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, board.ErrForbidden):
 		return http.StatusForbidden
-	case errors.Is(err, board.ErrTransition), errors.Is(err, board.ErrExists), errors.Is(err, board.ErrClosed):
+	case errors.Is(err, board.ErrTransition), errors.Is(err, board.ErrExists), errors.Is(err, board.ErrClosed), errors.Is(err, board.ErrConflict):
 		return http.StatusConflict
 	case errors.Is(err, board.ErrInvalid):
 		return http.StatusBadRequest

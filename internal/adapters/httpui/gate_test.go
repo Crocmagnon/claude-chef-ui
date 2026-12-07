@@ -1,6 +1,7 @@
 package httpui
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -837,5 +838,32 @@ func TestPagesRunNoInlineCode(t *testing.T) {
 	noInlineCode(t, "page de retour", w.Body.String())
 	if !strings.Contains(w.Body.String(), `src="/return.js"`) {
 		t.Errorf("page de retour sans /return.js :\n%s", w.Body.String())
+	}
+}
+
+// Sans OIDC, la basic auth locale est une authentification fraîche pour les actions sensibles.
+func TestGateWithoutSessionModeLocalBasicIsFreshAuth(t *testing.T) {
+	f := newGateFixture(t, gateOpts{noSession: true})
+	var got termAuth
+	var seen bool
+	probe := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got, seen = r.Context().Value(termAuthKey{}).(termAuth) })
+	h := guard(f.gate.Protect(probe))
+	req := func(local bool) {
+		got, seen = termAuth{}, false
+		r := httptest.NewRequest("GET", "/api/sessions", nil)
+		r.RemoteAddr, r.Host = "127.0.0.1:50000", "localhost:8743"
+		if !local {
+			r.Header.Set("Tailscale-User-Login", "x@example.com")
+		}
+		withBasic("gabriel", testPassword)(r)
+		h.ServeHTTP(httptest.NewRecorder(), r)
+	}
+	req(true)
+	if _, _, ok := freshAuth(withTermAuth(context.Background(), got), time.Hour); !seen || !ok {
+		t.Fatalf("local : posé=%v frais=%v", seen, ok)
+	}
+	req(false)
+	if seen {
+		t.Fatal("une requête non locale ne doit pas être fraîche")
 	}
 }
