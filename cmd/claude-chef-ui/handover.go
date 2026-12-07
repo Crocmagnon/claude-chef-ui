@@ -15,7 +15,7 @@ import (
 )
 
 // defaultHandoverEnv : les variables du serveur que le chef lancé par lui reçoit, et rien d'autre.
-const defaultHandoverEnv = "PATH,HOME,USER,LANG,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,SSH_AUTH_SOCK,GITHUB_API_TOKEN"
+const defaultHandoverEnv = "PATH,HOME,USER,LANG,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,SSH_AUTH_SOCK,GITHUB_API_TOKEN,ANTHROPIC_BASE_URL"
 
 // handoverEnv construit l'environnement exact du chef : les variables nommées, avec leur valeur
 // dans l'environnement du serveur. Un nom sans valeur est journalisé et omis.

@@ -421,11 +421,11 @@ plus `PATH` et `EnvironmentFile`, dont toutes celles de la liste ci-dessous) : l
 sinon l'environnement du gestionnaire utilisateur, `systemctl --user import-environment` ou
 `~/.config/environment.d/`), et l'essai vérifie `/proc/<pid>/environ` du serveur.
 
-- [ ] **Trancher les variables absentes** (phase 0 : `ANTHROPIC_BASE_URL` = proxy
+- [x] **Trancher les variables absentes** (phase 0 : `ANTHROPIC_BASE_URL` = proxy
   `claude-proxy.service`, `CLAUDE_CODE_TMPDIR`, `GOROOT`/`GOBIN`, `CARGO_HOME`, `HERDR_*`,
   `GPG_TTY`) : pour chacune, dire si le chef lancé par le serveur en a besoin (le proxy : à
   demander à Gabriel s'il y a un doute) et l'ajouter à la liste ou à `Environment=`.
-- [ ] **Essai avec la liste réduite** : la phase 0 a prouvé l'environnement avec les ≈ 100
+- [x] **Essai avec la liste réduite** : la phase 0 a prouvé l'environnement avec les ≈ 100
   variables de l'unité, pas avec la liste ci-dessus. Refaire l'essai (unité jetable,
   `CLAUDE_CONFIG_DIR` jetable) avec `Env` réduit à la liste : `git`, `gh`, `chef-board`,
   `claude agents` passent-ils ? Ajuster la liste.
@@ -454,7 +454,7 @@ sinon l'environnement du gestionnaire utilisateur, `systemctl --user import-envi
   listant `Name` vivant : id rendu, aucun `claude --bg` appelé),
   `TestCommandTimeout` (faux `claude` qui dort : erreur après `Timeout`, processus tué).
 - [ ] Les voir échouer, écrire le code, les voir passer ; `mise run test`, `mise run lint`.
-- [ ] Essai réel, sans toucher au vrai chef ni à la vraie base : une seconde instance du serveur
+- [x] Essai réel, sans toucher au vrai chef ni à la vraie base : une seconde instance du serveur
   (`-db` sur une copie de la base dans `$CLAUDE_JOB_DIR/tmp`, `-listen 127.0.0.1:<autre port>`,
   `-chef-dir` jetable, `-chef-name essai-chef -chef-agent essai-chef`, un agent jetable
   `essai-chef` en Haiku dont la consigne est de répondre « prêt » et d'attendre), lancée sous une
@@ -464,7 +464,32 @@ sinon l'environnement du gestionnaire utilisateur, `systemctl --user import-envi
   supprimé, le nouveau lancé, `done`. Puis redémarrer l'unité jetable : le nouvel `essai-chef`
   vit encore. Ménage : instance et unité arrêtées, sessions `essai-chef` supprimées, agent
   jetable retiré. Dire dans la PR ce qui a été vu.
-- [ ] CHANGELOG, commit.
+- [x] CHANGELOG, commit.
+
+### Résultat des essais de la phase 3
+
+Faits le 07/12 vers 13 h 25 (Europe/Paris), sans toucher au vrai service, à la vraie base ni au
+vrai démon (pid 731068, vérifié inchangé, 4 sessions).
+
+- **Variables tranchées.** `ANTHROPIC_BASE_URL` entre dans le défaut de `-handover-env` : le
+  proxy existe pour que Claude Code ne télécharge pas les réglages distants imposés par
+  l'entreprise, donc un chef sans lui n'aurait pas les mêmes réglages. Sa valeur
+  (`http://localhost:13862`) vient d'un `Environment=` de l'unité. Écartées : `CLAUDE_CODE_TMPDIR`
+  (simple dossier temporaire), `GOROOT`/`GOBIN` (les shims de mise dans `PATH` suffisent),
+  `CARGO_HOME`, `HERDR_*`, `GPG_TTY` (liés à un terminal).
+- **Liste réduite.** Unité jetable `essai-serveur` (même `EnvironmentFile` et même `PATH` que le
+  service, `CLAUDE_CONFIG_DIR` jetable, base vide). L'environnement du démon créé par le serveur
+  ne contient que la liste (plus `AI_AGENT`, `INVOCATION_ID` et deux variables posées par le
+  démon) ; sous cet environnement exact (`env -i`), `git fetch --dry-run`, `gh auth status`,
+  `chef-board get chef --json` et `claude agents --json` passent. Non essayé : une consigne
+  donnée à un vrai chef sous cet environnement (la session d'essai répond seulement « prêt »).
+- **Relève réelle.** Un `essai-chef` lancé à la main, `chef handover ready` sur la base jetable :
+  `stopping` à 13:24:33, `launching` à 13:24:36, `done` à 13:24:42 (10 s) ; ancien `c2a8d2f2`
+  arrêté puis supprimé, nouveau `15eb2a02`, noté dans la base. Le démon est né dans
+  `app.slice/claude-chef-<horodatage>.scope`. `systemctl --user restart essai-serveur` : le
+  nouvel `essai-chef` vit encore. Ménage fait (unité, session, démon et dossiers jetables).
+- **Vu en passant** : au démarrage sur une base absente, le serveur journalise un `WARN` toutes
+  les 5 s jusqu'à la naissance de la base ; `chef-board` refuse une base dans un dossier en 755.
 
 ---
 
