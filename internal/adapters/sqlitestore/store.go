@@ -556,7 +556,23 @@ func (x txn) AddHandover(h board.Handover) (board.HandoverID, error) {
 func (x txn) Handover(id board.HandoverID) (board.Handover, bool, error) {
 	return get(x.ctx, x.tx, handoversT, id)
 }
-func (x txn) PutHandover(h board.Handover) error { return put(x.ctx, x.tx, handoversT, h) }
+
+// PutHandover met à jour une relève existante. Pas de put (INSERT OR REPLACE) : avec l'index
+// unique partiel, le REPLACE supprimerait en silence l'autre relève ouverte.
+func (x txn) PutHandover(h board.Handover) error {
+	r, err := x.tx.ExecContext(x.ctx,
+		`UPDATE handovers SET "trigger" = ?, state = ?, text = ?, stale = ?, old_id = ?, new_id = ?, text_at = ?,
+			launch_started_at = ?, launch_ended_at = ?, launched_at = ?, created_at = ?, updated_at = ?, reason = ? WHERE id = ?`,
+		h.Trigger, h.State, h.Text, h.Stale, h.OldID, h.NewID, ts(h.TextAt), ts(h.LaunchStartedAt), ts(h.LaunchEndedAt),
+		ts(h.LaunchedAt), ts(h.CreatedAt), ts(h.UpdatedAt), h.Reason, h.ID)
+	if err != nil {
+		return fmt.Errorf("handovers : %w", err)
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return fmt.Errorf("handovers : relève %d : %w", h.ID, board.ErrNotFound)
+	}
+	return nil
+}
 
 func (x txn) OpenHandover() (board.Handover, bool, error) {
 	hs, err := where(x.ctx, x.tx, handoversT, "state NOT IN ('done', 'failed')")

@@ -134,3 +134,79 @@ func TestEmptyCountsHandovers(t *testing.T) {
 		t.Fatal("une relève ne compte pas dans Empty")
 	}
 }
+
+func addHandover(t *testing.T, s *Store, h board.Handover) board.HandoverID {
+	t.Helper()
+	var id board.HandoverID
+	if err := s.Update(context.Background(), func(tx board.Tx) (err error) { id, err = tx.AddHandover(h); return }); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestPutHandoverSecondOpenFailsKeepsOther(t *testing.T) {
+	_, s := newHandoverService(t)
+	ctx := context.Background()
+	done := addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverDone, CreatedAt: hAt, UpdatedAt: hAt})
+	open := addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverReady, Text: "A", CreatedAt: hAt, UpdatedAt: hAt})
+	err := s.Update(ctx, func(tx board.Tx) error {
+		h, _, _ := tx.Handover(done)
+		h.State = board.HandoverStopping
+		return tx.PutHandover(h)
+	})
+	if err == nil {
+		t.Fatal("une seconde relève ouverte acceptée")
+	}
+	if got := readHandover(t, s, open); got.State != board.HandoverReady || got.Text != "A" {
+		t.Fatalf("l'autre relève a changé : %+v", got)
+	}
+	if err := s.Update(ctx, func(tx board.Tx) error { return tx.PutHandover(board.Handover{ID: 99, State: board.HandoverDone}) }); !errors.Is(err, board.ErrNotFound) {
+		t.Fatalf("put d'une relève absente : %v", err)
+	}
+}
+
+func TestLatestHandoverTextTieBreaksByID(t *testing.T) {
+	_, s := newHandoverService(t)
+	for _, text := range []string{"vieux", "A", "B"} {
+		at := hAt
+		if text == "vieux" {
+			at = hAt.Add(-time.Hour)
+		}
+		addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverDone, Text: text, TextAt: at, CreatedAt: hAt, UpdatedAt: hAt})
+	}
+	addHandover(t, s, board.Handover{Trigger: board.TriggerLaunch, State: board.HandoverDone, CreatedAt: hAt, UpdatedAt: hAt}) // texte vide, ignoré
+	var got string
+	if err := s.Update(context.Background(), func(tx board.Tx) (err error) { got, _, _, err = tx.LatestHandoverText(); return }); err != nil {
+		t.Fatal(err)
+	}
+	if got != "B" {
+		t.Fatalf("texte %q, attendu B (TextAt égal : id max ; vieux et vide écartés)", got)
+	}
+}
+
+func TestLastHandoverByIDNotUpdatedAt(t *testing.T) {
+	_, s := newHandoverService(t)
+	first := addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverDone, CreatedAt: hAt, UpdatedAt: hAt.Add(time.Hour)})
+	second := addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverDone, CreatedAt: hAt, UpdatedAt: hAt})
+	var got board.Handover
+	if err := s.Update(context.Background(), func(tx board.Tx) (err error) { got, _, err = tx.LastHandover(board.HandoverDone); return }); err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != second || got.ID == first {
+		t.Fatalf("got %d, attendu %d (id décroissant, pas UpdatedAt)", got.ID, second)
+	}
+}
+
+func TestHandoverCooldownThroughRealStore(t *testing.T) {
+	svc, s := newHandoverService(t)
+	ctx := context.Background()
+	addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverDone, CreatedAt: hAt, UpdatedAt: hAt,
+		LaunchStartedAt: hAt.Add(-4 * time.Minute)}) // hAt est « maintenant » du service
+	if _, err := svc.RequestHandover(ctx, board.Gabriel); !errors.Is(err, board.ErrConflict) {
+		t.Fatalf("lancement il y a 4 min : got %v, want ErrConflict", err)
+	}
+	later := board.New(s, func() time.Time { return hAt.Add(2 * time.Minute) })
+	if _, err := later.RequestHandover(ctx, board.Gabriel); err != nil {
+		t.Fatalf("lancement il y a 6 min : %v", err)
+	}
+}

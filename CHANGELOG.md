@@ -2,7 +2,7 @@
 
 ## Non publié
 
-- Le chef passe le relais par la base : `chef-board chef handover ready --text -` dépose sa passation (relève), `chef-board chef handover status` montre la relève ouverte et `chef-board get handover` rend la dernière passation reprise. Change le schéma de la base : sauvegarde-la avant (`docs/install.md`). Mets à jour `chef-board` d'abord (il migre), puis redémarre le serveur (un serveur plus ancien que la base refuse de démarrer).
+- Le chef passe le relais par la base : `chef-board chef handover ready --text -` dépose sa passation (relève), `chef-board chef handover status` montre la relève ouverte et `chef-board get handover` rend la dernière passation reprise. Change le schéma de la base : sauvegarde-la avant (`docs/install.md`). Mets à jour `chef-board` d'abord (il migre), puis redémarre le serveur (un serveur plus ancien que la base démarre mais répond « base indisponible » jusqu'à son redémarrage ; seul l'ancien `chef-board` refuse).
 - Les PR d'une carte (kanban et carte de session) s'affichent « PR dépôt#n » (ex. « PR claude-chef-ui#205 ») au lieu du seul numéro, ambigu entre dépôts : GitHub, Codeberg (Forgejo) et Bitbucket Server (Stash), dont les URL s'affichaient jusqu'ici en entier. Le survol montre l'URL complète ; une URL non reconnue reste affichée en entier.
 
 ## v0.13.0 - 2026-12-07

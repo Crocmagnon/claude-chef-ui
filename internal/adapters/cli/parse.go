@@ -272,7 +272,7 @@ func Usage() string {
 	for _, k := range keys {
 		b.WriteString("  " + specs[k].usage + "\n")
 	}
-	b.WriteString("Collections : " + strings.Join(collections, ", ") + ". Un texte \"-\" se lit sur l'entrée standard (un seul par commande).")
+	b.WriteString("Collections : " + strings.Join(collections, ", ") + " (get seulement : handover). Un texte \"-\" se lit sur l'entrée standard (un seul par commande).")
 	return b.String()
 }
 
