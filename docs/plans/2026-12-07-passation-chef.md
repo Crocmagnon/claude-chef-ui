@@ -71,10 +71,10 @@ dans la phase indiquée.
 
 Aucun code. Résultat écrit dans ce plan (« Résultat des essais »), par une PR doc.
 
-- [ ] Lire l'unité (`systemctl --user cat claude-chef-ui`) et l'environnement réel du serveur
+- [x] Lire l'unité (`systemctl --user cat claude-chef-ui`) et l'environnement réel du serveur
   (`/proc/<pid>/environ`). Aujourd'hui : `EnvironmentFile=…/hash.env`, `PATH` fixé, ni
   `KillMode` ni `Delegate` (donc `KillMode=control-group` : tout le groupe meurt au redémarrage).
-- [ ] **Ce qui porte les sessions.** `claude --bg` ne garde pas lui-même la session : il la
+- [x] **Ce qui porte les sessions.** `claude --bg` ne garde pas lui-même la session : il la
   confie à un démon, `claude daemon run --origin transient` (constaté le 07/12 : pid 731068,
   parent `systemd --user`, cgroup `app.slice/kitty-1716-0.scope`, **le scope du terminal où il
   est né**), dont chaque session est un `claude bg-pty-host` enfant. L'environnement et le cgroup
@@ -82,7 +82,7 @@ Aucun code. Résultat écrit dans ce plan (« Résultat des essais »), par une 
   le démon existait-il avant ? `ps -o pid,ppid,args`, `/proc/<pid>/cgroup` et
   `/proc/<pid>/environ` du démon et du `bg-pty-host` de la session d'essai. **Ne jamais arrêter
   le démon en place** : il porte le vrai chef et les workers.
-- [ ] **Environnement.** Créer une unité jetable identique (`~/.config/systemd/user/
+- [x] **Environnement.** Créer une unité jetable identique (`~/.config/systemd/user/
   essai-releve.service` : même `EnvironmentFile`, même `PATH`, `WorkingDirectory=` le dossier du
   board, pour éprouver sa confiance, `ExecStart` = un script qui lance
   `claude --bg -n essai-releve --model haiku "<consigne>"` puis dort), avec la consigne :
@@ -94,7 +94,7 @@ Aucun code. Résultat écrit dans ce plan (« Résultat des essais »), par une 
 - [ ] **Survie au redémarrage, démon déjà vivant** (le cas courant) : `systemctl --user restart
   essai-releve` ; la session `essai-releve` vit-elle encore ? Attendu : oui, elle est chez le
   démon ; l'essai le confirme sans rien prouver pour l'autre cas.
-- [ ] **Survie au redémarrage, sans démon** : le premier `claude --bg` du service crée alors le
+- [x] **Survie au redémarrage, sans démon** : le premier `claude --bg` du service crée alors le
   démon **dans le cgroup de l'unité**, et un redémarrage le tuerait avec toutes ses sessions,
   workers compris. Chercher d'abord si le démon s'isole (variable ou option qui déplace son socket
   `/tmp/cc-daemon-<uid>` ou son dossier, `claude daemon --help`) : si oui, l'essai se fait avec
@@ -106,18 +106,62 @@ Aucun code. Résultat écrit dans ce plan (« Résultat des essais »), par une 
   dans l'unité (PR dotfiles). Noter aussi que le démon actuel vit dans le scope d'une fenêtre
   kitty : la fermer pourrait tuer toutes les sessions, hors de ce chantier mais à dire à Gabriel
   (carte à valider).
-- [ ] **Environnement selon le cas** : avec un démon déjà vivant, l'environnement de la session
+- [x] **Environnement selon le cas** : avec un démon déjà vivant, l'environnement de la session
   est celui du démon (celui du terminal qui l'a créé), et `Env` du lanceur ne compte pas ; sans
   démon, c'est celui du lanceur. La liste des variables vaut pour ce second cas.
-- [ ] Ménage : `claude stop essai-releve`, `claude rm essai-releve`, unité jetable retirée,
+- [x] Ménage : `claude stop essai-releve`, `claude rm essai-releve`, unité jetable retirée,
   `systemctl --user daemon-reload`.
-- [ ] Écrire le résultat ici : liste des variables, mode de permission, parade de survie
+- [x] Écrire le résultat ici : liste des variables, mode de permission, parade de survie
   retenue. Si un chef lancé ainsi ne peut pas travailler, ou ne survit à aucune parade,
   **arrêter** et ouvrir un point à Gabriel : l'approche A ne tient pas en l'état.
 
 ### Résultat des essais
 
-(à remplir)
+Faits le 07/12 (Europe/Paris, vers 12 h 30), à la main, sur la machine de Gabriel. Le vrai
+démon (pid 731068) et ses sessions n'ont pas été touchés.
+
+**Isolation du démon : le dossier de socket dérive de `CLAUDE_CONFIG_DIR`.** Le démon écoute dans
+`/tmp/cc-daemon-<uid>/<sha256(dossier de config)[0:8]>/`. Un `CLAUDE_CONFIG_DIR` jetable (avec
+`.credentials.json` en lien symbolique et une copie de `~/.claude.json`) donne donc un démon et
+des sessions entièrement séparés du vrai : l'essai « sans démon » s'est fait ainsi, **sans accord
+de Gabriel à demander** (rien de vivant n'était en jeu). `claude daemon stop --any` lancé avec ce
+même `CLAUDE_CONFIG_DIR` n'a arrêté que le démon jetable. Les phases 5 et 6 (vrai chef) restent à
+accorder.
+
+**Environnement : suffisant.** Unité jetable (`EnvironmentFile`, `PATH` et `WorkingDirectory` du
+service réel, ici le dossier du board), session `claude --bg --model haiku` : `git fetch --dry-run`,
+`gh auth status`, `chef-board get chef --json` et `claude agents --json` ont marché ; le mode de
+permission est **`auto`** (« auto mode on »), aucun prompt de permission, aucune confiance de
+dossier demandée. L'environnement d'une unité `--user` n'est pas minimal : il hérite de celui que
+le gestionnaire utilisateur a importé à l'ouverture de la session (≈ 100 variables), dont
+`SSH_AUTH_SOCK`, `DBUS_SESSION_BUS_ADDRESS`, `XDG_RUNTIME_DIR` et `GITHUB_API_TOKEN`. Variables du
+démon actuel **absentes** du démon lancé par l'unité : `ANTHROPIC_BASE_URL`
+(`http://localhost:13862`, le proxy `claude-proxy.service` ; la session d'essai a parlé à l'API
+sans lui), `CLAUDE_CODE_TMPDIR`, `GOROOT`/`GOBIN`, `CARGO_HOME`, `HERDR_*`, `GPG_TTY`. Aucune n'a
+manqué aux quatre commandes ; à réévaluer en phase 3 (ajouter `Environment=ANTHROPIC_BASE_URL=…` à
+l'unité si le proxy compte pour le chef lancé par le serveur).
+
+**Survie au redémarrage, sans démon** (le premier `claude --bg` de l'unité crée le démon) :
+- sans parade : `systemctl --user restart` tue le démon **et** sa session (cgroup de l'unité,
+  `KillMode=control-group`) ; confirmé.
+- avec la parade `systemd-run --user --scope --collect --unit claude-chef-<horodatage> -- claude
+  --bg …` : le démon naît dans `app.slice/claude-chef-<horodatage>.scope`, hors de l'unité ; après
+  `restart`, même démon (pid inchangé) et même session (même id, `state: done`, toujours
+  listée). **Parade retenue** ; `KillMode=process` n'a pas été nécessaire.
+- le lanceur doit tester d'abord `claude agents --json` (ou accepter qu'un second `claude --bg`
+  rejoigne le démon existant) : un `claude --bg` relancé par le script après le redémarrage a
+  créé une seconde session dans l'essai sans parade.
+
+**Non vérifié** : la survie avec le démon **déjà vivant** (le cas courant ; attendue, la session
+est chez le démon, mais le lancer aurait ajouté une session au vrai démon) ; le comportement d'un
+vrai `--agent chef` (non essayé, il agirait sur le vrai tableau) ; la durée de vie d'un démon
+lancé ainsi (« exits once no client is connected and no background session is running »).
+
+**Conclusion : l'approche A tient.** Le chantier continue en phase 1.
+
+À signaler à Gabriel (hors chantier) : `env | grep GITHUB` dans la consigne d'essai a écrit le
+début de `GITHUB_API_TOKEN` dans le transcript de la session jetable (supprimée par `claude rm`,
+dossier de config effacé) ; le démon réel exporte ce jeton à toutes ses sessions.
 
 ---
 
