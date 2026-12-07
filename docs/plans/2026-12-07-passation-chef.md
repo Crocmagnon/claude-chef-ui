@@ -106,12 +106,12 @@ Aucun code. Résultat écrit dans ce plan (« Résultat des essais »), par une 
   dans l'unité (PR dotfiles). Noter aussi que le démon actuel vit dans le scope d'une fenêtre
   kitty : la fermer pourrait tuer toutes les sessions, hors de ce chantier mais à dire à Gabriel
   (carte à valider).
-- [x] **Environnement selon le cas** : avec un démon déjà vivant, l'environnement de la session
+- [ ] **Environnement selon le cas** (attente non vérifiée, voir « Non vérifié ») : avec un démon déjà vivant, l'environnement de la session
   est celui du démon (celui du terminal qui l'a créé), et `Env` du lanceur ne compte pas ; sans
   démon, c'est celui du lanceur. La liste des variables vaut pour ce second cas.
-- [x] Ménage : `claude stop essai-releve`, `claude rm essai-releve`, unité jetable retirée,
-  `systemctl --user daemon-reload`.
-- [x] Écrire le résultat ici : liste des variables, mode de permission, parade de survie
+- [x] Ménage : fait (`claude stop`/`claude rm` de la session, démon jetable arrêté, unité jetable
+  retirée, `systemctl --user daemon-reload`).
+- [x] Écrire le résultat ici : liste des variables (réduite : à faire en phase 3), mode de permission, parade de survie
   retenue. Si un chef lancé ainsi ne peut pas travailler, ou ne survit à aucune parade,
   **arrêter** et ouvrir un point à Gabriel : l'approche A ne tient pas en l'état.
 
@@ -128,7 +128,7 @@ de Gabriel à demander** (rien de vivant n'était en jeu). `claude daemon stop -
 même `CLAUDE_CONFIG_DIR` n'a arrêté que le démon jetable. Les phases 5 et 6 (vrai chef) restent à
 accorder.
 
-**Environnement : suffisant.** Unité jetable (`EnvironmentFile`, `PATH` et `WorkingDirectory` du
+**Environnement : suffisant avec l'environnement complet de l'unité (pas encore avec la liste réduite de la phase 3).** Unité jetable (`EnvironmentFile`, `PATH` et `WorkingDirectory` du
 service réel, ici le dossier du board), session `claude --bg --model haiku` : `git fetch --dry-run`,
 `gh auth status`, `chef-board get chef --json` et `claude agents --json` ont marché ; le mode de
 permission est **`auto`** (« auto mode on »), aucun prompt de permission, aucune confiance de
@@ -152,8 +152,11 @@ l'unité si le proxy compte pour le chef lancé par le serveur).
   rejoigne le démon existant) : un `claude --bg` relancé par le script après le redémarrage a
   créé une seconde session dans l'essai sans parade.
 
-**Non vérifié** : la survie avec le démon **déjà vivant** (le cas courant ; attendue, la session
-est chez le démon, mais le lancer aurait ajouté une session au vrai démon) ; le comportement d'un
+**Non vérifié** : la survie d'une session **active** au redémarrage (la session d'essai était
+`done` : seul le pid inchangé du démon prouve qu'il n'est pas mort) ; la survie avec le démon
+**déjà vivant** (le cas courant). Dans ce cas, le chef lancé par le serveur est un enfant du
+vrai démon, qui vit dans le scope de la fenêtre kitty : il ne survit qu'autant que cette fenêtre
+(carte `chef-demon-claude-dans-kitty`), pas grâce à la parade ; le comportement d'un
 vrai `--agent chef` (non essayé, il agirait sur le vrai tableau) ; la durée de vie d'un démon
 lancé ainsi (« exits once no client is connected and no background session is running »).
 
@@ -345,13 +348,17 @@ Une PR ici, et une PR dotfiles pour l'unité du service.
   dépassé : processus tué, erreur rendue, le pas suivant reprend) ; avec `Scope`, préfixé de
   `systemd-run --user --scope --collect --unit claude-chef-<horodatage> --` (parade de la
   phase 0), et `Env` doit alors contenir `XDG_RUNTIME_DIR` et `DBUS_SESSION_BUS_ADDRESS`
-  (`systemd-run --user` en a besoin). L'id est lu dans la sortie de `claude --bg`, **y compris
+  (`systemd-run --user` en a besoin). **Garde-fou** : avant `claude --bg`, `Launch` lit `claude agents --json` et, si une session
+  `Name` vit déjà, rend son id sans rien lancer (sinon un second `claude --bg` en crée une
+  deuxième, constaté en phase 0 ; test `TestLaunchSkipsWhenNamedSessionLives`). L'id est lu dans la sortie de `claude --bg`, **y compris
   la sortie partielle lue avant un délai dépassé ou une erreur** : un `claude --bg` coupé après
   avoir créé la session rend quand même son id (test `TestLaunchTimeoutKeepsPartialID`).
 - Configuration du serveur : `-chef-dir` (sans lui, pas de runner ni de boutons),
-  `-handover-env` (noms des variables **de l'environnement du serveur** à passer, défaut : liste
-  de la phase 0), `-chef-name`, `-chef-agent` (défaut `chef` ; pour les essais),
-  `-handover-scope` (défaut : le résultat de la phase 0). Un nom listé sans valeur dans
+  `-handover-env` (noms des variables **de l'environnement du serveur** à passer, défaut : `PATH,HOME,USER,LANG,XDG_RUNTIME_DIR,
+  DBUS_SESSION_BUS_ADDRESS,SSH_AUTH_SOCK,GITHUB_API_TOKEN`, liste explicite et non l'environnement
+  entier ; `ANTHROPIC_BASE_URL` s'y ajoute si la tâche « variables absentes » ci-dessous conclut
+  que le proxy compte), `-chef-name`, `-chef-agent` (défaut `chef` ; pour les essais),
+  `-handover-scope` (défaut : vrai, la parade validée en phase 0). Un nom listé sans valeur dans
   l'environnement du serveur est journalisé au démarrage (`slog.Warn`).
 
 **Ce que fait `Step`.** Il lit la relève ouverte (aucune : rien) et les sessions nommées
@@ -400,15 +407,24 @@ passe `ready` ; `restart` naît `stopping` (le pas suivant envoie `Stop`) ; `lau
 
 **PR dotfiles (service), fusionnée par Gabriel :** `ExecStart` de `claude-chef-ui.service`
 gagne `-chef-dir %h/Projects/github.com/Crocmagnon/chef-board` et les options retenues en
-phase 0 (`-handover-env`, `-handover-scope` ou `KillMode=process`) ; montée du tag de
+phase 0 (`-handover-env`, `-handover-scope`) ; montée du tag de
 `.chezmoidata/claude-chef-ui.yaml` à la version qui porte cette phase. Les phases suivantes
 déployées montent le tag de même. Le lanceur du bureau ne change pas. Les **valeurs** des
-variables de `-handover-env` doivent exister dans l'environnement du serveur, qui n'a
-aujourd'hui que `PATH` et `EnvironmentFile` : la PR dit d'où vient chacune, d'après la phase 0
+variables de `-handover-env` doivent exister dans l'environnement du serveur (relevé le 07/12
+dans `/proc/<pid>/environ` du vrai service : ≈ 95 variables, celles du gestionnaire utilisateur
+plus `PATH` et `EnvironmentFile`, dont toutes celles de la liste ci-dessous) : la PR dit d'où vient chacune, d'après la phase 0
 (`Environment=` de l'unité pour une valeur fixe, comme `SSH_AUTH_SOCK` d'un agent à chemin fixe ;
 sinon l'environnement du gestionnaire utilisateur, `systemctl --user import-environment` ou
 `~/.config/environment.d/`), et l'essai vérifie `/proc/<pid>/environ` du serveur.
 
+- [ ] **Trancher les variables absentes** (phase 0 : `ANTHROPIC_BASE_URL` = proxy
+  `claude-proxy.service`, `CLAUDE_CODE_TMPDIR`, `GOROOT`/`GOBIN`, `CARGO_HOME`, `HERDR_*`,
+  `GPG_TTY`) : pour chacune, dire si le chef lancé par le serveur en a besoin (le proxy : à
+  demander à Gabriel s'il y a un doute) et l'ajouter à la liste ou à `Environment=`.
+- [ ] **Essai avec la liste réduite** : la phase 0 a prouvé l'environnement avec les ≈ 100
+  variables de l'unité, pas avec la liste ci-dessus. Refaire l'essai (unité jetable,
+  `CLAUDE_CONFIG_DIR` jetable) avec `Env` réduit à la liste : `git`, `gh`, `chef-board`,
+  `claude agents` passent-ils ? Ajuster la liste.
 - [ ] Tests runner, un par ligne du tableau et par déclencheur :
   `TestRequestedOldLiveWaits`, `TestRequestedNoOldFails`, `TestReadyNoOldLaunches`,
   `TestReadyIdleStops`, `TestReadyWaitingStops`, `TestReadyBusyTimesOut`,
@@ -585,28 +601,26 @@ sa PR dotfiles fusionnée avant elle. Phase 6 en dernier.
   arrêté est supprimé (`claude rm`), pas gardé pour relecture (`claude attach` le reprendrait).
 - **Décidé sans Gabriel, réversible** : délais par défaut (voir « Contraintes globales ») ;
   options `-chef-name`/`-chef-agent` pour les essais.
-- **Suite** : construire phase par phase, une PR en brouillon chacune, **phase 0 d'abord** (essais
-  à la main : environnement, démon `claude`, survie au redémarrage), qui peut arrêter le chantier.
-  Ne pas écrire de code avant son résultat, consigné dans « Résultat des essais ».
-- **À savoir avant la phase 0** : `claude --bg` confie la session au démon `claude daemon run`
-  (pid 731068 le 07/12), qui vit dans le scope d'une fenêtre kitty ; ne jamais arrêter ce démon
-  (il porte le vrai chef et les workers). Carte à valider ouverte :
-  `chef-demon-claude-dans-kitty` (fermer cette fenêtre pourrait tuer toutes les sessions) ; elle
-  n'est pas de ce chantier.
-- **Accords de Gabriel à demander dans la session** : l'essai « sans démon » de la phase 0 s'il
-  faut un moment sans session ; les essais sur le vrai chef des phases 5 et 6. Les PR dotfiles
-  (service en phase 3, `chef.md` et fonction fish en phases 5 et 6) sont fusionnées par Gabriel.
+- **Suite** : phase 0 faite (#207, résultat dans « Résultat des essais ») ; construire les phases
+  1 à 6, une PR en brouillon chacune, en commençant par 1 et 2 (indépendantes).
+- **À savoir** : `claude --bg` confie la session au démon `claude daemon run` (pid 731068 le
+  07/12), dans le scope d'une fenêtre kitty ; ne jamais arrêter ce démon (il porte le vrai chef
+  et les workers). Pour un essai isolé, `CLAUDE_CONFIG_DIR` jetable (`.credentials.json` en lien,
+  copie de `~/.claude.json`) donne un démon séparé. Carte `chef-demon-claude-dans-kitty` hors
+  chantier.
+- **Accords de Gabriel à demander dans la session** : les essais sur le vrai chef des phases 5 et
+  6. Les PR dotfiles (service en phase 3, `chef.md` et fonction fish en phases 5 et 6) sont
+  fusionnées par Gabriel.
 - **Ne pas refaire** : les deux relectures de la conception et les quatre passes de relecture
   du plan (la dernière sur `edaebdd`, ses trois défauts corrigés dans le commit qui suit) ; le
   choix de l'approche et du stockage.
 - **Branche et worktree** : `passation-chef-plan` dans
   `.claude/worktrees/passation-chef` (le worktree de cette session) ; la construction part de
   `main` après la fusion de #206, une branche par phase.
-- **Lancer la session suivante** (fish, après la fusion de #206, dans le même worktree et sous
-  le même nom ; Sonnet, comme toute construction) :
+- **Lancer la session suivante** (fish, dans le même worktree et sous le même nom ; Sonnet) :
 
   ```fish
   cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/passation-chef
-  git fetch origin; and git switch -c passation-chef-essais origin/main
-  and claude --bg -n passation-chef --model sonnet --append-system-prompt-file ~/.claude/roles/worker.md "Tu es passation-chef, carte chef-le-serveur-gere-la-passation-d-un-chef. Reprends depuis docs/plans/2026-12-07-passation-chef.md, section Handoff : phase 0 (essais à la main), sans code avant son résultat."
+  git fetch origin; and git switch -c passation-chef-phase1 origin/main
+  and claude --bg -n passation-chef --model sonnet --append-system-prompt-file ~/.claude/roles/worker.md "Tu es passation-chef, carte chef-le-serveur-gere-la-passation-d-un-chef. Reprends depuis docs/plans/2026-12-07-passation-chef.md, section Handoff : phase 1."
   ```
