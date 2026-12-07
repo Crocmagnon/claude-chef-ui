@@ -288,6 +288,26 @@ WITH last AS (
 UPDATE items SET note_by = 'gabriel', note_sendback = 1, note_at = last.at
 FROM last WHERE last.item = items.id AND items.note <> '' AND items.note = last.note;
 `,
+	// Les relèves du chef : au plus une ouverte à la fois (l'index unique porte sur une constante).
+	`
+CREATE TABLE handovers (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	"trigger" TEXT NOT NULL,
+	state TEXT NOT NULL,
+	text TEXT NOT NULL,
+	stale INTEGER NOT NULL,
+	old_id TEXT NOT NULL,
+	new_id TEXT NOT NULL,
+	text_at TEXT NOT NULL,
+	launch_started_at TEXT NOT NULL,
+	launch_ended_at TEXT NOT NULL,
+	launched_at TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	reason TEXT NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX handovers_one_open ON handovers((1)) WHERE state NOT IN ('done', 'failed');
+`,
 }
 
 // guards[v] vérifie, avant la migration qui mène à la version v, qu'elle ne perd rien.
@@ -419,7 +439,7 @@ type table[V any] struct {
 
 // tableNames : les tables du tableau, schema_version exclue.
 var tableNames = []string{"points", "sessions", "resources", "notes", "done", "rules", "projects",
-	"frictions", "items", "item_prs", "point_replies", "gestures", "chef"}
+	"frictions", "items", "item_prs", "point_replies", "gestures", "handovers", "chef"}
 
 var pointsT = table[board.Point]{
 	name: "points",
@@ -609,6 +629,23 @@ var gesturesT = table[board.Gesture]{
 		err = scan(&g.ID, textTime{&g.At}, &g.Kind, &g.Item, &g.Note, &g.PauseFrom, &g.PauseTo,
 			textTime{&g.HandledAt}, &g.Held)
 		return g, err
+	},
+}
+
+var handoversT = table[board.Handover]{
+	name: "handovers",
+	cols: []string{"id", `"trigger"`, "state", "text", "stale", "old_id", "new_id", "text_at", "launch_started_at",
+		"launch_ended_at", "launched_at", "created_at", "updated_at", "reason"},
+	order: "id",
+	values: func(h board.Handover) []any {
+		return []any{h.ID, h.Trigger, h.State, h.Text, h.Stale, h.OldID, h.NewID, ts(h.TextAt), ts(h.LaunchStartedAt),
+			ts(h.LaunchEndedAt), ts(h.LaunchedAt), ts(h.CreatedAt), ts(h.UpdatedAt), h.Reason}
+	},
+	scan: func(scan func(...any) error) (h board.Handover, err error) {
+		err = scan(&h.ID, &h.Trigger, &h.State, &h.Text, &h.Stale, &h.OldID, &h.NewID, textTime{&h.TextAt},
+			textTime{&h.LaunchStartedAt}, textTime{&h.LaunchEndedAt}, textTime{&h.LaunchedAt}, textTime{&h.CreatedAt},
+			textTime{&h.UpdatedAt}, &h.Reason)
+		return h, err
 	},
 }
 

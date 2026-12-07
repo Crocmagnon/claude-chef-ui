@@ -502,6 +502,11 @@ Une PR. Visible (CHANGELOG).
   `prompt=login`) ; une connexion ordinaire laisse `authAt = 0`, et sans ce renvoi le bouton
   serait refusé pour toujours. Après la reconnexion, retour sur la page, bouton à recliquer.
 
+- [ ] Reliquats de la relecture de la phase 1 (#209) : (1) `-terminal-auth-max-age` sans
+  `-terminal` n'atteint pas `server.authMaxAge` (reste 12 h) alors que la barrière reçoit la
+  valeur (`main.go`, `GateConfig`) : passer le drapeau à `Deps` même sans `-terminal`, ou le
+  documenter ; (2) `TestFreshAuthOIDCNoAuthAt` ne couvre pas la branche `authAt == 0` en
+  isolation : y vérifier que l'âge rendu est 0.
 - [ ] Tests Go : `TestLaunchRequiresFreshAuth` (OIDC 13 h → 403 `reauth`),
   `TestLaunchRefusedWhenChefLive` (409), `TestLaunchRefusedWhileLaunching` (409),
   `TestLaunchCreatesHandover`, `TestSnapshotHasHandover`, `TestLaunchAuthAtZeroReauth` (session
