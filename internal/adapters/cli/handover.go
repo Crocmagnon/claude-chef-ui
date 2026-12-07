@@ -9,7 +9,7 @@ import (
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
 
-// handoverCommand : chef handover ready | seed | status.
+// handoverCommand : chef handover ready | seed | status (la relève ouverte, ou la dernière si elle a échoué).
 func handoverCommand(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
 	switch c.Verb {
 	case "handover ready":
@@ -27,9 +27,13 @@ func handoverCommand(ctx context.Context, c Command, svc *board.Service, w io.Wr
 		_, err = fmt.Fprintf(w, "passation reprise (relève %d)\n", id)
 		return err
 	}
-	open, _, err := svc.HandoverView(ctx)
+	open, last, err := svc.HandoverView(ctx)
 	if err != nil {
 		return err
+	}
+	// Une relève échouée reste visible jusqu'à la suivante : l'ancien chef, resté vivant, la trouve ainsi.
+	if open == nil && last != nil && last.State == board.HandoverFailed {
+		open = last
 	}
 	if open == nil {
 		if c.JSON {

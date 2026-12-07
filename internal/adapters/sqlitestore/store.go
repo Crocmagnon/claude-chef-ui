@@ -510,8 +510,8 @@ func prsOf(rows []prRow) []string {
 // AddGesture laisse la base poser l'ID (AUTOINCREMENT).
 func (x txn) AddGesture(g board.Gesture) (board.GestureID, error) {
 	r, err := x.tx.ExecContext(x.ctx,
-		`INSERT INTO gestures (at, kind, item, note, pause_from, pause_to, handled_at, held) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		ts(g.At), g.Kind, g.Item, g.Note, g.PauseFrom, g.PauseTo, ts(g.HandledAt), g.Held)
+		`INSERT INTO gestures (at, kind, item, note, pause_from, pause_to, handled_at, held, handover) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		ts(g.At), g.Kind, g.Item, g.Note, g.PauseFrom, g.PauseTo, ts(g.HandledAt), g.Held, g.Handover)
 	if err != nil {
 		return 0, fmt.Errorf("gestures : %w", err)
 	}

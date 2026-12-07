@@ -308,6 +308,10 @@ CREATE TABLE handovers (
 ) STRICT;
 CREATE UNIQUE INDEX handovers_one_open ON handovers((1)) WHERE state NOT IN ('done', 'failed');
 `,
+	// La relève qu'un geste handover demande : 0 pour les autres gestes.
+	`
+ALTER TABLE gestures ADD COLUMN handover INTEGER NOT NULL DEFAULT 0;
+`,
 }
 
 // guards[v] vérifie, avant la migration qui mène à la version v, qu'elle ne perd rien.
@@ -620,14 +624,14 @@ var repliesT = table[replyRow]{
 
 var gesturesT = table[board.Gesture]{
 	name:  "gestures",
-	cols:  []string{"id", "at", "kind", "item", "note", "pause_from", "pause_to", "handled_at", "held"},
+	cols:  []string{"id", "at", "kind", "item", "note", "pause_from", "pause_to", "handled_at", "held", "handover"},
 	order: "id",
 	values: func(g board.Gesture) []any {
-		return []any{g.ID, ts(g.At), g.Kind, g.Item, g.Note, g.PauseFrom, g.PauseTo, ts(g.HandledAt), g.Held}
+		return []any{g.ID, ts(g.At), g.Kind, g.Item, g.Note, g.PauseFrom, g.PauseTo, ts(g.HandledAt), g.Held, g.Handover}
 	},
 	scan: func(scan func(...any) error) (g board.Gesture, err error) {
 		err = scan(&g.ID, textTime{&g.At}, &g.Kind, &g.Item, &g.Note, &g.PauseFrom, &g.PauseTo,
-			textTime{&g.HandledAt}, &g.Held)
+			textTime{&g.HandledAt}, &g.Held, &g.Handover)
 		return g, err
 	},
 }

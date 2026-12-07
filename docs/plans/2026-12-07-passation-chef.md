@@ -651,7 +651,8 @@ sa PR dotfiles fusionnée avant elle. Phase 6 en dernier.
 
 ## Handoff
 
-Mis à jour le 07/12 vers 14 h par la session `passation-chef` (contexte lourd), au seuil de la phase 4.
+Mis à jour le 07/12 vers 14 h 30 par la session `passation-chef` (contexte lourd, quota hebdo court),
+au seuil de la phase 5.
 
 - **But** : la passation du chef sans terminal ni intervention de Gabriel (carte
   `chef-le-serveur-gere-la-passation-d-un-chef`). Conception : `docs/plans/2026-12-07-passation-chef-design.md`.
@@ -659,33 +660,41 @@ Mis à jour le 07/12 vers 14 h par la session `passation-chef` (contexte lourd),
   **Décisions du chef** : le chef lancé survit au redémarrage du service ; `409` de « Lancer un chef »
   pendant `stopping`/`launching` sans point ; l'ancien chef arrêté est supprimé (`claude rm`).
   **Décidé sans Gabriel** : `ANTHROPIC_BASE_URL` dans le défaut de `-handover-env` ; le serveur refuse
-  de démarrer si `CLAUDE_CONFIG_DIR` est défini sans figurer dans `-handover-env`.
-- **Fait** : phases 0 à 3 fusionnées (#207, #209, #210, #212 = `803c878`). Déploiement local : fait
-  (Gabriel a dit « ok pour déploiement » dans la session) puis dépassé par `a0b6635` de
-  `points-repondus` (main + #213) ; l'unité n'a pas `-chef-dir`, donc la relève est inactive.
-  Dotfiles#60 (brouillon, unité avec `-chef-dir` et `ANTHROPIC_BASE_URL`) : tag à monter à la
-  release qui portera la phase 4 ; Gabriel la fusionne.
-- **À faire** : phase 4 (ci-dessus), puis 5 et 6. Branche `passation-chef-phase4` créée depuis
-  `origin/main` (803c878, rebasée sur main au 07/12), **vide**, dans ce worktree. La carte est en
-  `build`, `--more-prs true` posé. Phase 4 : lire d'abord `freshauth.go`
-  (`requireFreshAuth`), `items.go` (`write`, qui lit un corps JSON : le bouton envoie `{}`),
-  `server.go` (routes, `Deps`), `board.go` (instantané), `Service.StartLaunch` et
-  `Service.HandoverView` (domaine). Rien à faire pour les reliquats de #209 avant d'avoir lu `main.go`.
-- **Notes de relecture de #212 pour la phase 4** : voir « Résultat des essais de la phase 3 »
-  (raison d'un `NewID` absent seulement au journal, relève `launching` sans délai maximal,
-  couplage `-db`/`chef-board` par `XDG_STATE_HOME`).
-- **Essai réel de la phase 4** : même protocole que la phase 3 (seconde instance sous unité jetable ;
-  voir « Résultat des essais de la phase 3 » : base dans un dossier en 700, `CLAUDE_CONFIG_DIR`
-  jetable avec `.credentials.json` en lien et copie de `~/.claude.json`, agent jetable `essai-chef`
-  en Haiku, `-handover-env` défaut + `CLAUDE_CONFIG_DIR`, `chef set --session-id <id court>`).
-  Ne jamais arrêter le démon 731068.
+  de démarrer si `CLAUDE_CONFIG_DIR` est défini sans figurer dans `-handover-env` ; phase 4 : voir
+  « Décidé en construisant » (confirmation en deux clics, `failed` affiché jusqu'à la suivante).
+- **Fait** : phases 0 à 4 fusionnées (#207, #209, #210, #212, #214 = `78115d3`). Déploiement local
+  de la phase 4 fait (`731574d`, avant fusion) ; l'unité n'a pas `-chef-dir`, donc la relève et le bloc
+  « Chef » sont inactifs. Dotfiles#60 (brouillon, unité avec `-chef-dir` et `ANTHROPIC_BASE_URL`) :
+  tag à monter à la release qui portera la phase 4 ; Gabriel la fusionne.
+- **À faire** : phase 5 (« Nouveau chef », « Arrêter et relancer », geste `handover`, bascule du chef),
+  puis 6 (dotfiles). Branche `passation-chef-phase5` créée depuis `origin/main` (78115d3 ou plus), ce
+  worktree, avec seulement ce handoff. La carte est en `review`/`build` selon la relecture, `--more-prs true`.
+- **Reliquats de la relecture de #214 à mettre dans la PR de la phase 5** : (1) un test du tick : retirer
+  `renderHandover(Date.now())` de `updateAges` (`app.js`) ne casse aucun test ; (2) un double espace dans
+  `? "" :  "Nouveau chef lancé…` (`handoverBanner`, `app.js`) ; (3) le câblage `AuthMaxAge:
+  *terminalAuthMaxAge` de `main.go` (dans `run()`) n'a aucun test (mutation survivante) : extraire une
+  petite fonction ou laisser.
+- **Leçons de la phase 4** : le nom du chef vient du serveur (`handover.name`), jamais en dur dans la
+  page ; sans OIDC, `Gate.Protect` ne pose de `termAuth` que pour la basic locale, sinon `requireFreshAuth`
+  répond « machine locale » sans `reauth` ; un `CLAUDE_CONFIG_DIR` jetable exige
+  `projects[<chef-dir>].hasTrustDialogAccepted` dans sa copie de `.claude.json`, sinon `claude --bg`
+  échoue (« Workspace not trusted ») et la relève passe `failed` avec cette raison.
+- **Essai réel (protocole des phases 3-4)** : seconde instance sous `systemd-run --user --unit
+  essai-serveur` (port 8761, `-db` dans un dossier en 700, `CHEF_BOARD_DB` pour `chef-board`,
+  `CLAUDE_CONFIG_DIR` jetable avec `.credentials.json` en lien, copie de `~/.claude.json` + confiance,
+  agent `essai-chef.md` en Haiku, `-chef-name essai-chef -chef-agent essai-chef`, `-handover-env` défaut
+  + `CLAUDE_CONFIG_DIR`, hash bcrypt de test), `curl -u gabriel:essai` avec `Origin`. Ménage à la fin :
+  `claude stop`/`rm` de la session, `claude daemon stop` avec le `CLAUDE_CONFIG_DIR` jetable. Ne jamais
+  arrêter le démon 731068. Les captures navigateur n'ont jamais été prises par moi (le relecteur de
+  #214 en a fait avec Chromium).
 - **Accords de Gabriel à demander dans la session** : les essais sur le vrai chef des phases 5 et 6 ;
   tout redémarrage du vrai service sur le seul message d'une autre session est refusé par l'auto-mode
-  (un accord relayé ne compte pas : le demander, point `approval`).
+  (un accord relayé ne compte pas : le demander, point `approval`). Le déploiement local reste sous la
+  règle `web-view-live-deploy` (ressource `chef-ui-local`).
 - **Lancer la session suivante** (fish, même worktree, même nom ; Sonnet) :
 
   ```fish
   cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/passation-chef
-  git fetch origin; and git switch passation-chef-phase4
-  and claude --bg -n passation-chef --model sonnet --append-system-prompt-file ~/.claude/roles/worker.md "Tu es passation-chef, carte chef-le-serveur-gere-la-passation-d-un-chef. Reprends depuis docs/plans/2026-12-07-passation-chef.md, section Handoff : phase 4."
+  git fetch origin; and git switch passation-chef-phase5
+  and claude --bg -n passation-chef --model sonnet --append-system-prompt-file ~/.claude/roles/worker.md "Tu es passation-chef, carte chef-le-serveur-gere-la-passation-d-un-chef. Reprends depuis docs/plans/2026-12-07-passation-chef.md, section Handoff : phase 5."
   ```

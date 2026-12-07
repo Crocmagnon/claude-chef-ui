@@ -243,7 +243,7 @@ var specs = map[string]spec{
 		required: []string{"text", "as"},
 	},
 	"chef handover status": {
-		usage: "chef handover status [--json] (la relève ouverte)",
+		usage: "chef handover status [--json] (la relève ouverte, ou la dernière si elle a échoué)",
 		bools: []string{"json"},
 	},
 	"list": {

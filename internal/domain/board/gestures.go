@@ -19,6 +19,8 @@ const (
 	GesturePause GestureKind = "pause"
 	// GestureLimit : la limite de sessions en cours a monté ; le chef peut démarrer une carte.
 	GestureLimit GestureKind = "limit"
+	// GestureHandover : Gabriel demande un nouveau chef ; le chef écrit la passation.
+	GestureHandover GestureKind = "handover"
 )
 
 // GestureID est posé par la base, croissant, jamais réutilisé.
@@ -37,6 +39,8 @@ type Gesture struct {
 	Note Line
 	// PauseFrom et PauseTo : les niveaux d'avant et d'après, pour une pause.
 	PauseFrom, PauseTo PauseLevel
+	// Handover : la relève demandée, pour un geste handover.
+	Handover HandoverID
 	// HandledAt est nul tant que le chef n'a pas traité le geste.
 	HandledAt time.Time
 	// Held : un renvoi que le chef a retenu pendant une pause complète ; HandledAt est posé quand il

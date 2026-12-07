@@ -13,14 +13,19 @@ import (
 )
 
 // handoverStore ne garde que les relèves : le reste de board.Tx n'est jamais appelé.
-type handoverStore struct{ hs []board.Handover }
+type handoverStore struct {
+	hs       []board.Handover
+	gestures []board.Gesture
+}
 
 type handoverTx struct {
 	board.Tx
 	s *handoverStore
 }
 
-func (s *handoverStore) Read(context.Context) (board.Snapshot, error) { return board.Snapshot{}, nil }
+func (s *handoverStore) Read(context.Context) (board.Snapshot, error) {
+	return board.Snapshot{Gestures: s.gestures}, nil
+}
 func (s *handoverStore) Update(_ context.Context, fn func(board.Tx) error) error {
 	return fn(handoverTx{s: s})
 }
@@ -29,6 +34,14 @@ func (t handoverTx) AddHandover(h board.Handover) (board.HandoverID, error) {
 	h.ID = board.HandoverID(len(t.s.hs) + 1)
 	t.s.hs = append(t.s.hs, h)
 	return h.ID, nil
+}
+func (t handoverTx) Handover(id board.HandoverID) (board.Handover, bool, error) {
+	for _, h := range t.s.hs {
+		if h.ID == id {
+			return h, true, nil
+		}
+	}
+	return board.Handover{}, false, nil
 }
 func (t handoverTx) PutHandover(h board.Handover) error { t.s.hs[h.ID-1] = h; return nil }
 func (t handoverTx) OpenHandover() (board.Handover, bool, error) {
@@ -105,6 +118,31 @@ func TestHandoverStatusNone(t *testing.T) {
 	runCLI(t, svc, "T", "chef", "handover", "ready", "--text", "-", "--as", "chef")
 	if got := runCLI(t, svc, "", "chef", "handover", "status"); got != "relève 1 : ready (auto)\n" {
 		t.Fatalf("ouverte %q", got)
+	}
+}
+
+func TestHandoverStatusShowsLastFailed(t *testing.T) {
+	svc, st := newHandoverSvc()
+	st.hs = []board.Handover{{ID: 1, State: board.HandoverDone}, {ID: 2, State: board.HandoverFailed, Reason: "x"}}
+	if got := runCLI(t, svc, "", "chef", "handover", "status"); got != "relève 2 : failed ()\n" {
+		t.Fatalf("échouée %q", got)
+	}
+	st.hs = append(st.hs, board.Handover{ID: 3, State: board.HandoverDone})
+	if got := runCLI(t, svc, "", "chef", "handover", "status", "--json"); got != "null\n" {
+		t.Fatalf("après une relève terminée %q", got)
+	}
+}
+
+func TestListGesturesShowsHandoverState(t *testing.T) {
+	svc, st := newHandoverSvc()
+	st.hs = []board.Handover{{ID: 4, State: board.HandoverFailed}}
+	st.gestures = []board.Gesture{{ID: 1, Kind: board.GestureHandover, Handover: 4}}
+	var got []map[string]any
+	if err := json.Unmarshal([]byte(runCLI(t, svc, "", "list", "gestures", "--json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0]["handover"] != float64(4) || got[0]["handoverState"] != "failed" {
+		t.Fatalf("%v", got)
 	}
 }
 

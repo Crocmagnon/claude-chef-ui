@@ -227,3 +227,19 @@ func TestHandoversFailedSinceFiltersByDateAndState(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestGestureHandoverRoundTrip(t *testing.T) {
+	svc, s := newHandoverService(t)
+	ctx := context.Background()
+	id, err := svc.RequestHandover(ctx, board.Gabriel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := s.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Gestures) != 1 || snap.Gestures[0].Kind != board.GestureHandover || snap.Gestures[0].Handover != id {
+		t.Fatalf("gestes : %+v, relève %d", snap.Gestures, id)
+	}
+}

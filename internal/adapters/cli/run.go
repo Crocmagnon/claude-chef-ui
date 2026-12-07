@@ -371,7 +371,8 @@ func entries(snap board.Snapshot, coll string, byColumn bool) []fields {
 		for _, g := range snap.Gestures {
 			out = append(out, fields{{"id", int(g.ID)}, {"at", g.At}, {"kind", string(g.Kind)}, {"item", string(g.Item)},
 				{"itemTitle", string(titles[g.Item])}, {"note", string(g.Note)}, {"pauseFrom", string(g.PauseFrom)},
-				{"pauseTo", string(g.PauseTo)}, {"handledAt", g.HandledAt}, {"held", g.Held}})
+				{"pauseTo", string(g.PauseTo)}, {"handledAt", g.HandledAt}, {"held", g.Held},
+				{"handover", int(g.Handover)}, {"handoverState", string(snap.HandoverStates[g.Handover])}})
 		}
 	case "chef":
 		if snap.Chef != (board.ChefMeta{}) {
@@ -423,6 +424,11 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 	snap, err := svc.Snapshot(ctx)
 	if err != nil {
 		return err
+	}
+	if c.Collection == "gestures" {
+		if snap.HandoverStates, err = svc.HandoverStatesOf(ctx, snap.Gestures); err != nil {
+			return err
+		}
 	}
 	all := entries(snap, c.Collection, c.Values["state"] != "" && c.Values["project"] == "")
 	today := svc.Now().In(paris()).Format(time.DateOnly)

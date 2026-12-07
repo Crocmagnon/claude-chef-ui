@@ -619,6 +619,8 @@ function updateAges() {
   for (const a of document.querySelectorAll(".ago")) a.textContent = a.dataset.prefix + ago(a.dataset.at);
   // Minuit à Paris : « Fait aujourd'hui » change de jour sans que le serveur envoie rien.
   renderHandover(Date.now());
+  // « Arrêter et relancer » apparaît quand la demande passe le délai du chef, sans rien du serveur.
+  if (board && board.handover) renderDrawer(Date.now());
   if (board && boardDay !== parisDay(new Date().toISOString())) renderBoard();
   // Une réponse ou un geste qui vient de passer les 5 minutes sans transmission passe en alerte, et
   // le chef qui cesse d'écouter change les lignes des gestes.
@@ -2185,8 +2187,22 @@ const liveChef = () => {
   return c ? { shortId: c.shortId, kind: c.kind, startedAt: c.startedAt } : null;
 };
 
-// confirming : « Lancer un chef » attend sa confirmation ; pending : envoyé ; error : le refus.
-const chefLaunch = { confirming: false, pending: false, error: "" };
+// confirming : le geste qui attend sa confirmation ("launch", "handover" ou "restart", "" sans) ;
+// pending : envoyé ; error : le refus.
+const chefLaunch = { confirming: "", pending: false, error: "" };
+
+// Les gestes du bloc « Chef » : l'adresse, la question posée et le texte du bouton qui confirme.
+const CHEF_ACTIONS = {
+  launch: { url: "/api/chef/launch", label: "Lancer un chef", ask: "Lancer un chef maintenant ?" },
+  handover: {
+    url: "/api/chef/handover", label: "Nouveau chef",
+    ask: "Demander sa passation au chef, puis lancer un nouveau chef ?",
+  },
+  restart: {
+    url: "/api/chef/restart", label: "Arrêter et relancer",
+    ask: "Arrêter le chef sans nouvelle passation et en lancer un nouveau ? Ce que l'ancien chef savait sans l'avoir écrit est perdu.",
+  },
+};
 
 // "" sans relève à dire : en cours, échouée (jusqu'à la suivante) ou terminée depuis moins d'une heure
 // (le serveur ne l'envoie plus passé ce délai).
@@ -2205,7 +2221,7 @@ function handoverBanner(handover, now) {
     case "ready": return "Passation remise : arrêt de l'ancien chef…";
     case "stopping": return "Arrêt de l'ancien chef…";
     case "launching": return "Lancement du nouveau chef…";
-    case "done": return Date.parse(cur.updatedAt) + HANDOVER_DONE_MS <= now ? "" :  "Nouveau chef lancé à " + parisTime(cur.updatedAt).replace(":", " h ");
+    case "done": return Date.parse(cur.updatedAt) + HANDOVER_DONE_MS <= now ? "" : "Nouveau chef lancé à " + parisTime(cur.updatedAt).replace(":", " h ");
     case "failed": return "Relève échouée : " + (cur.reason || "raison inconnue");
     default: return "";
   }
@@ -2232,12 +2248,25 @@ const handoverBusy = (handover) => {
   return !!cur && (cur.state === "stopping" || cur.state === "launching");
 };
 
-async function launchChef() {
+// « Arrêter et relancer » : une demande restée sans passation au-delà du délai du chef, ou une
+// relève échouée dont l'ancien chef vit encore (il n'écoute plus la page). Rend la raison à dire,
+// "" quand le geste n'est pas offert.
+function restartReason(handover, live, now) {
+  const cur = handover && handover.current;
+  if (!cur || !live || live.kind !== "background") return "";
+  if (cur.state === "requested" && Date.parse(cur.createdAt) + (handover.requestTimeoutMs || 0) <= now) {
+    return "Le chef n'a pas remis sa passation dans le délai.";
+  }
+  if (cur.state === "failed" && live.shortId !== cur.newId) return "L'ancien chef vit mais n'écoute plus la page.";
+  return "";
+}
+
+async function sendChefAction(action) {
   if (chefLaunch.pending) return;
-  Object.assign(chefLaunch, { confirming: false, pending: true, error: "" });
+  Object.assign(chefLaunch, { confirming: "", pending: true, error: "" });
   refreshChef();
   try {
-    const r = await postJSON("/api/chef/launch", {});
+    const r = await postJSON(CHEF_ACTIONS[action].url, {});
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
       if (r.status === 403 && j.reauth) chefReauth();
@@ -2262,7 +2291,8 @@ function chefReauth() {
   location.assign(reauthURL(location.hash));
 }
 
-function launchControl() {
+// launchControl : les boutons offerts, chacun suivi de sa confirmation ; actions : leurs clés.
+function launchControl(actions) {
   const box = el("div", "chef-launch");
   const button = (cls, text, fn) => {
     const b = el("button", cls, text);
@@ -2272,12 +2302,15 @@ function launchControl() {
     b.addEventListener("click", fn);
     return b;
   };
-  if (chefLaunch.confirming) {
-    box.append(el("span", "chef-ask", "Lancer un chef maintenant ?"),
-      button("chef-go", "Confirmer", launchChef),
-      button("chef-cancel", "Annuler", () => { chefLaunch.confirming = false; refreshChef(); }));
+  const asked = actions.includes(chefLaunch.confirming) ? chefLaunch.confirming : "";
+  if (asked) {
+    box.append(el("span", "chef-ask", CHEF_ACTIONS[asked].ask),
+      button("chef-go", "Confirmer", () => sendChefAction(asked)),
+      button("chef-cancel", "Annuler", () => { chefLaunch.confirming = ""; refreshChef(); }));
   } else {
-    box.append(button("chef-go", "Lancer un chef", () => { if (!chefLaunch.pending) { chefLaunch.confirming = true; refreshChef(); } }));
+    for (const a of actions) {
+      box.append(button("chef-go", CHEF_ACTIONS[a].label, () => { if (!chefLaunch.pending) { chefLaunch.confirming = a; refreshChef(); } }));
+    }
   }
   if (chefLaunch.error) box.append(el("p", "chef-err", chefLaunch.error));
   return box;
@@ -2293,10 +2326,21 @@ function chefBlock(now) {
   } else if (live) {
     const since = age(live.startedAt, now);
     out.push(el("p", "chef-line", "Chef " + live.shortId + (since ? " · depuis " + since : "")));
+    const reason = restartReason(handover, live, now);
+    const cur = handover.current;
+    const actions = [];
+    // Une demande ou une relève en cours mène déjà à un nouveau chef : seul « Arrêter et relancer »
+    // reste offert, et seulement quand elle ne mène plus à rien.
+    // Après un échec, l'ancien chef n'écoute plus la page : un geste handover ne serait reçu par personne,
+    // sauf si le chef vivant est le nouveau, démarré en retard.
+    if (!cur || cur.state === "done" || (cur.state === "failed" && live.shortId === cur.newId)) actions.push("handover");
+    if (reason) actions.push("restart");
+    if (reason) out.push(el("p", "chef-line", reason));
+    if (actions.length) out.push(launchControl(actions));
   } else if (handoverBusy(handover)) {
     out.push(el("p", "chef-line", "Relève en cours : " + handoverBanner(handover, now)));
   } else {
-    out.push(el("p", "chef-line", "Aucun chef ne vit."), launchControl());
+    out.push(el("p", "chef-line", "Aucun chef ne vit."), launchControl(["launch"]));
   }
   const last = handover.lastPassation;
   if (last && last.text) {
@@ -2405,7 +2449,7 @@ const drawerTop = (stripBottom, mainTop) => Math.max(0, stripBottom - mainTop);
 // Ce que le tiroir montre, et le jour de Paris pour que « hier 21:58 » se mette à jour après minuit.
 const drawerKeyOf = (b, now) => JSON.stringify([
   b.chef && b.chef.word, b.chef && b.chef.wordAt, b.chef && b.chef.reminders, b.resources, b.rules, b.notes, b.frictions,
-  b.handover, liveChef(), chefLaunch, parisDay(new Date(now).toISOString()),
+  b.handover, liveChef(), chefLaunch, restartReason(b.handover, liveChef(), now), parisDay(new Date(now).toISOString()),
 ]);
 
 // tab : l'onglet ouvert, "" fermé ; opener : le data-field du bouton qui l'a ouvert.

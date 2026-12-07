@@ -14,6 +14,7 @@ import (
 // HandoverControl : la relève du chef vue par le serveur. Il lit et demande ; seul le runner
 // lance.
 type HandoverControl interface {
+	RequestHandover(ctx context.Context, as string) (board.HandoverID, error)
 	StartLaunch(ctx context.Context, as string, trigger board.HandoverTrigger) (board.HandoverID, error)
 	HandoverView(ctx context.Context) (open, last *board.Handover, err error)
 	LastDoneHandover(ctx context.Context) (*board.Handover, error)
@@ -127,6 +128,33 @@ func (s *server) chefLaunch(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		_, err := s.chef.Control.StartLaunch(ctx, board.Gabriel, board.TriggerLaunch)
+		return err
+	})
+}
+
+// chefHandover : « Nouveau chef ». Il demande la passation au chef, que le runner attend.
+func (s *server) chefHandover(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireFreshAuth(w, r); !ok {
+		return
+	}
+	var body struct{}
+	id := board.ID("chef")
+	s.write(w, r, "nouveau chef", &id, &body, func(ctx context.Context) error {
+		_, err := s.chef.Control.RequestHandover(ctx, board.Gabriel)
+		return err
+	})
+}
+
+// chefRestart : « Arrêter et relancer ». Il remplace une relève restée ouverte ou échouée par un
+// lancement qui arrête l'ancien chef ; ce que l'ancien savait sans l'avoir écrit est perdu.
+func (s *server) chefRestart(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireFreshAuth(w, r); !ok {
+		return
+	}
+	var body struct{}
+	id := board.ID("chef")
+	s.write(w, r, "arrêter et relancer le chef", &id, &body, func(ctx context.Context) error {
+		_, err := s.chef.Control.StartLaunch(ctx, board.Gabriel, board.TriggerRestart)
 		return err
 	})
 }
