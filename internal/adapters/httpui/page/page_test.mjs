@@ -5142,6 +5142,7 @@ test("terminal : quitter la vue ferme le terminal tout de suite", async () => {
   p.location.hash = "#" + ID + "/terminal";
   p.winListeners.hashchange();
   assert.equal(p.sockets.length, 2, "revenir sur la vue terminal en ouvre un autre");
+  p.byId["tab-transcript"].listeners.click();
   p.location.hash = "#" + ID;
   p.winListeners.hashchange();
   assert.equal(p.sockets[1].closed, 1000, "« Transcript » le ferme");
@@ -5427,4 +5428,51 @@ test("point : le bouton suit la liste des sessions, qu'elle arrive après le tab
   assert.equal(buttons(), 1);
   await p.refresh();
   assert.equal(buttons(), 0);
+});
+
+// Onglet mémorisé par session : revenir sur #id rouvre la vue (terminal ou transcript) quittée en dernier.
+const TAB_KEY = "chef_session_tab";
+const goTo = (p, hash) => { p.location.hash = hash; p.winListeners.hashchange(); };
+
+test("onglet mémorisé : revenir sur la session depuis le tableau rouvre le terminal", async () => {
+  const p = await termPage();
+  goTo(p, "#tableau");
+  goTo(p, "#" + ID);
+  assert.equal(p.location.hash, "#" + ID + "/terminal");
+  assert.equal(p.sockets.length, 2, "le terminal se rouvre");
+  assert.equal(p.byId["tab-terminal"].attrs["aria-current"], "true");
+});
+
+test("onglet mémorisé : l'onglet Transcript choisi à la main n'est pas ramené au terminal, et se mémorise", async () => {
+  const p = await termPage();
+  p.byId["tab-transcript"].listeners.click();
+  goTo(p, "#" + ID);
+  assert.equal(p.location.hash, "#" + ID, "pas de redirection");
+  assert.equal(p.byId["terminal-wrap"].hidden, true);
+  goTo(p, "#tableau");
+  goTo(p, "#" + ID);
+  assert.equal(p.location.hash, "#" + ID, "le transcript est l'onglet mémorisé");
+});
+
+test("onglet mémorisé : au-delà de 6 h la mémoire est oubliée", async () => {
+  const mem = () => ({ chef_key: "K1", [TAB_KEY]: JSON.stringify({ [ID]: { terminal: true, at: Date.parse("2030-01-15T00:00:00Z") } }) });
+  const p = await frozenAt("2030-01-15T06:00:01Z", () => termPage("#" + ID, { storage: mem() }));
+  assert.equal(p.location.hash, "#" + ID);
+  assert.equal(p.sockets.length, 0);
+  const q = await frozenAt("2030-01-15T05:59:00Z", () => termPage("#" + ID, { storage: mem() }));
+  assert.equal(q.location.hash, "#" + ID + "/terminal");
+});
+
+test("onglet mémorisé : une session sans terminal reste sur son transcript, sans boucle", async () => {
+  const storage = { chef_key: "K1", [TAB_KEY]: JSON.stringify({ [ID]: { terminal: true, at: Date.now() } }) };
+  const p = await termPage("#" + ID, { storage }, `[${termLive.replace('"terminal":true', '"terminal":false')}]`);
+  assert.equal(p.location.hash, "#" + ID);
+  assert.equal(p.sockets.length, 0);
+});
+
+test("onglet mémorisé : localStorage refusé, la page fonctionne sans mémoire", async () => {
+  const p = await termPage("#" + ID + "/terminal", { refuseWrites: true });
+  goTo(p, "#tableau");
+  goTo(p, "#" + ID);
+  assert.equal(p.location.hash, "#" + ID);
 });
