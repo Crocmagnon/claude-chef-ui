@@ -2,6 +2,7 @@
 
 ## v0.12.0 - 2026-12-07
 
+- Choisir une session dans la liste rouvre l'onglet où on l'avait laissée : repasser du tableau à la session de chef ramène au terminal, pas au transcript. La mémoire est propre à chaque navigateur (localStorage) et s'oublie au bout de 6 heures ; le bouton Retour, un lien direct ou une actualisation de la liste ne l'appliquent jamais.
 - Terminal : Ctrl+W reste au navigateur (fermer l'onglet), la page ne le reçoit jamais ; Ctrl+Retour arrière envoie ^W (effacer le mot précédent) à sa place, au lieu d'effacer un seul caractère. Au téléphone, un bouton « Ctrl W » rejoint la rangée de touches. Tant que le terminal est connecté, quitter la page (un Ctrl+W par réflexe) demande confirmation. Dans Chromium, une fenêtre d'application (Menu › Enregistrer et partager › Créer un raccourci › « Ouvrir dans une fenêtre ») laisse passer Ctrl+W lui-même ; Firefox le garde toujours.
 - Terminal : une copie faite dans claude arrive dans le presse-papiers du navigateur aussi quand le serveur tourne sur une autre machine (sans presse-papiers natif, claude copie par la séquence OSC 52, que la page ignorait). Les demandes de lecture du presse-papiers restent ignorées ; une copie refusée par le navigateur s'affiche dans l'état du terminal.
 

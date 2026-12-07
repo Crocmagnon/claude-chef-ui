@@ -456,7 +456,7 @@ function sessionCard(c) {
   if (id) {
     b.type = "button";
     b.setAttribute("aria-current", String(id === selected));
-    b.addEventListener("click", () => { location.hash = id; });
+    b.addEventListener("click", () => { location.hash = hashFor(id); });
   }
   const l1 = el("span", "l1");
   l1.append(el("span", "n", c.name));
@@ -558,7 +558,7 @@ function railDot(c) {
   if (id) {
     b.type = "button";
     b.setAttribute("aria-current", String(id === selected));
-    b.addEventListener("click", () => { location.hash = id; });
+    b.addEventListener("click", () => { location.hash = hashFor(id); });
   } else {
     b.setAttribute("role", "img");
   }
@@ -3259,7 +3259,7 @@ function termTheme() {
 
 let tm = null; // { id, xterm, fit, ws, asked, attempt, timer, hideTimer, hiddenClosed, observer, onAction }
 
-const terminalAvailable = () => sessions.some((x) => x.sessionId === selected && x.terminal);
+const terminalAvailable = (id = selected) => sessions.some((x) => x.sessionId === id && x.terminal);
 
 function setTermState(text, state, action, onAction) {
   setConn(text, state);
@@ -3278,14 +3278,62 @@ function updateTabs() {
   $("tab-terminal").setAttribute("aria-current", String(terminalView));
 }
 
+// Onglet laissé en dernier par session, par navigateur (localStorage) : revenir sur #id rouvre le
+// terminal si c'est là qu'on l'avait quitté, tant que la mémoire a moins de TAB_MEMORY_MS.
+const TAB_STORAGE = "chef_session_tab";
+const TAB_MEMORY_MS = 6 * 3600 * 1000;
+
+function tabMemory() {
+  try {
+    const m = JSON.parse(localStorage.getItem(TAB_STORAGE) || "{}");
+    return m && typeof m === "object" && !Array.isArray(m) ? m : {};
+  } catch {
+    return {};
+  }
+}
+
+function rememberTab(id, terminal) {
+  const now = Date.now();
+  const m = tabMemory();
+  for (const k of Object.keys(m)) if (!m[k] || !(now - m[k].at < TAB_MEMORY_MS)) delete m[k];
+  m[id] = { terminal, at: now };
+  try {
+    localStorage.setItem(TAB_STORAGE, JSON.stringify(m));
+  } catch {
+    // Stockage refusé : pas de mémoire, la page s'ouvre sur le transcript.
+  }
+}
+
+function forgetTab(id) {
+  const m = tabMemory();
+  if (!(id in m)) return;
+  delete m[id];
+  try {
+    localStorage.setItem(TAB_STORAGE, JSON.stringify(m));
+  } catch {
+    // Stockage refusé : rien à oublier de plus.
+  }
+}
+
+// Le fragment à ouvrir quand on choisit une session dans la liste : son terminal si c'est là qu'on
+// l'avait laissée (et qu'il existe encore). Seule cette entrée applique la mémoire : Retour, un lien
+// ou un favori ouvrent le fragment tel quel, et un rafraîchissement de la liste ne déplace rien.
+function hashFor(id) {
+  const t = tabMemory()[id];
+  const fresh = t && t.terminal && Date.now() - t.at < TAB_MEMORY_MS;
+  return fresh && terminalAvailable(id) ? id + TERMINAL_SUFFIX : id;
+}
+
 // syncTerminal ouvre le terminal demandé par le fragment dès que la liste dit que la session en a un.
 function syncTerminal() {
   updateTabs();
   if (!selected || !terminalViewOf(location.hash) || tm || !loaded) return;
   if (terminalAvailable()) {
+    rememberTab(selected, true);
     openTerminal(true);
   } else {
     // Session sans terminal (finie, interactive, serveur sans -terminal) : retour au transcript.
+    forgetTab(selected);
     history.replaceState(null, "", "#" + selected);
     select();
   }
@@ -3485,8 +3533,8 @@ if (window.matchMedia) {
 if (document.fonts) document.fonts.ready.then(() => { if (tm) tm.fit.fit(); });
 
 $("term-action").addEventListener("click", () => { if (tm && tm.onAction) tm.onAction(); });
-$("tab-transcript").addEventListener("click", () => { if (selected) location.hash = selected; });
-$("tab-terminal").addEventListener("click", () => { if (selected) location.hash = selected + TERMINAL_SUFFIX; });
+$("tab-transcript").addEventListener("click", () => { if (selected) { rememberTab(selected, false); location.hash = selected; } });
+$("tab-terminal").addEventListener("click", () => { if (selected) { rememberTab(selected, true); location.hash = selected + TERMINAL_SUFFIX; } });
 
 // La page passée en arrière-plan ferme le terminal au bout de 30 s (le téléphone verrouillé ne
 // garde pas la largeur de la session pour Herdr) ; revenue au premier plan, elle le rouvre.

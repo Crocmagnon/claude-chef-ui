@@ -5142,6 +5142,7 @@ test("terminal : quitter la vue ferme le terminal tout de suite", async () => {
   p.location.hash = "#" + ID + "/terminal";
   p.winListeners.hashchange();
   assert.equal(p.sockets.length, 2, "revenir sur la vue terminal en ouvre un autre");
+  p.byId["tab-transcript"].listeners.click();
   p.location.hash = "#" + ID;
   p.winListeners.hashchange();
   assert.equal(p.sockets[1].closed, 1000, "« Transcript » le ferme");
@@ -5427,4 +5428,95 @@ test("point : le bouton suit la liste des sessions, qu'elle arrive après le tab
   assert.equal(buttons(), 1);
   await p.refresh();
   assert.equal(buttons(), 0);
+});
+
+// Onglet mémorisé par session : choisir la session dans la liste rouvre la vue quittée en dernier.
+// Retour, un lien ou un poll ouvrent le fragment tel quel.
+const TAB_KEY = "chef_session_tab";
+const goTo = (p, hash) => { p.location.hash = hash; p.winListeners.hashchange(); };
+const fromList = (p) => { p.byId.live.children[0].listeners.click(); if (!p.location.hash.startsWith("#")) p.location.hash = "#" + p.location.hash; p.winListeners.hashchange(); };
+
+test("onglet mémorisé : choisir la session dans la liste après le tableau rouvre le terminal", async () => {
+  const p = await termPage();
+  goTo(p, "#tableau");
+  fromList(p);
+  assert.equal(p.location.hash, "#" + ID + "/terminal");
+  assert.equal(p.sockets.length, 2, "le terminal se rouvre");
+  assert.equal(p.byId["tab-terminal"].attrs["aria-current"], "true");
+});
+
+test("onglet mémorisé : Retour, un lien direct ou un poll n'appliquent pas la mémoire", async () => {
+  const p = await termPage();
+  goTo(p, "#" + ID);
+  assert.equal(p.location.hash, "#" + ID, "Retour vers #id reste sur le transcript");
+  assert.equal(p.byId["terminal-wrap"].hidden, true);
+  await p.refresh();
+  assert.equal(p.location.hash, "#" + ID, "un poll ne déplace rien");
+  const q = await termPage("#" + ID, { storage: { chef_key: "K1", [TAB_KEY]: JSON.stringify({ [ID]: { terminal: true, at: Date.now() } }) } });
+  assert.equal(q.location.hash, "#" + ID, "lien direct");
+  assert.equal(q.sockets.length, 0);
+});
+
+test("onglet mémorisé : l'onglet Transcript choisi à la main se mémorise", async () => {
+  const p = await termPage();
+  p.byId["tab-transcript"].listeners.click();
+  goTo(p, "#" + ID);
+  goTo(p, "#tableau");
+  fromList(p);
+  assert.equal(p.location.hash, "#" + ID);
+  assert.equal(p.byId["terminal-wrap"].hidden, true);
+});
+
+test("onglet mémorisé : au-delà de 6 h la mémoire est oubliée", async () => {
+  const mem = () => ({ chef_key: "K1", [TAB_KEY]: JSON.stringify({ [ID]: { terminal: true, at: Date.parse("2030-01-15T00:00:00Z") } }) });
+  const p = await frozenAt("2030-01-15T06:00:01Z", () => termPage("#tableau", { storage: mem() }));
+  frozenAt("2030-01-15T06:00:01Z", () => fromList(p));
+  assert.equal(p.location.hash, "#" + ID);
+  const q = await frozenAt("2030-01-15T05:59:00Z", () => termPage("#tableau", { storage: mem() }));
+  frozenAt("2030-01-15T05:59:00Z", () => fromList(q));
+  assert.equal(q.location.hash, "#" + ID + "/terminal");
+});
+
+test("onglet mémorisé : une session sans terminal ouvre son transcript, sans boucle", async () => {
+  const storage = { chef_key: "K1", [TAB_KEY]: JSON.stringify({ [ID]: { terminal: true, at: Date.now() } }) };
+  const p = await termPage("#tableau", { storage }, `[${termLive.replace('"terminal":true', '"terminal":false')}]`);
+  fromList(p);
+  assert.equal(p.location.hash, "#" + ID);
+  assert.equal(p.sockets.length, 0);
+});
+
+test("onglet mémorisé : le repli d'un terminal indisponible efface la mémoire terminal", async () => {
+  const storage = { chef_key: "K1" };
+  const p = await termPage("#" + ID + "/terminal", { storage }, `[${termLive.replace('"terminal":true', '"terminal":false')}]`);
+  assert.equal(p.location.hash, "#" + ID);
+  assert.notEqual(JSON.parse(storage[TAB_KEY] ?? "{}")[ID]?.terminal, true);
+});
+
+test("onglet mémorisé : localStorage refusé, la page fonctionne sans mémoire", async () => {
+  const p = await termPage("#" + ID + "/terminal", { refuseWrites: true });
+  goTo(p, "#tableau");
+  fromList(p);
+  assert.equal(p.location.hash, "#" + ID);
+});
+
+test("onglet mémorisé : Retour ou un lien direct sur un transcript gardent la mémoire terminal", async () => {
+  const storage = { chef_key: "K1" };
+  const p = await termPage("#" + ID + "/terminal", { storage });
+  goTo(p, "#" + ID);
+  assert.equal(JSON.parse(storage[TAB_KEY])[ID].terminal, true, "Retour");
+  const direct = { chef_key: "K1", [TAB_KEY]: JSON.stringify({ [ID]: { terminal: true, at: Date.now() } }) };
+  await termPage("#" + ID, { storage: direct });
+  assert.equal(JSON.parse(direct[TAB_KEY])[ID].terminal, true, "lien direct");
+});
+
+test("onglet mémorisé : le repli d'un terminal indisponible laisse l'entrée absente", async () => {
+  const storage = { chef_key: "K1", [TAB_KEY]: JSON.stringify({ [ID]: { terminal: true, at: Date.now() } }) };
+  await termPage("#" + ID + "/terminal", { storage }, `[${termLive.replace('"terminal":true', '"terminal":false')}]`);
+  assert.equal(JSON.parse(storage[TAB_KEY])[ID], undefined);
+});
+
+test("onglet mémorisé : un id invalide ne laisse aucune entrée", async () => {
+  const storage = { chef_key: "K1" };
+  await termPage("#zzz/terminal", { storage });
+  assert.equal(storage[TAB_KEY], undefined);
 });
