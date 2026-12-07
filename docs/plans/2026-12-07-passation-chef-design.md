@@ -68,18 +68,15 @@ Faits utiles du serveur (v0.12.0) :
 
 Une seule mécanique de relève, dans le serveur, que trois déclencheurs démarrent :
 
-```
-déclencheur                chef sortant                    serveur
-───────────                ────────────                    ───────
-relève due (hook) ──┐
-bouton « Nouveau     ├──▶  écrit ## Passation, committe,
-chef » (geste)  ────┘      chef-board chef handover ready ─▶ attend qu'il soit inactif
-                           (fin de son tour)                 claude stop <ancien>
-                                                             claude rm <chefs arrêtés avant lui>
-                                                             claude --bg --agent chef -n chef
-                                                               "Reprends depuis BOARD.md…"
-                                                             (dossier du board)
-bouton « Lancer un chef »  (aucun chef vivant) ────────────▶ claude --bg --agent chef -n chef …
+```mermaid
+flowchart TD
+  H["Relève due (hook d'âge), au moment calme"] --> R
+  B["Bouton « Nouveau chef » (geste handover)"] --> R
+  R["Chef sortant : écrit ## Passation, committe,<br>chef-board chef handover ready"] --> S
+  S["Serveur : attend que l'ancien soit inactif,<br>claude stop &lt;ancien&gt;"] --> M
+  L["Bouton « Lancer un chef » (aucun chef vivant)"] --> M
+  M["Serveur : claude rm des chefs arrêtés avant lui"] --> N
+  N["Serveur, dossier du board :<br>claude --bg --agent chef -n chef « Reprends depuis BOARD.md… »"]
 ```
 
 - **Relève automatique** : quand la relève est due, le chef n'attend plus le oui ; il attend un
@@ -123,10 +120,11 @@ moment calme dans la conversation du chef, et le hook d'âge de session le dit d
 
 ## Recommandation : A
 
-A est la seule approche qui tienne les deux moitiés de la demande (sans intervention, et des
-boutons) et qui sauve le cas du chef mort. B est moins de travail mais garde un terminal pour ce
-cas et ouvre une fenêtre à deux chefs. C est A sans la partie « automatique » : on peut l'avoir en
-premier en livrant A dans l'ordre ci-dessous, et s'arrêter là si Gabriel le préfère.
+> [!TIP]
+> A est la seule approche qui tienne les deux moitiés de la demande (sans intervention, et des
+> boutons) et qui sauve le cas du chef mort. B est moins de travail mais garde un terminal pour ce
+> cas et ouvre une fenêtre à deux chefs. C est A sans la partie « automatique » : on peut l'avoir en
+> premier en livrant A dans l'ordre ci-dessous, et s'arrêter là si Gabriel le préfère.
 
 ## Conception de A
 
