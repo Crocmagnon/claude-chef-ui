@@ -7,11 +7,12 @@
 vivants), déclenchée par le chef lui-même, par le bouton « Nouveau chef », ou par « Lancer un
 chef » quand aucun ne vit ; la passation vit dans la base.
 
-**Architecture :** une relève est une ligne `handovers` de la base, menée par une machine à états
-du domaine (`internal/domain/handover`) qui tourne dans le serveur. Elle lit les sessions par le
-port `sessions.Lister` existant et agit sur `claude` par un nouveau port `handover.Claude`,
-implémenté dans `claudecli`. La page et la CLI n'écrivent que des demandes ; seul le serveur
-arrête et lance.
+**Architecture :** une relève est une ligne `handovers` de la base. Le domaine `board` valide les
+demandes (page, CLI) et les transitions ; une machine à états (`internal/domain/handover`), qui
+tourne dans le serveur, fait avancer la relève **selon son état, pas selon ce qui l'a
+déclenchée**. Elle lit les sessions par le port `sessions.Lister` et agit sur `claude` par un
+nouveau port `handover.Claude`, implémenté dans `claudecli`. La page et la CLI n'écrivent que des
+demandes ; seul le serveur arrête et lance.
 
 **Pile :** Go (bibliothèque standard, `modernc.org/sqlite`), page en JS sans framework
 (`internal/adapters/httpui/page/app.js`).
@@ -22,18 +23,27 @@ raisons.
 
 ## Contraintes globales
 
-- Commande de lancement fixe, sans rien venir de la page : `claude --bg --agent chef -n chef
-  "Reprends depuis la dernière passation (chef-board get handover)."`, dans le dossier du board.
-- Délais par défaut, en configuration du serveur : inactivité de l'ancien 2 min ; vie du nouvel
-  id 2 min ; id inconnu tenu pour « peut démarrer » 5 min après son lancement ; garde anti-boucle
-  5 min ; `requested` sans réponse 10 min ; pas de relève automatique avant 1 h de vie ; moment
-  calme 30 min sans message de Gabriel.
-- Boutons qui lancent ou arrêtent : session OIDC de moins de 12 h (`AuthMaxAge` du terminal), ou
-  auth basic depuis la machine ; confirmation à chaque clic.
+- Commande de lancement fixe, sans rien venir de la page : `claude --bg --agent <chef-agent> -n
+  <chef-name> "Reprends depuis la dernière passation (chef-board get handover)."`, dans le
+  dossier du board (`<chef-agent>` et `<chef-name>` valent `chef`, réglables seulement par la
+  configuration du serveur).
+- Le chef lancé par le serveur **survit à un redémarrage du service** (décision du chef, 07/12 :
+  `chezmoi apply` et chaque déploiement redémarrent l'unité).
+- Le serveur n'arrête et ne supprime que des sessions en arrière-plan nommées `<chef-name>` ;
+  l'ancien chef est trouvé par ce nom dans `claude agents --json --all`, jamais par
+  `ChefSessionID` (vide ou périmé possible, et faux sur une copie de la base).
+- Délais par défaut, en configuration du serveur : inactivité de l'ancien 2 min ; arrêt de
+  l'ancien 2 min ; vie du nouvel id 2 min ; lancement inconnu tenu pour « peut démarrer » 5 min ;
+  garde anti-boucle 5 min ; `requested` sans réponse 10 min (affichage de la page) ; pas de
+  relève automatique avant 1 h de vie ; moment calme 30 min sans message de Gabriel.
+- Boutons qui lancent ou arrêtent : session OIDC de moins de 12 h, ou auth basic depuis la
+  machine ; confirmation à chaque clic.
 - Pas de numéro de phase dans ce que lit Gabriel (page, CHANGELOG, points).
 - Chaque PR visible ajoute une entrée à `CHANGELOG.md`.
-- Les changements de `~/.claude/agents/chef.md` et de la fonction fish `chef` passent par une PR
-  dotfiles (source chezmoi), que Gabriel relit et fusionne.
+- Les changements de `~/.claude/agents/chef.md`, de la fonction fish `chef` et de l'unité du
+  service passent par des PR dotfiles (source chezmoi), que Gabriel relit et fusionne.
+- Au bureau, rien ne change : sans `-chef-dir`, pas de relève ni de boutons, le lanceur du
+  bureau reste tel quel.
 
 ## Points de relecture
 
@@ -43,44 +53,47 @@ dans la phase indiquée.
 1. Un `claude --bg` qui rend une erreur après avoir créé la session (id affiché puis code ≠ 0) :
    l'id est noté quand même, sinon la garde du doublon ne le voit pas (phase 3,
    `TestLaunchNotesIDOnError`).
-2. Serveur redémarré pendant `stopping` alors que l'ancien chef est déjà arrêté : la reprise ne
-   doit pas rester bloquée à attendre un chef inactif qui n'existe plus (phase 3,
-   `TestReconcileStoppingOldGone`).
+2. Serveur arrêté entre `claude --bg` et l'écriture de `NewID` : au redémarrage, la relève est en
+   `launching` avec `LaunchStartedAt` mais sans `NewID` ; ni second lancement aveugle, ni
+   blocage (phase 3, `TestLaunchInterruptedAdoptsLiveChef`, `TestLaunchInterruptedWaits`).
 3. Deux clics « Lancer un chef » simultanés (deux onglets) : une seule relève, un seul lancement
    (phase 2, `TestStartLaunchTwiceOneHandover`).
 4. Passation de plusieurs Ko avec retours à la ligne et caractères non ASCII : rendue telle quelle
    par `get handover` et par la page (phase 2, `TestReadyKeepsTextVerbatim`).
-5. Une session interactive (pas en arrière-plan) nommée `chef` : elle compte comme « chef
-   vivant » (pas de lancement) mais le serveur ne tente ni `stop` ni `rm` dessus ; la relève
-   échoue avec la raison (phase 3, `TestInteractiveChefBlocks`).
+5. Une session interactive nommée `chef` : elle compte comme « chef vivant » (pas de lancement),
+   le serveur ne tente ni `stop` ni `rm` dessus, la relève échoue avec la raison, et la page dit
+   « un chef tourne dans un terminal : relève impossible depuis la page » (phase 3,
+   `TestInteractiveChefBlocks` ; phase 4, test de page).
 
 ---
 
-## Phase 0 : essai à la main du lancement depuis le service
+## Phase 0 : essais à la main du lancement depuis le service
 
-Aucun code. Résultat écrit dans ce plan (section « Résultat de l'essai »), par une PR doc.
+Aucun code. Résultat écrit dans ce plan (« Résultat des essais »), par une PR doc.
 
-- [ ] Lire l'unité `claude-chef-ui.service` (`systemctl --user cat claude-chef-ui`) et
-  l'environnement réel du service (`systemctl --user show claude-chef-ui -p Environment`,
-  `/proc/<pid>/environ` du serveur).
-- [ ] Lancer, avec exactement cet environnement réduit à la liste blanche de
-  `internal/adapters/ptyterm/ptyterm.go` (`allowedEnv`), depuis le dossier du board :
-  `systemd-run --user --pipe --wait -p WorkingDirectory=<board> -E HOME=… -E PATH=<PATH du
-  service> … claude --bg -n essai-releve --model haiku "<consigne>"` où la consigne demande :
+- [ ] Lire l'unité (`systemctl --user cat claude-chef-ui`) et l'environnement réel du serveur
+  (`/proc/<pid>/environ`). Aujourd'hui : `EnvironmentFile=…/hash.env`, `PATH` fixé, ni
+  `KillMode` ni `Delegate` (donc `KillMode=control-group` : tout le groupe meurt au redémarrage).
+- [ ] **Environnement.** Créer une unité jetable identique (`~/.config/systemd/user/
+  essai-releve.service` : même `EnvironmentFile`, même `PATH`, `ExecStart` = un script qui lance
+  `claude --bg -n essai-releve --model haiku "<consigne>"` puis dort), avec la consigne :
   `git -C <un clone de code> fetch --dry-run`, `gh auth status`, `chef-board get chef --json`,
-  `claude agents --json`, puis de s'arrêter. **Pas** `--agent chef` : un chef jetable agirait sur
-  le vrai tableau.
-- [ ] Lire son transcript (`claude logs essai-releve`) : chaque commande a-t-elle marché ? quel
-  mode de permission (prompt bloqué ?) ; le dossier a-t-il demandé une confiance ?
-- [ ] Ajouter à la liste les variables manquantes, une par une, jusqu'à ce que tout passe
-  (`SSH_AUTH_SOCK` attendu pour git, peut-être `GH_*`/`DBUS_SESSION_BUS_ADDRESS`) ; noter pour
-  chacune pourquoi.
-- [ ] `claude stop essai-releve` puis `claude rm essai-releve`.
-- [ ] Écrire le résultat ici : liste des variables, mode de permission, ce qui a échoué. Si un
-  chef lancé ainsi ne peut pas travailler (permissions, `SSH_AUTH_SOCK` introuvable depuis le
-  service), **arrêter** et ouvrir un point à Gabriel : l'approche A ne tient pas en l'état.
+  `claude agents --json`, puis s'arrêter. **Pas** `--agent chef` : un chef jetable agirait sur
+  le vrai tableau. Lire `claude logs essai-releve` : chaque commande a-t-elle marché ? un prompt
+  de permission ? une confiance de dossier demandée ? Noter les variables manquantes
+  (`SSH_AUTH_SOCK` attendu ; peut-être `DBUS_SESSION_BUS_ADDRESS`, `GH_*`) et pourquoi chacune.
+- [ ] **Survie au redémarrage.** Avec la même unité, `systemctl --user restart essai-releve` :
+  la session `essai-releve` vit-elle encore (`claude agents --json`) ? Puis essayer la parade
+  retenue par défaut : le lanceur passe par `systemd-run --user --scope --collect --unit
+  claude-chef-<horodatage> -- claude --bg …`, qui met le processus hors du groupe de l'unité ;
+  refaire le redémarrage. Parade de repli : `KillMode=process` dans l'unité (PR dotfiles).
+- [ ] Ménage : `claude stop essai-releve`, `claude rm essai-releve`, unité jetable retirée,
+  `systemctl --user daemon-reload`.
+- [ ] Écrire le résultat ici : liste des variables, mode de permission, parade de survie
+  retenue. Si un chef lancé ainsi ne peut pas travailler, ou ne survit à aucune parade,
+  **arrêter** et ouvrir un point à Gabriel : l'approche A ne tient pas en l'état.
 
-### Résultat de l'essai
+### Résultat des essais
 
 (à remplir)
 
@@ -91,44 +104,44 @@ Aucun code. Résultat écrit dans ce plan (section « Résultat de l'essai »), 
 Une PR. Aucun changement visible : refactor qui prépare les routes `POST` de la phase 4.
 
 **Fichiers :**
-- Modifier : `internal/adapters/httpui/terminal.go` (le bloc `if auth.method == "oidc"` de
-  `termRun.run`), `internal/adapters/httpui/gate.go` (le type `termAuth`).
+- Modifier : `internal/adapters/httpui/terminal.go` (type `termAuth`, l. 82, et le bloc
+  `if auth.method == "oidc"` de `termRun.run`), `internal/adapters/httpui/server.go` (l'âge
+  maximal connu même sans `-terminal`), `cmd/claude-chef-ui/main.go`.
 - Créer : `internal/adapters/httpui/freshauth.go`, `internal/adapters/httpui/freshauth_test.go`.
 
 **Interfaces :**
-- Produit : `func freshAuth(ctx context.Context, maxAge time.Duration) (termAuth, time.Duration,
-  bool)` : rend l'auth, son âge, et `ok` vrai pour `method == "basic"` (seulement posée par la
-  barrière pour une requête locale) ou pour `method == "oidc"` avec `authAt != 0` et âge ≤
-  `maxAge`.
-- Produit : `func (s *server) requireFreshAuth(w http.ResponseWriter, r *http.Request) (termAuth,
-  bool)` : répond `403` avec le JSON `{"error":"reconnexion Authelia requise","reauth":true}` et
-  journalise comme le terminal quand `freshAuth` refuse.
+- `func freshAuth(ctx context.Context, maxAge time.Duration) (termAuth, time.Duration, bool)` :
+  rend l'auth, son âge, et `ok` vrai pour `method == "basic"` (que la barrière ne pose que pour
+  une requête locale, `gate.go`) ou pour `method == "oidc"` avec `authAt != 0` et âge ≤ `maxAge`.
+- `func (s *server) requireFreshAuth(w http.ResponseWriter, r *http.Request) (termAuth, bool)` :
+  répond `403` avec `{"error":"reconnexion Authelia requise","reauth":true}` et journalise comme
+  le terminal quand `freshAuth` refuse.
+- L'âge maximal vient de la configuration du terminal quand `-terminal` est posé, sinon de
+  `DefaultTerminalAuthMaxAge` (12 h) : les boutons de la phase 4 n'exigent pas `-terminal`.
 
-- [ ] Tests (`freshauth_test.go`) : `TestFreshAuthBasicLocal` (basic → ok),
-  `TestFreshAuthOIDCYoung` (âge 11 h, max 12 h → ok), `TestFreshAuthOIDCOld` (13 h → refus, âge
-  13 h rendu), `TestFreshAuthOIDCNoAuthAt` (authAt 0 → refus), `TestFreshAuthMissing` (contexte
-  sans auth → refus).
+- [ ] Tests : `TestFreshAuthBasicLocal` (basic → ok), `TestFreshAuthOIDCYoung` (11 h, max 12 h
+  → ok), `TestFreshAuthOIDCOld` (13 h → refus, âge 13 h rendu), `TestFreshAuthOIDCNoAuthAt`
+  (authAt 0 → refus), `TestFreshAuthMissing` (contexte sans auth → refus),
+  `TestFreshAuthMaxAgeWithoutTerminal` (serveur sans `-terminal` → 12 h).
 - [ ] Les voir échouer (`go test ./internal/adapters/httpui -run FreshAuth`).
 - [ ] Écrire `freshAuth`, `requireFreshAuth` ; `termRun.run` appelle `freshAuth` (même code de
   fermeture `CloseReauthRequired` qu'aujourd'hui).
-- [ ] `mise run test` et `mise run lint` verts (les tests du terminal existants passent sans
-  changement).
+- [ ] `mise run test` et `mise run lint` verts (les tests du terminal passent sans changement).
 - [ ] Commit.
 
 ---
 
 ## Phase 2 : la relève dans le domaine, la base et la CLI
 
-Une PR. Visible dans la CLI seulement (entrée CHANGELOG : « `chef-board chef handover` et
-`chef-board get handover` »).
+Une PR. Visible dans la CLI ; **change le schéma**.
 
 **Fichiers :**
 - Créer : `internal/domain/board/handover.go`, `internal/domain/board/handover_test.go`.
 - Modifier : `internal/domain/board/ports.go` (méthodes de `Tx`), `internal/domain/board/types.go`
-  (`Snapshot.Handovers`), `internal/adapters/sqlitestore/schema.go` (migration),
-  `internal/adapters/sqlitestore/store.go` (lecture et écriture),
-  `internal/adapters/cli/run.go` et `parse.go` (sous-commandes), `cmd/chef-board/main.go` si le
-  câblage l'exige.
+  (`Snapshot.Handovers`), `internal/adapters/sqlitestore/schema.go` (nouvelle entrée de
+  `migrations`), `internal/adapters/sqlitestore/store.go` (lecture, écriture, `handovers` dans
+  `tableNames`, l. 563), `internal/adapters/cli/run.go` et `parse.go`, `docs/install.md`
+  (table des versions de schéma, l. 345), `CHANGELOG.md`.
 - Tests : `internal/adapters/sqlitestore/handover_test.go`,
   `internal/adapters/cli/handover_test.go`.
 
@@ -137,71 +150,90 @@ Une PR. Visible dans la CLI seulement (entrée CHANGELOG : « `chef-board chef h
 - `type HandoverState string` : `requested`, `ready`, `stopping`, `launching`, `done`, `failed`.
   `func (s HandoverState) Open() bool` : ni `done` ni `failed`.
 - `type HandoverTrigger string` : `auto` (le chef), `page` (« Nouveau chef »), `launch`
-  (« Lancer un chef »), `restart` (« Arrêter et relancer »).
+  (« Lancer un chef »), `restart` (« Arrêter et relancer »), `seed` (reprise unique de
+  `## Passation`, phase 5).
 - `type Handover struct { ID HandoverID; Trigger HandoverTrigger; State HandoverState;
-  Text string; Stale bool; OldID, NewID sessions.ShortID; LaunchedAt, CreatedAt, UpdatedAt
-  time.Time; Reason string }`. `Stale` : passation reprise d'une relève précédente (après
-  `restart` ou `launch`).
+  Text string; Stale bool; OldID, NewID sessions.ShortID; LaunchStartedAt, LaunchedAt,
+  CreatedAt, UpdatedAt time.Time; Reason string }`. `OldID` est posé par le runner (phase 3),
+  jamais par le domaine. `Stale` : passation reprise d'une relève précédente (`launch`,
+  `restart`). `LaunchStartedAt` est écrit **avant** l'appel à `claude --bg`, `NewID` et
+  `LaunchedAt` après.
 - `Tx` : `AddHandover(Handover) (HandoverID, error)`, `Handover(HandoverID) (Handover, bool,
   error)`, `PutHandover(Handover) error`, `OpenHandover() (Handover, bool, error)` (au plus une),
-  `LastHandover(state HandoverState) (Handover, bool, error)` (la plus récente dans cet état).
-- `Service` :
-  - `RequestHandover(ctx, as string) (HandoverID, error)` : `as == Gabriel` ; refuse
-    (`ErrConflict`) si une relève est ouverte ou si la dernière `NewID` a été lancée il y a moins
-    de 5 min ; crée `requested` (trigger `page`), avec `OldID = Chef().ChefSessionID`. Le geste
-    `handover` vient en phase 5 : ici, pas de geste.
+  `LastHandover(state HandoverState) (Handover, bool, error)` (la plus récente dans cet état),
+  `HandoversFailedSince(t time.Time) ([]Handover, error)`.
+- `Service` (garde des 5 min : option `WithHandoverCooldown`, défaut 5 min, comptée depuis le
+  dernier `LaunchStartedAt`) :
+  - `RequestHandover(ctx, as string) (HandoverID, error)` : `as == Gabriel` ; `ErrConflict` si
+    une relève est ouverte ou dans la garde ; crée `requested` (trigger `page`). Pas encore de
+    geste : il vient en phase 5.
   - `ReadyHandover(ctx, as string, text string) (HandoverID, error)` : `as == "chef"` ; texte
-    vide ou blanc → `ErrInvalid` ; passe la relève `requested` ouverte en `ready` avec le texte,
-    ou, sans relève ouverte, en crée une `ready` (trigger `auto`) ; même garde des 5 min pour
-    `auto` ; refuse si la relève ouverte est déjà au-delà de `requested`.
-  - `StartLaunch(ctx, as string, trigger HandoverTrigger) (HandoverID, error)` : pour `launch` et
-    `restart` (Gabriel) ; `launch` ferme une relève ouverte en `failed` (« remplacée par un
-    lancement direct ») ; `restart` aussi, mais garde des 5 min ; crée la relève en `stopping`
-    (`restart`) ou `launching` (`launch`), avec `Text` = celui de la dernière `done` et
-    `Stale = true`.
+    vide ou blanc → `ErrInvalid` ; passe la `requested` ouverte en `ready` avec le texte, ou,
+    sans relève ouverte, en crée une `ready` (trigger `auto`, garde des 5 min) ; `ErrConflict`
+    si la relève ouverte est au-delà de `requested`.
+  - `StartLaunch(ctx, as string, trigger HandoverTrigger) (HandoverID, error)` : `as == Gabriel`,
+    trigger `launch` ou `restart`. Une relève ouverte en `requested` ou `ready` passe en `failed`
+    (« remplacée par un lancement direct ») ; en `stopping` ou `launching` → `ErrConflict`
+    (« relève en cours »). `restart` subit la garde des 5 min, `launch` non. Crée la relève en
+    `stopping` (`restart`) ou `launching` sans `LaunchStartedAt` (`launch`), avec `Text` = celui
+    de la dernière `done` (vide s'il n'y en a pas) et `Stale = true`. Elle ne lance rien : seul
+    le runner lance.
+  - `SeedHandover(ctx, as string, text string) (HandoverID, error)` : `as == "chef"` ; refusé
+    (`ErrConflict`) si la table a déjà une ligne ; crée une relève `done`, trigger `seed`.
   - `AdvanceHandover(ctx, id HandoverID, to HandoverState, patch HandoverPatch) error` : réservé
-    au serveur (`as` interne `"serveur"`) ; transitions permises seulement : `ready→stopping`,
-    `stopping→launching`, `launching→done`, et tout état ouvert → `failed` (raison obligatoire).
-    `HandoverPatch{NewID *sessions.ShortID; LaunchedAt *time.Time; Reason *string}`.
-  - Les durées 5 min viennent d'une option de `Service` (`WithHandoverCooldown`), défaut 5 min.
+    au runner ; transitions permises : `ready→stopping`, `ready→launching` (ancien déjà parti),
+    `stopping→launching`, `launching→done`, tout état ouvert → `failed` (raison obligatoire) ;
+    un patch sans changement d'état est permis (`OldID`, `LaunchStartedAt`, `NewID`,
+    `LaunchedAt`). `HandoverPatch{OldID, NewID *sessions.ShortID; LaunchStartedAt, LaunchedAt
+    *time.Time; Reason *string}`.
 
-**Base :** migration qui ajoute la table `handovers(id INTEGER PRIMARY KEY AUTOINCREMENT,
-trigger TEXT, state TEXT, text TEXT, stale INTEGER, old_id TEXT, new_id TEXT, launched_at TEXT,
-created_at TEXT, updated_at TEXT, reason TEXT)` et un index unique partiel qui garantit au plus
-une relève ouverte : `CREATE UNIQUE INDEX handovers_one_open ON handovers((1)) WHERE state NOT IN
+**Base :** une nouvelle entrée de `migrations` (jamais une modification d'une publiée) :
+`CREATE TABLE handovers (id INTEGER PRIMARY KEY AUTOINCREMENT, trigger TEXT NOT NULL, state TEXT
+NOT NULL, text TEXT NOT NULL, stale INTEGER NOT NULL, old_id TEXT NOT NULL, new_id TEXT NOT NULL,
+launch_started_at TEXT NOT NULL, launched_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at
+TEXT NOT NULL, reason TEXT NOT NULL) STRICT` (valeurs vides plutôt que `NULL`, comme les autres
+tables), et `CREATE UNIQUE INDEX handovers_one_open ON handovers((1)) WHERE state NOT IN
 ('done','failed')`.
 
 **CLI :**
-- `chef-board chef handover ready --text - --as chef` (texte sur l'entrée standard) → affiche
-  `relève <id> : prête`.
-- `chef-board chef handover status [--json]` → la relève ouverte ou `aucune relève ouverte` ;
-  code de sortie 0 dans les deux cas (la fonction fish lit le JSON).
-- `chef-board get handover [--json]` → la dernière relève `done` : `id`, `text`, `stale`,
-  `oldId`, `newId`, `at`.
+- `chef-board chef handover ready --text - --as chef` → `relève <id> : prête`.
+- `chef-board chef handover seed --text - --as chef` → `passation reprise (relève <id>)`.
+- `chef-board chef handover status [--json]` → la relève ouverte ; sinon `aucune relève
+  ouverte` (texte) ou `null` (JSON) ; code 0 dans les deux cas.
+- `chef-board get handover [--json]` → la dernière relève `done` (`id`, `text`, `stale`,
+  `oldId`, `newId`, `at`) ; sans relève `done` : `aucune passation` (texte) ou `null` (JSON),
+  code 0. Une `done` au texte vide (lancement direct sans passation antérieure) est rendue telle
+  quelle, `stale: true`.
 
-- [ ] Tests domaine (`handover_test.go`) : `TestRequestHandoverCreatesRequested`,
-  `TestRequestHandoverRefusesWhenOpen`, `TestRequestHandoverCooldown` (lancement il y a 4 min →
-  `ErrConflict` ; 6 min → ok), `TestReadyEmptyTextRefused`, `TestReadyFromRequested`,
-  `TestReadyAutoCreates`, `TestReadyAfterStoppingRefused`, `TestStartLaunchReplacesOpen` (relève
-  `requested` → `failed` « remplacée par un lancement direct », nouvelle en `launching`, `Stale`),
-  `TestAdvanceOnlyAllowedTransitions` (table de toutes les paires), `TestFailedNeedsReason`.
-- [ ] Tests base : `TestHandoverRoundTrip`, `TestOneOpenHandoverEnforced` (deux insertions
-  ouvertes → la seconde échoue), `TestStartLaunchTwiceOneHandover` (point 3 : deux
-  `StartLaunch` concurrents → un seul succès), `TestReadyKeepsTextVerbatim` (point 4 : 8 Ko,
-  `\n`, « é », emoji), `TestMigrationKeepsExistingRows`.
-- [ ] Tests CLI : `TestHandoverReadyStdin`, `TestHandoverStatusNone`, `TestGetHandoverJSON`.
+**CHANGELOG :** « Change le schéma de la base : sauvegarde-la avant (`docs/install.md`). Mets à
+jour `chef-board` d'abord (il migre), puis redémarre le serveur » (un serveur plus ancien que la
+base refuse de démarrer, `ErrSchemaTooNew`).
+
+- [ ] Tests domaine : `TestRequestHandoverCreatesRequested`, `TestRequestHandoverRefusesWhenOpen`,
+  `TestRequestHandoverCooldown` (lancement il y a 4 min → `ErrConflict` ; 6 min → ok),
+  `TestReadyEmptyTextRefused`, `TestReadyFromRequested`, `TestReadyAutoCreates`,
+  `TestReadyAfterStoppingRefused`, `TestStartLaunchReplacesRequested` (→ `failed` « remplacée par
+  un lancement direct », nouvelle en `launching`, `Stale`), `TestStartLaunchConflictsWhenLaunching`,
+  `TestStartLaunchNoCooldown`, `TestRestartCooldown`, `TestStartLaunchEmptyTextWithoutDone`,
+  `TestSeedOnlyOnEmptyTable`, `TestAdvanceOnlyAllowedTransitions` (table de toutes les paires),
+  `TestFailedNeedsReason`.
+- [ ] Tests base : `TestHandoverRoundTrip`, `TestOneOpenHandoverEnforced`,
+  `TestStartLaunchTwiceOneHandover` (point 3), `TestReadyKeepsTextVerbatim` (point 4 : 8 Ko,
+  `\n`, « é », emoji), `TestMigrationKeepsExistingRows`, `TestEmptyCountsHandovers`.
+- [ ] Tests CLI : `TestHandoverReadyStdin`, `TestHandoverSeed`, `TestHandoverStatusNone`,
+  `TestGetHandoverJSON`, `TestGetHandoverNone`.
 - [ ] Les voir échouer, écrire le code, les voir passer ; `mise run test`, `mise run lint`.
-- [ ] CHANGELOG, commit.
+- [ ] `docs/install.md` (version → schéma), CHANGELOG, commit.
 
 ---
 
 ## Phase 3 : le serveur mène la relève
 
-Une PR. Visible : le journal du serveur et la relève qui avance (entrée CHANGELOG).
+Une PR ici, et une PR dotfiles pour l'unité du service.
 
 **Fichiers :**
-- Créer : `internal/domain/handover/runner.go`, `runner_test.go` (machine à états, avec des faux
-  pour les ports), `internal/adapters/claudecli/launch.go`, `launch_test.go`.
+- Créer : `internal/domain/handover/runner.go`, `runner_test.go` (faux pour les ports, horloge
+  réglable), `internal/adapters/claudecli/launch.go`, `launch_test.go`.
 - Modifier : `cmd/claude-chef-ui/main.go` (configuration et câblage).
 
 **Interfaces :**
@@ -214,57 +246,96 @@ Une PR. Visible : le journal du serveur et la relève qui avance (entrée CHANGE
       Launch(ctx context.Context) (sessions.ShortID, error)
   }
   ```
-- `type Config struct { IdleWait, LiveWait, UnknownStartWait, RequestTimeout time.Duration }`
-  (défauts 2 min, 2 min, 5 min, 10 min).
+- `type Config struct { Name string; IdleWait, StopWait, LiveWait, UnknownStartWait
+  time.Duration }` (défauts `chef`, 2 min, 2 min, 2 min, 5 min).
 - `func NewRunner(b *board.Service, l sessions.Lister, c Claude, cfg Config, now func()
-  time.Time) *Runner`.
-- `func (r *Runner) Reconcile(ctx context.Context) error` : au démarrage.
-- `func (r *Runner) Step(ctx context.Context) error` : un pas, appelé toutes les 5 s et à chaque
-  changement de la base ; idempotent.
+  time.Time) *Runner`. Le `Lister` donné au runner est un `claudecli.Agents` à part, **sans
+  cache** (TTL 0) : le contrôle « aucun chef vivant » ne lit jamais une liste vieille de 2 s.
+- `func (r *Runner) Step(ctx context.Context) error` : un pas, idempotent ; appelé au démarrage
+  du serveur (c'est la réconciliation), toutes les 5 s et à chaque changement de la base.
 - `func (r *Runner) Run(ctx context.Context, changes <-chan struct{})`.
-- Adaptateur `claudecli.Launcher{Bin, Dir string; Env []string}` qui implémente `Claude` :
-  `claude stop <id>`, `claude rm <id>`, `claude --bg --agent chef -n chef "<consigne fixe>"` dans
-  `Dir`, avec `Env` exactement (liste de la phase 0), sans shell ; l'id lu dans la sortie de
+- Adaptateur `claudecli.Launcher{Bin, Dir, Agent, Name string; Env []string; Scope bool}` :
+  `claude stop <id>`, `claude rm <id>`, et le lancement fixe dans `Dir`, avec `Env` exactement,
+  sans shell ; avec `Scope`, préfixé de `systemd-run --user --scope --collect --unit
+  claude-chef-<horodatage> --` (parade de la phase 0). L'id est lu dans la sortie de
   `claude --bg`.
-- Configuration du serveur : `-chef-dir` (dossier du board ; sans lui, pas de relève ni de
-  boutons), `-handover-env` (noms de variables à passer, défaut : la liste de la phase 0),
-  `-chef-name` et `-chef-agent` (défaut `chef` tous deux ; le nom des sessions que le runner
-  arrête, supprime et lance, et l'agent lancé). Ces deux derniers servent aux essais ; la page
-  n'y touche jamais. La consigne de lancement reste fixe.
+- Configuration du serveur : `-chef-dir` (sans lui, pas de runner ni de boutons),
+  `-handover-env` (noms de variables, défaut : liste de la phase 0), `-chef-name`, `-chef-agent`
+  (défaut `chef` ; pour les essais), `-handover-scope` (défaut : le résultat de la phase 0).
 
-**Ce que fait `Step`** (conception, « Ce que fait le serveur ») :
-- `requested` plus vieille que `RequestTimeout` : rien à faire côté serveur, la page l'affiche
-  (phase 4) ; si l'ancien ne vit plus → `failed` (« chef absent »).
-- `ready` : ancien `idle` → `stopping` + `Stop` ; toujours occupé après `IdleWait` → `failed`
-  (« l'ancien chef est resté occupé »).
-- `stopping` : ancien plus vivant → `claude rm` de tous les `chef` en arrière-plan arrêtés, puis
-  des `NewID` des relèves `failed` (avec la règle des 5 min pour un id inconnu) → `launching` +
-  `Launch`, `NewID` et `LaunchedAt` notés ; `rm` refusé → `failed` avec sa raison.
-- `launching` : `NewID` vivant → `done` ; après `LiveWait` → `failed`.
-- Avant tout `Launch` : aucun `chef` vivant, sinon `failed` (« un chef vit encore ») ; un `chef`
-  interactif vivant bloque, sans `stop` ni `rm` (point 5).
-- Journal `slog` à chaque transition : `releve`, `etat`, `ancien`, `nouveau`, `duree`, `raison`.
+**Ce que fait `Step`.** Il lit la relève ouverte (aucune : rien) et les sessions nommées
+`Name`. « Ancien » : la session en arrière-plan **vivante** de ce nom ; il en note l'id dans
+`OldID` au premier pas qui la voit. Plusieurs vivantes, ou une interactive vivante : `failed`
+avec la raison (point 5). « Occupé » : `status == busy` ; `idle` et `waiting` (bloqué sur un
+prompt) ne le sont pas.
 
-- [ ] Tests runner (faux `Lister` et `Claude`, horloge réglable) : `TestReadyIdleStops`,
-  `TestReadyBusyTimesOut`, `TestStoppingRemovesThenLaunches` (ordre des appels vérifié :
-  `Stop`, `Remove`…, `Launch`), `TestLaunchingDone`, `TestLaunchingNotLiveFails`,
-  `TestNoLaunchWhileChefLive`, `TestFailedIDStoppedBeforeLaunch`,
-  `TestUnknownFailedIDBlocksFiveMinutes` (4 min → pas de lancement, raison ; 6 min → lancement),
-  `TestRemoveRefusedFails`, `TestInteractiveChefBlocks` (point 5),
-  `TestReconcileRequestedOldGone`, `TestReconcileStoppingOldGone` (point 2 : reprend à
-  `launching`), `TestReconcileLaunchingLive`, `TestStepIdempotent` (deux `Step` de suite → un
-  seul `Launch`).
-- [ ] Tests adaptateur (faux binaire `claude` en script dans `testdata`, comme
-  `agents_test.go`) : `TestLaunchArgsAndDir`, `TestLaunchEnvExact` (aucune variable hors liste),
-  `TestLaunchParsesID`, `TestLaunchNotesIDOnError` (point 1).
+| État | Condition | Action |
+|---|---|---|
+| `requested` | ancien vivant | rien (la page compte les 10 min) |
+| `requested` | aucun ancien | `failed` « chef absent » |
+| `ready` | aucun ancien | → `launching` (sans `Stop`) |
+| `ready` | ancien pas occupé | → `stopping`, `Stop(ancien)` |
+| `ready` | ancien occupé depuis plus d'`IdleWait` (compté depuis `UpdatedAt`) | `failed` « l'ancien chef est resté occupé » |
+| `stopping` | ancien vivant, moins de `StopWait` depuis `UpdatedAt` | `Stop(ancien)` (de nouveau : c'est ainsi que `restart`, né en `stopping`, arrête) |
+| `stopping` | ancien vivant après `StopWait` | `failed` « l'ancien chef ne s'arrête pas » |
+| `stopping` | aucun ancien | → `launching` |
+| `launching` | sans `LaunchStartedAt` | préparation puis lancement (ci-dessous) |
+| `launching` | `LaunchStartedAt` posé, `NewID` vide (plantage pendant le lancement) | une session `Name` vit → `done` avec son id ; sinon, avant `UnknownStartWait` : rien ; après : `failed` « lancement interrompu » |
+| `launching` | `NewID` vivant | `done` |
+| `launching` | `NewID` pas vivant après `LiveWait` depuis `LaunchedAt` | `failed` |
+
+Préparation puis lancement, dans cet ordre, chaque échec → `failed` avec sa raison :
+1. revérifier qu'aucune session `Name` ne vit ;
+2. `Remove` de chaque session `Name` en arrière-plan arrêtée (un refus de `claude rm` → `failed`
+   avec ce qu'il dit) ;
+3. pour chaque relève `failed` de moins d'une heure avec un `NewID` : `Stop` puis `Remove` ; un
+   id que `claude` ne connaît pas et dont le `LaunchStartedAt` a moins d'`UnknownStartWait` :
+   rien ce pas-ci (raison affichée, on réessaie au pas suivant) ; les relèves `failed` avec
+   `LaunchStartedAt` et sans `NewID` suivent la même règle des 5 min ;
+4. écrire `LaunchStartedAt`, puis `Launch`, puis écrire `NewID` et `LaunchedAt` (même si
+   `Launch` a rendu une erreur avec un id : point 1).
+
+Journal `slog` à chaque transition : `releve`, `declencheur`, `etat`, `ancien`, `nouveau`,
+`duree`, `raison`.
+
+Par déclencheur, ce que cela donne : `auto` naît `ready` ; `page` naît `requested`, le chef le
+passe `ready` ; `restart` naît `stopping` (le pas suivant envoie `Stop`) ; `launch` naît
+`launching` sans `LaunchStartedAt` (le pas suivant prépare et lance).
+
+**PR dotfiles (service), fusionnée par Gabriel :** `ExecStart` de `claude-chef-ui.service`
+gagne `-chef-dir %h/Projects/github.com/Crocmagnon/chef-board` et les options retenues en
+phase 0 (`-handover-env`, `-handover-scope` ou `KillMode=process`) ; montée du tag de
+`.chezmoidata/claude-chef-ui.yaml` à la version qui porte cette phase. Les phases suivantes
+déployées montent le tag de même. Le lanceur du bureau ne change pas.
+
+- [ ] Tests runner, un par ligne du tableau et par déclencheur :
+  `TestRequestedOldLiveWaits`, `TestRequestedNoOldFails`, `TestReadyNoOldLaunches`,
+  `TestReadyIdleStops`, `TestReadyWaitingStops`, `TestReadyBusyTimesOut`,
+  `TestStoppingRepeatsStop`, `TestStoppingTimesOut`, `TestStoppingOldGoneLaunches`,
+  `TestLaunchOrder` (appels vérifiés : `Remove`… puis `Launch`, `LaunchStartedAt` écrit avant),
+  `TestLaunchInterruptedAdoptsLiveChef`, `TestLaunchInterruptedWaits` (4 min → rien ; 6 min →
+  `failed`), `TestLaunchingDone`, `TestLaunchingNotLiveFails`, `TestNoLaunchWhileChefLive`,
+  `TestFailedIDStoppedBeforeLaunch`, `TestUnknownFailedIDBlocksFiveMinutes`,
+  `TestRemoveRefusedFails`, `TestInteractiveChefBlocks` (point 5), `TestTwoLiveChefsFail`,
+  `TestOnlyNamedSessionsTouched` (une session `autre` n'est jamais arrêtée),
+  `TestOldIDFromListNotChefMeta` (`ChefSessionID` d'une autre session : ignoré),
+  `TestStepIdempotent` (deux pas de suite → un seul `Launch`), et par déclencheur
+  `TestTriggerAutoEndToEnd`, `TestTriggerPageEndToEnd`, `TestTriggerRestartEndToEnd`,
+  `TestTriggerLaunchEndToEnd` (de la création à `done`, faux `Claude`).
+- [ ] Tests adaptateur (faux binaires `claude` et `systemd-run` en scripts dans `testdata`, comme
+  `agents_test.go`) : `TestLaunchArgsAndDir`, `TestLaunchEnvExact` (aucune variable hors
+  liste), `TestLaunchParsesID`, `TestLaunchNotesIDOnError` (point 1), `TestLaunchScopePrefix`.
 - [ ] Les voir échouer, écrire le code, les voir passer ; `mise run test`, `mise run lint`.
 - [ ] Essai réel, sans toucher au vrai chef ni à la vraie base : une seconde instance du serveur
   (`-db` sur une copie de la base dans `$CLAUDE_JOB_DIR/tmp`, `-listen 127.0.0.1:<autre port>`,
-  `-chef-dir` jetable, `-chef-name essai-chef -chef-agent essai-chef`, avec un agent jetable
-  `essai-chef` en Haiku dont la consigne est de répondre « prêt » et d'attendre) ; lancer un
-  `essai-chef` à la main, poser `ready` sur la copie (`chef-board` avec la même `-db`) → l'ancien
-  arrêté puis supprimé, le nouveau lancé, `done`. Ménage : instance arrêtée, sessions
-  `essai-chef` supprimées, agent jetable retiré. Dire dans la PR ce qui a été vu.
+  `-chef-dir` jetable, `-chef-name essai-chef -chef-agent essai-chef`, un agent jetable
+  `essai-chef` en Haiku dont la consigne est de répondre « prêt » et d'attendre), lancée sous une
+  unité jetable identique au service. Sur la copie, d'abord `chef-board chef set --session-id
+  <essai-chef>` (la copie garde l'id du vrai chef ; le runner ne s'en sert pas, mais rien ne doit
+  y renvoyer). Lancer un `essai-chef` à la main, poser `ready` sur la copie → l'ancien arrêté puis
+  supprimé, le nouveau lancé, `done`. Puis redémarrer l'unité jetable : le nouvel `essai-chef`
+  vit encore. Ménage : instance et unité arrêtées, sessions `essai-chef` supprimées, agent
+  jetable retiré. Dire dans la PR ce qui a été vu.
 - [ ] CHANGELOG, commit.
 
 ---
@@ -275,79 +346,86 @@ Une PR. Visible (CHANGELOG).
 
 **Fichiers :**
 - Modifier : `internal/adapters/httpui/server.go` (routes), `internal/adapters/httpui/board.go`
-  (la relève dans l'instantané envoyé à la page), créer `internal/adapters/httpui/chef.go` et
+  (la relève dans l'instantané envoyé à la page) ; créer `internal/adapters/httpui/chef.go` et
   `chef_test.go` ; `internal/adapters/httpui/page/app.js`, `index.html`, `page_test.mjs`.
 
 **Interfaces :**
 - `POST /api/chef/launch` : `requireFreshAuth` (phase 1), protection des écritures habituelle
-  (`s.write`), puis `StartLaunch(ctx, Gabriel, launch)` ; `409` si un chef vit (le domaine ne
-  le sait pas : le handler vérifie la liste des sessions d'abord, le runner revérifie).
-- L'instantané de `/api/board` gagne `handover` (relève ouverte ou dernière fermée de moins
-  d'une heure) et `lastPassation` (texte de la dernière `done`).
-- Page, tiroir de droite, bloc « Chef » : id court du chef vivant et son âge ; « Lancer un
-  chef » seulement quand aucun ne vit ; dernière passation repliée.
-- Bandeau : une relève ouverte s'affiche (« Relève · passation reçue · arrêt de l'ancien
-  chef… », selon l'état) ; `done` : « Nouveau chef lancé à HH h MM » pendant 1 h ; `failed` :
-  la raison, jusqu'à la relève suivante.
+  (`s.write`), puis `StartLaunch(ctx, Gabriel, launch)` ; `409` si une session `<chef-name>`
+  vit (contrôle de confort sur la liste sans cache ; le runner revérifie) ou si une relève est
+  en `stopping`/`launching`. Le handler ne lance rien.
+- L'instantané de `/api/board` gagne `handover` (relève ouverte, ou dernière fermée de moins
+  d'une heure), `lastPassation` (texte de la dernière `done`) et `requestTimeout` (10 min, pour
+  l'affichage).
+- Tiroir de droite, bloc « Chef » : id court du chef vivant et son âge ; « Lancer un chef »
+  seulement quand aucun ne vit ; un chef interactif vivant : « un chef tourne dans un terminal :
+  relève impossible depuis la page », sans bouton ; dernière passation repliée (`stale` : « reprise
+  d'une relève précédente »).
+- Bandeau : une relève ouverte s'affiche selon l'état ; `done` : « Nouveau chef lancé à HH h MM »
+  pendant 1 h ; `failed` : la raison, jusqu'à la relève suivante.
 - Confirmation avant « Lancer un chef » ; réponse `reauth` → même renvoi vers Authelia que le
   terminal.
 
 - [ ] Tests Go : `TestLaunchRequiresFreshAuth` (OIDC 13 h → 403 `reauth`),
-  `TestLaunchRefusedWhenChefLive` (409), `TestLaunchCreatesHandover`, `TestSnapshotHasHandover`.
-- [ ] Tests page (`page_test.mjs`) : bloc « Chef » sans chef → bouton présent ; avec chef →
-  absent ; bandeau pour chaque état ; passation affichée telle quelle (texte, pas HTML).
+  `TestLaunchRefusedWhenChefLive` (409), `TestLaunchRefusedWhileLaunching` (409),
+  `TestLaunchCreatesHandover`, `TestSnapshotHasHandover`.
+- [ ] Tests page : sans chef → bouton ; avec chef → pas de bouton ; chef interactif → message ;
+  bandeau pour chaque état ; passation affichée en texte, pas en HTML.
 - [ ] Les voir échouer, écrire, les voir passer ; `mise run test`, `mise run lint`, tests JS.
-- [ ] Essai réel sur la seconde instance de la phase 3 : « Lancer un chef » absent tant qu'un
-  `essai-chef` vit, présent sinon, et lance bien un `essai-chef` ; l'âge et la passation
-  s'affichent ; captures jointes à la PR.
+- [ ] Essai réel sur la seconde instance de la phase 3 : bouton absent tant qu'un `essai-chef`
+  vit, présent sinon, et lance bien un `essai-chef` ; captures jointes à la PR.
 - [ ] CHANGELOG, commit.
 
 ---
 
-## Phase 5 : « Nouveau chef », « Arrêter et relancer » et le geste `handover`
+## Phase 5 : « Nouveau chef », « Arrêter et relancer », le geste `handover` et la bascule du chef
 
-Une PR ici, et une PR dotfiles qui la suit (le chef doit savoir traiter le geste avant qu'il
-existe sur la page : la PR dotfiles est fusionnée par Gabriel d'abord, puis celle-ci).
+Une PR ici, une PR dotfiles fusionnée **avant** elle (le chef doit savoir traiter le geste avant
+qu'il existe sur la page).
 
 **Fichiers (ici) :** `internal/domain/board/gestures.go` (`GestureHandover`, `Gesture.Handover
-HandoverID`), `handover.go` (`RequestHandover` ajoute le geste),
-`internal/adapters/cli/wait.go` (le geste rendu par `wait board` avec `handover`),
-`internal/adapters/httpui/chef.go` (`POST /api/chef/handover`, `POST /api/chef/restart`),
-`page/app.js`.
+HandoverID`), `handover.go` (`RequestHandover` ajoute le geste), `internal/adapters/cli/wait.go`
+(le geste rendu par `wait board`), `internal/adapters/httpui/chef.go` (`POST /api/chef/handover`,
+`POST /api/chef/restart`), `page/app.js`.
 
 **Interfaces :**
-- `GestureHandover GestureKind = "handover"` ; dans la sortie JSON de `wait board` et de `list
+- `GestureHandover GestureKind = "handover"` ; dans le JSON de `wait board` et de `list
   gestures` : `"handover": <id>` et `"handoverState": "<état actuel>"`.
 - `POST /api/chef/handover` → `RequestHandover` ; `POST /api/chef/restart` → `StartLaunch(…,
-  restart)` ; les deux derrière `requireFreshAuth`, avec confirmation. « Arrêter et relancer »
-  s'affiche quand une `requested` a plus de 10 min, ou après un `failed` dont l'ancien vit (avec
-  « l'ancien chef vit mais n'écoute plus la page »). Sa confirmation dit que ce que l'ancien
-  savait sans l'avoir écrit est perdu.
+  restart)` ; derrière `requireFreshAuth`, avec confirmation. « Arrêter et relancer » s'affiche
+  quand une `requested` a plus de 10 min, ou après un `failed` dont l'ancien vit (avec « l'ancien
+  chef vit mais n'écoute plus la page ») ; sa confirmation dit que ce que l'ancien savait sans
+  l'avoir écrit est perdu.
 
 **PR dotfiles (`chef.md`, fonction fish `chef`) :**
 - « Handing over » : la suite de la conception (« Le chef sortant ») ; passation envoyée par
-  `chef-board chef handover ready --text -` ; plus de `## Passation` dans `BOARD.md` ni de
-  `claude stop` de soi-même ; le oui de Gabriel reste demandé pour la relève qu'il ne déclenche
-  pas (la relève automatique vient en phase 6).
-- « On start » : lire `chef-board get handover --json` au lieu de `## Passation` ; une passation
-  `stale` se dit dans le mot.
+  `chef-board chef handover ready --text -` ; plus de `## Passation` ni de `claude stop` de
+  soi-même ; le oui de Gabriel reste demandé hors geste (la relève automatique vient en
+  phase 6).
+- « On start » : lire `chef-board get handover --json` (`null` ou texte vide : pas de passation ;
+  `stale` : le dire dans le mot). **Bascule, une seule fois** : si `BOARD.md` a encore une
+  `## Passation` qui dit autre chose que « Rien en cours », la reprendre dans la base par
+  `chef-board chef handover seed --text -` (refusé si la table a déjà une relève), puis retirer
+  la section de `BOARD.md` et committer ; `BOARD.md` ne garde que `## Vue`.
 - « Page wake-ups » : le geste `handover` déclenche la suite si `handoverState == requested`,
   sinon il est marqué fait sans rien faire.
 - Un chef qui trouve sa relève en `failed` relance `wait board` et le dit dans son mot.
 - La fonction fish `chef` lit `chef-board chef handover status --json` et refuse (sauf « o »)
   quand une relève est ouverte.
-- La bascule : « On start » lit encore une fois `## Passation` de `BOARD.md` si elle existe et
-  dit autre chose que « Rien en cours », comme aujourd'hui, puis retire la section et committe ;
-  `BOARD.md` ne garde que `## Vue`. Ce paragraphe de `chef.md` part dans la PR dotfiles de la
-  phase 6.
+
+**Amorçage.** Le chef vivant quand la PR dotfiles est fusionnée tourne avec l'ancien `chef.md`
+et ne connaît pas `handover`. Sa dernière passation se fait donc à l'ancienne (`## Passation`,
+`claude stop` de lui-même), puis Gabriel lance le suivant par « Lancer un chef » (phase 4) ou par
+`chef` dans un terminal ; ce chef-là, au nouveau `chef.md`, fait la bascule ci-dessus. L'essai
+de bout en bout de cette phase se fait avec ce chef démarré après la fusion.
 
 - [ ] Tests Go : `TestRequestHandoverAddsGesture`, `TestWaitBoardRendersHandover`,
   `TestHandoverRouteFreshAuth`, `TestRestartRouteCooldown`.
 - [ ] Tests page : boutons selon l'état ; texte de confirmation.
 - [ ] `mise run test`, `mise run lint`, tests JS.
 - [ ] Essai réel de bout en bout, **sur le vrai chef, avec l'accord de Gabriel donné dans la
-  session** : clic « Nouveau chef » → passation écrite, ancien arrêté, nouveau lancé qui lit la
-  passation. Dire ce qui a été vu.
+  session** : clic « Nouveau chef » → passation envoyée, ancien arrêté, nouveau lancé qui la lit.
+  Dire ce qui a été vu.
 - [ ] CHANGELOG, commit.
 
 ---
@@ -357,7 +435,7 @@ HandoverID`), `handover.go` (`RequestHandover` ajoute le geste),
 - [ ] `chef.md`, « Handing over » : plus de oui ; au moment calme (fin d'un tour sans geste,
   réponse ou message de Gabriel en attente, 30 min sans message de Gabriel), jamais en pause
   complète, jamais dans la première heure ; le dire dans le mot (« Relève faite à HH h MM »).
-- [ ] Retirer de « On start » la lecture unique de `## Passation` (bascule faite en phase 5).
+- [ ] Retirer de « On start » la bascule unique de `## Passation` (faite en phase 5).
 - [ ] La façon de mesurer « 30 min sans message de Gabriel » : à choisir par la session (le plus
   simple : l'horodatage du dernier message utilisateur du transcript du chef).
 - [ ] Essai : laisser une relève automatique se faire sur le vrai chef (accord de Gabriel dans la
@@ -368,5 +446,5 @@ HandoverID`), `handover.go` (`RequestHandover` ajoute le geste),
 ## Ordre et dépendances
 
 Phase 0 d'abord (elle peut arrêter le chantier). Phases 1 et 2 indépendantes, en parallèle si
-voulu. Phase 3 après 2. Phase 4 après 1 et 3. Phase 5 après 4, sa PR dotfiles fusionnée avant
-elle. Phase 6 en dernier.
+voulu. Phase 3 après 2, avec sa PR dotfiles de service. Phase 4 après 1 et 3. Phase 5 après 4,
+sa PR dotfiles fusionnée avant elle. Phase 6 en dernier.
