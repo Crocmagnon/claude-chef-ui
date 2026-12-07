@@ -2331,7 +2331,9 @@ function chefBlock(now) {
     const actions = [];
     // Une demande ou une relève en cours mène déjà à un nouveau chef : seul « Arrêter et relancer »
     // reste offert, et seulement quand elle ne mène plus à rien.
-    if (!cur || !cur.state.match(/^(requested|ready|stopping|launching)$/)) actions.push("handover");
+    // Après un échec, l'ancien chef n'écoute plus la page : un geste handover ne serait reçu par personne,
+    // sauf si le chef vivant est le nouveau, démarré en retard.
+    if (!cur || cur.state === "done" || (cur.state === "failed" && live.shortId === cur.newId)) actions.push("handover");
     if (reason) actions.push("restart");
     if (reason) out.push(el("p", "chef-line", reason));
     if (actions.length) out.push(launchControl(actions));

@@ -5736,15 +5736,31 @@ test("chef : une demande récente n'offre aucun bouton, la demande trop vieille 
   assert.deepEqual(plain(old.posts.map((x) => [x.url, x.body])), [["/api/chef/restart", {}]]);
 });
 
-test("chef : après un échec dont l'ancien vit, « Nouveau chef » et « Arrêter et relancer » avec la raison", () => {
+test("chef : après un échec dont l'ancien vit, seulement « Arrêter et relancer », avec la raison", () => {
   const failed = relay("failed", { reason: "x", newId: "" });
   const p = chefPage({ current: failed }, [liveChefSession()]);
   const body = openTab(p, "chef");
-  assert.deepEqual(labelsOf(body), ["Nouveau chef", "Arrêter et relancer"]);
+  assert.deepEqual(labelsOf(body), ["Arrêter et relancer"]);
   assert.match(body.textContent, /L'ancien chef vit mais n'écoute plus la page/);
   // Le chef vivant est le nouveau, démarré en retard : rien à relancer.
   const late = chefPage({ current: relay("failed", { newId: "abcd1234" }) }, [liveChefSession()]);
   assert.deepEqual(labelsOf(openTab(late, "chef")), ["Nouveau chef"]);
+});
+
+test("chef : restartReason ne vaut que pour un chef en arrière-plan", () => {
+  const h = { requestTimeoutMs: 600000, current: relay("requested", { createdAt: agoISO(11 * 60000) }) };
+  const p = chefPage({});
+  const reason = p.get("restartReason");
+  assert.notEqual(reason(h, { shortId: "a", kind: "background" }, NOW5), "");
+  assert.equal(reason(h, { shortId: "a", kind: "interactive" }, NOW5), "");
+  assert.equal(reason(h, null, NOW5), "");
+});
+
+test("chef : le tiroir se redessine quand seul le temps franchit le délai de la demande", () => {
+  const h = { name: "chef", requestTimeoutMs: 600000, current: relay("requested", { createdAt: agoISO(9 * 60000) }) };
+  const p = chefPage(h, [liveChefSession()]);
+  const key = p.get("drawerKeyOf");
+  assert.notEqual(key(p.get("board"), NOW5), key(p.get("board"), NOW5 + 2 * 60000));
 });
 
 test("chef : pendant ready, stopping ou launching avec l'ancien vivant, aucun bouton", () => {

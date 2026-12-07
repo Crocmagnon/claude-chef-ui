@@ -223,6 +223,15 @@ func TestHandoverRouteConflict(t *testing.T) {
 	}
 }
 
+func TestRestartRouteFreshAuth(t *testing.T) {
+	ctl := &fakeControl{}
+	now := time.Now().Truncate(time.Second)
+	w := post(t, chefHandler(t, ctl, nil, oidcAuth(now, 13*time.Hour)), "/api/chef/restart", `{}`, nil)
+	if w.Code != http.StatusForbidden || len(ctl.starts) != 0 {
+		t.Fatalf("%d %s, lancements %v", w.Code, w.Body.String(), ctl.starts)
+	}
+}
+
 func TestRestartRouteCooldown(t *testing.T) {
 	ctl := &fakeControl{}
 	w := post(t, chefHandler(t, ctl, nil, localBasic()), "/api/chef/restart", `{}`, nil)
