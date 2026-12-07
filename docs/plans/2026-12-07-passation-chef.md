@@ -599,41 +599,51 @@ sa PR dotfiles fusionnée avant elle. Phase 6 en dernier.
 
 ## Handoff
 
-Écrit le 07/12 par la session `passation-chef` (conception et plan), qui s'arrête ici.
+Mis à jour le 07/12 par la session `passation-chef` (contexte plein), au milieu de la phase 3.
 
 - **But** : la passation du chef sans terminal ni intervention de Gabriel (carte
-  `chef-le-serveur-gere-la-passation-d-un-chef`). Conception fusionnée (#204,
-  `docs/plans/2026-12-07-passation-chef-design.md`, page
-  <https://claude.ai/artifact/AsLSLBd7VrdCTHcLUDv517>) ; ce plan (#206, page
-  <https://claude.ai/artifact/LC1vcC1QbYNgdRW3E7T7s5>).
-- **Décisions de Gabriel (07/12)** : approche A, le serveur mène la relève (« l'approche A me
-  convient sur le principe ») ; passation dans la base (« dans la base »). Points
-  `passation-chef-approche` et `passation-chef-stockage` fermés.
-- **Décisions du chef (07/12)** : le chef lancé par le serveur survit au redémarrage du service ;
-  `409` de « Lancer un chef » pendant `stopping`/`launching` gardé sans point ; l'ancien chef
-  arrêté est supprimé (`claude rm`), pas gardé pour relecture (`claude attach` le reprendrait).
-- **Décidé sans Gabriel, réversible** : délais par défaut (voir « Contraintes globales ») ;
-  options `-chef-name`/`-chef-agent` pour les essais.
-- **Suite** : phase 0 faite (#207, résultat dans « Résultat des essais ») ; construire les phases
-  1 à 6, une PR en brouillon chacune, en commençant par 1 et 2 (indépendantes).
-- **À savoir** : `claude --bg` confie la session au démon `claude daemon run` (pid 731068 le
-  07/12), dans le scope d'une fenêtre kitty ; ne jamais arrêter ce démon (il porte le vrai chef
-  et les workers). Pour un essai isolé, `CLAUDE_CONFIG_DIR` jetable (`.credentials.json` en lien,
-  copie de `~/.claude.json`) donne un démon séparé. Carte `chef-demon-claude-dans-kitty` hors
-  chantier.
-- **Accords de Gabriel à demander dans la session** : les essais sur le vrai chef des phases 5 et
-  6. Les PR dotfiles (service en phase 3, `chef.md` et fonction fish en phases 5 et 6) sont
-  fusionnées par Gabriel.
-- **Ne pas refaire** : les deux relectures de la conception et les quatre passes de relecture
-  du plan (la dernière sur `edaebdd`, ses trois défauts corrigés dans le commit qui suit) ; le
-  choix de l'approche et du stockage.
-- **Branche et worktree** : `passation-chef-plan` dans
-  `.claude/worktrees/passation-chef` (le worktree de cette session) ; la construction part de
-  `main` après la fusion de #206, une branche par phase.
-- **Lancer la session suivante** (fish, dans le même worktree et sous le même nom ; Sonnet) :
+  `chef-le-serveur-gere-la-passation-d-un-chef`). Conception : `docs/plans/2026-12-07-passation-chef-design.md`.
+- **Décisions de Gabriel (07/12)** : approche A (le serveur mène la relève), passation dans la base.
+  **Décisions du chef** : le chef lancé survit au redémarrage du service ; `409` de « Lancer un chef »
+  pendant `stopping`/`launching` sans point ; l'ancien chef arrêté est supprimé (`claude rm`).
+- **Fait** : phase 0 (#207, résultats dans « Résultat des essais »), phase 1 (#209, fusionnée),
+  phase 2 (#210, fusionnée), phase 3 **PR #212 en brouillon, tête `b19ca00`** (branche
+  `passation-chef-phase3`, worktree `.claude/worktrees/passation-chef`) : runner
+  `internal/domain/handover`, lanceur `internal/adapters/claudecli/launch.go`, câblage
+  `cmd/claude-chef-ui/handover.go`. `mise run test` et `lint` verts. Pas encore relue.
+- **Reste de la phase 3** (cases décochées ci-dessus) : (1) trancher les variables absentes ;
+  (2) essai avec la liste réduite ; (3) **essai réel** d'une seconde instance (voir ci-dessous) ;
+  (4) la PR dotfiles de l'unité (`-chef-dir`, options, tag du serveur) — Gabriel la fusionne ;
+  (5) reporter les retouches de relecture de #212 en commits séparés. Une fois fait, `chef-board
+  item move <carte> review` quand la dernière PR part en relecture (la carte est en `build`,
+  `--more-prs true` posé : phases 4 à 6 restent).
+- **Découvertes à ne pas refaire** : la sortie de `claude --bg` est `backgrounded · <id8> · <nom>`
+  (+ lignes d'aide) ; un dossier non approuvé donne « Workspace not trusted » (le dossier du board
+  l'est) ; le dossier de socket du démon dérive de `sha256(CLAUDE_CONFIG_DIR)` : un
+  `CLAUDE_CONFIG_DIR` jetable (`.credentials.json` en lien symbolique, copie de `~/.claude.json`,
+  `agents/<agent>.md` pour l'agent jetable) donne un démon séparé du vrai (pid 731068, à ne
+  jamais arrêter ; `claude daemon stop --any` avec le `CLAUDE_CONFIG_DIR` jetable n'arrête que le
+  jetable). La phase 0 a prouvé la parade `systemd-run --scope`.
+- **Protocole de l'essai réel** (sans toucher au vrai service ni à la vraie base) : binaire
+  `go build -o <tmp>/claude-chef-ui ./cmd/claude-chef-ui` ; base **vide** `<tmp>/board.db` (créée par
+  `chef-board -db <tmp>/board.db …` de cette branche, qui migre) ; unité jetable
+  `essai-serveur.service` : `EnvironmentFile` du vrai service, `Environment=CLAUDE_CONFIG_DIR=<cfg
+  jetable>` et `XDG_STATE_HOME=<tmp>/state`, `-listen 127.0.0.1:18743 -db <tmp>/board.db -chef-dir
+  <dossier du board> -chef-name essai-chef -chef-agent essai-chef -handover-env
+  <défaut>,CLAUDE_CONFIG_DIR` ; agent jetable `essai-chef` (Haiku : répondre « prêt » puis attendre) ;
+  lancer un `essai-chef` à la main (`CLAUDE_CONFIG_DIR=<cfg> claude --bg --agent essai-chef -n
+  essai-chef` depuis le dossier du board), poser `chef handover ready --text - --as chef` sur la
+  base jetable → l'ancien arrêté puis supprimé, le nouveau lancé, relève `done` ; redémarrer l'unité :
+  le nouvel `essai-chef` vit encore. Ménage : unité, démon jetable, sessions, dossiers. Dire dans la
+  PR ce qui a été vu.
+- **Reliquats** : phase 4 : les deux remarques de #209 (voir sa case) ; `get handover --json` omet
+  `text`/`at` vides. Les accords de Gabriel à demander **dans la session** : les essais sur le vrai
+  chef des phases 5 et 6. Déploiement local : le chef donne le signal (accord `web-view-live-deploy`),
+  pas avant la fusion de #211.
+- **Lancer la session suivante** (fish, même worktree, même nom ; Sonnet) :
 
   ```fish
   cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/passation-chef
-  git fetch origin; and git switch -c passation-chef-phase1 origin/main
-  and claude --bg -n passation-chef --model sonnet --append-system-prompt-file ~/.claude/roles/worker.md "Tu es passation-chef, carte chef-le-serveur-gere-la-passation-d-un-chef. Reprends depuis docs/plans/2026-12-07-passation-chef.md, section Handoff : phase 1."
+  git fetch origin; and git switch passation-chef-phase3
+  and claude --bg -n passation-chef --model sonnet --append-system-prompt-file ~/.claude/roles/worker.md "Tu es passation-chef, carte chef-le-serveur-gere-la-passation-d-un-chef. Reprends depuis docs/plans/2026-12-07-passation-chef.md, section Handoff : reste de la phase 3 (PR #212)."
   ```
