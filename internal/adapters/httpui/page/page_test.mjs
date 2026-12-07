@@ -82,6 +82,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   const fits = { n: 0 };
   const winListeners = {};
   const copied = [];
+  const warned = [];
   // Écritures de la page : chacune notée, réponses prises dans replies (204 par défaut).
   const posts = [];
   const replies = [];
@@ -108,7 +109,8 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     history: { replaceState: (state, title, url) => { replaced.push(url); if (url.startsWith("#")) location.hash = url; } },
     localStorage: opts.refuseWrites ? { ...store(storage), setItem: () => { throw new Error("QuotaExceededError"); } } : store(storage),
     sessionStorage: store(session),
-    navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
+    navigator: { clipboard: { writeText: async (t) => { if (opts.clipboard?.refuses) throw new Error("NotAllowedError"); copied.push(t); } } },
+    console: { warn: (...a) => warned.push(a) },
     window: { addEventListener: (type, fn) => { winListeners[type] = fn; }, matchMedia: () => ({ matches: narrow, addEventListener: (type, f) => opts.mediaListeners?.push([type, f]) }) },
     fetch: async (url, init) => {
       fetched.push({ url, key: init?.headers?.["X-Chef-Key"] });
@@ -138,7 +140,12 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
       close(code) { this.closed = code; this.readyState = 3; }
     },
     Terminal: opts.noTerminal ? undefined : class {
-      constructor(o) { this.options = o; this.modes = { applicationCursorKeysMode: false }; this.cols = 80; this.rows = 24; this.written = []; this.on = {}; this.resets = 0; this.disposed = false; terms.push(this); }
+      constructor(o) {
+        this.options = o; this.modes = { applicationCursorKeysMode: false }; this.cols = 80; this.rows = 24; this.written = []; this.on = {}; this.resets = 0; this.disposed = false;
+        this.osc = {};
+        this.parser = { registerOscHandler: (id, f) => { this.osc[id] = f; return { dispose() {} }; } };
+        terms.push(this);
+      }
       loadAddon() {}
       open(e) { this.el = e; }
       onData(f) { this.on.data = f; }
@@ -152,6 +159,8 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
       dispose() { this.disposed = true; }
     },
     TextEncoder,
+    TextDecoder,
+    atob,
     FitAddon: opts.noTerminal ? undefined : { FitAddon: class { fit() { fits.n++; } } },
     getComputedStyle: opts.computedStyle,
     // Seuls les timers de la liste (3 s) vont dans timers ; ceux de /api/usage (60 s) sont ignorés.
@@ -172,7 +181,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   return {
     setClock: (t) => { at = Date.parse(t); },
     sockets, terms, fits, winListeners, location,
-    byId, sources, tick, copied, doc, docListeners, delayed, fetched, assigned, replaced, storage, session, posts, replies,
+    byId, sources, tick, copied, warned, doc, docListeners, delayed, fetched, assigned, replaced, storage, session, posts, replies,
     // Le flux du transcript ouvert en dernier ; celui du tableau s'ouvre aussi au chargement.
     get tx() { return sources.filter((x) => x.url.includes("/transcript")).at(-1); },
     get board() { return sources.find((x) => x.url.startsWith("/api/board/stream")); },
@@ -4891,6 +4900,66 @@ test("terminal : quitter la page demande confirmation tant que le terminal est c
 test("terminal : pas de confirmation sur le transcript", async () => {
   const p = await termPage("#" + ID);
   assert.equal(unload(p).prevented, false);
+});
+
+// Sur un serveur distant, claude n'a pas de presse-papiers natif (wl-copy, xclip) : il copie par
+// OSC 52 (ESC ] 52 ; c ; <base64> BEL), que xterm.js ignore sans gestionnaire.
+const b64 = (s) => Buffer.from(s, "utf8").toString("base64");
+
+test("terminal : une copie OSC 52 de la session va dans le presse-papiers du navigateur, en UTF-8", async () => {
+  const p = await termPage();
+  connected(p);
+  assert.equal(typeof p.terms[0].osc[52], "function", "gestionnaire OSC 52 enregistré");
+  assert.equal(p.terms[0].osc[52]("c;" + b64("héllo ✓\nligne 2")), true);
+  await p.tick();
+  assert.deepEqual(p.copied, ["héllo ✓\nligne 2"]);
+  assert.equal(p.byId.conn.textContent, "connecté");
+});
+
+for (const [what, data] of [["une lecture du presse-papiers (?)", "c;?"], ["du base64 illisible", "c;@@@"], ["une séquence sans paramètre", "nope"]]) {
+  test(`terminal : OSC 52 avec ${what} ne copie rien`, async () => {
+    const p = await termPage();
+    p.terms[0].osc[52](data);
+    await p.tick();
+    assert.deepEqual(p.copied, []);
+  });
+}
+
+test("terminal : copie OSC 52 refusée par le navigateur → l'état le dit, sans fermer le terminal", async () => {
+  const clipboard = { refuses: true };
+  const p = await termPage("#" + ID + "/terminal", { clipboard });
+  connected(p);
+  p.terms[0].osc[52]("c;" + b64("x"));
+  await p.tick();
+  assert.deepEqual(p.copied, []);
+  assert.equal(p.byId.conn.textContent, "connecté · copie refusée par le navigateur");
+  assert.equal(p.byId.conn.dataset.state, "live");
+  assert.equal(p.warned.length, 1);
+  assert.equal(p.sockets[0].closed, null);
+
+  clipboard.refuses = false;
+  p.terms[0].osc[52]("c;" + b64("y"));
+  await p.tick();
+  assert.deepEqual(p.copied, ["y"]);
+  assert.equal(p.byId.conn.textContent, "connecté", "la copie suivante réussie efface le refus");
+  assert.equal(p.byId.conn.dataset.state, "live");
+});
+
+test("terminal : une copie OSC 52 réussie ne touche pas un état autre que le refus", async () => {
+  const p = await termPage();
+  connected(p);
+  closeWith(p, 1006);
+  p.terms[0].osc[52]("c;" + b64("z"));
+  await p.tick();
+  assert.deepEqual(p.copied, ["z"]);
+  assert.equal(p.byId.conn.textContent, "déconnecté, reconnexion…");
+});
+
+test("terminal : une copie OSC 52 garde un U+FEFF en tête", async () => {
+  const p = await termPage();
+  p.terms[0].osc[52]("c;" + b64("﻿x"));
+  await p.tick();
+  assert.deepEqual(p.copied, ["﻿x"]);
 });
 
 for (const [code, text, action] of [

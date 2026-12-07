@@ -3309,6 +3309,7 @@ function openTerminal(asked) {
     xterm.onData((d) => termSend(new TextEncoder().encode(d)));
     xterm.onBinary((d) => termSend(Uint8Array.from(d, (c) => c.charCodeAt(0))));
     xterm.attachCustomKeyEventHandler(termKey);
+    xterm.parser.registerOscHandler(52, termCopy);
     xterm.onResize(({ cols, rows }) => {
       if (tm && tm.ws && tm.ws.readyState === WS_OPEN) tm.ws.send(JSON.stringify({ resize: { cols, rows } }));
     });
@@ -3338,6 +3339,34 @@ window.addEventListener("beforeunload", (e) => {
   e.preventDefault();
   e.returnValue = "";
 });
+
+// Sans presse-papiers natif (serveur distant sans affichage), claude copie par OSC 52
+// (« c;<base64> »), que xterm.js ignore sans gestionnaire. Une demande de lecture (« ? ») est
+// ignorée : la session ne lit pas le presse-papiers du poste. Le navigateur peut refuser l'écriture
+// (Firefox exige une action récente de l'utilisateur) : l'état du terminal le dit, jusqu'à la
+// copie réussie suivante.
+const TERM_COPY_REFUSED = "connecté · copie refusée par le navigateur";
+function termCopy(data) {
+  const payload = data.slice(data.indexOf(";") + 1 || data.length);
+  if (!payload || payload === "?") return true;
+  let text;
+  try {
+    // ignoreBOM : un U+FEFF en tête fait partie du texte copié.
+    text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(Uint8Array.from(atob(payload), (c) => c.charCodeAt(0)));
+  } catch (_) {
+    return true;
+  }
+  const t = tm;
+  const live = () => tm === t && $("conn").dataset.state === "live";
+  (async () => navigator.clipboard.writeText(text))().then(
+    () => { if (live() && $("conn").textContent === TERM_COPY_REFUSED) setConn("connecté", "live"); },
+    (err) => {
+      console.warn("terminal : copie OSC 52 refusée par le navigateur", err);
+      if (live()) setConn(TERM_COPY_REFUSED, "live");
+    },
+  );
+  return true;
+}
 
 // Le serveur ferme le WebSocket (1009) au-delà de 64 Kio par message : un gros collage part par
 // morceaux.
