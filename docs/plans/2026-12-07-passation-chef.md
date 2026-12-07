@@ -421,11 +421,11 @@ plus `PATH` et `EnvironmentFile`, dont toutes celles de la liste ci-dessous) : l
 sinon l'environnement du gestionnaire utilisateur, `systemctl --user import-environment` ou
 `~/.config/environment.d/`), et l'essai vérifie `/proc/<pid>/environ` du serveur.
 
-- [ ] **Trancher les variables absentes** (phase 0 : `ANTHROPIC_BASE_URL` = proxy
+- [x] **Trancher les variables absentes** (phase 0 : `ANTHROPIC_BASE_URL` = proxy
   `claude-proxy.service`, `CLAUDE_CODE_TMPDIR`, `GOROOT`/`GOBIN`, `CARGO_HOME`, `HERDR_*`,
   `GPG_TTY`) : pour chacune, dire si le chef lancé par le serveur en a besoin (le proxy : à
   demander à Gabriel s'il y a un doute) et l'ajouter à la liste ou à `Environment=`.
-- [ ] **Essai avec la liste réduite** : la phase 0 a prouvé l'environnement avec les ≈ 100
+- [x] **Essai avec la liste réduite** : la phase 0 a prouvé l'environnement avec les ≈ 100
   variables de l'unité, pas avec la liste ci-dessus. Refaire l'essai (unité jetable,
   `CLAUDE_CONFIG_DIR` jetable) avec `Env` réduit à la liste : `git`, `gh`, `chef-board`,
   `claude agents` passent-ils ? Ajuster la liste.
@@ -454,7 +454,7 @@ sinon l'environnement du gestionnaire utilisateur, `systemctl --user import-envi
   listant `Name` vivant : id rendu, aucun `claude --bg` appelé),
   `TestCommandTimeout` (faux `claude` qui dort : erreur après `Timeout`, processus tué).
 - [ ] Les voir échouer, écrire le code, les voir passer ; `mise run test`, `mise run lint`.
-- [ ] Essai réel, sans toucher au vrai chef ni à la vraie base : une seconde instance du serveur
+- [x] Essai réel, sans toucher au vrai chef ni à la vraie base : une seconde instance du serveur
   (`-db` sur une copie de la base dans `$CLAUDE_JOB_DIR/tmp`, `-listen 127.0.0.1:<autre port>`,
   `-chef-dir` jetable, `-chef-name essai-chef -chef-agent essai-chef`, un agent jetable
   `essai-chef` en Haiku dont la consigne est de répondre « prêt » et d'attendre), lancée sous une
@@ -464,7 +464,40 @@ sinon l'environnement du gestionnaire utilisateur, `systemctl --user import-envi
   supprimé, le nouveau lancé, `done`. Puis redémarrer l'unité jetable : le nouvel `essai-chef`
   vit encore. Ménage : instance et unité arrêtées, sessions `essai-chef` supprimées, agent
   jetable retiré. Dire dans la PR ce qui a été vu.
-- [ ] CHANGELOG, commit.
+- [x] CHANGELOG, commit.
+
+### Résultat des essais de la phase 3
+
+Faits le 07/12 vers 13 h 25 (Europe/Paris), sans toucher au vrai service, à la vraie base ni au
+vrai démon (pid 731068, vérifié inchangé, 4 sessions).
+
+- **Variables tranchées.** `ANTHROPIC_BASE_URL` entre dans le défaut de `-handover-env` : le
+  proxy existe pour que Claude Code ne télécharge pas les réglages distants imposés par
+  l'entreprise, donc un chef sans lui n'aurait pas les mêmes réglages. Sa valeur
+  (`http://localhost:13862`) vient d'un `Environment=` de l'unité. Écartées : `CLAUDE_CODE_TMPDIR`
+  (simple dossier temporaire), `GOROOT`/`GOBIN` (les shims de mise dans `PATH` suffisent),
+  `CARGO_HOME`, `HERDR_*`, `GPG_TTY` (liés à un terminal).
+- **Liste réduite.** Unité jetable `essai-serveur` (même `EnvironmentFile` et même `PATH` que le
+  service, `CLAUDE_CONFIG_DIR` jetable, base vide). L'environnement du démon créé par le serveur
+  ne contient que la liste (plus `AI_AGENT`, `INVOCATION_ID` et deux variables posées par le
+  démon) ; sous cet environnement exact (`env -i`), `git fetch --dry-run`, `gh auth status`,
+  `chef-board get chef --json` et `claude agents --json` passent. Non essayé : une consigne
+  donnée à un vrai chef sous cet environnement (la session d'essai répond seulement « prêt »).
+- **Relève réelle.** Un `essai-chef` lancé à la main, `chef handover ready` sur la base jetable :
+  `stopping` à 13:24:33, `launching` à 13:24:36, `done` à 13:24:42 (10 s) ; ancien `c2a8d2f2`
+  arrêté puis supprimé, nouveau `15eb2a02`, noté dans la base. Le démon est né dans
+  `app.slice/claude-chef-<horodatage>.scope`. `systemctl --user restart essai-serveur` : le
+  nouvel `essai-chef` vit encore. Ménage fait (unité, session, démon et dossiers jetables).
+- **Limite non résolue** : avec un démon `claude` déjà vivant, le chef lancé par le serveur naît
+  dans ce démon (son environnement, son cgroup, celui de la fenêtre kitty) : la survie et
+  l'environnement réduit ne valent que si le serveur crée lui-même le démon (l'essai ci-dessus).
+- **Pour la phase 4** (relecture de #212) : la raison « affichée » d'un `NewID` absent ne va qu'au
+  journal (`slog.Info` toutes les 5 s pendant 5 min) ; une relève `launching` sans
+  `LaunchStartedAt` dont l'essai précédent reste vivant après `Stop`+`Remove` n'a pas de délai
+  maximal ; `-db` et `chef-board` ne se retrouvent que par `XDG_STATE_HOME` (couplage à garder en
+  tête dans dotfiles#60).
+- **Vu en passant** : au démarrage sur une base absente, le serveur journalise un `WARN` toutes
+  les 5 s jusqu'à la naissance de la base ; `chef-board` refuse une base dans un dossier en 755.
 
 ---
 
@@ -599,41 +632,50 @@ sa PR dotfiles fusionnée avant elle. Phase 6 en dernier.
 
 ## Handoff
 
-Écrit le 07/12 par la session `passation-chef` (conception et plan), qui s'arrête ici.
+Mis à jour le 07/12 par la session `passation-chef` (contexte plein), au milieu de la phase 3.
 
 - **But** : la passation du chef sans terminal ni intervention de Gabriel (carte
-  `chef-le-serveur-gere-la-passation-d-un-chef`). Conception fusionnée (#204,
-  `docs/plans/2026-12-07-passation-chef-design.md`, page
-  <https://claude.ai/artifact/AsLSLBd7VrdCTHcLUDv517>) ; ce plan (#206, page
-  <https://claude.ai/artifact/LC1vcC1QbYNgdRW3E7T7s5>).
-- **Décisions de Gabriel (07/12)** : approche A, le serveur mène la relève (« l'approche A me
-  convient sur le principe ») ; passation dans la base (« dans la base »). Points
-  `passation-chef-approche` et `passation-chef-stockage` fermés.
-- **Décisions du chef (07/12)** : le chef lancé par le serveur survit au redémarrage du service ;
-  `409` de « Lancer un chef » pendant `stopping`/`launching` gardé sans point ; l'ancien chef
-  arrêté est supprimé (`claude rm`), pas gardé pour relecture (`claude attach` le reprendrait).
-- **Décidé sans Gabriel, réversible** : délais par défaut (voir « Contraintes globales ») ;
-  options `-chef-name`/`-chef-agent` pour les essais.
-- **Suite** : phase 0 faite (#207, résultat dans « Résultat des essais ») ; construire les phases
-  1 à 6, une PR en brouillon chacune, en commençant par 1 et 2 (indépendantes).
-- **À savoir** : `claude --bg` confie la session au démon `claude daemon run` (pid 731068 le
-  07/12), dans le scope d'une fenêtre kitty ; ne jamais arrêter ce démon (il porte le vrai chef
-  et les workers). Pour un essai isolé, `CLAUDE_CONFIG_DIR` jetable (`.credentials.json` en lien,
-  copie de `~/.claude.json`) donne un démon séparé. Carte `chef-demon-claude-dans-kitty` hors
-  chantier.
-- **Accords de Gabriel à demander dans la session** : les essais sur le vrai chef des phases 5 et
-  6. Les PR dotfiles (service en phase 3, `chef.md` et fonction fish en phases 5 et 6) sont
-  fusionnées par Gabriel.
-- **Ne pas refaire** : les deux relectures de la conception et les quatre passes de relecture
-  du plan (la dernière sur `edaebdd`, ses trois défauts corrigés dans le commit qui suit) ; le
-  choix de l'approche et du stockage.
-- **Branche et worktree** : `passation-chef-plan` dans
-  `.claude/worktrees/passation-chef` (le worktree de cette session) ; la construction part de
-  `main` après la fusion de #206, une branche par phase.
-- **Lancer la session suivante** (fish, dans le même worktree et sous le même nom ; Sonnet) :
+  `chef-le-serveur-gere-la-passation-d-un-chef`). Conception : `docs/plans/2026-12-07-passation-chef-design.md`.
+- **Décisions de Gabriel (07/12)** : approche A (le serveur mène la relève), passation dans la base.
+  **Décisions du chef** : le chef lancé survit au redémarrage du service ; `409` de « Lancer un chef »
+  pendant `stopping`/`launching` sans point ; l'ancien chef arrêté est supprimé (`claude rm`).
+- **Fait** : phase 0 (#207, résultats dans « Résultat des essais »), phase 1 (#209, fusionnée),
+  phase 2 (#210, fusionnée), phase 3 **PR #212 en brouillon, tête `b19ca00`** (branche
+  `passation-chef-phase3`, worktree `.claude/worktrees/passation-chef`) : runner
+  `internal/domain/handover`, lanceur `internal/adapters/claudecli/launch.go`, câblage
+  `cmd/claude-chef-ui/handover.go`. `mise run test` et `lint` verts. Pas encore relue.
+- **Reste de la phase 3** (mis à jour le 07/12 13 h 40) : variables, liste réduite et essai réel
+  faits (voir « Résultat des essais de la phase 3 ») ; PR dotfiles en brouillon
+  (Crocmagnon/dotfiles#60, tag à monter à la release) ; reste à reporter les retouches de la
+  relecture de #212 en commits séparés, puis `chef-board item move <carte> review` (carte en
+  `build`, `--more-prs true` posé : phases 4 à 6 restent).
+- **Découvertes à ne pas refaire** : la sortie de `claude --bg` est `backgrounded · <id8> · <nom>`
+  (+ lignes d'aide) ; un dossier non approuvé donne « Workspace not trusted » (le dossier du board
+  l'est) ; le dossier de socket du démon dérive de `sha256(CLAUDE_CONFIG_DIR)` : un
+  `CLAUDE_CONFIG_DIR` jetable (`.credentials.json` en lien symbolique, copie de `~/.claude.json`,
+  `agents/<agent>.md` pour l'agent jetable) donne un démon séparé du vrai (pid 731068, à ne
+  jamais arrêter ; `claude daemon stop --any` avec le `CLAUDE_CONFIG_DIR` jetable n'arrête que le
+  jetable). La phase 0 a prouvé la parade `systemd-run --scope`.
+- **Protocole de l'essai réel** (sans toucher au vrai service ni à la vraie base) : binaire
+  `go build -o <tmp>/claude-chef-ui ./cmd/claude-chef-ui` ; base **vide** `<tmp>/board.db` (créée par
+  `chef-board -db <tmp>/board.db …` de cette branche, qui migre) ; unité jetable
+  `essai-serveur.service` : `EnvironmentFile` du vrai service, `Environment=CLAUDE_CONFIG_DIR=<cfg
+  jetable>` et `XDG_STATE_HOME=<tmp>/state`, `-listen 127.0.0.1:18743 -db <tmp>/board.db -chef-dir
+  <dossier du board> -chef-name essai-chef -chef-agent essai-chef -handover-env
+  <défaut>,CLAUDE_CONFIG_DIR` ; agent jetable `essai-chef` (Haiku : répondre « prêt » puis attendre) ;
+  lancer un `essai-chef` à la main (`CLAUDE_CONFIG_DIR=<cfg> claude --bg --agent essai-chef -n
+  essai-chef` depuis le dossier du board), poser `chef handover ready --text - --as chef` sur la
+  base jetable → l'ancien arrêté puis supprimé, le nouveau lancé, relève `done` ; redémarrer l'unité :
+  le nouvel `essai-chef` vit encore. Ménage : unité, démon jetable, sessions, dossiers. Dire dans la
+  PR ce qui a été vu.
+- **Reliquats** : phase 4 : les deux remarques de #209 (voir sa case) ; `get handover --json` omet
+  `text`/`at` vides. Les accords de Gabriel à demander **dans la session** : les essais sur le vrai
+  chef des phases 5 et 6. Déploiement local : le chef donne le signal (accord `web-view-live-deploy`),
+  pas avant la fusion de #211.
+- **Lancer la session suivante** (fish, même worktree, même nom ; Sonnet) :
 
   ```fish
   cd ~/Projects/github.com/Crocmagnon/claude-chef-ui/.claude/worktrees/passation-chef
-  git fetch origin; and git switch -c passation-chef-phase1 origin/main
-  and claude --bg -n passation-chef --model sonnet --append-system-prompt-file ~/.claude/roles/worker.md "Tu es passation-chef, carte chef-le-serveur-gere-la-passation-d-un-chef. Reprends depuis docs/plans/2026-12-07-passation-chef.md, section Handoff : phase 1."
+  git fetch origin; and git switch passation-chef-phase3
+  and claude --bg -n passation-chef --model sonnet --append-system-prompt-file ~/.claude/roles/worker.md "Tu es passation-chef, carte chef-le-serveur-gere-la-passation-d-un-chef. Reprends depuis docs/plans/2026-12-07-passation-chef.md, section Handoff : reste de la phase 3 (PR #212)."
   ```
