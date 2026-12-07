@@ -4860,7 +4860,8 @@ test("terminal : les autres touches restent à xterm", async () => {
   const p = await termPage();
   p.sockets[0].readyState = 1;
   for (const e of [keyEv("Backspace"), keyEv("Backspace", { altKey: true }), keyEv("Backspace", { ctrlKey: true, altKey: true }),
-    keyEv("Backspace", { ctrlKey: true, metaKey: true }), keyEv("w", { ctrlKey: true }), keyEv("c", { ctrlKey: true })]) {
+    keyEv("Backspace", { ctrlKey: true, metaKey: true }),
+    keyEv("Backspace", { ctrlKey: true, shiftKey: true }), keyEv("w", { ctrlKey: true }), keyEv("c", { ctrlKey: true })]) {
     assert.equal(p.terms[0].on.key(e), true, JSON.stringify(e));
     assert.equal(e.prevented, false);
   }

@@ -3324,7 +3324,7 @@ function openTerminal(asked) {
 // Le navigateur garde Ctrl+W (fermer l'onglet) sans que la page le voie : Ctrl+Retour arrière,
 // « effacer le mot » des champs de texte, envoie ^W à sa place (xterm enverrait ^H, un caractère).
 function termKey(e) {
-  if (e.key !== "Backspace" || !e.ctrlKey || e.altKey || e.metaKey) return true;
+  if (e.key !== "Backspace" || !e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return true;
   if (e.type === "keydown") {
     e.preventDefault();
     termSend(new TextEncoder().encode("\x17"));
