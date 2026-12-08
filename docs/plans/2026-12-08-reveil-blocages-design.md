@@ -95,8 +95,11 @@ bloqué, et une session `blocked` sans `waitingFor` n'aurait pas compté)*.
   ligne de rôle `reviewer` dont l'`item` est la carte, qui n'est pas l'assignée, ligne non `done`,
   état ni « finie » ni « arrêtée » ; un relecteur en sous-agent (ligne sans `sessionId`) suit sa
   ligne, en cours tant qu'elle n'est pas `done`. Une ligne `done` n'est plus un relecteur.
-- **Session assignée** : retrouvée comme sur la page, par son id court, sinon par le nom de la
-  ligne. Une carte en cours **sans session assignée** est un blocage (« sans session assignée ») :
+- **Session assignée** : retrouvée par la règle que fixe le domaine de `chef-etat-session-serveur`
+  (PR #223), la même que la page : **par son id seulement** (`assigneeId`), jamais par le nom de
+  la ligne, qu'une passation réutilise ; les blocages n'en ont pas d'autre. Une carte en cours dont
+  l'assignée n'a pas d'id, ou un id qu'aucune session ne porte, n'a donc pas de session au
+  travail. Une carte en cours **sans session assignée** est un blocage (« sans session assignée ») :
   un seul épisode, que le chef traite ou note, et non un réveil continu.
 
 **Un seul calcul de l'état d'une session** *(demandé par la relecture de la PR ; ordre confirmé
@@ -109,9 +112,14 @@ fonction ; ils n'en ont pas de copie. Ce qu'ils en attendent :
 
 - par ligne et par session, l'état au sens de la page, et le `status` du processus quand il est
   connu (la règle 1 exige « travaille » et un processus `busy`) ;
-- la session assignée d'une carte, retrouvée comme sur la page ;
+- la session assignée d'une carte, retrouvée par sa règle, la même que la page ;
 - les relecteurs en cours d'une carte, selon la définition des pastilles ci-dessus ;
-- une vue inconnue (`claude agents` en échec), distinguable d'une session absente.
+- une vue inconnue (`claude agents` en échec), distinguable d'une session absente : les blocages
+  ne jugent pas sur la dernière vue réussie, que seule la liste des sessions de la page garde.
+
+Ce contrat est repris au § 1 de sa conception (PR #223,
+`2026-12-08-etat-session-serveur-design.md`) ; elle rend l'assignée et les relecteurs pour toutes
+les cartes non abandonnées, et les règles ne retiennent que les cartes en cours.
 
 Le test « processus `busy` » de la règle 1, et donc l'écart « au repos avec une ligne `run` »,
 restent propres aux blocages : ils se lisent sur cet état et ce `status`, sans entrer dans le
@@ -152,7 +160,7 @@ normal ») ; rien ne le rappelle tant que la situation ne change pas (§ Épisod
 qu'un faux blocage revient souvent, la règle s'affine.
 
 **Une seule fonction du domaine** calcule les blocages, à côté de `Contradictions` et en
-partageant ses briques (l'état d'une session, `findSession`, `prContradictions`) : elle prend l'instantané
+partageant ses briques (l'état des sessions de `chef-etat-session-serveur`, `prContradictions`) : elle prend l'instantané
 du tableau, la vue des sessions et l'état des PR, et rend la liste des règles fausses. Ajouter une
 règle, c'est ajouter un cas à cette fonction et ses tests.
 
@@ -178,13 +186,30 @@ Une boucle du serveur, à part de celle des contradictions *(choix de la session
   cartes en cours (par la forge et son cache, partagé avec les contradictions, **ramené de 2 min à
   45 s** pour tenir la minute de la règle 2 ; quelques PR en cours, soit une dizaine d'appels `gh`
   par minute) ;
-- elle suit **l'état du chef** dans la même vue : sa session est-elle au travail (`status`
-  `busy`) ? Elle écrit dans la ligne `chef` l'heure à laquelle il est **passé au repos** (vide tant
-  qu'il travaille), seulement quand cet état change : deux écritures par tour du chef (§ 3). Ces
+- elle suit **l'état du chef par son transcript**, et non par `claude agents` *(retouche après la
+  mesure demandée par la deuxième relecture de la PR)* : le chef est **au repos** quand la dernière
+  entrée de son transcript (`~/.claude/projects/<cwd>/<session>.jsonl`, que le serveur sait déjà
+  lire) termine un tour, un message de l'assistant sans appel d'outil en attente ; il est **au
+  travail** sinon. Elle écrit dans la ligne `chef` l'heure à laquelle il est **passé au repos**
+  (l'heure de cette dernière entrée ; vide tant qu'il travaille), seulement quand cet état change :
+  deux écritures par tour du chef (§ 3). Si le format du transcript ne permet pas de reconnaître
+  une fin de tour, le repli est l'heure de sa dernière entrée : le chef est tenu pour au repos
+  45 s après, au risque d'un réveil pendant un appel d'outil de plus de 45 s (un lancement de
+  session lent), que le chef relit et marque traité. La détection exacte revient au plan.
+
+  **La mesure** (08/12, 9 h 18 à 9 h 35, Paris) : `claude agents --json --all` a montré le chef
+  `busy` sur les 120 relevés (toutes les 6 puis 10 s, pendant 17 minutes, dont des moments où il
+  ne répondait à personne). Pour départager un long tour et une session tenue `busy` par sa tâche
+  de fond, la session `reveil-chef` s'est mesurée elle-même, tour fini, une tâche de fond en
+  cours : `busy` pendant toute la minute (12 relevés, 9 h 35). Claude Code tient donc pour `busy`
+  une session dont une tâche de fond tourne, et le chef garde `wait board` en fond en
+  permanence : avec `claude agents`, il ne serait jamais au repos et rien ne serait jamais dû.
+  Le `status` reste bon pour les workers, qui n'ont pas d'attente de fond permanente ; Ces
   écritures et le battement (ci-dessous) ne posent pas `PageWriteAt` : ce ne sont pas des
   écritures de la page ;
 - **quel chef** *(retouche de la deuxième relecture de la PR)* : la règle de la page
-  (`joinSessions`), et non `chefSessionId` seul : la session de `chefSessionId` si elle est
+  (`joinSessions`), que le domaine de `chef-etat-session-serveur` porte (PR #223), et non
+  `chefSessionId` seul : la session de `chefSessionId` si elle est
   vivante, sinon la session vivante nommée `chef`, sinon `chefSessionId`. Après une relève, le
   serveur suit donc le nouveau chef dès qu'il tourne, au lieu de l'ancienne session arrêtée. Quand
   la session suivie change, l'heure de repos de l'ancien chef est effacée : le nouveau chef est
@@ -259,8 +284,7 @@ d'un serveur relancé (dès son démarrage) le pose ou le laisse vide.
 
 - **Un épisode est dû** quand il est ouvert, non traité, **vu à la dernière vérification**
   (`UnseenAt` vide), que **le chef est au repos**, et que **45 s** ont passé depuis le plus tardif
-  de son `StartedAt`, du passage du chef au repos (§ 1) et de sa dernière vérification du tableau
-  (`CheckedAt`, posé par `chef set --checked` à chaque tour). *(Retouche de la deuxième relecture
+  de son `StartedAt` et du passage du chef au repos (§ 1). *(Retouche de la deuxième relecture
   de la PR : sans « vu à la dernière vérification », un blocage résolu pendant les 30 s avant
   fermeture réveillait quand même le chef, par exemple une session en `hold` à 0 s, le relecteur
   lancé à 40 s, l'épisode dû à 45 s et fermé à 70 s.)*
@@ -277,9 +301,9 @@ d'un serveur relancé (dès son démarrage) le pose ou le laisse vide.
   après est un vrai blocage. Un chef qui travaille sans relâche repousse les blocages : il est
   occupé de toute façon, et le premier repos les rend.
 - **Un tour très court** *(signalé par la deuxième relecture de la PR)* : un tour du chef de moins
-  de 10 s peut ne jamais être vu au travail par la vérification. C'est pourquoi le délai part aussi
-  de `CheckedAt`, que le chef pose à chaque tour : un tour court qui a réglé un blocage repousse
-  quand même le délai.
+  de 10 s peut tomber entre deux vérifications. Le transcript le garde : l'heure du passage au
+  repos est celle de la dernière entrée, et non celle de la vérification qui l'a vu ; un tour
+  court qui a réglé un blocage repousse donc quand même le délai.
 - **Ce que garantit la minute** *(retouches des relectures de la PR)* : un chef au repos qui écoute
   est réveillé **environ une minute** après que le blocage est devenu vrai. Pour les règles 1 et 3 :
   12 s de détection (vérification toutes les 10 s, vue de `claude agents` en cache 2 s), 45 s de
@@ -454,8 +478,10 @@ Une semaine après la PR dotfiles :
   - un battement de la vérification, au plus une fois par minute, et un battement propre à
     `wait board --blockers` (relecture de la PR) ;
   - un épisode noté normal n'est pas revu à chaque passe (relecture de la PR) ;
-  - un épisode n'est dû que s'il a été vu à la dernière vérification (`UnseenAt`), et le délai
-    part aussi de `CheckedAt` (deuxième relecture de la PR) ;
+  - un épisode n'est dû que s'il a été vu à la dernière vérification (`UnseenAt`) (deuxième
+    relecture de la PR) ;
+  - le repos du chef lu dans son transcript, et non dans `claude agents`, qui le montre toujours
+    `busy` à cause de `wait board` en fond (mesure du 08/12) ;
   - le chef suivi selon la règle de la page, et l'heure de repos effacée quand il change
     (deuxième relecture de la PR) ;
   - la règle 1 suspendue pendant la pause complète (relecture du constructeur) ;
