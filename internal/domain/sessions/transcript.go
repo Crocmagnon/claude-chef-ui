@@ -56,3 +56,15 @@ type Transcripts interface {
 	// l'erreur de emit si emit échoue.
 	Follow(ctx context.Context, id SessionID, opt FollowOptions, emit func(Event) error) error
 }
+
+// Rest : l'état du tour d'une session, lu dans la queue de son transcript.
+type Rest struct {
+	Idle     bool
+	Since    time.Time // passage au repos, quand Idle
+	Fallback bool      // fin de tour illisible : Idle vrai, Since = dernière modification du fichier
+}
+
+// RestReader lit le repos d'une session. ErrNoTranscript : pas de fichier.
+type RestReader interface {
+	Rest(ctx context.Context, id SessionID, now time.Time) (Rest, error)
+}
