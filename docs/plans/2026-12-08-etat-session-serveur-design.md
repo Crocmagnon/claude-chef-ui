@@ -4,7 +4,8 @@
 choisi la voie A (point `etat-session-approche`). L'ordre avec la conception des blocages
 (`2026-12-08-reveil-blocages-design.md`, PR #222) a été convenu avec la session `reveil-chef` et
 confirmé par le chef. Un relecteur l'a lu comme s'il devait en faire le plan ; ses deux questions
-sont tranchées par la session et marquées comme telles. Ce document ne contient pas d'implémentation : le plan viendra ensuite.
+sont tranchées par la session et marquées comme telles. La relecture de la PR a demandé des
+retouches, marquées elles aussi. Ce document ne contient pas d'implémentation : le plan viendra ensuite.
 
 ## Intention
 
@@ -50,7 +51,9 @@ page joint les deux à chaque rendu (`renderList`).
 - **Un seul calcul** du rattachement ligne ↔ session et de l'état d'une session, en Go, dans le
   domaine. La page, les contradictions et les blocages le lisent.
 - **Rien ne change à l'écran** : mêmes états, mêmes cartes, même rangement, mêmes pastilles. Une
-  ligne réécrite se voit aussi vite qu'aujourd'hui.
+  ligne réécrite se voit presque aussi vite qu'aujourd'hui : après un appel au serveur, et une
+  seconde de plus au pire pendant une rafale d'écritures (§ 4). Seuls deux cas rares changent
+  (§ 4, « Ce qui change à l'écran »).
 - **La construction des blocages part de là** : leur tâche 1 n'a plus de copie Go ni de table de
   cas commune à écrire.
 
@@ -111,6 +114,26 @@ Chaque entrée porte :
 Elle rend aussi `Known`, repris de la vue. Avec `Known` faux, l'absence d'une session ne prouve
 rien : une ligne dont l'id est absent de la vue n'est pas « arrêtée » (`viewKnown` d'aujourd'hui).
 
+**L'ordre fait partie des règles** *(retouche de la relecture de la PR)* : `joinSessions` est
+glouton, chaque ligne prend la première session libre qui lui convient, et la session du chef est
+la première qui répond à la règle. Avec deux sessions de même nom, un autre ordre de la vue donne
+un autre rattachement. Le domaine trie donc la vue lui-même (`sessions.Sort`, l'ordre que reçoit la
+page aujourd'hui) avant de rattacher, quel que soit l'appelant, et rend les entrées dans cet
+ordre. Les contradictions, qui ne triaient pas, suivent désormais le même ordre.
+
+**Les règles de `joinSessions` reprises telles quelles**, à couvrir chacune par un test
+*(retouche de la relecture de la PR)* :
+
+- les lignes se rattachent d'abord par id exact (id court ou UUID) ; puis, pour celles qui restent
+  et dont l'id fait 8 caractères, par début d'UUID parmi les sessions **sans** id court ; puis par
+  nom, pour les lignes sans id et pour celles dont l'id ne correspond à rien quand la session du
+  même nom n'a pas d'id court, sur une session vivante d'abord ; jamais sur une session qui a un id
+  court ;
+- une entrée de session va dans les vivantes si sa session tourne et que son état n'est ni
+  « finie » ni « arrêtée », sinon dans les terminées ; une ligne sans session va dans les
+  terminées si son état est « finie » ou « arrêtée », sinon dans les vivantes ;
+- la session du chef sort des deux groupes.
+
 **La session du chef**, comme dans la page aujourd'hui *(demande du chef : la revérification de la
 PR #222 a relevé que le serveur ne prend que `chefSessionId`)* : la session de `chefSessionId` si
 elle est vivante, sinon la session vivante nommée `chef`, sinon la session de `chefSessionId` même
@@ -118,12 +141,21 @@ arrêtée. Un `chefSessionId` périmé ne l'emporte donc pas sur un chef vivant.
 
 **Deux lectures par carte**, dont les blocages et la page ont besoin :
 
-- **la session assignée** d'une carte, retrouvée par son id court comme dans `assigneeCard`
-  aujourd'hui (la ligne ou la session qui porte l'`assigneeId`) ;
+- **la session assignée** d'une carte : la première entrée, chef compris, qui **porte**
+  l'`assigneeId`. Une entrée le porte quand sa ligne a cet id (`sessionId` de la ligne), quand sa
+  session a cet id court, ou, pour une session sans id court (interactive), quand son UUID commence
+  par cet id *(retouche de la relecture de la PR : `assigneeCard` ne regarde que la ligne et l'id
+  court ; le début d'UUID évite qu'une session interactive vivante sans ligne rattachée passe pour
+  absente)*. **Pas de repli par le nom de l'assignée** : la page n'en a pas, car une passation
+  réutilise le nom *(retouche : la conception des blocages disait « par son id court, sinon par le
+  nom de la ligne », elle sera corrigée)*. Le nom joue seulement dans le rattachement d'une ligne à
+  sa session, ci-dessus ;
 - **les relecteurs** d'une carte, selon la définition des pastilles
-  (`2026-12-08-pastilles-sessions-design.md`, `reviewersOf` aujourd'hui) : ligne de rôle
-  `reviewer` dont l'`item` est la carte, qui n'est pas l'assignée, ligne non `done`, état ni
-  « finie » ni « arrêtée ». Un relecteur en sous-agent (ligne sans `sessionId`) suit sa ligne.
+  (`2026-12-08-pastilles-sessions-design.md`, `reviewersOf` aujourd'hui) : parmi les entrées
+  **vivantes** (le chef et les terminées n'en sont jamais, même avec une ligne `reviewer`), celles
+  dont la ligne est de rôle `reviewer`, a pour `item` la carte, n'est pas `done`, et n'est pas
+  l'assignée (ni son nom, ni son `assigneeId`). Un relecteur en sous-agent (ligne sans
+  `sessionId`) suit sa ligne. Ils sont **triés par nom**.
 
 **Le contrat avec les blocages** (convenu avec `reveil-chef`) : pour chaque ligne et chaque session,
 l'état au sens de la page **et** le `status` brut du processus quand il est connu (la règle 1 exige
@@ -147,7 +179,10 @@ change à l'écran.
 Le comportement est celui d'aujourd'hui, sauf dans les cas limites où `findSession` divergeait de
 la page : les contradictions suivent désormais la page. Les tests existants de
 `contradictions_test.go` restent verts ; un cas limite qui changerait de résultat est dit dans la
-PR.
+PR. Un changement est déjà connu, et il a son test *(relecture de la PR)* : une ligne sans
+`sessionId`, rattachée par son nom à une session arrêtée, ne donne plus « travaillée par »
+(aujourd'hui, seules les lignes qui ont un id sont vérifiées). La page montre déjà cette session
+comme arrêtée.
 
 ### 3. Le serveur : `/api/sessions`
 
@@ -164,8 +199,11 @@ et rend :
   toutes les cartes du tableau sauf les abandonnées, et pas seulement celles en cours, car la page
   montre aujourd'hui la puce de l'assignée sur toutes ses cartes (une carte « à tester » garde la
   sienne pour un renvoi) *(choix de la session, après la relecture du constructeur)* ;
-- **l'état de la vue** : connue ou non, l'heure de la dernière lecture réussie, et l'erreur s'il y
-  en a une.
+- **l'état de la vue** : connue ou non (`known`), l'erreur s'il y en a une, et, **seulement quand
+  la vue est périmée**, l'heure de la dernière lecture réussie. Une heure présente dans chaque
+  réponse changerait le texte de la réponse toutes les 2 s, et la page, qui compare ce texte,
+  redessinerait la liste et relancerait `syncTerminal` à chaque fois *(retouche de la relecture
+  de la PR)*.
 
 La forme exacte du JSON est laissée au plan. Elle change d'un tableau à un objet : seule la page la
 lit (vérifié le 08/12, aucun autre client).
@@ -175,7 +213,9 @@ aujourd'hui, la page garde la dernière liste reçue, la joint aux lignes fraîc
 affiche « Liste indisponible ». Le serveur fait désormais la même chose. Il garde en mémoire la
 dernière vue réussie, calcule le rattachement avec elle et les lignes du moment, et rend
 l'erreur à côté (réponse 200). La page continue d'afficher « Liste indisponible : … ». Avant toute
-lecture réussie, la vue est inconnue (`Known` faux), comme la page avant sa première liste.
+lecture réussie (serveur redémarré pendant une panne de `claude agents`), la vue est inconnue
+(`known` faux) : le rattachement ne contient que les lignes du tableau, avec les états que la page
+leur donne aujourd'hui avant sa première liste.
 
 **La dernière vue réussie ne sert qu'à l'affichage** *(choix de la session, après la relecture du
 constructeur)* : elle est gardée dans l'adaptateur HTTP, pour `/api/sessions` seulement, et non
@@ -196,14 +236,38 @@ aujourd'hui.
   disparaissent. `renderList` lit le rattachement reçu, et la page n'y ajoute que la
   présentation : libellé de l'état, dépôt et worktree, texte « now » (le mot du chef pour la carte
   du chef), lien de PR.
+- **`loaded` garde son sens** *(retouche de la relecture de la PR)* : il ne passe à vrai qu'avec
+  une réponse dont la vue est connue (`known` vrai, vue périmée comprise), comme aujourd'hui après
+  une liste réussie. Il commande toujours « Sessions (N) », le message « aucune session », les
+  compteurs du bandeau, le bandeau de pause et `syncTerminal`. **Une réponse `known` faux ne
+  remplace pas une réponse connue** déjà reçue : la page garde sa liste et affiche l'erreur. Ainsi,
+  un serveur redémarré pendant une panne de `claude agents` ne remplace pas la bonne liste d'un
+  onglet ouvert par les seules lignes du tableau. Une réponse `known` faux n'est affichée que si la
+  page n'a encore rien de connu, et elle laisse `loaded` à faux.
 - **À chaque changement du tableau** (événement `board` dont la clé change), la page relit
-  `/api/sessions` tout de suite, sans attendre les 3 s. Une seule lecture à la fois : un changement
-  qui arrive pendant une lecture en demande une autre à la fin, pas une deuxième boucle. Entre
-  l'événement et la réponse (quelques dizaines de millisecondes), la page montre le tableau neuf
-  avec le rattachement précédent.
-- **Avant la première réponse**, la colonne des sessions reste vide (« Sessions » sans compte),
-  comme aujourd'hui avant la première liste. La différence : les lignes du tableau ne s'y montrent
-  plus seules en attendant.
+  `/api/sessions` sans attendre les 3 s : **tout de suite si la dernière lecture date de plus d'une
+  seconde, sinon à la fin de cette seconde** *(retouche de la relecture de la PR, pour le coût)*.
+  Une seule lecture à la fois : les changements qui arrivent pendant une lecture, ou moins d'une
+  seconde après la précédente, se regroupent en une seule lecture, pas en une deuxième boucle.
+  Entre l'événement et la réponse, la page montre le tableau neuf avec le rattachement précédent,
+  clé de redessin comprise : la durée d'un appel (quelques dizaines de millisecondes) dans le cas
+  courant, une seconde de plus au pire pendant une rafale d'écritures. Aujourd'hui, une ligne
+  réécrite change sa carte dès l'événement.
+- **Le coût** : un appel à `/api/sessions` lit `claude agents` (36 ms mesurées, en cache 2 s), lit
+  l'instantané du tableau, et parcourt les dossiers de sous-agents de chaque session vivante
+  (`runningSubagents`). Ce parcours touche environ 3 500 dossiers sur cette machine (251 projets,
+  14 sessions), et il prend **15 ms**, mesurées le 08/12 en Python, disque en cache. Avec au plus
+  une lecture de plus par seconde, le serveur fait au pire un appel par seconde au lieu d'un toutes
+  les 3 s par onglet. Le plan rechronomètre un appel en Go ; s'il dépasse 100 ms, les sous-agents
+  sortent de cette réponse.
+- **Ce qui change à l'écran, dans deux cas** *(relecture de la PR)* : avant la première réponse
+  (quelques dizaines de millisecondes) et quand `/api/sessions` échoue tout entier (tableau
+  illisible) sans réponse antérieure, la colonne des sessions reste vide et les cartes du kanban
+  n'ont ni puce d'assignée ni pastille de relecteur. Aujourd'hui, les lignes du tableau s'y
+  montrent seules. Un `claude agents` en panne, lui, ne vide rien : le serveur répond quand même
+  (ci-dessus).
+- **Un onglet ouvert pendant le déploiement** reçoit le nouveau JSON avec l'ancien `app.js`. Il
+  affiche « Liste indisponible : réponse inattendue » jusqu'à ce qu'on le recharge.
 - La clé de redessin du kanban et celle de la liste lisent les mêmes champs qu'aujourd'hui,
   désormais reçus du serveur.
 
@@ -217,8 +281,8 @@ aujourd'hui.
 
 - `/api/sessions` journalise, une seule fois tant que la cause dure, qu'il sert une vue périmée
   (dernière vue réussie et son âge) ; l'échec de `claude agents` est déjà journalisé par le lister.
-- La réponse porte l'heure de la vue : la page peut dire depuis quand la liste est périmée, comme
-  elle le dit déjà par son message d'erreur.
+- Une réponse sur une vue périmée porte l'heure de cette vue : la page peut dire depuis quand la
+  liste est périmée, comme elle le dit déjà par son message d'erreur.
 - Pour comprendre l'état affiché d'une session, il suffit de lire une seule réponse :
   `curl /api/sessions` donne la session, sa ligne, son état et son groupe, au lieu de rejouer le
   calcul de la page à la main.
@@ -233,8 +297,11 @@ Chaque tâche est livrable seule, dans cet ordre :
    blocages peut partir de cette PR** sans attendre la suivante.
 2. **Serveur et page** : `/api/sessions` qui rend le rattachement (dernière vue réussie en cas
    d'échec), la page qui le lit et relit la liste à chaque changement du tableau, le retrait de
-   `stateOf`, `joinSessions` et des tests JS qui les visaient. Entrée de `CHANGELOG.md` : la page ne
-   calcule plus l'état des sessions (sans changement visible, à dire en une ligne).
+   `stateOf` et de `joinSessions`. **La plus lourde des deux** *(relecture de la PR)* :
+   `page_test.mjs` appelle `joinSessions` et `stateOf` à plus de 40 endroits, et toutes les
+   fixtures du kanban (assignée, pastilles) doivent passer à une réponse de serveur toute faite.
+   Le plan peut la couper en deux s'il le juge utile. Entrée de `CHANGELOG.md` : la page ne
+   calcule plus l'état des sessions, sans changement visible.
 
 ## Mesure du succès
 
@@ -274,7 +341,13 @@ Chaque tâche est livrable seule, dans cet ordre :
     et les blocages restent sur une vue inconnue (relecture du constructeur) ;
   - l'assignée et les relecteurs rendus pour toutes les cartes non abandonnées, comme la page les
     montre aujourd'hui (relecture du constructeur) ;
-  - la page relit la liste à chaque changement du tableau, une lecture à la fois ;
-  - avant la première réponse, les lignes du tableau ne s'affichent plus seules ;
+  - la page relit la liste à chaque changement du tableau, une lecture à la fois, au plus une par
+    seconde (relecture de la PR, pour le coût : 15 ms de parcours des sous-agents mesurées) ;
+  - le domaine trie la vue avant de rattacher, pour que l'ordre ne change pas le résultat, et
+    l'assignée se retrouve par id, jamais par nom (relecture de la PR) ;
+  - une réponse sur une vue inconnue ne remplace pas une liste connue, et `loaded` garde son sens
+    (relecture de la PR) ;
+  - avant la première réponse, et quand `/api/sessions` échoue tout entier, les lignes du tableau
+    ne s'affichent plus seules, et les cartes n'ont plus de puce d'assignée ni de pastille ;
   - la session du chef reconnue par la règle de la page (demande du chef) ;
   - le bandeau de pause, le terminal, les sous-agents et la relève restent sur la vue brute.
