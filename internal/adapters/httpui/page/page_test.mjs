@@ -2091,6 +2091,15 @@ test("backlog : pas de pastille pour une ligne done, un autre rôle, une autre c
   assert.deepEqual(whoOf(p, "a"), ["review-1travaille"]);
 });
 
+test("backlog : le relecteur qui est l'assignée n'a pas de seconde pastille, reconnu par le nom seul ou par l'id seul", () => {
+  const sessions = [revLine("review-1", "run")];
+  const byName = backlogPage([item("a", "review", { assignee: "review-1" })], { sessions });
+  assert.deepEqual(whoOf(byName, "a"), ["review-1"]);
+  // Assignée renommée : le nom de la carte n'est plus celui de la ligne, l'id de session reste.
+  const byId = backlogPage([item("a", "review", { assignee: "ancien-nom", assigneeId: "rrrrrrr1" })], { sessions });
+  assert.deepEqual(whoOf(byId, "a"), ["ancien-nomtravaille"]);
+});
+
 test("backlog : pas de pastille pour un relecteur dont la session est arrêtée ou finie", async () => {
   const gone = agent({ sessionId: "bbbbbbbb-0000-4000-8000-000000000001", shortId: "rrrrrrr1", name: "review-1", status: "", live: false });
   const fin = agent({ sessionId: "bbbbbbbb-0000-4000-8000-000000000002", shortId: "rrrrrrr2", name: "review-2", state: "done" });
