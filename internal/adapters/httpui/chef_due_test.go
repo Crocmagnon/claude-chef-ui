@@ -91,14 +91,33 @@ func TestHandoverDueDoesNotBlockReads(t *testing.T) {
 		}
 		return board.HandoverVerdict{}, nil
 	})
-	start := time.Now()
-	for range 3 {
-		if h := read().Handover; h == nil || h.Due != nil {
-			t.Fatalf("%+v", h)
-		}
+	// Les lectures tournent dans une goroutine : une lecture qui attendrait le calcul fait échouer le
+	// test net, au lieu de le bloquer jusqu'à son délai.
+	type result struct {
+		due *dueJSON
+		ok  bool
 	}
-	if d := time.Since(start); d > time.Second {
-		t.Errorf("3 lectures en %v pendant un calcul bloqué", d)
+	reads := make(chan result, 3)
+	go func() {
+		for range 3 {
+			h := read().Handover
+			reads <- result{ok: h != nil, due: func() *dueJSON {
+				if h == nil {
+					return nil
+				}
+				return h.Due
+			}()}
+		}
+	}()
+	for range 3 {
+		select {
+		case r := <-reads:
+			if !r.ok || r.due != nil {
+				t.Fatalf("lecture : %+v", r)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("une lecture du tableau attend le calcul du verdict")
+		}
 	}
 	if n := calls.Load(); n > 1 {
 		t.Errorf("%d calculs en cours, attendu 1", n)
