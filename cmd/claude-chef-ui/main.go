@@ -394,7 +394,7 @@ func purgeEvery(ctx context.Context, p purger, every time.Duration) {
 			slog.Warn("purge du tableau impossible", "erreur", err)
 		default:
 			slog.Info("purge du tableau", "points", counts.Points, "faits", counts.Done, "cartes", counts.Items,
-				"gestes", counts.Gestures)
+				"gestes", counts.Gestures, "blocages", counts.Blockers)
 		}
 		select {
 		case <-ctx.Done():

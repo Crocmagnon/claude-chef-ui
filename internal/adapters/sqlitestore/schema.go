@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
@@ -312,6 +313,23 @@ CREATE UNIQUE INDEX handovers_one_open ON handovers((1)) WHERE state NOT IN ('do
 	`
 ALTER TABLE gestures ADD COLUMN handover INTEGER NOT NULL DEFAULT 0;
 `,
+	// Les épisodes de blocage, et l'état du chef que le serveur écrit pour eux.
+	`
+CREATE TABLE blockers (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	rule TEXT NOT NULL, subject TEXT NOT NULL, item TEXT NOT NULL DEFAULT '',
+	situation TEXT NOT NULL, started_at TEXT NOT NULL,
+	unseen_at TEXT NOT NULL DEFAULT '', unjudged INTEGER NOT NULL DEFAULT 0,
+	ended_at TEXT NOT NULL DEFAULT '', notified_at TEXT NOT NULL DEFAULT '',
+	handled_at TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT ''
+) STRICT;
+CREATE INDEX blockers_open ON blockers(ended_at);
+ALTER TABLE chef ADD COLUMN chef_busy INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE chef ADD COLUMN chef_idle_since TEXT NOT NULL DEFAULT '';
+ALTER TABLE chef ADD COLUMN blockers_checked_at TEXT NOT NULL DEFAULT '';
+ALTER TABLE chef ADD COLUMN blockers_delay INTEGER NOT NULL DEFAULT 0; -- nanosecondes
+ALTER TABLE chef ADD COLUMN blockers_listening_at TEXT NOT NULL DEFAULT '';
+`,
 }
 
 // guards[v] vérifie, avant la migration qui mène à la version v, qu'elle ne perd rien.
@@ -443,7 +461,7 @@ type table[V any] struct {
 
 // tableNames : les tables du tableau, schema_version exclue.
 var tableNames = []string{"points", "sessions", "resources", "notes", "done", "rules", "projects",
-	"frictions", "items", "item_prs", "point_replies", "gestures", "handovers", "chef"}
+	"frictions", "items", "item_prs", "point_replies", "gestures", "blockers", "handovers", "chef"}
 
 var pointsT = table[board.Point]{
 	name: "points",
@@ -636,6 +654,22 @@ var gesturesT = table[board.Gesture]{
 	},
 }
 
+var blockersT = table[board.Blocker]{
+	name: "blockers",
+	cols: []string{"id", "rule", "subject", "item", "situation", "started_at", "unseen_at", "unjudged", "ended_at",
+		"notified_at", "handled_at", "note"},
+	order: "id",
+	values: func(b board.Blocker) []any {
+		return []any{b.ID, b.Rule, b.Subject, b.Item, b.Situation, ts(b.StartedAt), ts(b.UnseenAt), b.Unjudged,
+			ts(b.EndedAt), ts(b.NotifiedAt), ts(b.HandledAt), b.Note}
+	},
+	scan: func(scan func(...any) error) (b board.Blocker, err error) {
+		err = scan(&b.ID, &b.Rule, &b.Subject, &b.Item, &b.Situation, textTime{&b.StartedAt}, textTime{&b.UnseenAt},
+			&b.Unjudged, textTime{&b.EndedAt}, textTime{&b.NotifiedAt}, textTime{&b.HandledAt}, &b.Note)
+		return b, err
+	},
+}
+
 var handoversT = table[board.Handover]{
 	name: "handovers",
 	cols: []string{"id", `"trigger"`, "state", "text", "stale", "old_id", "new_id", "text_at", "launch_started_at",
@@ -660,20 +694,26 @@ var chefT = table[board.ChefMeta]{
 	name: "chef",
 	cols: []string{"id", "word", "word_at", "checked_at", "chef_session_id", "reminders", "pause", "pause_at",
 		"listening_at", "page_write_at", "gestures_listening_at", "gestures_listening_since", "handling_at",
-		"handling_upto", "handling_replies_upto", "session_limit", "updated_at"},
+		"handling_upto", "handling_replies_upto", "session_limit", "updated_at", "chef_busy", "chef_idle_since",
+		"blockers_checked_at", "blockers_delay", "blockers_listening_at"},
 	order: "id",
 	values: func(c board.ChefMeta) []any {
 		return []any{chefKey, c.Word, ts(c.WordAt), ts(c.CheckedAt), c.ChefSessionID, c.Reminders,
 			c.Pause, ts(c.PauseAt), ts(c.ListeningAt), ts(c.PageWriteAt), ts(c.GesturesListeningAt),
 			ts(c.GesturesListeningSince), ts(c.HandlingAt), c.HandlingUpto, ts(c.HandlingRepliesUpto),
-			c.SessionLimit, ts(c.UpdatedAt)}
+			c.SessionLimit, ts(c.UpdatedAt), c.ChefBusy, ts(c.ChefIdleSince), ts(c.BlockersCheckedAt),
+			int64(c.BlockersDelay), ts(c.BlockersListeningAt)}
 	},
 	scan: func(scan func(...any) error) (c board.ChefMeta, err error) {
 		var key int
+		var delay int64
 		err = scan(&key, &c.Word, textTime{&c.WordAt}, textTime{&c.CheckedAt}, &c.ChefSessionID,
 			&c.Reminders, &c.Pause, textTime{&c.PauseAt}, textTime{&c.ListeningAt}, textTime{&c.PageWriteAt},
 			textTime{&c.GesturesListeningAt}, textTime{&c.GesturesListeningSince}, textTime{&c.HandlingAt},
-			&c.HandlingUpto, textTime{&c.HandlingRepliesUpto}, &c.SessionLimit, textTime{&c.UpdatedAt})
+			&c.HandlingUpto, textTime{&c.HandlingRepliesUpto}, &c.SessionLimit, textTime{&c.UpdatedAt},
+			&c.ChefBusy, textTime{&c.ChefIdleSince}, textTime{&c.BlockersCheckedAt}, &delay,
+			textTime{&c.BlockersListeningAt})
+		c.BlockersDelay = time.Duration(delay)
 		return c, err
 	},
 }

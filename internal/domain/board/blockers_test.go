@@ -133,6 +133,10 @@ func TestBlockers(t *testing.T) {
 			want: []Finding{{Rule: BlockerPointUntriaged, Subject: "pt", Item: "c", Situation: SituationUntriaged}}},
 		{name: "point de priorité 2, point fermé sans priorité",
 			points: []Point{point(func(p *Point) {}), point(func(p *Point) { p.ID = "p2"; p.Priority = 0; p.Open = false })}},
+		{name: "session bloquée, point fermé qui la nomme", lines: []SessionLine{{Name: "w", SessionID: aID, State: "run"}},
+			agents: []sessions.Session{permSess},
+			points: []Point{point(func(p *Point) { p.Session = "w"; p.Open = false })},
+			want:   []Finding{{Rule: BlockerSessionWaiting, Subject: "w", Situation: SituationBlockedNoPoint}}},
 		{name: "session you sans ligne", agents: []sessions.Session{waitingSess}},
 		{name: "session you avec ligne, point par l'id court", lines: []SessionLine{{Name: "w", SessionID: aID, State: "run"}},
 			agents: []sessions.Session{waitingSess}, points: []Point{point(func(p *Point) { p.SessionID = aID })}},
@@ -166,17 +170,20 @@ func TestBlockers(t *testing.T) {
 func TestBlockersOrder(t *testing.T) {
 	snap := Snapshot{
 		Items: []Item{
-			{ID: "a", State: ItemBuild, Assignee: "x", AssigneeID: "aaaaaaa9"},
+			{ID: "a", State: ItemReview, Assignee: "x", AssigneeID: "aaaaaaa9", PRs: []string{pr1, pr2}},
 			{ID: "b", State: ItemReview, Assignee: "y"},
 		},
-		Points: []Point{{ID: "p1", Open: true}},
+		Sessions: []SessionLine{{Name: "l", SessionID: "bbbbbbb1", State: "run"}},
+		Points:   []Point{{ID: "p1", Open: true}},
 	}
-	got := Blockers(snap, Join(snap, SessionView{Known: true}, "chef"), nil)
+	agent := sessions.Session{ID: "22222222-2222-4222-8222-222222222222", ShortID: "bbbbbbb1", State: "blocked", Status: "waiting", WaitingFor: "input needed"}
+	prs := map[string]PRState{pr1: PRMerged, pr2: PRMerged}
+	got := Blockers(snap, Join(snap, SessionView{Known: true, Sessions: []sessions.Session{agent}}, "chef"), prs)
 	var keys []string
 	for _, f := range got.Found {
 		keys = append(keys, string(f.Rule)+"/"+string(f.Subject))
 	}
-	want := []string{"unattended/a", "unattended/b", "point-untriaged/p1"}
+	want := []string{"unattended/a", "unattended/b", "prs-closed/a", "session-waiting/l", "point-untriaged/p1"}
 	if !reflect.DeepEqual(keys, want) {
 		t.Errorf("ordre = %v, veut %v", keys, want)
 	}

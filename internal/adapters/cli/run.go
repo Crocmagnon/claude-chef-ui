@@ -40,6 +40,8 @@ func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader
 		return errors.New("wait board se lance par cmd/chef-board : elle suit la base sans la créer ni la migrer et n'y écrit que ses battements")
 	case "gesture":
 		return gestureCommand(ctx, c, svc, stdout)
+	case "blocker":
+		return blockerCommand(ctx, c, svc, stdout)
 	case "chef":
 		if strings.HasPrefix(c.Verb, "handover ") {
 			return handoverCommand(ctx, c, svc, stdout)
@@ -93,6 +95,23 @@ func gestureCommand(ctx context.Context, c Command, svc *board.Service, w io.Wri
 		return svc.HoldGesture(ctx, c.As, board.GestureID(id))
 	}
 	return svc.ReleaseGesture(ctx, c.As, board.GestureID(id))
+}
+
+// blockerCommand : le chef marque les épisodes de blocage. done dit combien il en a marqué.
+func blockerCommand(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
+	if c.Verb == "note" {
+		return svc.NoteBlocker(ctx, c.As, board.BlockerID(c.BlockerIDs[0]), board.Line(c.Values["text"]))
+	}
+	ids := make([]board.BlockerID, len(c.BlockerIDs))
+	for i, id := range c.BlockerIDs {
+		ids[i] = board.BlockerID(id)
+	}
+	n, err := svc.MarkBlockersHandled(ctx, c.As, ids, c.Listed)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "%d %s\n", n, plural(n, "épisode marqué traité", "épisodes marqués traités"))
+	return err
 }
 
 func plural(n int, one, many string) string {
@@ -374,6 +393,18 @@ func entries(snap board.Snapshot, coll string, byColumn bool) []fields {
 				{"pauseTo", string(g.PauseTo)}, {"handledAt", g.HandledAt}, {"held", g.Held},
 				{"handover", int(g.Handover)}, {"handoverState", string(snap.HandoverStates[g.Handover])}})
 		}
+	case "blockers":
+		titles := map[board.ID]board.Title{}
+		for _, it := range snap.Items {
+			titles[it.ID] = it.Title
+		}
+		for _, b := range snap.Blockers {
+			out = append(out, fields{{"id", int(b.ID)}, {"rule", string(b.Rule)}, {"subject", string(b.Subject)},
+				{"item", string(b.Item)}, {"itemTitle", string(titles[b.Item])}, {"situation", b.Situation},
+				{"startedAt", b.StartedAt}, {"unseenAt", b.UnseenAt}, {"unjudged", b.Unjudged},
+				{"endedAt", b.EndedAt}, {"notifiedAt", b.NotifiedAt}, {"handledAt", b.HandledAt},
+				{"note", string(b.Note)}, {"open", b.Open()}})
+		}
 	case "chef":
 		if snap.Chef != (board.ChefMeta{}) {
 			out = append(out, chefFields(snap))
@@ -395,7 +426,9 @@ func chefFields(snap board.Snapshot) fields {
 		{"pause", string(c.Pause)}, {"pauseAt", c.PauseAt}, {"pageWriteAt", c.PageWriteAt},
 		{"gesturesListeningAt", c.GesturesListeningAt}, {"gesturesListeningSince", c.GesturesListeningSince},
 		{"handlingAt", c.HandlingAt}, {"handlingUpto", int(c.HandlingUpto)}, {"handlingRepliesUpto", c.HandlingRepliesUpto},
-		{"sessionLimit", c.Limit()}, {"sessionsActive", active}, {"updatedAt", c.UpdatedAt}}
+		{"sessionLimit", c.Limit()}, {"sessionsActive", active}, {"updatedAt", c.UpdatedAt},
+		{"chefBusy", c.ChefBusy}, {"chefIdleSince", c.ChefIdleSince}, {"blockersCheckedAt", c.BlockersCheckedAt},
+		{"blockersDelay", int(c.EffectiveBlockersDelay() / time.Second)}, {"blockersListeningAt", c.BlockersListeningAt}}
 }
 
 // dueReached : une carte ni faite ni écartée dont l'échéance est aujourd'hui ou passée.
@@ -417,6 +450,7 @@ var summary = map[string][]string{
 	"frictions": {"id", "at", "author", "text"},
 	"items":     {"id", "project", "state", "due", "assignee", "title", "waiting", "note", "status"},
 	"gestures":  {"id", "at", "kind", "item", "note", "pause", "handledAt", "held"},
+	"blockers":  {"id", "open", "rule", "subject", "situation", "startedAt", "handledAt", "note"},
 	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId", "pause", "sessionLimit"},
 }
 

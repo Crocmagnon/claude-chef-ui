@@ -259,8 +259,8 @@ func (s *Service) MarkHandling(ctx context.Context, w Wake) error {
 	})
 }
 
-// clearHandlingIfDone efface le traitement quand plus aucun geste rendu n'est non traité et plus
-// aucune réponse rendue n'attend sa transmission.
+// clearHandlingIfDone efface le traitement quand plus aucun geste rendu n'est non traité, plus
+// aucune réponse rendue n'attend sa transmission et plus aucun épisode rendu n'est non traité.
 func clearHandlingIfDone(tx Tx) error {
 	c, err := tx.Chef()
 	if err != nil {
@@ -278,6 +278,13 @@ func clearHandlingIfDone(tx Tx) error {
 	}
 	if left, err := tx.AnyUnforwardedReplyUpTo(c.HandlingRepliesUpto); err != nil || left {
 		return err
+	}
+	open, err := tx.OpenBlockers()
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(open, func(b Blocker) bool { return !b.NotifiedAt.IsZero() && b.HandledAt.IsZero() }) {
+		return nil
 	}
 	c.HandlingAt, c.HandlingUpto, c.HandlingRepliesUpto = time.Time{}, 0, time.Time{}
 	return tx.PutChef(c)

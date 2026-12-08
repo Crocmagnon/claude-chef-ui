@@ -250,6 +250,9 @@ func (s *Store) Read(ctx context.Context) (board.Snapshot, error) {
 		if snap.Gestures, err = all(ctx, tx, gesturesT); err != nil {
 			return err
 		}
+		if snap.Blockers, err = all(ctx, tx, blockersT); err != nil {
+			return err
+		}
 		snap.Chef, _, err = get(ctx, tx, chefT, chefKey)
 		return err
 	})
@@ -261,7 +264,7 @@ func (s *Store) Update(ctx context.Context, fn func(board.Tx) error) error {
 }
 
 // PurgeCounts : ce qu'une purge a supprimé.
-type PurgeCounts struct{ Points, Done, Items, Gestures int }
+type PurgeCounts struct{ Points, Done, Items, Gestures, Blockers int }
 
 // Purge supprime les points fermés avant before (avec leurs réponses), les lignes faites avant
 // before, les gestes traités avant before et les cartes écartées (avec leurs PR ; les points
@@ -291,6 +294,9 @@ func (s *Store) Purge(ctx context.Context, before time.Time) (PurgeCounts, error
 			return err
 		}
 		if c.Gestures, err = exec(`DELETE FROM gestures WHERE handled_at <> '' AND handled_at < ?`); err != nil {
+			return err
+		}
+		if c.Blockers, err = exec(`DELETE FROM blockers WHERE ended_at <> '' AND ended_at < ?`); err != nil {
 			return err
 		}
 		const dropped = `state = 'dropped' AND state_at <> '' AND state_at < ?`
@@ -536,6 +542,28 @@ func (x txn) LastGestureID() (board.GestureID, error) {
 		return 0, nil
 	}
 	return board.GestureID(seq.Int64), err
+}
+
+// AddBlocker laisse la base poser l'ID (AUTOINCREMENT) : un ID purgé ne revient jamais.
+func (x txn) AddBlocker(b board.Blocker) (board.BlockerID, error) {
+	r, err := x.tx.ExecContext(x.ctx,
+		`INSERT INTO blockers (rule, subject, item, situation, started_at, unseen_at, unjudged, ended_at, notified_at, handled_at, note)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		b.Rule, b.Subject, b.Item, b.Situation, ts(b.StartedAt), ts(b.UnseenAt), b.Unjudged, ts(b.EndedAt),
+		ts(b.NotifiedAt), ts(b.HandledAt), b.Note)
+	if err != nil {
+		return 0, fmt.Errorf("blockers : %w", err)
+	}
+	id, err := r.LastInsertId()
+	return board.BlockerID(id), err
+}
+
+func (x txn) Blocker(id board.BlockerID) (board.Blocker, bool, error) {
+	return get(x.ctx, x.tx, blockersT, id)
+}
+func (x txn) PutBlocker(b board.Blocker) error { return put(x.ctx, x.tx, blockersT, b) }
+func (x txn) OpenBlockers() ([]board.Blocker, error) {
+	return where(x.ctx, x.tx, blockersT, "ended_at = ''")
 }
 
 // AddHandover laisse la base poser l'ID (AUTOINCREMENT) ; l'index unique refuse une seconde relève

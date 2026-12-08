@@ -45,6 +45,10 @@ type Command struct {
 	Quiet        time.Duration
 	// Due : list items --due, les cartes dont l'échéance est atteinte.
 	JSON, Open, Today, Checked, Due, Resume, Pending bool
+	// Listed : blocker done --listed (la passe : les épisodes lus dans list blockers --open).
+	Listed bool
+	// BlockerIDs : les identifiants de blocker done (liste) et de blocker note (un seul).
+	BlockerIDs []int64
 }
 
 type spec struct {
@@ -84,7 +88,7 @@ const laterRemoved = "« Plus tard » est retiré : ses entrées sont des cartes
 	"(chef-board item add|set <id> --waiting … --due AAAA-MM-JJ, chef-board list items --due)"
 
 var collections = []string{"points", "sessions", "resources", "notes", "done", "rules", "projects",
-	"frictions", "items", "gestures", "chef"}
+	"frictions", "items", "gestures", "blockers", "chef"}
 
 var specs = map[string]spec{
 	"point open": {
@@ -116,6 +120,20 @@ var specs = map[string]spec{
 		usage: "wait board [--interval <durée>] [--quiet <durée>] (attend une réponse de Gabriel ou un geste de la page, " +
 			"une fois la page calme depuis --quiet (15s par défaut), et les écrit en JSON ; Ctrl-C l'arrête)",
 		values: []string{"interval", "quiet"},
+	},
+	"blocker done": {
+		usage: "blocker done <id>[,<id>…] [--listed] --as chef (marque traités les épisodes de blocage d'id donnés, ceux que wait board --blockers a rendus ; " +
+			"--listed, pour la passe : ceux de list blockers --open, que tu as lus dans la liste)",
+		args:     []string{"id"},
+		values:   []string{"as"},
+		bools:    []string{"listed"},
+		required: []string{"as"},
+	},
+	"blocker note": {
+		usage:    "blocker note <id> --text <texte|-> --as chef (pose ta note sur un épisode ouvert et le marque traité)",
+		args:     []string{"id"},
+		values:   []string{"text", "as"},
+		required: []string{"text", "as"},
 	},
 	"gesture done": {
 		usage:    "gesture done --upto <id> --as chef (marque traités les gestes d'id <= n, ceux que wait board a rendus)",
@@ -350,6 +368,8 @@ func Parse(args []string) (Command, error) {
 				c.Checked = true
 			case "resume":
 				c.Resume = true
+			case "listed":
+				c.Listed = true
 			}
 		case slices.Contains(sp.values, name):
 			if !hasValue {
@@ -488,8 +508,15 @@ func Parse(args []string) (Command, error) {
 			c.Rank = n
 		}
 	}
-	if c.Open && c.Collection != "points" {
-		return fail("--open ne vaut que pour list points")
+	if c.Open && c.Collection != "points" && c.Collection != "blockers" {
+		return fail("--open ne vaut que pour list points ou list blockers")
+	}
+	if c.Object == "blocker" {
+		ids, err := parseBlockerIDs(c.ID)
+		if err != nil || (c.Verb == "note" && len(ids) != 1) {
+			return fail("blocage %q : des identifiants entiers à partir de 1, séparés par des virgules (chef-board list blockers)", c.ID)
+		}
+		c.BlockerIDs = ids
 	}
 	if c.Today && c.Collection != "done" {
 		return fail("--today ne vaut que pour list done")
@@ -513,6 +540,19 @@ func Parse(args []string) (Command, error) {
 		}
 	}
 	return c, nil
+}
+
+// parseBlockerIDs lit « 3,5 » : des entiers à partir de 1.
+func parseBlockerIDs(s string) ([]int64, error) {
+	var ids []int64
+	for part := range strings.SplitSeq(s, ",") {
+		n, err := strconv.ParseInt(part, 10, 64)
+		if err != nil || n < 1 {
+			return nil, fmt.Errorf("identifiant %q", part)
+		}
+		ids = append(ids, n)
+	}
+	return ids, nil
 }
 
 // splitList coupe "a, b,,c" en ["a" "b" "c"] ; "" donne une liste vide.
