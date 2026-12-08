@@ -17,6 +17,11 @@ func (s *server) terminalImage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if r.Header.Get("Origin") == "" {
+		slog.Warn("image collée refusée : sans en-tête Origin", "user", auth.user, "adresse", clientAddr(r))
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "écriture refusée : origine absente"})
+		return
+	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, terminal.MaxImageSize))
 	if err != nil {
 		if mbe := (*http.MaxBytesError)(nil); errors.As(err, &mbe) {

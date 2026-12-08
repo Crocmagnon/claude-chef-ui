@@ -116,3 +116,15 @@ func TestTerminalImageRouteAbsentWithoutStoreOrTerminal(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalImageWithoutOriginIsRefused(t *testing.T) {
+	t.Parallel()
+	images := &fakeImages{}
+	req := httptest.NewRequest(http.MethodPost, "/api/terminal/images", bytes.NewReader([]byte(pngBytes)))
+	req.Header.Set("Content-Type", "image/png")
+	rec := httptest.NewRecorder()
+	imageHandler(t, images, localBasic()).ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || len(images.saved) != 0 {
+		t.Fatalf("%d %s, %d images déposées", rec.Code, rec.Body.String(), len(images.saved))
+	}
+}
