@@ -75,9 +75,6 @@ func TestWaitBoardBlockersThenDone(t *testing.T) {
 	if all := b.list("blockers"); all[0]["notifiedAt"] == nil || all[0]["handledAt"] != nil {
 		t.Fatalf("après wait board : %v", all[0])
 	}
-	if r := awaitResult(t, runAsync(b, "wait", "board", "--blockers", "--interval", "100ms")); r.code != 0 || !strings.Contains(r.out, `"blockers":[{"id":1,`) {
-		t.Errorf("--blockers, sans effet : code %d, sortie %s, erreur %s", r.code, r.out, r.errOut)
-	}
 	b.ok("blocker", "done", "1", "--as", "chef")
 	if all := b.list("blockers"); all[0]["handledAt"] == nil {
 		t.Errorf("après blocker done : %v", all[0])

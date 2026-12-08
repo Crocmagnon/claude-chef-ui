@@ -45,8 +45,6 @@ type Command struct {
 	Quiet        time.Duration
 	// Due : list items --due, les cartes dont l'échéance est atteinte.
 	JSON, Open, Today, Checked, Due, Resume, Pending bool
-	// Blockers : wait board --blockers, acceptée sans effet.
-	Blockers bool
 	// Listed : blocker done --listed (la passe : les épisodes lus dans list blockers --open).
 	Listed bool
 	// BlockerIDs : les identifiants de blocker done (liste) et de blocker note (un seul).
@@ -119,12 +117,11 @@ var specs = map[string]spec{
 		required: []string{"upto", "as"},
 	},
 	"wait board": {
-		usage: "wait board [--interval <durée>] [--quiet <durée>] [--blockers] (attend une réponse de Gabriel ou un geste de la page, " +
+		usage: "wait board [--interval <durée>] [--quiet <durée>] (attend une réponse de Gabriel ou un geste de la page, " +
 			"une fois la page calme depuis --quiet (15s par défaut), et les écrit en JSON ; Ctrl-C l'arrête ; " +
-			"rend aussi les épisodes de blocage dus (le chef les marque par blocker done) ; " +
-			"--blockers : sans effet, les blocages sont toujours rendus ; retirée quand chef.md ne la passe plus)",
-		values: []string{"interval", "quiet"},
-		bools:  []string{"blockers"},
+			"rend aussi les épisodes de blocage dus (le chef les marque par blocker done))",
+		values:  []string{"interval", "quiet"},
+		removed: map[string]string{"blockers": "les blocages sont toujours rendus"},
 	},
 	"blocker done": {
 		usage: "blocker done <id>[,<id>…] [--listed] --as chef (marque traités les épisodes de blocage d'id donnés, ceux que wait board a rendus ; " +
@@ -375,8 +372,6 @@ func Parse(args []string) (Command, error) {
 				c.Resume = true
 			case "listed":
 				c.Listed = true
-			case "blockers":
-				c.Blockers = true
 			}
 		case slices.Contains(sp.values, name):
 			if !hasValue {
