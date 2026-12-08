@@ -86,7 +86,7 @@ en cours »), les noms dans le Détail (on ne voit plus qui sans ouvrir).
   écarte toute ligne `done`). Le chef pose `done` à la réception du rapport, parfois pendant que
   le relecteur tourne encore ; sa relecture est finie pour la carte. `joined.live` ne suffit pas
   ici : `stateOf` rend « travaille » pour un processus `busy` même si sa ligne est `done`, d'où un
-  test explicite sur `c.line.state !== "done"` (choix de conception, d'après la relecture).
+  test explicite sur `c.line.state !== "done"`.
 - **Ce qu'elle montre** : le rôle en clair (`reviewer` → « relecture »), le nom de la session, sa
   pastille d'état. Dans l'ordre : l'assignée, puis les relecteurs par nom.
 - **Où** : dans le pied de carte, dans le même `k-who` que l'assignée ou un `k-who` voisin ; le
@@ -106,7 +106,8 @@ en cours »), les noms dans le Détail (on ne voit plus qui sans ouvrir).
   dernier état. La ligne du relecteur est tenue par le chef ; sa phrase reste dans la barre
   latérale.
 - **Domaine** : `ReviewedBy` disparaît de `Contradictions` et de ses tests ; la ligne `reviewer`
-  qui cite la carte n'y produit plus rien. `WorkedBy` reste pour les autres rôles.
+  qui cite la carte n'y produit plus rien : la branche `l.Role == RoleReviewer` reste et garde son
+  `continue`, pour que le relecteur ne tombe pas dans `WorkedBy`, qui reste pour les autres rôles.
 - **Relecteur en sous-agent** (relecture d'un document par le chef) : il n'a pas de `sessionId`.
   Si le chef lui tient une ligne (`session set review-<n> --role reviewer --item <carte>`, ce que
   demande `chef.md`), sa pastille suit l'état de la ligne ; sans ligne, pas de pastille, comme
@@ -118,7 +119,9 @@ en cours »), les noms dans le Détail (on ne voit plus qui sans ouvrir).
 - Le détail du CSS du pied quand trois éléments ou plus s'y suivent.
 - Les tests : un test de page (`page_test.mjs`) qui remplace celui de `k-reviewed` (assignée en
   `hold` et relecteur en `run` : deux pastilles, « attend » et « travaille ») et les cas
-  d'exclusion (ligne `done`, session arrêtée, relecteur qui est l'assignée) ; les cas
+  d'exclusion (ligne `done`, session arrêtée, relecteur qui est l'assignée) ; le redessin (seul
+  l'état du relecteur change, l'assignée non : la pastille suit) ; la carte sans assignée (la
+  pastille du relecteur s'affiche) ; les cas
   `ReviewedBy` du domaine deviennent « aucune contradiction ».
 - Retirer la classe `.k-reviewed` (`index.html`), qui n'a plus d'usage.
 - Une entrée de `CHANGELOG.md`.
