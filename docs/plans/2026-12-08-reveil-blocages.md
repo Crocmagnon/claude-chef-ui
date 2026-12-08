@@ -102,6 +102,14 @@ et 3) : `internal/adapters/httpui/server.go` (`Deps`, `New`), `cmd/claude-chef-u
 la tâche 5 ne touche à `/api/sessions` en rien, et **ne lit jamais la dernière vue réussie** que la
 tâche 2 d'`etat-session-serveur` y garde.
 
+> [!WARNING]
+> La tâche 6 décrit `app.js` tel qu'il est sur `main` à l'écriture de ce plan (`5d04769`) ; la
+> tâche 3 d'`etat-session-serveur`, en cours, le réécrit en partie (rattachement reçu du serveur,
+> ordonnanceur des lectures). Avant d'écrire la tâche 6, relire les fonctions qu'elle nomme
+> (`chefDeaf`, `handlingOn`, `deafAt`, `gestureWhen`, `boardKeyOf`, `offCardBlock`, la clé du
+> kanban, le rendu des contradictions et des cartes de session) sur le `main` du moment, et adapter
+> les noms sans changer les règles. La tâche 8 ne touche pas `app.js`.
+
 ## Fichiers
 
 | Fichier | Tâche | Rôle |
