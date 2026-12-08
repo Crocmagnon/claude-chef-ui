@@ -2392,6 +2392,21 @@ function launchControl(actions) {
   return box;
 }
 
+// Le verdict de relève due que le serveur calcule (handover.due) : la page en dit les chiffres, elle
+// ne les recalcule pas. Un plafond mal réglé se voit à la taille affichée près du seuil.
+const kTokens = (n) => Math.floor(n / 1000) + "k";
+const DUE_BLOCKS = { "pause-full": "pause complète", "failed-handover": "relève échouée", "open-handover": "relève ouverte" };
+const hoursMinutes = (min) => (min < 60 ? min + " min" : Math.floor(min / 60) + " h " + String(min % 60).padStart(2, "0"));
+
+function dueText(d) {
+  const ctx = d.contextTokens == null ? "Contexte inconnu" : "Contexte " + kTokens(d.contextTokens);
+  if (!d.due) return ctx + ", relève à " + kTokens(d.contextThreshold) + " (calme nul à " + kTokens(d.contextCeiling) + ")";
+  const why = d.reasons.map((r) => (r === "age" ? "âge " + hoursMinutes(d.ageMinutes) : r === "context" ? "contexte " + kTokens(d.contextTokens) : r === "compaction" ? "compaction automatique" : r));
+  if (d.canGo) return "Relève due (" + why.join(", ") + ") : peut partir";
+  const held = d.blockedBy.map((b) => (b === "quiet" ? "calme " + d.quietMinutes + " min sur " + d.quietNeededMinutes + " exigées" : DUE_BLOCKS[b] || b));
+  return "Relève due (" + why.join(", ") + ") : retenue, " + held.join(", ");
+}
+
 function chefBlock(now) {
   const handover = board && board.handover;
   if (!handover) return [el("p", "empty-note", "La relève du chef n'est pas activée sur ce serveur.")];
@@ -2402,6 +2417,7 @@ function chefBlock(now) {
   } else if (live) {
     const since = age(live.startedAt, now);
     out.push(el("p", "chef-line", "Chef " + live.shortId + (since ? " · depuis " + since : "")));
+    if (handover.due) out.push(el("p", "chef-line chef-due", dueText(handover.due)));
     const reason = restartReason(handover, live, now);
     const cur = handover.current;
     const actions = [];

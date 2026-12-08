@@ -169,7 +169,7 @@ type ChefTranscripts interface {
 // HandoverDue juge le chef de la base, quel que soit l'appelant : un chef neuf qui n'a pas encore
 // mis son id à jour ne doit pas lire le transcript de l'ancien. Refuse quand cet id n'est pas une
 // session « chef » vivante de la vue.
-func (s *Service) HandoverDue(ctx context.Context, lister sessions.Lister, tr ChefTranscripts, cfg HandoverDueConfig) (HandoverVerdict, error) {
+func (s *Service) HandoverDue(ctx context.Context, lister sessions.Lister, tr ChefTranscripts, cfg HandoverDueConfig, chefName string) (HandoverVerdict, error) {
 	if err := cfg.Validate(); err != nil {
 		return HandoverVerdict{}, err
 	}
@@ -189,7 +189,7 @@ func (s *Service) HandoverDue(ctx context.Context, lister sessions.Lister, tr Ch
 	if err != nil {
 		return HandoverVerdict{}, fmt.Errorf("claude agents : %w", err)
 	}
-	chef, ok := liveChef(all, chefID)
+	chef, ok := liveChef(all, chefID, chefName)
 	if !ok {
 		return HandoverVerdict{}, fmt.Errorf("le chef de la base (%s) n'est pas le chef vivant : %w", chefID, ErrConflict)
 	}
@@ -224,9 +224,9 @@ func (s *Service) HandoverDue(ctx context.Context, lister sessions.Lister, tr Ch
 }
 
 // liveChef : la session vivante nommée « chef » qui porte id, comme la page la désigne (Join).
-func liveChef(all []sessions.Session, id sessions.ShortID) (sessions.Session, bool) {
+func liveChef(all []sessions.Session, id sessions.ShortID, name string) (sessions.Session, bool) {
 	i := slices.IndexFunc(all, func(a sessions.Session) bool {
-		return a.Live() && a.Name == defaultChefName &&
+		return a.Live() && a.Name == name &&
 			(a.ShortID == id || (a.ShortID == "" && strings.HasPrefix(string(a.ID), string(id))))
 	})
 	if i < 0 {

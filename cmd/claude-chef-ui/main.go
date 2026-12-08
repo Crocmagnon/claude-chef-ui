@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/claudecli"
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/cli"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/forge"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/httpui"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/pastedimages"
@@ -64,7 +65,8 @@ type config struct {
 	terminalAuthMaxAge time.Duration
 	terminalMax        int
 	handover           handoverOptions
-	blockersDelay      time.Duration
+	handoverDue        board.HandoverDueConfig
+	blockersDelay     time.Duration
 	hash               []byte
 }
 
@@ -129,6 +131,9 @@ func parseConfig(name string, args []string, getenv func(string) string, output 
 		return config{}, errors.New("-blockers-delay doit être une durée positive")
 	}
 	if cfg.hash, err = hashFromEnv(getenv); err != nil {
+		return config{}, err
+	}
+	if cfg.handoverDue, err = cli.HandoverDueConfigFromEnv(getenv); err != nil {
 		return config{}, err
 	}
 	return cfg, nil
@@ -234,7 +239,12 @@ func newDeps(cfg config, claude, home string, boardDB *sqlitestore.Lazy, boardSv
 		BlockersDelay: cfg.blockersDelay,
 	}
 	if cfg.handover.dir != "" {
-		deps.Chef = &httpui.ChefConfig{Name: cfg.handover.name, Lister: claudecli.New(claude, 0, 10*time.Second), Control: boardSvc}
+		dueLister := claudecli.New(claude, 0, 10*time.Second)
+		deps.Chef = &httpui.ChefConfig{Name: cfg.handover.name, Lister: claudecli.New(claude, 0, 10*time.Second), Control: boardSvc,
+			DueConfig: cfg.handoverDue,
+			Due: func(ctx context.Context) (board.HandoverVerdict, error) {
+				return boardSvc.HandoverDue(ctx, dueLister, files, cfg.handoverDue, cfg.handover.name)
+			}}
 	}
 	if gh, err := exec.LookPath("gh"); err == nil {
 		deps.Forge = forge.NewGitHub(gh, 45*time.Second, 10*time.Second)

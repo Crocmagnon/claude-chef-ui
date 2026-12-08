@@ -3,11 +3,49 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
+
+// Les seuils de la relève due, par l'environnement : le chef n'a pas à les passer à chaque tour,
+// l'opérateur les pose une fois, pour chef-board comme pour le serveur (qui montre le verdict).
+const (
+	envHandoverAge     = "CHEF_BOARD_HANDOVER_AGE"             // durée Go, défaut 8h
+	envHandoverQuiet   = "CHEF_BOARD_HANDOVER_QUIET"           // durée Go, défaut 30m
+	envHandoverContext = "CHEF_BOARD_HANDOVER_CONTEXT"         // tokens, défaut 250000
+	envHandoverCeiling = "CHEF_BOARD_HANDOVER_CONTEXT_CEILING" // tokens, défaut 340000
+)
+
+// HandoverDueConfigFromEnv : les seuils par défaut, remplacés par ceux de l'environnement.
+func HandoverDueConfigFromEnv(getenv func(string) string) (board.HandoverDueConfig, error) {
+	cfg := board.DefaultHandoverDue()
+	for _, o := range []struct {
+		env string
+		dur *time.Duration
+		n   *int64
+	}{
+		{envHandoverAge, &cfg.Age, nil}, {envHandoverQuiet, &cfg.Quiet, nil},
+		{envHandoverContext, nil, &cfg.ContextThreshold}, {envHandoverCeiling, nil, &cfg.ContextCeiling},
+	} {
+		v := getenv(o.env)
+		if v == "" {
+			continue
+		}
+		var err error
+		if o.dur != nil {
+			*o.dur, err = time.ParseDuration(v)
+		} else {
+			*o.n, err = strconv.ParseInt(v, 10, 64)
+		}
+		if err != nil {
+			return cfg, fmt.Errorf("%s=%q : %w", o.env, v, err)
+		}
+	}
+	return cfg, cfg.Validate()
+}
 
 // handoverDueJSON : la sortie JSON de chef handover due. Les clés sont toujours là : contextTokens
 // et lastHumanAt valent null quand ils sont inconnus, reasons et blockedBy sont des tableaux.

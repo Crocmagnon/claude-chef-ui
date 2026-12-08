@@ -54,7 +54,7 @@ func TestHandoverDueReadsTranscriptSinceStart(t *testing.T) {
 	started := c.now.Add(-3 * time.Hour)
 	last := c.now.Add(-7 * time.Minute)
 	tr := &fakeChefTranscripts{t: board.ChefTranscript{ContextTokens: new(int64(281_000)), LastHumanAt: last}}
-	v, err := s.HandoverDue(ctx, fakeLister{list: []sessions.Session{chefSession(chefUUID, "0ea02119", started)}}, tr, board.DefaultHandoverDue())
+	v, err := s.HandoverDue(ctx, fakeLister{list: []sessions.Session{chefSession(chefUUID, "0ea02119", started)}}, tr, board.DefaultHandoverDue(), "chef")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestHandoverDueRefusesWhenChefIsNotAlive(t *testing.T) {
 			t.Parallel()
 			s, _, _ := dueFixture(t)
 			tr := &fakeChefTranscripts{}
-			_, err := s.HandoverDue(ctx, fakeLister{list: list}, tr, board.DefaultHandoverDue())
+			_, err := s.HandoverDue(ctx, fakeLister{list: list}, tr, board.DefaultHandoverDue(), "chef")
 			if err == nil || !strings.Contains(err.Error(), "n'est pas le chef vivant") {
 				t.Fatalf("erreur %v", err)
 			}
@@ -101,7 +101,7 @@ func TestHandoverDueJudgesTheChefOfTheBaseDuringAHandover(t *testing.T) {
 	older := chefSession(oldUUID, "f4f7204c", c.now.Add(-9*time.Hour))
 	cur := chefSession(chefUUID, "0ea02119", c.now.Add(-time.Hour))
 	tr := &fakeChefTranscripts{}
-	v, err := s.HandoverDue(ctx, fakeLister{list: []sessions.Session{older, cur}}, tr, board.DefaultHandoverDue())
+	v, err := s.HandoverDue(ctx, fakeLister{list: []sessions.Session{older, cur}}, tr, board.DefaultHandoverDue(), "chef")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,10 +110,23 @@ func TestHandoverDueJudgesTheChefOfTheBaseDuringAHandover(t *testing.T) {
 	}
 }
 
+func TestHandoverDueFollowsTheChefName(t *testing.T) {
+	t.Parallel()
+	s, _, c := dueFixture(t)
+	list := fakeLister{list: []sessions.Session{chefSession(chefUUID, "0ea02119", c.now.Add(-time.Hour))}}
+	if _, err := s.HandoverDue(ctx, list, &fakeChefTranscripts{}, board.DefaultHandoverDue(), "chef-2"); err == nil {
+		t.Error("une session nommée chef jugée alors que le serveur nomme son chef chef-2")
+	}
+	list.list[0].Name = "chef-2"
+	if _, err := s.HandoverDue(ctx, list, &fakeChefTranscripts{}, board.DefaultHandoverDue(), "chef-2"); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestHandoverDueWithoutChefInTheBase(t *testing.T) {
 	t.Parallel()
 	s, _, _ := newService(t)
-	_, err := s.HandoverDue(ctx, fakeLister{}, &fakeChefTranscripts{}, board.DefaultHandoverDue())
+	_, err := s.HandoverDue(ctx, fakeLister{}, &fakeChefTranscripts{}, board.DefaultHandoverDue(), "chef")
 	if err == nil || !strings.Contains(err.Error(), "chef set --session-id") {
 		t.Fatalf("erreur %v", err)
 	}
@@ -124,15 +137,15 @@ func TestHandoverDueErrors(t *testing.T) {
 	s, _, c := dueFixture(t)
 	list := fakeLister{list: []sessions.Session{chefSession(chefUUID, "0ea02119", c.now.Add(-time.Hour))}}
 	boom := errors.New("boom")
-	if _, err := s.HandoverDue(ctx, fakeLister{err: boom}, &fakeChefTranscripts{}, board.DefaultHandoverDue()); !errors.Is(err, boom) {
+	if _, err := s.HandoverDue(ctx, fakeLister{err: boom}, &fakeChefTranscripts{}, board.DefaultHandoverDue(), "chef"); !errors.Is(err, boom) {
 		t.Errorf("claude agents : %v", err)
 	}
-	if _, err := s.HandoverDue(ctx, list, &fakeChefTranscripts{err: boom}, board.DefaultHandoverDue()); !errors.Is(err, boom) {
+	if _, err := s.HandoverDue(ctx, list, &fakeChefTranscripts{err: boom}, board.DefaultHandoverDue(), "chef"); !errors.Is(err, boom) {
 		t.Errorf("transcript : %v", err)
 	}
 	bad := board.DefaultHandoverDue()
 	bad.ContextCeiling = bad.ContextThreshold
-	if _, err := s.HandoverDue(ctx, list, &fakeChefTranscripts{}, bad); err == nil {
+	if _, err := s.HandoverDue(ctx, list, &fakeChefTranscripts{}, bad, "chef"); err == nil {
 		t.Error("réglages incohérents acceptés")
 	}
 }
@@ -145,7 +158,7 @@ func TestHandoverDueBlockers(t *testing.T) {
 	tr := &fakeChefTranscripts{t: board.ChefTranscript{ContextTokens: new(int64(345_000))}}
 	due := func() board.HandoverVerdict {
 		t.Helper()
-		v, err := s.HandoverDue(ctx, list, tr, board.DefaultHandoverDue())
+		v, err := s.HandoverDue(ctx, list, tr, board.DefaultHandoverDue(), "chef")
 		if err != nil {
 			t.Fatal(err)
 		}

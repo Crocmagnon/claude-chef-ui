@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
@@ -27,6 +28,10 @@ type ChefConfig struct {
 	Name    string
 	Lister  sessions.Lister
 	Control HandoverControl
+	// Due rend le verdict de relève due du chef (nil : la page ne montre ni sa taille ni son
+	// verdict) ; DueConfig, les seuils qui le produisent, que la page affiche.
+	Due       func(ctx context.Context) (board.HandoverVerdict, error)
+	DueConfig board.HandoverDueConfig
 }
 
 // handoverRequestTimeout : le délai que le chef a pour écrire la passation d'une relève demandée,
@@ -36,11 +41,47 @@ const handoverRequestTimeout = 10 * time.Minute
 // doneBannerFor : combien de temps le bandeau annonce « Nouveau chef lancé ».
 const doneBannerFor = time.Hour
 
+// dueTTL : le verdict de relève due lit tout le transcript du chef et n'a pas besoin d'être plus
+// frais que le battement de la page (les minutes de calme).
+const dueTTL = 10 * time.Second
+
+// dueCache garde le dernier verdict calculé dueTTL, erreur comprise : un chef absent ou un transcript
+// illisible n'est pas relu à chaque lecture du tableau.
+type dueCache struct {
+	mu      sync.Mutex
+	at      time.Time
+	verdict *board.HandoverVerdict
+	failing bool
+}
+
+func (c *dueCache) get(ctx context.Context, f func(context.Context) (board.HandoverVerdict, error)) *board.HandoverVerdict {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.at.IsZero() && time.Since(c.at) < dueTTL {
+		return c.verdict
+	}
+	v, err := f(ctx)
+	c.at = time.Now()
+	if err != nil {
+		// Journalisé au changement d'état seulement : la lecture revient toutes les dix secondes.
+		if !c.failing {
+			slog.Warn("relève due : verdict impossible, la page ne montre pas la taille du contexte", "erreur", err)
+		}
+		c.failing, c.verdict = true, nil
+		return nil
+	}
+	c.failing, c.verdict = false, &v
+	return c.verdict
+}
+
 // withHandover ajoute la relève à chaque lecture du tableau : ses lectures et le flux la portent.
 type withHandover struct {
 	BoardSource
-	ctrl HandoverControl
-	name string
+	ctrl    HandoverControl
+	name    string
+	due     func(context.Context) (board.HandoverVerdict, error)
+	cfg     board.HandoverDueConfig
+	verdict *dueCache
 }
 
 func (w withHandover) Read(ctx context.Context) (board.Snapshot, error) {
@@ -58,6 +99,9 @@ func (w withHandover) Read(ctx context.Context) (board.Snapshot, error) {
 		return snap, nil
 	}
 	snap.HandoverOn, snap.HandoverChef = true, w.name
+	if w.due != nil {
+		snap.HandoverDue, snap.HandoverDueConfig = w.verdict.get(ctx, w.due), w.cfg
+	}
 	snap.Handover = open
 	if open == nil {
 		snap.Handover = last
@@ -83,6 +127,21 @@ type passationJSON struct {
 	Stale bool `json:"stale,omitempty"`
 }
 
+// dueJSON : le verdict de relève due, ses chiffres et les seuils ; la page ne calcule rien.
+type dueJSON struct {
+	Due                bool     `json:"due"`
+	CanGo              bool     `json:"canGo"`
+	Reasons            []string `json:"reasons"`
+	AgeMinutes         int      `json:"ageMinutes"`
+	ContextTokens      *int64   `json:"contextTokens"`
+	Compactions        int      `json:"compactions"`
+	QuietNeededMinutes int      `json:"quietNeededMinutes"`
+	QuietMinutes       int      `json:"quietMinutes"`
+	BlockedBy          []string `json:"blockedBy"`
+	ContextThreshold   int64    `json:"contextThreshold"`
+	ContextCeiling     int64    `json:"contextCeiling"`
+}
+
 type handoverJSON struct {
 	// Name : le nom de la session du chef, que la page cherche parmi les sessions vivantes.
 	Name          string         `json:"name"`
@@ -90,6 +149,8 @@ type handoverJSON struct {
 	LastPassation *passationJSON `json:"lastPassation,omitempty"`
 	// RequestTimeoutMs : le délai du chef pour remettre une passation demandée.
 	RequestTimeoutMs int64 `json:"requestTimeoutMs"`
+	// Due : absent quand le verdict n'a pas pu être calculé.
+	Due *dueJSON `json:"due,omitempty"`
 }
 
 // toHandoverJSON : nil quand la relève n'est pas activée. Une relève fermée ne s'affiche que si elle
@@ -106,6 +167,18 @@ func toHandoverJSON(s board.Snapshot, now time.Time) *handoverJSON {
 			ID: int64(h.ID), Trigger: string(h.Trigger), State: string(h.State), Reason: h.Reason,
 			OldID: string(h.OldID), NewID: string(h.NewID), CreatedAt: stamp(h.CreatedAt), UpdatedAt: stamp(h.UpdatedAt),
 		}
+	}
+	if v := s.HandoverDue; v != nil {
+		d := &dueJSON{Due: v.Due, CanGo: v.CanGo, Reasons: []string{}, AgeMinutes: v.AgeMinutes, ContextTokens: v.ContextTokens,
+			Compactions: v.Compactions, QuietNeededMinutes: v.QuietNeededMinutes, QuietMinutes: v.QuietMinutes, BlockedBy: []string{},
+			ContextThreshold: s.HandoverDueConfig.ContextThreshold, ContextCeiling: s.HandoverDueConfig.ContextCeiling}
+		for _, r := range v.Reasons {
+			d.Reasons = append(d.Reasons, string(r))
+		}
+		for _, b := range v.BlockedBy {
+			d.BlockedBy = append(d.BlockedBy, string(b))
+		}
+		out.Due = d
 	}
 	if h := s.LastDone; h != nil && h.Text != "" {
 		out.LastPassation = &passationJSON{Text: h.Text, TextAt: stamp(h.TextAt), Stale: h.Stale}
