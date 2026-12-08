@@ -108,7 +108,7 @@ func (r *Runner) oldChef(list []sessions.Session) (*sessions.Session, string) {
 		switch {
 		case !s.Live():
 		case s.Kind != "background":
-			return nil, "un chef tourne dans un terminal : relève impossible depuis la page"
+			return nil, terminalChef
 		case old != nil:
 			return nil, "plusieurs chefs vivants"
 		default:
@@ -213,86 +213,133 @@ func (r *Runner) stepLaunching(ctx context.Context, h board.Handover, list []ses
 	case !h.LaunchEndedAt.IsZero():
 		reason := h.Reason
 		if reason == "" {
-			reason = "claude --bg a refusé de lancer le chef"
+			reason = launchRefused
 		}
 		return r.fail(ctx, h, reason)
 	}
 	return r.prepareAndLaunch(ctx, h, list)
 }
 
-// prepareAndLaunch : le ménage des essais précédents, la vérification qu'aucun chef ne vit, puis
-// le lancement.
+// terminalChef : la raison d'échec quand un chef vit dans un terminal, que la page n'arrête pas.
+const terminalChef = "un chef tourne dans un terminal : relève impossible depuis la page"
+
+// launchRefused : la raison d'échec d'un lancement sans session ni erreur.
+const launchRefused = "claude --bg a refusé de lancer le chef"
+
+// prepareAndLaunch : le ménage des essais précédents et des anciens chefs morts, la vérification
+// qu'aucun chef ne vit, puis le lancement. Chaque étape peut arrêter le pas (stop) : une attente,
+// ou une relève échouée.
 func (r *Runner) prepareAndLaunch(ctx context.Context, h board.Handover, list []sessions.Session) error {
+	pending, stop, err := r.cleanupFailedTrials(ctx, h, list)
+	if stop || err != nil {
+		return err
+	}
+	// Les sessions que le ménage a touchées sont toutes dans pending : la liste d'avant suffit.
+	if stop, err := r.removeDeadChefs(ctx, h, list, pending); stop || err != nil {
+		return err
+	}
+	if stop, err := r.ensureNoLiveChef(ctx, h, pending); stop || err != nil {
+		return err
+	}
+	return r.launch(ctx, h)
+}
+
+// cleanupFailedTrials arrête et retire les chefs des relèves échouées récentes, et rend leurs ids
+// (pending) : arrêtés à l'instant, ils peuvent encore être listés vivants.
+func (r *Runner) cleanupFailedTrials(ctx context.Context, h board.Handover, list []sessions.Session) (map[sessions.ShortID]bool, bool, error) {
 	now := r.now()
 	failed, err := r.b.FailedHandoversSince(ctx, now.Add(-board.FailedHandoverLookback))
 	if err != nil {
-		return err
+		return nil, true, err
 	}
 	pending := map[sessions.ShortID]bool{}
-	acted := false
 	for _, f := range failed {
+		if stop, err := r.cleanupTrial(ctx, h, f, list, pending, now); stop || err != nil {
+			return nil, true, err
+		}
+	}
+	return pending, false, nil
+}
+
+// cleanupTrial : un essai échoué. Un lancement récent, pas encore listé ou sans fin notée, fait
+// attendre ; le chef d'un essai encore listé est arrêté et retiré.
+func (r *Runner) cleanupTrial(ctx context.Context, h, f board.Handover, list []sessions.Session,
+	pending map[sessions.ShortID]bool, now time.Time) (bool, error) {
+	switch {
+	case f.NewID != "":
+		var found *sessions.Session
+		for _, s := range list {
+			if s.ShortID == f.NewID {
+				found = &s
+			}
+		}
 		switch {
-		case f.NewID != "":
-			var found *sessions.Session
-			for _, s := range list {
-				if s.ShortID == f.NewID {
-					found = &s
-				}
-			}
-			switch {
-			case found == nil:
-				if now.Sub(f.LaunchStartedAt) < r.cfg.UnknownStartWait {
-					slog.Info("relève : un lancement récent n'est pas encore listé", "releve", int64(h.ID), "id", string(f.NewID))
-					return nil
-				}
-			case found.Name != r.cfg.Name:
-			default:
-				pending[f.NewID] = true
-				if found.Live() {
-					if err := r.c.Stop(ctx, f.NewID); err != nil {
-						return r.fail(ctx, h, fmt.Sprintf("arrêt de l'essai précédent %s : %v", f.NewID, err))
-					}
-					acted = true
-				}
-				if found.Kind == "background" {
-					if err := r.c.Remove(ctx, f.NewID); err != nil {
-						return r.fail(ctx, h, fmt.Sprintf("suppression de l'essai précédent %s : %v", f.NewID, err))
-					}
-					acted = true
-				}
-			}
-		case f.LaunchEndedAt.IsZero() && !f.LaunchStartedAt.IsZero():
+		case found == nil:
 			if now.Sub(f.LaunchStartedAt) < r.cfg.UnknownStartWait {
-				return nil
+				slog.Info("relève : un lancement récent n'est pas encore listé", "releve", int64(h.ID), "id", string(f.NewID))
+				return true, nil
 			}
+		case found.Name == r.cfg.Name:
+			pending[f.NewID] = true
+			return r.removeTrial(ctx, h, *found)
+		}
+	case f.LaunchEndedAt.IsZero() && !f.LaunchStartedAt.IsZero():
+		return now.Sub(f.LaunchStartedAt) < r.cfg.UnknownStartWait, nil
+	}
+	return false, nil
+}
+
+func (r *Runner) removeTrial(ctx context.Context, h board.Handover, s sessions.Session) (bool, error) {
+	if s.Live() {
+		if err := r.c.Stop(ctx, s.ShortID); err != nil {
+			return true, r.fail(ctx, h, fmt.Sprintf("arrêt de l'essai précédent %s : %v", s.ShortID, err))
 		}
 	}
-	if acted {
-		if list, err = r.l.List(ctx); err != nil {
-			return fmt.Errorf("liste des sessions : %w", err)
+	if s.Kind == "background" {
+		if err := r.c.Remove(ctx, s.ShortID); err != nil {
+			return true, r.fail(ctx, h, fmt.Sprintf("suppression de l'essai précédent %s : %v", s.ShortID, err))
 		}
 	}
+	return false, nil
+}
+
+// removeDeadChefs retire les anciens chefs en arrière-plan morts, hors essais en cours.
+func (r *Runner) removeDeadChefs(ctx context.Context, h board.Handover, list []sessions.Session, pending map[sessions.ShortID]bool) (bool, error) {
 	for _, s := range r.named(list) {
 		if s.Kind == "background" && !s.Live() && !pending[s.ShortID] {
 			if err := r.c.Remove(ctx, s.ShortID); err != nil {
-				return r.fail(ctx, h, fmt.Sprintf("suppression de l'ancien chef %s : %v", s.ShortID, err))
+				return true, r.fail(ctx, h, fmt.Sprintf("suppression de l'ancien chef %s : %v", s.ShortID, err))
 			}
 		}
 	}
-	if list, err = r.l.List(ctx); err != nil {
-		return fmt.Errorf("liste des sessions : %w", err)
+	return false, nil
+}
+
+// ensureNoLiveChef relit les sessions : jamais deux chefs vivants. Un essai arrêté à l'instant et
+// encore listé vivant fait attendre le pas suivant.
+func (r *Runner) ensureNoLiveChef(ctx context.Context, h board.Handover, pending map[sessions.ShortID]bool) (bool, error) {
+	list, err := r.l.List(ctx)
+	if err != nil {
+		return true, fmt.Errorf("liste des sessions : %w", err)
 	}
 	for _, s := range r.named(list) {
 		switch {
 		case !s.Live():
 		case pending[s.ShortID]:
-			return nil // arrêté à l'instant : le pas suivant le voit parti
+			return true, nil
 		case s.Kind != "background":
-			return r.fail(ctx, h, "un chef tourne dans un terminal : relève impossible depuis la page")
+			return true, r.fail(ctx, h, terminalChef)
 		default:
-			return r.fail(ctx, h, "un chef vit encore")
+			return true, r.fail(ctx, h, "un chef vit encore")
 		}
 	}
+	return false, nil
+}
+
+// launch lance le nouveau chef et note le lancement, avant et après : un lancement interrompu se
+// reconnaît au pas suivant.
+func (r *Runner) launch(ctx context.Context, h board.Handover) error {
+	now := r.now()
 	if err := r.advance(ctx, h, board.HandoverLaunching, board.HandoverPatch{LaunchStartedAt: &now}); err != nil {
 		return err
 	}
@@ -310,7 +357,7 @@ func (r *Runner) prepareAndLaunch(ctx context.Context, h board.Handover, list []
 		return err
 	}
 	if id == "" {
-		reason := "claude --bg a refusé de lancer le chef"
+		reason := launchRefused
 		if lerr != nil {
 			reason = lerr.Error()
 		}

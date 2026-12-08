@@ -273,7 +273,7 @@ ne baisse pas. Découpages détaillés dans l'étude, § 3.
   assertions `lookup(...).(time.Time)`.
 - [ ] `board.Service.MoveItem` : `checkStart`, `applyAssignee`, `applyMoveNote`,
   `moveGesture`. Figer d'abord l'ordre des contrôles dans `items_test.go`.
-- [ ] `handover.Runner.prepareAndLaunch` : `cleanupFailedTrials`, `removeDeadChefs`,
+- [x] `handover.Runner.prepareAndLaunch` : `cleanupFailedTrials`, `removeDeadChefs`,
   `ensureNoLiveChef`, `launch`. Vérifier par un test que le premier `List` sous `if acted` est
   redondant avant de le retirer.
 - [ ] `cmd/claude-chef-ui/main.go:run` : séparer la lecture et le contrôle de la configuration
