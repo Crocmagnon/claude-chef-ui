@@ -1,32 +1,21 @@
 package sqlitestore
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 )
 
-// templateDir garde la base modèle, migrée une fois pour tout le processus de test. Il survit aux
-// tests : t.TempDir disparaîtrait avec le premier test qui le crée.
-var templateDir string
-
-func TestMain(m *testing.M) {
+// migratedTemplate crée la base modèle au premier appel et la garde en mémoire : son dossier
+// disparaît aussitôt, même si un test panique ensuite.
+var migratedTemplate = sync.OnceValues(func() ([]byte, error) {
 	dir, err := os.MkdirTemp("", "sqlitestore-modele-")
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return nil, err
 	}
-	templateDir = dir
-	code := m.Run()
-	_ = os.RemoveAll(dir)
-	os.Exit(code)
-}
-
-// migratedTemplate crée la base modèle au premier appel.
-var migratedTemplate = sync.OnceValues(func() ([]byte, error) {
-	path := filepath.Join(templateDir, "state", "board.db")
+	defer func() { _ = os.RemoveAll(dir) }()
+	path := filepath.Join(dir, "state", "board.db")
 	s, err := Open(path)
 	if err != nil {
 		return nil, err
