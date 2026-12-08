@@ -66,7 +66,7 @@ Branche `fix/terminal-sighup`.
 La session ui-bugs touche aussi `ptyterm.go` (la variable `allowedEnv`, en tête) et
 `ptyterm_test.go`, dans une autre zone. Si sa PR passe avant, se rebaser dessus.
 
-- [ ] Test de reproduction dans `internal/adapters/ptyterm/ptyterm_test.go` :
+- [x] Test de reproduction dans `internal/adapters/ptyterm/ptyterm_test.go` :
   - `Start` un faux `claude` (`echo ready; exec sleep 600`), avec `killAfter` à 5 s ;
   - une goroutine lit en boucle jusqu'à EOF, comme `pumpOut`. Pas `readUntil` : sa goroutine
     s'arrête, si bien qu'aucun `Read` n'est en cours pendant `Close`, et c'est ce qui a caché le
@@ -77,7 +77,7 @@ La session ui-bugs touche aussi `ptyterm.go` (la variable `allowedEnv`, en tête
     synchronisation, le test peut passer à tort ;
   - on attend que `Close` rende la main en moins d'1 s. Le montrer en échec (~5 s) pour la bonne
     raison.
-- [ ] Correction dans `process.Close` (`ptyterm.go:108`, `pty.Close()` à la ligne 110) :
+- [x] Correction dans `process.Close` (`ptyterm.go:108`, `pty.Close()` à la ligne 110) :
   - envoyer SIGHUP au groupe de processus (`syscall.Kill(-pid, SIGHUP)`) avant de fermer le pty,
     puis garder l'attente de `killAfter` et le SIGKILL ;
   - ne l'envoyer que si le processus n'est pas déjà fini : `select` sur `p.done` avant l'envoi.
@@ -86,14 +86,14 @@ La session ui-bugs touche aussi `ptyterm.go` (la variable `allowedEnv`, en tête
     le test et l'envoi. Le reste de `Close` vise déjà ce même groupe pour le SIGKILL ;
   - corriger le commentaire, qui promet aujourd'hui un SIGHUP que la fermeture du fd n'envoie pas
     quand une lecture est en cours.
-- [ ] Observabilité : journaliser à `Warn` quand le SIGKILL est nécessaire (`claude attach` tué
+- [x] Observabilité : journaliser à `Warn` quand le SIGKILL est nécessaire (`claude attach` tué
   après le délai, avec pid et délai). C'est le seul signal fiable : `sortie=-1` dans
   `terminal fermé` est aussi le code normal d'un processus raccroché par SIGHUP.
-- [ ] Vérifier que les tests terminal de httpui passent de ~2 s à quelques dixièmes chacun, et que
+- [x] Vérifier que les tests terminal de httpui passent de ~2 s à quelques dixièmes chacun, et que
   `TestCloseKillsWhatIgnoresHangup` couvre toujours le SIGKILL.
-- [ ] `CHANGELOG.md` : « Fermer le terminal depuis la page raccroche `claude attach` au lieu de le
+- [x] `CHANGELOG.md` : « Fermer le terminal depuis la page raccroche `claude attach` au lieu de le
   tuer au bout de 2 s. »
-- [ ] Essai réel, à proposer à Gabriel : ouvrir puis fermer un terminal depuis la page. Le journal
+- [x] Essai réel, à proposer à Gabriel : ouvrir puis fermer un terminal depuis la page. Le journal
   du serveur doit montrer une fermeture immédiate, sans le `Warn` du SIGKILL. Cela touche la
   production : le déploiement attend son accord.
 
@@ -101,17 +101,17 @@ La session ui-bugs touche aussi `ptyterm.go` (la variable `allowedEnv`, en tête
 
 Branche `test/httpui-bcrypt-rapide`.
 
-- [ ] `AuthConfig` gagne un champ non exporté `minCost int` : zéro veut dire `minHashCost` (10).
+- [x] `AuthConfig` gagne un champ non exporté `minCost int` : zéro veut dire `minHashCost` (10).
   `checkHash` prend ce minimum en paramètre. `cmd/` ne peut pas le toucher.
-- [ ] Le hash d'essai est déjà calculé une fois par processus (`testHash`, `auth_test.go:18-19`,
+- [x] Le hash d'essai est déjà calculé une fois par processus (`testHash`, `auth_test.go:18-19`,
   `sync.OnceValues`). Il passe à `bcrypt.MinCost`, et les fixtures (`newAuthFixture`,
   `newGateFixture`, `newOIDCFixture`, `newTermFixture`) passent `minCost: bcrypt.MinCost`. Ainsi
   la comparaison de `checkHash`, une par `NewAuth`, et celles des connexions essayées
   (`Auth.compare`, `auth.go:43`) se font au coût 4. Le second hash de `gate_test.go:315` passe
   aussi à `MinCost`.
-- [ ] Garder un test qui prouve qu'avec la configuration de production, un hash de coût < 10 est
+- [x] Garder un test qui prouve qu'avec la configuration de production, un hash de coût < 10 est
   refusé (`auth_test.go:218`, adapté).
-- [ ] Mesurer avant et après. Mesure du relecteur du plan, httpui sous `-race` : `MinCost` seul
+- [x] Mesurer avant et après. Mesure du relecteur du plan, httpui sous `-race` : `MinCost` seul
   donne ~40 s, `MinCost` plus la phase 1 donne 8 s. Les ~160 s ne descendent sous 10 s qu'avec
   les deux phases.
 
@@ -119,10 +119,10 @@ Branche `test/httpui-bcrypt-rapide`.
 
 Branche `test/parallele`.
 
-- [ ] Lever ce qui bloque `t.Parallel` hors slog (étude § 4) : `waitContext` de
+- [x] Lever ce qui bloque `t.Parallel` hors slog (étude § 4) : `waitContext` de
   `cmd/chef-board` devient un paramètre de `run`, `maxStdout` (claudecli) et `maxLine`
   (transcripts) des champs.
-- [ ] sqlitestore : un modèle de base migré une fois par processus (`sync.OnceValues`, dans un
+- [x] sqlitestore : un modèle de base migré une fois par processus (`sync.OnceValues`, dans un
   dossier temporaire propre au processus), copié pour chaque test qui ne teste pas la migration
   elle-même. Les tests de migration (`schema*`, `TestConcurrentOpenMigratesOnce`,
   `TestRefusedMigration…`) continuent de partir d'une base vide ou ancienne. Nettoyage : un
@@ -131,18 +131,18 @@ Branche `test/parallele`.
   test qui le crée. Le modèle se fait paresseusement, au premier test qui le demande. Seul
   sqlitestore en a besoin : `cmd/chef-board` ouvre ses bases par la CLI et garde ses migrations
   par test, et 14 s y restent acceptables une fois parallélisées.
-- [ ] sqlitestore : injecter l'horloge qui nomme les sauvegardes, pour retirer les 3 × 1,1 s de
+- [x] sqlitestore : injecter l'horloge qui nomme les sauvegardes, pour retirer les 3 × 1,1 s de
   `backup_test.go:158`.
-- [ ] `t.Parallel()` dans les tests de httpui, sqlitestore, `cmd/chef-board`, transcripts,
+- [x] `t.Parallel()` dans les tests de httpui, sqlitestore, `cmd/chef-board`, transcripts,
   claudecli et du domaine, sauf ceux qui font `slog.SetDefault` ou `t.Setenv`, et
   `cmd/claude-chef-ui/config_test.go:114` (port sondé puis réutilisé). Activer le linter
   `tparallel`, pas `paralleltest`.
-- [ ] Remplacer les `time.Sleep` qui synchronisent par `eventually` ou par un signal du faux.
+- [x] Remplacer les `time.Sleep` qui synchronisent par `eventually` ou par un signal du faux.
   D'abord les deux tests faussement verts de `cli/wait_board_test.go:328,383`. Garder, en les
   nommant, ceux qui vérifient qu'une chose n'arrive pas pendant un délai.
-- [ ] Recherche de tests instables : `go test -race -count=20` sur les paquets passés en
+- [x] Recherche de tests instables : `go test -race -count=20` sur les paquets passés en
   parallèle, sous le plafond mémoire. Zéro échec avant de demander la relecture.
-- [ ] Mesurer : `time go test -race ./...` total et par paquet. Objectif : moins de 30 s au
+- [x] Mesurer : `time go test -race ./...` total et par paquet. Objectif : moins de 30 s au
   total.
 
 ## Phase 4 : les trous de test qui comptent
@@ -346,24 +346,25 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 08/12/2026 au soir, rédigé par la session `refactor` (contexte trop chargé pour
-enchaîner les phases).
+État au 08/12/2026, 20 h 45, tenu par la session `refactor`.
 
-- **Fait** : l'étude et ce plan, dans la PR #240 (branche `docs/qualite-code-plan`, worktree
-  `.claude/worktrees/refactor`). Deux relectures indépendantes sont passées. Les dernières
-  retouches (tête `fcd5aae`) attendent la relecture du chef, puis la fusion (docs : le chef
-  fusionne).
-- **Cartes** (tenues par la session `refactor`, à reprendre sous le même nom) :
-  `chef-refactor-code` (en `design`, toutes les phases) et `chef-retrait-socket` (en `design`,
-  phase 5 b). La PR #240 est rattachée aux deux.
-- **Points** : `refactor-types-tableau` (option B) et `refactor-import-artifact` (retirer) sont
-  fermés, et leurs réponses sont dans § Décisions. Aucun point ouvert.
-- **Suite** : après la fusion de #240, la phase 1 sur une branche neuve `fix/terminal-sighup`,
-  partie de `origin/main`. La session ui-bugs touche `ptyterm.go` (variable `allowedEnv`) et
-  `ptyterm_test.go` : si sa PR est fusionnée avant, partir après elle. Puis les phases dans
-  l'ordre global (§ Contraintes globales), une PR par phase ou par groupe, chacune relue par le
-  chef et fusionnée par lui. Ne rien déployer sans le dire au chef. L'essai réel de la phase 1
-  demande l'accord de Gabriel.
+- **Fait** : le plan (#240). Phase 1 (#244) et phase 2 (#245) fusionnées. L'essai réel de la
+  phase 1 a réussi le 08/12 à 20 h 37 (7 fermetures immédiates depuis la page, aucun `WARN`) ;
+  `claude-chef-ui` est déployé à main `1d45ef4`, alors que dotfiles épingle encore v0.15.0.
+  Phase 3 : PR sur la branche `test/parallele`. Test total : 166 s → 43 s (phase 2) → 9,5 s
+  (phase 3).
+- **Cartes** (tenues par la session `refactor`) : `chef-refactor-code` (en `build`, toutes les
+  phases) et `chef-retrait-socket` (en `design`, phase 5 b).
+- **Points** : aucun ouvert (`refactor-essai-terminal` fermé, essai fait).
+- **Suite** : phase 9, puis 4 à 8 (5 b avant `refactor/main-run`), une PR par phase, chacune
+  relue et fusionnée par le chef. Ne rien déployer sans le dire au chef. Corrections du plan à
+  faire dans la PR de leur phase : phase 5, « 31 appels de test sans Protect » devient une
+  cinquantaine ; phase 9, `ImportReport` est dans `import.go:18` ; phase 5 b, finir par un
+  `grep -n socket` de `main.go`.
+- **Test instable connu** : `TestWaitBoardWakesOnPauseFlipDuringHandling` a échoué une fois en CI
+  (réveil 94 ms après la dernière écriture, 300 ms de calme attendus). Cause non trouvée :
+  0 échec sur 100 passes en local sous charge. Hypothèse : le test mesure en temps monotone, le
+  domaine compare des heures murales, et un saut d'horloge de la VM de CI suffirait.
 - **Ne pas refaire** : les mesures et les audits de l'étude, déjà recoupés par les relecteurs.
   Les chiffres de référence sont ceux de l'étude (§ 1) et la mesure du relecteur (phase 2).
   Mesurer de nouveau seulement avant et après chaque phase, sous
