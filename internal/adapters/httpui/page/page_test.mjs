@@ -3746,6 +3746,157 @@ const gesture_ = (id, kind, over = {}) => ({ id, at: "2026-12-06T08:31:00Z", kin
 const gboard = (chef, gestures = [], items = [item("a", "ready")]) => ({ chef, gestures, items, points: [], wakeQuietMs: 15000 });
 const ready_ = (b, it = b.items[0]) => gfn("readyReason", it, b, GNOW);
 
+// Les blocages : ce que la page dit de chaque épisode (9 h 40 à Paris, hiver : UTC + 1).
+const SIT = "Carte a : personne n'agit";
+const blk = (over = {}) => ({ id: 1, rule: "unattended", subject: "a", item: "a", situation: SIT, startedAt: gago(540), ...over });
+// Un chef dont la vérification bat et qui écoute les blocages ; over le change.
+const hearingBlockers = (over = {}) => hearing({ blockersCheckedAt: gago(20), blockersListeningAt: gago(10), ...over });
+const bline = (bl, chef = hearingBlockers()) => gfn("blockerLine", bl, gboard(chef), GNOW);
+
+test("blocage : chaque cas de la ligne, dans l'ordre", () => {
+  assert.equal(bline(blk({ endedAt: gago(0), notifiedAt: gago(60) })), "réglé à 9 h 40 : " + SIT);
+  assert.equal(bline(blk({ endedAt: gago(0) })), "");
+  assert.equal(bline(blk({ notifiedAt: gago(480), handledAt: gago(420), note: "je m'en occupe" })), "vu par le chef à 9 h 33 : je m'en occupe");
+  assert.equal(bline(blk({ notifiedAt: gago(480), handledAt: gago(420) })), "chef prévenu à 9 h 32 : " + SIT);
+  assert.equal(bline(blk({ handledAt: gago(420) })), "chef prévenu à 9 h 33 : " + SIT);
+  assert.equal(bline(blk(), hearingBlockers({ blockersCheckedAt: gago(540) })), SIT + ", vu à 9 h 31 : la vérification ne tourne plus");
+  assert.equal(bline(blk(), hearingBlockers({ blockersCheckedAt: undefined })), SIT + " : la vérification ne tourne plus");
+  assert.equal(bline(blk(), { blockersCheckedAt: gago(20) }), SIT + " : aucun chef pour le voir");
+  assert.equal(bline(blk(), hearingBlockers({ blockersListeningAt: gago(100) })), SIT + " : le chef le verra à sa passe (h13, h43)");
+  assert.equal(bline(blk({ notifiedAt: gago(60) })), SIT + " : le chef s'en occupe");
+  assert.equal(bline(blk()), SIT + " depuis 9 h 31 : le chef sera prévenu");
+});
+
+test("blocage : l'ordre des cas : fermé avant traité, traité avant vérification arrêtée", () => {
+  const stale = hearingBlockers({ blockersCheckedAt: gago(540) });
+  assert.equal(bline(blk({ endedAt: gago(0), notifiedAt: gago(60), handledAt: gago(30) }), stale), "réglé à 9 h 40 : " + SIT);
+  assert.equal(bline(blk({ handledAt: gago(420) }), stale), "chef prévenu à 9 h 33 : " + SIT);
+  assert.equal(bline(blk(), hearingBlockers({ blockersCheckedAt: gago(540), listeningAt: gago(100), gesturesListeningAt: gago(100) })), SIT + ", vu à 9 h 31 : la vérification ne tourne plus");
+});
+
+test("blocage : un traitement en cours compte comme une écoute des blocages", () => {
+  const chef = hearingBlockers({ blockersListeningAt: gago(100), handlingAt: gago(20), handlingUpto: 1 });
+  assert.equal(bline(blk(), chef), SIT + " depuis 9 h 31 : le chef sera prévenu");
+});
+
+test("blocage : en retard 5 minutes après dueAt, le chef écoutant les blocages", () => {
+  const late = (bl, chef = hearingBlockers()) => gfn("lateBlocker", bl, gboard(chef), GNOW);
+  assert.equal(late(blk({ dueAt: gago(301) })), true);
+  assert.equal(late(blk({ dueAt: gago(299) })), false);
+  assert.equal(late(blk()), false, "sans dueAt");
+  assert.equal(late(blk({ dueAt: gago(301), notifiedAt: gago(100) })), false);
+  assert.equal(late(blk({ dueAt: gago(301), handledAt: gago(100) })), false);
+  assert.equal(late(blk({ dueAt: gago(301), endedAt: gago(100) })), false);
+  // Pendant un traitement : le chef ne bat plus, il n'est pas en retard.
+  assert.equal(late(blk({ dueAt: gago(301) }), hearingBlockers({ handlingAt: gago(20), handlingUpto: 1 })), false);
+  // Il n'écoute que les gestes.
+  assert.equal(late(blk({ dueAt: gago(301) }), hearingBlockers({ blockersListeningAt: gago(100) })), false);
+  assert.equal(late(blk({ dueAt: gago(301) }), hearing()), false);
+  // Il vient de reprendre l'écoute : le retard se compte depuis là.
+  assert.equal(late(blk({ dueAt: gago(901) }), hearingBlockers({ gesturesListeningSince: gago(100) })), false);
+  assert.equal(late(blk({ dueAt: gago(901) }), hearingBlockers({ gesturesListeningSince: gago(400) })), true);
+});
+
+// Sur la page réelle, l'horloge est celle de la machine : les heures se comptent depuis maintenant.
+const nowAgo = (s) => new Date(Date.now() - s * 1000).toISOString();
+const liveChef = (over = {}) => ({ listeningAt: nowAgo(10), gesturesListeningAt: nowAgo(10), blockersCheckedAt: nowAgo(20), blockersListeningAt: nowAgo(10), ...over });
+const kBlocks = (p, id) => texts(descendants(cardOf(p, id), "k-block"));
+
+test("blocage : la ligne de règle 1 remplace « session arrêtée » sur la carte, « travaillée par » reste", () => {
+  const p = backlogPage([item("a", "build", { assignee: "w" })], { chef: liveChef(), blockers: [blk({ startedAt: nowAgo(60) })] });
+  pushContra(p, { a: [{ kind: "session-ended", text: "session arrêtée" }, { kind: "worked-by", text: "travaillée par x" }] });
+  assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-contra")), ["travaillée par x"]);
+  assert.equal(kBlocks(p, "a").length, 1);
+  assert.match(kBlocks(p, "a")[0], new RegExp("^" + SIT + " depuis .* : le chef sera prévenu$"));
+});
+
+test("blocage : un épisode réglé ne masque pas une contradiction toujours vraie", () => {
+  const p = backlogPage([item("a", "build", { assignee: "w" })], { chef: liveChef(), blockers: [blk({ endedAt: nowAgo(30), notifiedAt: nowAgo(300) })] });
+  pushContra(p, { a: [{ kind: "session-ended", text: "session arrêtée" }] });
+  assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-contra")), ["session arrêtée"]);
+  assert.match(kBlocks(p, "a")[0], /^réglé à /);
+});
+
+test("blocage : la ligne a un style, l'alerte en retard est en rouge, et c'est un span (la carte est un bouton)", () => {
+  const rule = html.match(/\n\.k-block \{([^}]*)\}/)[1];
+  assert.match(rule, /display:\s*block/);
+  assert.match(rule, /font-size:\s*12\.5px/);
+  assert.match(html.match(/\n\.k-block\.k-late \{([^}]*)\}/)[1], /color:\s*var\(--err\)/);
+  const p = backlogPage([item("a", "build")], { chef: liveChef(), blockers: [blk({ dueAt: nowAgo(400) })] });
+  assert.equal(descendants(cardOf(p, "a"), "k-block")[0].tagName.toLowerCase(), "span");
+});
+
+test("blocage : sans épisode (ou fermé jamais rendu), « session arrêtée » reste", () => {
+  for (const blockers of [[], [blk({ endedAt: nowAgo(30) })]]) {
+    const p = backlogPage([item("a", "build", { assignee: "w" })], { chef: liveChef(), blockers });
+    pushContra(p, { a: [{ kind: "session-ended", text: "session arrêtée" }] });
+    assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-contra")), ["session arrêtée"]);
+    assert.equal(kBlocks(p, "a").length, 0);
+  }
+});
+
+test("blocage : la ligne de règle 2 remplace « fusionnée, à passer À tester »", () => {
+  const p = backlogPage([item("a", "review")], { chef: liveChef(), blockers: [blk({ rule: "prs-closed", situation: "Carte a : PR toutes fusionnées", startedAt: nowAgo(60) })] });
+  pushContra(p, { a: [{ kind: "pr-merged", text: "fusionnée, à passer À tester" }, { kind: "all-merged", text: "toutes fusionnées" }, { kind: "all-closed", text: "toutes closes" }, { kind: "worked-by", text: "travaillée par x" }] });
+  assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-contra")), ["travaillée par x"]);
+  assert.match(kBlocks(p, "a")[0], /^Carte a : PR toutes fusionnées depuis /);
+});
+
+test("blocage : un épisode d'une autre règle ne masque pas la contradiction", () => {
+  const p = backlogPage([item("a", "build")], { chef: liveChef(), blockers: [blk({ rule: "prs-closed" })] });
+  pushContra(p, { a: [{ kind: "session-ended", text: "session arrêtée" }] });
+  assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-contra")), ["session arrêtée"]);
+});
+
+test("blocage : règle 3 sans carte sur la carte de la session, règle 4 hors carte sous le point", () => {
+  const board3 = { chef: liveChef(), blockers: [
+    blk({ id: 3, rule: "session-waiting", subject: "w", item: undefined, situation: "w attend", startedAt: nowAgo(60) }),
+    blk({ id: 4, rule: "point-untriaged", subject: "q1", item: undefined, situation: "q1 sans priorité", startedAt: nowAgo(60) }),
+  ] };
+  const p = backlogPage([item("r", "ready")], { ...board3, points: [ask("q1")] });
+  const off = descendants(offcard(p), "k-block");
+  assert.equal(off.length, 1);
+  assert.match(off[0].textContent, /^q1 sans priorité depuis .* : le chef sera prévenu$/);
+  const kinds = offcard(p).children.map((n) => (n.className || "").split(" ")[0]);
+  assert.equal(kinds.indexOf("k-block"), kinds.indexOf("pt") + 1, "sous le point");
+
+  const a = agent({ name: "w" });
+  const c = joinedOf(p, served([a], { live: [entry({ sessionId: a.sessionId, line: "w", state: "run" })] }), [{ name: "w", state: "run", now: "x", updatedAt: nowAgo(60) }]).live[0];
+  assert.match(texts(descendants(p.get("sessionCard")(c), "k-block"))[0], /^w attend depuis .* : le chef sera prévenu$/);
+  const z = agent({ name: "z" });
+  const other = joinedOf(p, served([z], { live: [entry({ sessionId: z.sessionId, line: "z", state: "run" })] }), [{ name: "z", state: "run", now: "x", updatedAt: nowAgo(60) }]).live[0];
+  assert.equal(descendants(p.get("sessionCard")(other), "k-block").length, 0);
+});
+
+test("blocage : une ligne en retard prend l'alerte, pas pendant un traitement ni quand le chef n'écoute que les gestes", () => {
+  const late = (chef) => {
+    const p = backlogPage([item("a", "build")], { chef, blockers: [blk({ dueAt: nowAgo(400), startedAt: nowAgo(500) })] });
+    return descendants(cardOf(p, "a"), "k-block")[0].className;
+  };
+  assert.equal(late(liveChef()), "k-block k-late");
+  assert.equal(late(liveChef({ handlingAt: nowAgo(20), handlingUpto: 1 })), "k-block");
+  assert.equal(late(liveChef({ blockersListeningAt: nowAgo(100) })), "k-block");
+});
+
+test("blocage : un battement de la vérification seul ne redessine pas le kanban, son passage au-delà de 3 minutes oui", () => {
+  const send = (p, chef) => p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("a", "build")], chef }) });
+  const p = backlogPage([item("a", "build")], { chef: liveChef({ blockersCheckedAt: nowAgo(30) }) });
+  send(p, liveChef({ blockersCheckedAt: nowAgo(30) }));
+  const before = cardOf(p, "a");
+  send(p, liveChef({ blockersCheckedAt: nowAgo(20), blockersListeningAt: nowAgo(5) }));
+  assert.equal(cardOf(p, "a"), before, "battement seul : même carte");
+  send(p, liveChef({ blockersCheckedAt: nowAgo(200) }));
+  assert.notEqual(cardOf(p, "a"), before, "au-delà de 3 minutes : redessinée");
+});
+
+test("blocage : le chef qui cesse d'écouter les blocages redessine la ligne", () => {
+  const withBlocker = (chef) => ({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("a", "build")], blockers: [blk({ startedAt: nowAgo(60) })], chef });
+  const p = backlogPage([item("a", "build")], withBlocker(liveChef()));
+  assert.match(kBlocks(p, "a")[0], /le chef sera prévenu$/);
+  p.board.on.board({ data: JSON.stringify(withBlocker(liveChef({ blockersListeningAt: nowAgo(100) }))) });
+  assert.match(kBlocks(p, "a")[0], /le chef le verra à sa passe/);
+});
+
 test("prête : en pause", () => {
   for (const pause of ["start", "full"]) assert.equal(ready_(gboard(hearing({ pause }))), "en pause");
 });

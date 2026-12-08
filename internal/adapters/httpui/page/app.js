@@ -450,6 +450,9 @@ function sessionCard(c) {
     b.append(now);
   }
 
+  // Une session bloquée sans carte : le blocage (règle 3) est sur sa carte de session.
+  for (const bl of looseBlockers("session-waiting", c.name)) b.append(blockerNode(bl));
+
   const subs = (c.session && c.session.subagents) || [];
   if (subs.length) {
     const box = el("span", "subs");
@@ -538,7 +541,8 @@ function renderList() {
   renderFigs();
   renderPause();
   if (drawer.tab === "chef") renderDrawer(renderedAt);
-  const key = JSON.stringify([selected, loaded, joined]);
+  const key = JSON.stringify([selected, loaded, joined, joined && [joined.chef, ...joined.live, ...joined.ended].filter(Boolean)
+    .map((c) => looseBlockers("session-waiting", c.name).map((bl) => [bl.id, blockerLine(bl), lateBlocker(bl)]))]);
   if (key === shown) {
     updateAges();
     return;
@@ -570,7 +574,11 @@ function updateAges() {
   if (board && boardDay !== parisDay(new Date().toISOString())) renderBoard();
   // Une réponse ou un geste qui vient de passer les 5 minutes sans transmission passe en alerte, et
   // le chef qui cesse d'écouter change les lignes des gestes.
-  else if (board && lateKey() !== drawnLate) renderBoard();
+  else if (board && lateKey() !== drawnLate) {
+    renderBoard();
+    // Les lignes de blocage des cartes de session suivent les mêmes seuils.
+    renderList();
+  }
 }
 
 // Lecture de /api/sessions. La liste n'est reconstruite que si elle a changé : la reconstruire
@@ -878,11 +886,58 @@ function lateReply(r, b = board, now = Date.now()) {
   if (!hearsGestures(chef, now)) return now - timeOr(r.at, now) > REPLY_LATE_MS;
   return gestureOverdue(r.at, b, now);
 }
+// Les blocages (§ 5 de la conception) : la vérification du serveur bat toutes les minutes ; sans
+// battement depuis trois minutes, elle ne tourne plus.
+const BLOCKERS_STALE_MS = 3 * 60 * 1000;
+const blockersStale = (chef, now = Date.now()) => now - timeOr(chef && chef.blockersCheckedAt, 0) > BLOCKERS_STALE_MS;
+// Le chef écoute les blocages : battement de `wait board --blockers` récent, ou traitement en cours.
+const hearsBlockers = (chef, now = Date.now()) => (!!chef && !deafAt(chef.blockersListeningAt, now)) || handlingOn(chef, now);
+const blockerList = (b) => (b && b.blockers) || [];
+
+// Où en est l'épisode bl, au premier cas qui s'applique ; "" : rien à dire (fermé sans que le chef
+// l'ait su).
+function blockerLine(bl, b = board, now = Date.now()) {
+  const chef = (b && b.chef) || {};
+  const when = (iso) => gestureWhen(iso, now);
+  if (bl.endedAt) return bl.notifiedAt ? "réglé à " + when(bl.endedAt) + " : " + bl.situation : "";
+  if (bl.handledAt) {
+    return bl.note ? "vu par le chef à " + when(bl.handledAt) + " : " + bl.note
+      : "chef prévenu à " + when(bl.notifiedAt || bl.handledAt) + " : " + bl.situation;
+  }
+  if (blockersStale(chef, now)) {
+    return bl.situation + (validDate(chef.blockersCheckedAt) ? ", vu à " + when(chef.blockersCheckedAt) : "") + " : la vérification ne tourne plus";
+  }
+  if (chefDeaf(chef, now)) return bl.situation + " : aucun chef pour le voir";
+  if (!hearsBlockers(chef, now)) return bl.situation + " : le chef le verra à sa passe " + PASS;
+  if (bl.notifiedAt) return bl.situation + " : le chef s'en occupe";
+  return bl.situation + " depuis " + when(bl.startedAt) + " : le chef sera prévenu";
+}
+
+// Un épisode dû que le chef, qui écoute les blocages, n'a toujours pas reçu 5 minutes après l'heure
+// où il était dû (ou après qu'il a repris l'écoute).
+function lateBlocker(bl, b = board, now = Date.now()) {
+  const chef = b && b.chef;
+  if (bl.endedAt || bl.notifiedAt || bl.handledAt || !validDate(bl.dueAt) || !hearsBlockers(chef, now) || handlingOn(chef, now)) return false;
+  return now - Math.max(timeOr(bl.dueAt, 0), timeOr(chef.gesturesListeningSince, 0)) > GESTURE_LATE_MS;
+}
+
+// Les épisodes à montrer sur la carte it : ceux de la carte, ouverts ou réglés, qui ont une ligne.
+const blockersOf = (it, b = board, now = Date.now()) => blockerList(b).filter((bl) => bl.item === it.id && blockerLine(bl, b, now));
+// Ce que l'épisode remplace dans les contradictions de la carte.
+const BLOCKER_MASKS = { unattended: ["session-ended"], "prs-closed": ["pr-merged", "all-merged", "all-closed"] };
+// La ligne d'un épisode, en alerte quand il est en retard.
+const blockerNode = (bl, b = board, now = Date.now()) => el("span", lateBlocker(bl, b, now) ? "k-block k-late" : "k-block", blockerLine(bl, b, now));
+// Les épisodes sans carte d'une règle : règle 3 (sujet : le nom de la ligne de session), règle 4 (le point).
+const looseBlockers = (rule, subject, b = board, now = Date.now()) => blockerList(b)
+  .filter((bl) => bl.rule === rule && bl.subject === subject && !bl.item && blockerLine(bl, b, now));
+
 // Les alertes des points ouverts et des gestes : chef sourd, écoute des gestes, traitement en cours,
 // réponses et gestes en retard ; change quand l'une apparaît ou disparaît.
 const lateKey = (now = Date.now()) => {
   const chef = board && board.chef;
   return (chefDeaf(chef, now) ? "sourd;" : "") + (hearsGestures(chef, now) ? "ecoute;" : "") + (handlingOn(chef, now) ? "traite;" : "")
+    + (blockersStale(chef, now) ? "bloque-perime;" : "") + (hearsBlockers(chef, now) ? "ecoute-blocages;" : "")
+    + blockerList(board).filter((bl) => lateBlocker(bl, board, now)).map((bl) => "b" + bl.id).join(",") + ";"
     + gestureList(board).filter((g) => lateGesture(g, board, now)).map((g) => "g" + g.id).join(",") + ";"
     + (board ? board.points : []).filter((p) => p.open)
       .flatMap((p) => (p.replies || []).filter((r) => lateReply(r, board, now)).map((r) => p.id + ":" + r.pos)).join(",");
@@ -1547,8 +1602,12 @@ function itemCard(it, project = "") {
   if (it.waiting) li.append(el("div", "k-wait", "En attente : " + it.waiting));
   if (it.morePrs) li.append(el("div", "k-wait", "D'autres PR à venir"));
   // Les contradictions (session arrêtée, PR fusionnée…) tiennent sur une seule ligne d'alerte.
-  const alerts = (contradictions[it.id] || []).map((c) => c.text);
+  // Un épisode de blocage remplace celles de même sens (§ 5), une ligne chacun.
+  const blocks = blockersOf(it);
+  const masked = new Set(blocks.filter((bl) => !bl.endedAt).flatMap((bl) => BLOCKER_MASKS[bl.rule] || []));
+  const alerts = (contradictions[it.id] || []).filter((c) => !masked.has(c.kind)).map((c) => c.text);
   if (alerts.length) li.append(el("div", "k-contra", alerts.join(" · ")));
+  for (const bl of blocks) li.append(blockerNode(bl));
   // La note du dernier déplacement dit de qui elle est (sans cela elle se lit comme un second état) ;
   // un état écrit depuis la remplace sur la face, elle reste dans le Détail.
   if (noteOnFace(it)) {
@@ -1895,7 +1954,7 @@ function offCardBlock() {
   if (!points.length) return null;
   const block = el("section", "offcard");
   block.id = "offcard";
-  block.append(el("h2", "", "Hors carte"), ...points.map((p) => pointCard(p)));
+  block.append(el("h2", "", "Hors carte"), ...points.flatMap((p) => [pointCard(p), ...looseBlockers("point-untriaged", p.id).map((bl) => blockerNode(bl))]));
   return block;
 }
 
@@ -1962,6 +2021,8 @@ function renderBacklog() {
     sessions.filter((x) => x.terminal && x.shortId).map((x) => [x.shortId, x.sessionId]),
     // Les lignes « pourquoi elle ne part pas » : le journal et ce que le chef en a pris (hors battements).
     board.gestures, board.chef && [board.chef.handlingAt, board.chef.handlingUpto, board.chef.pageWriteAt, board.chef.gesturesListeningSince],
+    // Les lignes de blocage : les épisodes et ce que le chef en voit (hors battements, dont lateKey garde les seuils).
+    board.blockers,
   ]);
   if (key === backlogKey) return;
   backlogKey = key;
@@ -2657,9 +2718,11 @@ let boardKey = "";
 // Le battement du chef (chef.listeningAt) change toutes les 30 s : il n'entre pas dans la clé, qui
 // ne porte que l'état sourd ou à l'écoute (updateAges gère la bascule entre deux tableaux).
 // Le battement des gestes aussi, mais le passage d'écoute à sourd reste dans la clé.
+// Ceux de la vérification des blocages et de `wait board --blockers` aussi : seuls leurs seuils
+// (vérification périmée, blocages entendus) entrent dans la clé.
 const boardKeyOf = (b) => parisDay(new Date().toISOString()) + (deafAt(b.chef && b.chef.listeningAt) ? "sourd;" : "")
-  + (hearsGestures(b.chef) ? "ecoute;" : "")
-  + JSON.stringify({ ...b, readAt: "", chef: { ...b.chef, listeningAt: "", gesturesListeningAt: "" } });
+  + (hearsGestures(b.chef) ? "ecoute;" : "") + (blockersStale(b.chef) ? "bloque-perime;" : "") + (hearsBlockers(b.chef) ? "ecoute-blocages;" : "")
+  + JSON.stringify({ ...b, readAt: "", chef: { ...b.chef, listeningAt: "", gesturesListeningAt: "", blockersCheckedAt: "", blockersListeningAt: "" } });
 
 const COLLECTIONS = ["points", "sessions", "resources", "notes", "done", "rules", "projects", "frictions"];
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -2739,7 +2802,10 @@ function openBoard() {
       }
     } else if (board) {
       // Seul le battement a changé : sans redessin, updateAges lit le nouveau (chefDeaf).
-      board.chef = { ...board.chef, listeningAt: b.chef && b.chef.listeningAt, gesturesListeningAt: b.chef && b.chef.gesturesListeningAt };
+      board.chef = {
+        ...board.chef, listeningAt: b.chef && b.chef.listeningAt, gesturesListeningAt: b.chef && b.chef.gesturesListeningAt,
+        blockersCheckedAt: b.chef && b.chef.blockersCheckedAt, blockersListeningAt: b.chef && b.chef.blockersListeningAt,
+      };
     }
     renderBoardProblem();
   });
