@@ -16,7 +16,10 @@ import (
 var t0 = time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 
 // store ne garde que les relèves : le reste de board.Tx n'est jamais appelé.
-type store struct{ hs []board.Handover }
+type store struct {
+	hs        []board.Handover
+	failedErr error // rendue par HandoversFailedSince
+}
 type tx struct {
 	board.Tx
 	s *store
@@ -68,6 +71,9 @@ func (t tx) LatestHandoverText() (string, time.Time, bool, error) {
 	return "", time.Time{}, false, nil
 }
 func (t tx) HandoversFailedSince(since time.Time) (out []board.Handover, _ error) {
+	if t.s.failedErr != nil {
+		return nil, t.s.failedErr
+	}
 	for _, h := range t.s.hs {
 		if h.State == board.HandoverFailed && !h.UpdatedAt.Before(since) {
 			out = append(out, h)
@@ -453,6 +459,47 @@ func TestInterruptedTrialBlocksFiveMinutes(t *testing.T) {
 	h.advance(2 * time.Minute)
 	h.step()
 	h.wantCalls("launch")
+}
+
+func TestTrialRemoveRefusedAfterStopFails(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, bg("fail0001", "chef", "busy"))
+	h.w.removeErr = errors.New("rm refusé")
+	h.st.hs = []board.Handover{{ID: 1, Trigger: board.TriggerLaunch, State: board.HandoverFailed, Reason: "x", NewID: "fail0001",
+		LaunchStartedAt: t0.Add(-time.Minute), CreatedAt: t0, UpdatedAt: t0}}
+	h.launchDirect(board.TriggerLaunch)
+	h.step()
+	h.wantCalls("stop fail0001", "rm fail0001")
+	h.want(board.HandoverFailed)
+	if got := h.last().Reason; got != "suppression de l'essai précédent fail0001 : rm refusé" {
+		t.Fatal(got)
+	}
+}
+
+// TestLaunchRefusedWhileTerminalChefLive : un lancement direct ne passe pas par l'ancien chef ;
+// c'est ensureNoLiveChef qui refuse un chef vivant dans un terminal.
+func TestLaunchRefusedWhileTerminalChefLive(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, sessions.Session{ShortID: "term0001", Name: "chef", Status: "busy"})
+	h.launchDirect(board.TriggerLaunch)
+	h.step()
+	h.wantCalls()
+	h.want(board.HandoverFailed)
+	if got := h.last().Reason; got != "un chef tourne dans un terminal : relève impossible depuis la page" {
+		t.Fatal(got)
+	}
+}
+
+func TestFailedHandoversErrorStopsStep(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.launchDirect(board.TriggerLaunch)
+	h.st.failedErr = errors.New("base illisible")
+	if err := h.r.Step(context.Background()); err == nil || err.Error() != "base illisible" {
+		t.Fatalf("Step : %v", err)
+	}
+	h.wantCalls()
+	h.want(board.HandoverLaunching)
 }
 
 func TestUnknownFailedIDBlocksFiveMinutes(t *testing.T) {
