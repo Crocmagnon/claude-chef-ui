@@ -1,17 +1,23 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
+	"flag"
+	"io"
 	"net"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/httpui"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
 
 func TestResolveListen(t *testing.T) {
@@ -195,5 +201,146 @@ func TestCheckTerminal(t *testing.T) {
 				t.Fatalf("erreur %v, %q attendu", err, c.want)
 			}
 		})
+	}
+}
+
+func TestParseConfigDefaults(t *testing.T) {
+	t.Parallel()
+	env := func(k string) string { return map[string]string{hashEnv: "$2a$10$abc"}[k] }
+	cfg, err := parseConfig("claude-chef-ui", nil, env, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := config{
+		addrs: []string{defaultListen}, maxFailures: 10, terminalAuthMaxAge: httpui.DefaultTerminalAuthMaxAge,
+		terminalMax: 4, blockersDelay: board.BlockerDelay, hash: []byte("$2a$10$abc"),
+		handover: handoverOptions{env: defaultHandoverEnv, name: "chef", agent: "chef", scope: true},
+	}
+	if !reflect.DeepEqual(cfg, want) {
+		t.Fatalf("config %+v\nattendu  %+v", cfg, want)
+	}
+}
+
+func TestParseConfigReadsEveryFlag(t *testing.T) {
+	t.Parallel()
+	env := func(k string) string { return map[string]string{hashEnv: "h"}[k] }
+	cfg, err := parseConfig("claude-chef-ui", []string{
+		"-listen", "127.0.0.1:1", "-listen", "[::1]:2", "-tls-name", "x.lan", "-oidc-issuer", "https://auth.lan",
+		"-oidc-client-id", "ui", "-oidc-users", "g, h", "-max-auth-failures", "3", "-db", "/b.db", "-terminal",
+		"-terminal-auth-max-age", "1h", "-terminal-max", "2", "-chef-dir", "/board", "-handover-env", "PATH",
+		"-chef-name", "c", "-chef-agent", "a", "-handover-scope=false", "-blockers-delay", "5s",
+	}, env, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := config{
+		addrs: []string{"127.0.0.1:1", "[::1]:2"}, tlsNames: []string{"x.lan"},
+		oidc: oidcOptions{issuer: "https://auth.lan", clientID: "ui", users: []string{"g", "h"}}, maxFailures: 3,
+		db: "/b.db", terminal: true, terminalAuthMaxAge: time.Hour, terminalMax: 2, blockersDelay: 5 * time.Second,
+		handover: handoverOptions{dir: "/board", env: "PATH", name: "c", agent: "a"}, hash: []byte("h"),
+	}
+	if !reflect.DeepEqual(cfg, want) {
+		t.Fatalf("config %+v\nattendu  %+v", cfg, want)
+	}
+}
+
+func TestParseConfigRefuses(t *testing.T) {
+	t.Parallel()
+	withHash := func(k string) string { return map[string]string{hashEnv: "h"}[k] }
+	for _, c := range []struct {
+		args []string
+		env  func(string) string
+		want string
+	}{
+		{[]string{"-terminal"}, withHash, "-terminal exige -oidc-issuer"},
+		{[]string{"-listen", "x"}, withHash, `-listen "x"`},
+		{[]string{"-oidc-users", "g"}, withHash, "exigent -oidc-issuer"},
+		{[]string{"-max-auth-failures", "0"}, withHash, "-max-auth-failures doit valoir au moins 1"},
+		{[]string{"-blockers-delay", "0s"}, withHash, "-blockers-delay doit être une durée positive"},
+		{nil, func(string) string { return "" }, hashEnv + " est vide"},
+	} {
+		if _, err := parseConfig("claude-chef-ui", c.args, c.env, io.Discard); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v : erreur %v, attendu %q", c.args, err, c.want)
+		}
+	}
+}
+
+func TestParseConfigFlagErrors(t *testing.T) {
+	t.Parallel()
+	var out strings.Builder
+	if _, err := parseConfig("claude-chef-ui", []string{"-socket", "x"}, nil, &out); !errors.Is(err, errUsage) {
+		t.Errorf("option inconnue : %v", err)
+	}
+	if !strings.Contains(out.String(), "flag provided but not defined: -socket") || !strings.Contains(out.String(), "Usage of claude-chef-ui") {
+		t.Errorf("sortie : %q", out.String())
+	}
+	if _, err := parseConfig("claude-chef-ui", []string{"-h"}, nil, io.Discard); !errors.Is(err, flag.ErrHelp) {
+		t.Errorf("-h : %v", err)
+	}
+}
+
+func TestStateHome(t *testing.T) {
+	t.Parallel()
+	for xdg, want := range map[string]string{"": "/home/g/.local/state", "/state": "/state", "relatif": "/home/g/.local/state"} {
+		getenv := func(k string) string {
+			if k != "XDG_STATE_HOME" {
+				t.Errorf("variable %q lue", k)
+			}
+			return xdg
+		}
+		if got := stateHome("/home/g", getenv); got != want {
+			t.Errorf("XDG_STATE_HOME=%q : %q, attendu %q", xdg, got, want)
+		}
+	}
+	if got := usagePath("/home/g", func(string) string { return "/state" }); got != "/state/claude-usage/rate-limits.json" {
+		t.Errorf("usagePath : %q", got)
+	}
+}
+
+// TestServeShutsDownWhenAListenerFails : l'échec d'une écoute passe par l'arrêt normal. Les autres
+// écoutes ferment, le contexte des requêtes et des terminaux est annulé, et les terminaux sont
+// attendus avant de rendre l'erreur.
+func TestServeShutsDownWhenAListenerFails(t *testing.T) {
+	t.Parallel()
+	certs, err := httpui.NewCertStore(filepath.Join(t.TempDir(), "tls"), []string{"127.0.0.1"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lns, err := listenAll([]string{"127.0.0.1:0", "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = lns[0].Close() // son Serve échoue tout de suite
+	srv := &http.Server{
+		Handler:   http.NotFoundHandler(),
+		TLSConfig: &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12},
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	var terminals sync.WaitGroup
+	terminalClosed := make(chan struct{})
+	terminals.Go(func() {
+		<-ctx.Done()
+		close(terminalClosed)
+	})
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, stop, srv, lns, &terminals) }()
+	select {
+	case err = <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve ne rend pas la main")
+	}
+	if err == nil {
+		t.Fatal("l'échec de l'écoute n'est pas rendu")
+	}
+	select {
+	case <-terminalClosed:
+	default:
+		t.Error("serve a rendu la main avant la fermeture des terminaux")
+	}
+	if c, err := net.DialTimeout("tcp", lns[1].Addr().String(), time.Second); err == nil {
+		_ = c.Close()
+		t.Error("l'autre écoute accepte encore des connexions")
 	}
 }

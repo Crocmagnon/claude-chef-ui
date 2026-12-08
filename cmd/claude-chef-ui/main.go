@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -38,58 +39,106 @@ import (
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
-	if err := run(); err != nil {
+	cfg, err := parseConfig(os.Args[0], os.Args[1:], os.Getenv, os.Stderr)
+	switch {
+	case errors.Is(err, flag.ErrHelp):
+		return
+	case errors.Is(err, errUsage):
+		os.Exit(2)
+	case err == nil:
+		err = run(cfg)
+	}
+	if err != nil {
 		slog.Error("arrêt sur erreur", "erreur", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+// config : la configuration du serveur, lue des options et de l'environnement, et contrôlée.
+type config struct {
+	addrs, tlsNames    []string
+	oidc               oidcOptions
+	maxFailures        int
+	db                 string
+	terminal           bool
+	terminalAuthMaxAge time.Duration
+	terminalMax        int
+	handover           handoverOptions
+	blockersDelay      time.Duration
+	hash               []byte
+}
+
+// errUsage : une ligne de commande que flag refuse ; flag l'a déjà écrite, avec l'usage, sur la
+// sortie d'erreur.
+var errUsage = errors.New("ligne de commande invalide")
+
+// parseConfig lit les options args (name : le nom du programme dans l'usage) et le hash du mot de
+// passe dans l'environnement, et refuse une configuration incohérente. flag écrit ses refus et
+// l'usage sur output.
+func parseConfig(name string, args []string, getenv func(string) string, output io.Writer) (config, error) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(output)
+	var cfg config
 	var listens []string
-	flag.Func("listen", "adresse TCP d'écoute, servie en HTTPS avec mot de passe (répétable ; défaut "+defaultListen+")", func(v string) error {
+	fs.Func("listen", "adresse TCP d'écoute, servie en HTTPS avec mot de passe (répétable ; défaut "+defaultListen+")", func(v string) error {
 		listens = append(listens, v)
 		return nil
 	})
-	var tlsNames []string
-	flag.Func("tls-name", "nom DNS ou adresse IP à ajouter au certificat (répétable) : celui par lequel on atteint le serveur quand -listen ne le donne pas", func(v string) error {
+	fs.Func("tls-name", "nom DNS ou adresse IP à ajouter au certificat (répétable) : celui par lequel on atteint le serveur quand -listen ne le donne pas", func(v string) error {
 		if err := httpui.ValidCertName(v); err != nil {
 			return err
 		}
-		tlsNames = append(tlsNames, v)
+		cfg.tlsNames = append(cfg.tlsNames, v)
 		return nil
 	})
-	oidcIssuer := flag.String("oidc-issuer", "", "adresse de l'OpenID Connect (Authelia) : active la connexion par lui ; vide, mot de passe seul")
-	oidcClientID := flag.String("oidc-client-id", "", "identifiant du client OpenID Connect public de cette machine")
-	oidcUsers := flag.String("oidc-users", "", "utilisateurs (preferred_username) admis par OpenID Connect, séparés par des virgules")
-	maxFailures := flag.Int("max-auth-failures", 10, "mots de passe refusés par minute avant de répondre 429 (global)")
-	db := flag.String("db", "", "chemin de la base du tableau (défaut : $CHEF_BOARD_DB, sinon $XDG_STATE_HOME/claude-chef-ui/board.db)")
-	terminalOn := flag.Bool("terminal", false, "ouvre le terminal des sessions dans la page (claude attach par WebSocket)")
-	terminalAuthMaxAge := flag.Duration("terminal-auth-max-age", httpui.DefaultTerminalAuthMaxAge, "âge maximal de la connexion Authelia pour ouvrir un terminal")
-	terminalMax := flag.Int("terminal-max", 4, "terminaux ouverts en même temps")
-	var ho handoverOptions
-	flag.StringVar(&ho.dir, "chef-dir", "", "dossier du board où le serveur lance le chef (sans lui, ni relève ni boutons)")
-	flag.StringVar(&ho.env, "handover-env", defaultHandoverEnv, "variables de l'environnement du serveur passées au chef qu'il lance (séparées par des virgules)")
-	flag.StringVar(&ho.name, "chef-name", "chef", "nom de la session du chef")
-	flag.StringVar(&ho.agent, "chef-agent", "chef", "agent (claude --agent) du chef lancé")
-	flag.BoolVar(&ho.scope, "handover-scope", true, "lance le chef dans son scope systemd, pour qu'il survive au redémarrage du service")
-	blockersDelay := flag.Duration("blockers-delay", board.BlockerDelay, "délai avant qu'un blocage réveille le chef, pour les essais")
-	flag.Parse()
-	if err := checkTerminal(*terminalOn, *oidcIssuer != "", *terminalAuthMaxAge, *terminalMax); err != nil {
+	oidcIssuer := fs.String("oidc-issuer", "", "adresse de l'OpenID Connect (Authelia) : active la connexion par lui ; vide, mot de passe seul")
+	oidcClientID := fs.String("oidc-client-id", "", "identifiant du client OpenID Connect public de cette machine")
+	oidcUsers := fs.String("oidc-users", "", "utilisateurs (preferred_username) admis par OpenID Connect, séparés par des virgules")
+	fs.IntVar(&cfg.maxFailures, "max-auth-failures", 10, "mots de passe refusés par minute avant de répondre 429 (global)")
+	fs.StringVar(&cfg.db, "db", "", "chemin de la base du tableau (défaut : $CHEF_BOARD_DB, sinon $XDG_STATE_HOME/claude-chef-ui/board.db)")
+	fs.BoolVar(&cfg.terminal, "terminal", false, "ouvre le terminal des sessions dans la page (claude attach par WebSocket)")
+	fs.DurationVar(&cfg.terminalAuthMaxAge, "terminal-auth-max-age", httpui.DefaultTerminalAuthMaxAge, "âge maximal de la connexion Authelia pour ouvrir un terminal")
+	fs.IntVar(&cfg.terminalMax, "terminal-max", 4, "terminaux ouverts en même temps")
+	ho := &cfg.handover
+	fs.StringVar(&ho.dir, "chef-dir", "", "dossier du board où le serveur lance le chef (sans lui, ni relève ni boutons)")
+	fs.StringVar(&ho.env, "handover-env", defaultHandoverEnv, "variables de l'environnement du serveur passées au chef qu'il lance (séparées par des virgules)")
+	fs.StringVar(&ho.name, "chef-name", "chef", "nom de la session du chef")
+	fs.StringVar(&ho.agent, "chef-agent", "chef", "agent (claude --agent) du chef lancé")
+	fs.BoolVar(&ho.scope, "handover-scope", true, "lance le chef dans son scope systemd, pour qu'il survive au redémarrage du service")
+	fs.DurationVar(&cfg.blockersDelay, "blockers-delay", board.BlockerDelay, "délai avant qu'un blocage réveille le chef, pour les essais")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return config{}, err
+		}
+		return config{}, errUsage
+	}
+	if err := checkTerminal(cfg.terminal, *oidcIssuer != "", cfg.terminalAuthMaxAge, cfg.terminalMax); err != nil {
+		return config{}, err
+	}
+	var err error
+	if cfg.addrs, err = resolveListen(listens); err != nil {
+		return config{}, err
+	}
+	if cfg.oidc, err = parseOIDC(*oidcIssuer, *oidcClientID, *oidcUsers); err != nil {
+		return config{}, err
+	}
+	if cfg.maxFailures < 1 {
+		return config{}, errors.New("-max-auth-failures doit valoir au moins 1")
+	}
+	if cfg.blockersDelay <= 0 {
+		return config{}, errors.New("-blockers-delay doit être une durée positive")
+	}
+	if cfg.hash, err = hashFromEnv(getenv); err != nil {
+		return config{}, err
+	}
+	return cfg, nil
+}
+
+// run câble les adaptateurs selon cfg et sert jusqu'au signal d'arrêt.
+func run(cfg config) error {
+	// Les `claude agents` lancés toutes les 2 s, et ceux de la relève, hériteraient du hash.
+	if err := os.Unsetenv(hashEnv); err != nil {
 		return err
-	}
-	addrs, err := resolveListen(listens)
-	if err != nil {
-		return err
-	}
-	oidcOpts, err := parseOIDC(*oidcIssuer, *oidcClientID, *oidcUsers)
-	if err != nil {
-		return err
-	}
-	if *maxFailures < 1 {
-		return errors.New("-max-auth-failures doit valoir au moins 1")
-	}
-	if *blockersDelay <= 0 {
-		return errors.New("-blockers-delay doit être une durée positive")
 	}
 	claude, err := exec.LookPath("claude")
 	if err != nil {
@@ -102,7 +151,7 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	dbPath := sqlitestore.ResolvePath(*db, os.Getenv, home)
+	dbPath := sqlitestore.ResolvePath(cfg.db, os.Getenv, home)
 	boardDB := sqlitestore.NewLazy(dbPath, time.Second)
 	defer func() { _ = boardDB.Close() }()
 	// Annulé aussi quand Serve échoue ; les différés arrêtent la purge et le suivi du tableau,
@@ -113,110 +162,121 @@ func run() error {
 	defer stopBoard()
 	purging.Go(func() { purgeEvery(boardCtx, boardDB, time.Hour) })
 	boardSvc := board.New(boardDB, time.Now)
-	if err := startHandover(boardCtx, &purging, ho, claude, boardSvc, boardDB.Watch, os.LookupEnv); err != nil {
+	if err := startHandover(boardCtx, &purging, cfg.handover, claude, boardSvc, boardDB.Watch, os.LookupEnv); err != nil {
 		return err
 	}
+	gate, err := newGate(cfg, home, os.Getenv)
+	if err != nil {
+		return err
+	}
+	host, _ := os.Hostname()
+	dir := tlsDir(home, os.Getenv)
+	certs, err := httpui.NewCertStore(dir, httpui.CertNames(cfg.addrs, host, cfg.tlsNames...), nil)
+	if err != nil {
+		return fmt.Errorf("certificat TLS (%s) : %w", dir, err)
+	}
+	lns, err := listenAll(cfg.addrs)
+	if err != nil {
+		return err
+	}
+	var terminals sync.WaitGroup
+	deps := newDeps(cfg, claude, home, boardDB, boardSvc, &terminals)
+	deps.Protect = gate.Protect
+	srv := &http.Server{
+		Handler:   httpui.AccessLog(httpui.New(boardCtx, deps)),
+		TLSConfig: &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12},
+		// Pas de WriteTimeout : il couperait les flux SSE.
+		ReadHeaderTimeout: 10 * time.Second,
+		// Annulé au signal : les flux SSE se ferment au lieu de bloquer Shutdown.
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
+	purging.Go(func() { certs.Run(boardCtx, 24*time.Hour) })
+	slog.Info("démarrage", "version", version(), "ecoute", cfg.addrs, "tls", dir, "echecs_max_par_minute", cfg.maxFailures,
+		"claude", claude, "base", dbPath, "oidc_issuer", cfg.oidc.issuer, "oidc_client_id", cfg.oidc.clientID)
+	return serve(ctx, stop, srv, lns, &terminals)
+}
+
+// newGate construit la porte : le mot de passe, et OpenID Connect s'il est configuré.
+func newGate(cfg config, home string, getenv func(string) string) (*httpui.Gate, error) {
+	auth, err := httpui.NewAuth(httpui.AuthConfig{User: authUser, Hash: cfg.hash, MaxFailures: cfg.maxFailures})
+	if err != nil {
+		return nil, fmt.Errorf("%s : %w", hashEnv, err)
+	}
+	gateCfg := httpui.GateConfig{Basic: auth, TerminalAuthMaxAge: cfg.terminalAuthMaxAge}
+	if cfg.oidc.issuer != "" {
+		if gateCfg.SigningKey, err = httpui.LoadSigningKey(stateDir(home, getenv)); err != nil {
+			return nil, fmt.Errorf("clé de signature des sessions : %w", err)
+		}
+		gateCfg.OIDC = &httpui.OIDCConfig{Issuer: cfg.oidc.issuer, ClientID: cfg.oidc.clientID}
+		gateCfg.OIDCUsers = cfg.oidc.users
+		gateCfg.LoginPath = "/auth/login"
+	}
+	return httpui.NewGate(gateCfg)
+}
+
+// newDeps rassemble les adaptateurs de la page, sauf la porte. terminals compte les terminaux
+// ouverts, que l'arrêt attend.
+func newDeps(cfg config, claude, home string, boardDB *sqlitestore.Lazy, boardSvc *board.Service, terminals *sync.WaitGroup) httpui.Deps {
 	files := transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond, 15*time.Minute)
 	deps := httpui.Deps{
 		Lister:        claudecli.New(claude, 2*time.Second, 10*time.Second),
 		Transcripts:   files,
 		Subagents:     files,
-		Usage:         usagefile.New(usagePath(home)),
+		Usage:         usagefile.New(usagePath(home, os.Getenv)),
 		Board:         boardDB,
 		Items:         boardSvc,
 		Points:        boardSvc,
 		Backlog:       300,
-		AuthMaxAge:    *terminalAuthMaxAge,
-		ChefName:      ho.name,
+		AuthMaxAge:    cfg.terminalAuthMaxAge,
+		ChefName:      cfg.handover.name,
 		Blockers:      boardSvc,
 		Rest:          files,
-		BlockersDelay: *blockersDelay,
+		BlockersDelay: cfg.blockersDelay,
 	}
-	if ho.dir != "" {
-		deps.Chef = &httpui.ChefConfig{Name: ho.name, Lister: claudecli.New(claude, 0, 10*time.Second), Control: boardSvc}
+	if cfg.handover.dir != "" {
+		deps.Chef = &httpui.ChefConfig{Name: cfg.handover.name, Lister: claudecli.New(claude, 0, 10*time.Second), Control: boardSvc}
 	}
 	if gh, err := exec.LookPath("gh"); err == nil {
 		deps.Forge = forge.NewGitHub(gh, 45*time.Second, 10*time.Second)
 	} else {
 		slog.Info("gh introuvable : état des PR inconnu, pas de contradiction tirée des PR", "err", err)
 	}
-	srv := &http.Server{
-		// Pas de WriteTimeout : il couperait les flux SSE.
-		ReadHeaderTimeout: 10 * time.Second,
-		// Annulé au signal : les flux SSE se ferment au lieu de bloquer Shutdown.
-		BaseContext: func(net.Listener) context.Context { return ctx },
-	}
-
-	var terminals sync.WaitGroup
-	var served <-chan error
-	hash, err := hashFromEnv(os.Getenv)
-	if err != nil {
-		return err
-	}
-	// Les `claude agents` lancés toutes les 2 s hériteraient du hash.
-	if err := os.Unsetenv(hashEnv); err != nil {
-		return err
-	}
-	auth, err := httpui.NewAuth(httpui.AuthConfig{User: authUser, Hash: hash, MaxFailures: *maxFailures})
-	if err != nil {
-		return fmt.Errorf("%s : %w", hashEnv, err)
-	}
-	gateCfg := httpui.GateConfig{Basic: auth, TerminalAuthMaxAge: *terminalAuthMaxAge}
-	if oidcOpts.issuer != "" {
-		gateCfg.SigningKey, err = httpui.LoadSigningKey(stateDir(home, os.Getenv))
-		if err != nil {
-			return fmt.Errorf("clé de signature des sessions : %w", err)
-		}
-		gateCfg.OIDC = &httpui.OIDCConfig{Issuer: oidcOpts.issuer, ClientID: oidcOpts.clientID}
-		gateCfg.OIDCUsers = oidcOpts.users
-		gateCfg.LoginPath = "/auth/login"
-	}
-	gate, err := httpui.NewGate(gateCfg)
-	if err != nil {
-		return err
-	}
-	host, _ := os.Hostname()
-	dir := tlsDir(home, os.Getenv)
-	certs, err := httpui.NewCertStore(dir, httpui.CertNames(addrs, host, tlsNames...), nil)
-	if err != nil {
-		return fmt.Errorf("certificat TLS (%s) : %w", dir, err)
-	}
-	lns, err := listenAll(addrs)
-	if err != nil {
-		return err
-	}
-	deps.Protect = gate.Protect
-	if *terminalOn {
+	if cfg.terminal {
 		imagesDir := pastedimages.DefaultDir()
 		deps.Terminal = &httpui.TerminalConfig{
 			Spawner: ptyterm.New(claude, home), Images: pastedimages.New(imagesDir),
-			AuthMaxAge: *terminalAuthMaxAge, MaxOpen: *terminalMax, Running: &terminals,
+			AuthMaxAge: cfg.terminalAuthMaxAge, MaxOpen: cfg.terminalMax, Running: terminals,
 		}
-		slog.Info("terminal des sessions activé", "auth_max_age", *terminalAuthMaxAge, "max", *terminalMax, "images_collees", imagesDir)
+		slog.Info("terminal des sessions activé", "auth_max_age", cfg.terminalAuthMaxAge, "max", cfg.terminalMax, "images_collees", imagesDir)
 	}
-	srv.Handler = httpui.AccessLog(httpui.New(boardCtx, deps))
-	srv.TLSConfig = &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12}
-	purging.Go(func() { certs.Run(boardCtx, 24*time.Hour) })
-	slog.Info("démarrage", "version", version(), "ecoute", addrs, "tls", dir, "echecs_max_par_minute", *maxFailures, "claude", claude, "base", dbPath, "oidc_issuer", oidcOpts.issuer, "oidc_client_id", oidcOpts.clientID)
-	served = serveListeners(srv, lns)
+	return deps
+}
+
+// serve sert srv sur lns jusqu'au signal d'arrêt (ctx) ou à l'échec d'une écoute, puis l'arrête.
+// stop annule ctx, ce qui ferme les flux SSE et les terminaux.
+func serve(ctx context.Context, stop context.CancelFunc, srv *http.Server, lns []net.Listener, terminals *sync.WaitGroup) error {
+	var serveErr error
 	select {
-	case err := <-served:
-		return err
+	case serveErr = <-serveListeners(srv, lns):
+		slog.Error("écoute en échec : arrêt", "erreur", serveErr)
 	case <-ctx.Done():
+		slog.Info("arrêt demandé")
 	}
 	// Un second signal pendant Shutdown tue le processus.
 	stop()
 
-	slog.Info("arrêt demandé")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	shutdownErr := srv.Shutdown(shutdownCtx)
 	// Shutdown ne suit pas les connexions détournées : les terminaux, fermés par l'annulation de
 	// ctx, sont attendus ici, même après une erreur d'arrêt (le cas lent), pour que leurs
 	// claude attach soient tués avant de rendre la main.
-	waitTerminals(&terminals, 5*time.Second)
+	waitTerminals(terminals, 5*time.Second)
 	if shutdownErr != nil {
-		return fmt.Errorf("arrêt : %w", shutdownErr)
+		shutdownErr = fmt.Errorf("arrêt : %w", shutdownErr)
+	}
+	if err := errors.Join(serveErr, shutdownErr); err != nil {
+		return err
 	}
 	slog.Info("arrêté")
 	return nil
@@ -336,14 +396,18 @@ func hashFromEnv(getenv func(string) string) ([]byte, error) {
 	return []byte(h), nil
 }
 
-// stateDir : le dossier d'état du serveur (clé de signature des sessions), sous XDG_STATE_HOME ou
-// ~/.local/state.
-func stateDir(home string, getenv func(string) string) string {
-	state := getenv("XDG_STATE_HOME")
-	if state == "" {
-		state = filepath.Join(home, ".local", "state")
+// stateHome : $XDG_STATE_HOME, ou ~/.local/state quand il est vide ou relatif (spécification XDG,
+// que sqlitestore.ResolvePath suit aussi pour la base).
+func stateHome(home string, getenv func(string) string) string {
+	if state := getenv("XDG_STATE_HOME"); filepath.IsAbs(state) {
+		return state
 	}
-	return filepath.Join(state, "claude-chef-ui")
+	return filepath.Join(home, ".local", "state")
+}
+
+// stateDir : le dossier d'état du serveur (clé de signature des sessions).
+func stateDir(home string, getenv func(string) string) string {
+	return filepath.Join(stateHome(home, getenv), "claude-chef-ui")
 }
 
 // tlsDir : le dossier du certificat auto-signé.
@@ -381,13 +445,9 @@ func purgeEvery(ctx context.Context, p purger, every time.Duration) {
 	}
 }
 
-// usagePath : le fichier que la statusline écrit, sous XDG_STATE_HOME ou ~/.local/state.
-func usagePath(home string) string {
-	state := os.Getenv("XDG_STATE_HOME")
-	if state == "" {
-		state = filepath.Join(home, ".local", "state")
-	}
-	return filepath.Join(state, "claude-usage", "rate-limits.json")
+// usagePath : le fichier que la statusline écrit.
+func usagePath(home string, getenv func(string) string) string {
+	return filepath.Join(stateHome(home, getenv), "claude-usage", "rate-limits.json")
 }
 
 func version() string {
