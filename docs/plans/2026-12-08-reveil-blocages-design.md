@@ -99,14 +99,22 @@ bloqué, et une session `blocked` sans `waitingFor` n'aurait pas compté)*.
   ligne. Une carte en cours **sans session assignée** est un blocage (« sans session assignée ») :
   un seul épisode, que le chef traite ou note, et non un réveil continu.
 
-**Un seul calcul de l'état d'une session** *(décision de la session, demandée par la relecture de la
-PR)* : la conception des pastilles refuse un second calcul en Go, qui finirait par diverger de la
-page ; or les règles se jugent dans le serveur. Le domaine reçoit donc une copie Go de `stateOf`,
-qui **remplace** `sessionEnded` dans les contradictions (deux calculs au lieu de trois
-aujourd'hui), et **une table de cas commune** (un fichier de cas lu à la fois par les tests Go et
-par `page_test.mjs`) garde les deux identiques : un changement de l'un sans l'autre fait échouer
-les tests. Que la page lise l'état calculé par le serveur, pour n'en garder qu'un, est une autre
-carte (`chef-etat-session-serveur`, à valider).
+**Un seul calcul de l'état d'une session** *(demandé par la relecture de la PR ; ordre confirmé
+par le chef le 08/12)* : la conception des pastilles refuse un second calcul en Go, qui finirait
+par diverger de la page ; or les règles se jugent dans le serveur. **Les blocages dépendent donc
+de la carte `chef-etat-session-serveur`**, construite avant eux : elle pose dans le domaine le
+rattachement des lignes aux sessions et l'état de chaque session (qui remplace `sessionEnded` dans
+les contradictions), et la page lit cet état au lieu de le calculer. Les blocages appellent cette
+fonction ; ils n'en ont pas de copie. Ce qu'ils en attendent :
+
+- par ligne et par session, l'état au sens de la page, et le `status` du processus quand il est
+  connu (la règle 1 exige « travaille » et un processus `busy`) ;
+- la session assignée d'une carte, retrouvée comme sur la page ;
+- les relecteurs en cours d'une carte, selon la définition des pastilles ci-dessus ;
+- une vue inconnue (`claude agents` en échec), distinguable d'une session absente.
+
+L'écart « au repos avec une ligne `run` » reste propre aux blocages : il se lit sur cet état et ce
+`status`.
 
 **Précisions de la session après la relecture du constructeur** (à corriger si besoin) :
 
@@ -344,8 +352,8 @@ Le JSON du tableau porte les épisodes ouverts et ceux fermés depuis moins d'un
 
 Chaque tâche est livrable seule, dans cet ordre :
 
-1. **Domaine, base et CLI** : la copie Go de `stateOf` et sa table de cas commune avec la page, la
-   fonction des blocages et ses tests, la collection `Blocker` et sa migration, la synchronisation
+1. **Domaine, base et CLI** : la fonction des blocages (sur l'état des sessions de
+   `chef-etat-session-serveur`) et ses tests, la collection `Blocker` et sa migration, la synchronisation
    des épisodes (30 s avant fermeture, `StartedAt` repris), `wait board --blockers` (épisodes dus, calme propre
    aux gestes, traitement en cours), `blocker done`, `blocker note`, `list blockers`, la purge.
 2. **Serveur** : la boucle de vérification, toutes les 10 s et sur changement du tableau, même
@@ -360,8 +368,10 @@ Chaque tâche est livrable seule, dans cet ordre :
 La page (tâche 3) se déploie avec `chef.md` ou après : avant, aucun épisode n'est jamais marqué
 traité et la page dirait « le chef sera prévenu » pour rien.
 
-**Les pastilles de session d'abord** : la construction part de `main` après la fusion de la PR des
-pastilles (#221), qui retire `ReviewedBy` de `contradictions.go`, le fichier que la tâche 1 touche.
+**Les pastilles de session et l'état des sessions d'abord** : la construction part de `main` après
+la fusion de la PR des pastilles (#221), qui retire `ReviewedBy` de `contradictions.go`, et après
+la construction du domaine de `chef-etat-session-serveur`, dont la tâche 1 appelle l'état des
+sessions.
 
 ## Mesure du succès
 
@@ -398,9 +408,9 @@ Une semaine après la PR dotfiles :
   - pas de délai pour la règle 2, et le cache de la forge ramené à 45 s (relecture de la PR) ;
   - un point ouvert par la session assignée vaut un point rattaché à la carte (relecture du
     constructeur) ;
-  - l'état d'une session pris de la page (`stateOf`), en copie Go qui remplace `sessionEnded`,
-    gardée identique par une table de cas commune ; seul écart : au repos avec une ligne `run`,
-    c'est un blocage (relecture de la PR) ;
+  - l'état d'une session pris de la page, calculé une seule fois par le domaine de
+    `chef-etat-session-serveur`, construit avant les blocages (relecture de la PR, ordre confirmé
+    par le chef) ; seul écart : au repos avec une ligne `run`, c'est un blocage ;
   - le relecteur en cours défini comme les pastilles ; une carte en cours sans session assignée
     est un blocage (relecture de la PR) ;
   - pas d'exemption pour une session qui attend une ressource : le tableau ne le sait pas
