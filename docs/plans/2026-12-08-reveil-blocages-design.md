@@ -276,6 +276,7 @@ que voit le chef ni la page)*.
 | `StartedAt` | la première vérification qui l'a vu |
 | `UnseenAt` | posé par la première vérification qui ne voit plus le blocage, effacé s'il revient ; vide tant qu'il est vu |
 | `EndedAt` | posé quand le blocage n'a plus été vu pendant 30 s (trois vérifications) ; vide tant qu'il dure |
+| `NotifiedAt` | posé par `wait board` quand elle le rend au chef ; vide tant qu'il n'a jamais été rendu |
 | `HandledAt` | vide tant que le chef ne l'a pas traité |
 | `Note` | ce que le chef en dit quand il le juge normal ; vide sinon |
 
@@ -357,8 +358,11 @@ d'un serveur relancé (dès son démarrage) le pose ou le laisse vide.
   `GesturesListeningAt`), qui dit à la page que le chef écoute les blocages, et non seulement les
   gestes.
 - JSON : à côté des réponses et des gestes, `blockers` (`id`, `rule`, `subject`, `item` et son titre,
-  `situation`, `startedAt`) et `blockersUpto`, le plus grand `ID` rendu.
-- **Le traitement en cours** (`HandlingAt` et ses repères) compte aussi les épisodes rendus : la
+  `situation`, `startedAt`). `wait board` pose `NotifiedAt` sur chaque épisode qu'elle rend ; un
+  épisode rendu mais non traité (un chef arrêté en plein tour) est rendu de nouveau tant qu'il est
+  dû.
+- **Le traitement en cours** (`HandlingAt` et ses repères) compte aussi les épisodes rendus
+  (`NotifiedAt` posé, `HandledAt` vide) : la
   page dit « le chef s'en occupe », et il s'efface quand plus aucun épisode rendu n'est à traiter,
   comme pour les gestes.
 - **Transition** *(choix de la session)* : `wait board` ne rend les blocages qu'avec une option
@@ -366,8 +370,11 @@ d'un serveur relancé (dès son démarrage) le pose ou le laisse vide.
   marquerait jamais les épisodes traités, et serait réveillé en boucle. L'option disparaît (les
   blocages rendus par défaut) une fois `chef.md` passé.
 
-**Marquer** : `chef-board blocker done --upto <id> --as chef` pose `HandledAt` sur les épisodes non
-traités d'`ID ≤ upto` ; `chef-board blocker note <id> --text … --as chef` dit pourquoi un épisode
+**Marquer** : `chef-board blocker done <id>… --as chef` pose `HandledAt` sur les épisodes nommés,
+ceux que `wait board` a rendus *(retouche du troisième tour de relecture : un `--upto <id>`
+marquait aussi les épisodes d'`ID` plus petit jamais rendus, un épisode pas encore dû ou un
+épisode revenu après un `UnseenAt`, que le chef n'aurait jamais vus)* ; un `ID` déjà traité ou
+fermé est ignoré ; `chef-board blocker note <id> --text … --as chef` dit pourquoi un épisode
 est normal (et le marque traité). Réservés au chef. `chef-board list blockers [--open] [--json]`
 liste les épisodes, pour la passe, le débogage et un nouveau chef. *(Formes de commande à fixer au
 plan.)*
@@ -391,7 +398,7 @@ fusionne. Dans la section « Page wake-ups », qui devient « Wake-ups » :
   - **règle 4** : vérifier la forme du point, lui donner sa priorité ;
   - en **pause complète**, ne lancer ni relancer aucune session : noter le blocage dans la liste de
     `## Passation` des choses retenues, comme les renvois, et le marquer traité ;
-  - puis `blocker done --upto <blockersUpto> --as chef`.
+  - puis `blocker done <les id rendus> --as chef`.
 - Le tour se termine sans texte dans le chat (règle du flux du chef).
 - **La passe de 30 minutes** lit aussi `list blockers --open` : les épisodes non traités sont traités
   comme au réveil ; les épisodes traités **sans note** mais encore ouverts depuis plus d'une passe
@@ -410,7 +417,7 @@ ligne, au premier cas qui s'applique :
 | la vérification des blocages ne tourne plus (battement de plus de 3 minutes) | « <situation>, vu à 9 h 31 : la vérification ne tourne plus » |
 | aucun chef ne tourne (alerte « le chef n'écoute pas ») | « <situation> : aucun chef pour le voir » |
 | le chef tourne mais n'écoute pas les blocages (pas de battement de `wait board --blockers`, ni de traitement en cours) | « <situation> : le chef le verra à sa passe (h13, h43) » |
-| rendu, non traité | « <situation> : le chef s'en occupe » |
+| rendu (`NotifiedAt`), non traité | « <situation> : le chef s'en occupe » |
 | pas encore dû ou pas encore rendu | « <situation> depuis 9 h 31 : le chef sera prévenu » |
 
 Elle remplace, sur la carte, la contradiction de même sens (« session arrêtée », « PR fusionnée »,
@@ -442,8 +449,8 @@ Chaque tâche est livrable seule, dans cet ordre :
 
 1. **Domaine, base et CLI** : la fonction des blocages (sur l'état des sessions de
    `chef-etat-session-serveur`) et ses tests, la collection `Blocker` et sa migration, la synchronisation
-   des épisodes (30 s avant fermeture, `StartedAt` repris), `wait board --blockers` (épisodes dus, calme propre
-   aux gestes, traitement en cours), `blocker done`, `blocker note`, `list blockers`, la purge.
+   des épisodes (30 s avant fermeture, `StartedAt` repris), `wait board --blockers` (épisodes dus,
+   `NotifiedAt`, calme propre aux gestes, traitement en cours), `blocker done`, `blocker note`, `list blockers`, la purge.
 2. **Serveur** : la boucle de vérification, toutes les 10 s et sur changement du tableau, même
    sans page ouverte ; le suivi du chef au travail ou au repos ; le battement ; le cache de la
    forge à 45 s.
@@ -508,6 +515,8 @@ Une semaine après la PR dotfiles :
   - un battement de la vérification, au plus une fois par minute, et un battement propre à
     `wait board --blockers` (relecture de la PR) ;
   - un épisode noté normal n'est pas revu à chaque passe (relecture de la PR) ;
+  - les épisodes marqués traités par leurs `ID`, ceux que `wait board` a rendus (`NotifiedAt`), et
+    non par plage (troisième relecture de la PR) ;
   - un épisode n'est dû que s'il a été vu à la dernière vérification (`UnseenAt`) (deuxième
     relecture de la PR) ;
   - le repos du chef lu dans son transcript, et non dans `claude agents`, qui le montre toujours
