@@ -4,7 +4,9 @@
 Gabriel a fait ses choix sur la page (points `reveil-chef-declencheur`, `reveil-chef-blocages`,
 `reveil-chef-approche`). Un relecteur l'a lu comme s'il devait en faire le plan ; ses quatre
 questions sont tranchées par la session, marquées comme telles. **Document approuvé par Gabriel
-le 08/12** (point `reveil-chef-approbation`, « ok »). Ce document ne contient pas d'implémentation : le plan viendra ensuite.
+le 08/12** (point `reveil-chef-approbation`, « ok »). Trois tours de relecture de la PR ont suivi : leurs
+retouches sont marquées dans le texte et ne changent pas ce que Gabriel a approuvé. Ce document ne
+contient pas d'implémentation : le plan viendra ensuite.
 
 ## Intention
 
@@ -258,8 +260,9 @@ Une boucle du serveur, à part de celle des contradictions *(choix de la session
   cours : `busy` pendant toute la minute (12 relevés, 9 h 35). Claude Code tient donc pour `busy`
   une session dont une tâche de fond tourne, et le chef garde `wait board` en fond en
   permanence : avec `claude agents`, il ne serait jamais au repos et rien ne serait jamais dû.
-  Le `status` reste bon pour les workers, qui n'ont pas d'attente de fond permanente ; Ces
-  écritures et le battement (ci-dessous) ne posent pas `PageWriteAt` : ce ne sont pas des
+  Le `status` reste bon pour les workers, qui n'ont pas d'attente de fond permanente.
+
+  L'heure de repos et le battement (ci-dessous) ne posent pas `PageWriteAt` : ce ne sont pas des
   écritures de la page ;
 - **quel chef** *(retouche de la deuxième relecture de la PR)* : la règle de la page
   (`joinSessions`), que le domaine de `chef-etat-session-serveur` porte (PR #223), et non
@@ -271,16 +274,24 @@ Une boucle du serveur, à part de celle des contradictions *(choix de la session
   ci-dessus s'il n'en a pas encore. Aucun chef vivant : le délai se compte depuis `StartedAt`
   seul (§ 3) ;
 - elle calcule les blocages (fonction du domaine) et les **synchronise** avec la base (§ 2) ;
-- **vue inconnue** (`claude agents` en échec) : les règles 1 et 3 ne sont pas jugées, leurs blocages
-  ouverts restent tels quels, aucun ne s'ouvre ni ne se ferme ; de même pour la règle 2 sur une PR
-  d'état inconnu. Un échec répété est journalisé une fois, comme les contradictions.
+- **vue inconnue** (`claude agents` en échec) : les règles 1 et 3 ne sont pas jugées ; aucun de
+  leurs épisodes ne s'ouvre ni ne se ferme, mais ceux qui sont ouverts reçoivent `UnseenAt` s'il
+  est vide, ce qui les retire des épisodes dus (§ 3) : le chef n'est pas réveillé sur un état que
+  personne n'a pu vérifier *(retouche du troisième tour de relecture : laissés « vus », ils
+  devenaient dus sur une vue périmée)*. Le délai de fermeture ne court pas tant que la vue est
+  inconnue : à la première vérification qui la retrouve, un épisode revu efface son `UnseenAt`,
+  et un épisode qui n'est pas revu reçoit l'heure de cette vérification, d'où ses 30 s repartent
+  (§ 2). De même pour la règle 2 sur une PR d'état inconnu. Un échec répété est journalisé une
+  fois, comme les contradictions.
 
 Le serveur n'écrit que les blocages : il ne déplace aucune carte, n'ouvre aucun point (choix 1A du
 plan backlog : la forge ne déplace jamais une carte, et la même règle vaut ici).
 
 **Un battement de la vérification** *(retouche de la relecture de la PR)* : une boucle arrêtée ou
 un `claude agents` en échec répété ne doit pas se taire. La boucle écrit dans la ligne `chef`
-l'heure de sa dernière vérification réussie, au plus une fois par minute (pour ne pas réveiller la
+l'heure de sa dernière vérification réussie, dans un champ à elle (par exemple
+`BlockersCheckedAt`) et non dans `CheckedAt`, qui dans `ChefMeta` date la dernière passe du chef
+*(retouche du troisième tour de relecture)*, au plus une fois par minute (pour ne pas réveiller la
 page et `wait board` toutes les 10 s). Au-delà de 3 minutes sans battement, la page dit « la
 vérification des blocages ne tourne plus depuis 9 h 31 », et ses lignes de blocage le disent
 périmées ; le chef le lit à chaque passe (`get chef --json`) et le dit dans son mot. Les épisodes
@@ -300,7 +311,7 @@ que voit le chef ni la page)*.
 | `Item` | la carte concernée quand il y en a une (3 : la carte de la session ; 4 : la carte du point) ; vide sinon |
 | `Situation` | ce qui rend la règle fausse, en mots courts, montré au chef et sur la page : « session arrêtée », « session en hold sans relecteur ni point », « toutes les PR fusionnées »… |
 | `StartedAt` | la première vérification qui l'a vu |
-| `UnseenAt` | posé par la première vérification qui ne voit plus le blocage, effacé s'il revient ; vide tant qu'il est vu |
+| `UnseenAt` | posé par la première vérification qui ne voit plus le blocage, ou qui ne peut pas le juger (vue inconnue, § 1), effacé s'il revient ; vide tant qu'il est vu |
 | `EndedAt` | posé quand le blocage n'a plus été vu pendant 30 s (trois vérifications) ; vide tant qu'il dure |
 | `NotifiedAt` | posé par `wait board` quand elle le rend au chef ; vide tant qu'il n'a jamais été rendu |
 | `HandledAt` | vide tant que le chef ne l'a pas traité |
@@ -545,7 +556,8 @@ Une semaine après la PR dotfiles :
   - les épisodes marqués traités par leurs `ID`, ceux que `wait board` a rendus (`NotifiedAt`), et
     non par plage (troisième relecture de la PR) ;
   - un épisode n'est dû que s'il a été vu à la dernière vérification (`UnseenAt`) (deuxième
-    relecture de la PR) ;
+    relecture de la PR) ; en vue inconnue, ses épisodes reçoivent `UnseenAt` et ne sont donc pas
+    dus (troisième relecture de la PR) ;
   - le repos du chef lu dans son transcript, et non dans `claude agents`, qui le montre toujours
     `busy` à cause de `wait board` en fond (mesure du 08/12) ; la fin d'un tour reconnue aux
     seules entrées `user`, `assistant` et `system/turn_duration`, une interruption comptant comme
