@@ -66,7 +66,7 @@ type config struct {
 	terminalMax        int
 	handover           handoverOptions
 	handoverDue        board.HandoverDueConfig
-	blockersDelay     time.Duration
+	blockersDelay      time.Duration
 	hash               []byte
 }
 
