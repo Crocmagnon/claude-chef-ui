@@ -91,6 +91,7 @@ type world struct {
 	stopErr   error
 	removeErr error
 	launchErr error
+	stopSlow  bool             // Stop réussit, mais la session reste listée vivante
 	launchID  sessions.ShortID // "" : rend un id neuf
 	noID      bool             // Launch n'a créé aucune session
 	next      int
@@ -101,6 +102,9 @@ func (w *world) Stop(_ context.Context, id sessions.ShortID) error {
 	w.calls = append(w.calls, "stop "+string(id))
 	if w.stopErr != nil {
 		return w.stopErr
+	}
+	if w.stopSlow {
+		return nil
 	}
 	for i := range w.list {
 		if w.list[i].ShortID == id {
@@ -406,6 +410,49 @@ func TestCleanupThenRemovesDeadChef(t *testing.T) {
 	h.step()
 	h.wantCalls("stop fail0001", "rm fail0001", "rm fail0002", "rm dead0001", "launch")
 	h.want(board.HandoverLaunching)
+}
+
+// TestStoppedTrialStillListedLiveWaits : un essai arrêté à l'instant mais encore listé vivant fait
+// attendre le pas suivant, sans échec ni lancement.
+func TestStoppedTrialStillListedLiveWaits(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, sessions.Session{ShortID: "fail0001", Name: "chef", Status: "busy"})
+	h.w.stopSlow = true
+	h.st.hs = []board.Handover{{ID: 1, Trigger: board.TriggerLaunch, State: board.HandoverFailed, Reason: "x", NewID: "fail0001",
+		LaunchStartedAt: t0.Add(-time.Minute), CreatedAt: t0, UpdatedAt: t0}}
+	h.launchDirect(board.TriggerLaunch)
+	h.step()
+	h.wantCalls("stop fail0001")
+	h.want(board.HandoverLaunching)
+}
+
+func TestTrialStopRefusedFails(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, bg("fail0001", "chef", "busy"))
+	h.w.stopErr = errors.New("stop refusé")
+	h.st.hs = []board.Handover{{ID: 1, Trigger: board.TriggerLaunch, State: board.HandoverFailed, Reason: "x", NewID: "fail0001",
+		LaunchStartedAt: t0.Add(-time.Minute), CreatedAt: t0, UpdatedAt: t0}}
+	h.launchDirect(board.TriggerLaunch)
+	h.step()
+	h.want(board.HandoverFailed)
+	if got := h.last().Reason; got != "arrêt de l'essai précédent fail0001 : stop refusé" {
+		t.Fatal(got)
+	}
+}
+
+// TestInterruptedTrialBlocksFiveMinutes : un essai échoué dont le lancement n'a pas de fin notée a
+// peut-être créé un chef qu'on ne voit pas encore : il bloque UnknownStartWait.
+func TestInterruptedTrialBlocksFiveMinutes(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.st.hs = []board.Handover{{ID: 1, State: board.HandoverFailed, Reason: "x", LaunchStartedAt: t0, CreatedAt: t0, UpdatedAt: t0}}
+	h.launchDirect(board.TriggerLaunch)
+	h.advance(4 * time.Minute)
+	h.step()
+	h.wantCalls()
+	h.advance(2 * time.Minute)
+	h.step()
+	h.wantCalls("launch")
 }
 
 func TestUnknownFailedIDBlocksFiveMinutes(t *testing.T) {
