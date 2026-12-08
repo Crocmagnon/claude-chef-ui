@@ -17,15 +17,17 @@ import (
 
 // TokenSource lit l'usage de tokens des transcripts de projectsDir (…/<projet>/<id>.jsonl et leurs
 // sous-agents …/<projet>/<id>/subagents/agent-*.jsonl).
-type TokenSource struct{ projectsDir string }
+type TokenSource struct {
+	projectsDir string
+	maxLine     int // taille de ligne au-delà de laquelle un fichier est sauté ; les tests la réduisent
+}
 
 // NewTokenSource crée la source.
-func NewTokenSource(projectsDir string) TokenSource { return TokenSource{projectsDir} }
+func NewTokenSource(projectsDir string) TokenSource {
+	return TokenSource{projectsDir: projectsDir, maxLine: 64 << 20}
+}
 
 var _ tokens.Source = TokenSource{}
-
-// maxLine : taille de ligne au-delà de laquelle un fichier est sauté ; variable pour les tests.
-var maxLine = 64 << 20
 
 // Sessions rend les sessions dont un fichier a été modifié depuis since, avec toutes les requêtes
 // de ces fichiers : tokens.Build garde celles d'après since. Un fichier illisible (supprimé
@@ -53,7 +55,7 @@ func (s TokenSource) Sessions(ctx context.Context, since time.Time) (sessions []
 			if !ok || f.IsDir() {
 				continue
 			}
-			sess, active, skips := readSession(filepath.Join(dir, f.Name()), filepath.Join(dir, id, "subagents"), id, since, seen)
+			sess, active, skips := s.readSession(filepath.Join(dir, f.Name()), filepath.Join(dir, id, "subagents"), id, since, seen)
 			skipped = append(skipped, skips...)
 			if active {
 				sessions = append(sessions, sess)
@@ -64,9 +66,9 @@ func (s TokenSource) Sessions(ctx context.Context, since time.Time) (sessions []
 }
 
 // readSession lit la session et ses sous-agents ; un fichier illisible est sauté, les autres comptent.
-func readSession(path, subDir, id string, since time.Time, seen map[string]bool) (sess tokens.Session, active bool, skipped []string) {
+func (s TokenSource) readSession(path, subDir, id string, since time.Time, seen map[string]bool) (sess tokens.Session, active bool, skipped []string) {
 	sess = tokens.Session{ID: id}
-	name, reqs, err := readUsage(path, since, seen)
+	name, reqs, err := s.readUsage(path, since, seen)
 	if err != nil {
 		skipped = append(skipped, path+" : "+err.Error())
 	}
@@ -78,7 +80,7 @@ func readSession(path, subDir, id string, since time.Time, seen map[string]bool)
 			continue
 		}
 		subPath := filepath.Join(subDir, e.Name())
-		_, reqs, err := readUsage(subPath, since, seen)
+		_, reqs, err := s.readUsage(subPath, since, seen)
 		if err != nil {
 			skipped = append(skipped, subPath+" : "+err.Error())
 		}
@@ -134,7 +136,7 @@ type usageLine struct {
 // parfois un compte de sortie partiel. Une session reprise recopie l'historique de l'autre dans
 // son fichier : les id déjà dans seen (lus dans un fichier précédent) sont ignorés, et ceux de ce
 // fichier y sont ajoutés. La copie va donc au premier fichier lu, dans l'ordre des noms.
-func readUsage(path string, since time.Time, seen map[string]bool) (string, []tokens.Request, error) {
+func (s TokenSource) readUsage(path string, since time.Time, seen map[string]bool) (string, []tokens.Request, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", nil, err
@@ -147,7 +149,7 @@ func readUsage(path string, since time.Time, seen map[string]bool) (string, []to
 	index := map[string]int{}
 	var reqs []tokens.Request
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 1<<20), maxLine)
+	sc.Buffer(make([]byte, 0, 1<<20), s.maxLine)
 	for sc.Scan() {
 		raw := sc.Bytes()
 		isAgent := bytes.Contains(raw, []byte(`"type":"agent-name"`))

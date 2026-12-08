@@ -21,10 +21,13 @@ import (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Getenv, time.Now, os.Stdin, os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], os.Getenv, time.Now, signalContext, os.Stdin, os.Stdout, os.Stderr))
 }
 
-func run(args []string, getenv func(string) string, now func() time.Time, stdin io.Reader, stdout, stderr io.Writer) int {
+// waitContextFunc donne le contexte de `wait board`.
+type waitContextFunc func() (context.Context, context.CancelFunc)
+
+func run(args []string, getenv func(string) string, now func() time.Time, waitContext waitContextFunc, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("chef-board", flag.ContinueOnError)
 	// Les messages de flag sont en anglais : on les tait et on écrit les nôtres.
 	fs.SetOutput(io.Discard)
@@ -38,14 +41,14 @@ func run(args []string, getenv func(string) string, now func() time.Time, stdin 
 		_, _ = fmt.Fprintf(stderr, "chef-board : option globale inconnue ou sans valeur : seule « -db <base> » existe, avant la commande\n%s", usage)
 		return 1
 	}
-	if err := execute(*db, fs.Args(), getenv, now, stdin, stdout); err != nil {
+	if err := execute(*db, fs.Args(), getenv, now, waitContext, stdin, stdout); err != nil {
 		_, _ = fmt.Fprintf(stderr, "chef-board : %v\n", err)
 		return 1
 	}
 	return 0
 }
 
-func execute(db string, args []string, getenv func(string) string, now func() time.Time, stdin io.Reader, stdout io.Writer) (err error) {
+func execute(db string, args []string, getenv func(string) string, now func() time.Time, waitContext waitContextFunc, stdin io.Reader, stdout io.Writer) (err error) {
 	if len(args) > 0 && args[0] == "tokens" {
 		return runTokens(args[1:], getenv, now, stdout)
 	}
@@ -58,7 +61,7 @@ func execute(db string, args []string, getenv func(string) string, now func() ti
 		return errors.New("HOME vide : donne le chemin de la base par -db ou CHEF_BOARD_DB")
 	}
 	if c.Object == "wait" {
-		return wait(c, path, now, stdout)
+		return wait(waitContext, c, path, now, stdout)
 	}
 	store, err := sqlitestore.Open(path)
 	if err != nil {
@@ -68,16 +71,16 @@ func execute(db string, args []string, getenv func(string) string, now func() ti
 	return cli.Execute(context.Background(), c, board.New(store, now), stdin, stdout)
 }
 
-// waitContext donne le contexte de `wait board`, que SIGINT et SIGTERM terminent ; seule cette
-// commande les attrape : pour les autres, Ctrl-C garde son effet par défaut (une commande bloquée
-// sur l'entrée standard ou sur un verrou SQLite doit rester interrompable).
-var waitContext = func() (context.Context, context.CancelFunc) {
+// signalContext est le contexte de `wait board` en production, que SIGINT et SIGTERM terminent ;
+// seule cette commande les attrape : pour les autres, Ctrl-C garde son effet par défaut (une
+// commande bloquée sur l'entrée standard ou sur un verrou SQLite doit rester interrompable).
+func signalContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 }
 
 // wait n'ouvre pas la base par sqlitestore.Open (il la créerait ou la migrerait, et garderait une
 // connexion des heures) : un Lazy la suit, même si elle n'existe pas encore.
-func wait(c cli.Command, path string, now func() time.Time, stdout io.Writer) error {
+func wait(waitContext waitContextFunc, c cli.Command, path string, now func() time.Time, stdout io.Writer) error {
 	ctx, stop := waitContext()
 	defer stop()
 	interval := c.Interval

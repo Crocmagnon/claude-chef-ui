@@ -98,8 +98,7 @@ func TestWaitBoardRepliesThenForwarded(t *testing.T) {
 
 	// Plus rien à transmettre : la commande attend de nouveau.
 	ctx, cancel := context.WithCancel(t.Context())
-	defer func(old func() (context.Context, context.CancelFunc)) { waitContext = old }(waitContext)
-	waitContext = func() (context.Context, context.CancelFunc) { return ctx, cancel }
+	b.waitCtx = ctx
 	done = runAsync(b, "wait", "board", "--quiet", "100ms", "--interval", "100ms")
 	select {
 	case r := <-done:
@@ -113,8 +112,7 @@ func TestWaitBoardRepliesThenForwarded(t *testing.T) {
 func TestWaitBoardWithoutBaseStopsOnCancelAndCreatesNothing(t *testing.T) {
 	b := newBoard(t)
 	ctx, cancel := context.WithCancel(t.Context())
-	defer func(old func() (context.Context, context.CancelFunc)) { waitContext = old }(waitContext)
-	waitContext = func() (context.Context, context.CancelFunc) { return ctx, cancel }
+	b.waitCtx = ctx
 	done := runAsync(b, "wait", "board", "--quiet", "100ms", "--interval", "100ms")
 	select {
 	case r := <-done:

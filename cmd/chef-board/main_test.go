@@ -27,6 +27,8 @@ type fixture struct {
 	env   map[string]string
 	now   time.Time
 	stdin string
+	// waitCtx termine `wait board` ; nil vaut t.Context().
+	waitCtx context.Context
 }
 
 func newBoard(t *testing.T) *fixture {
@@ -41,9 +43,16 @@ func (b *fixture) run(args ...string) result {
 		args = append([]string{"-db", b.db}, args...)
 	}
 	var out, errOut bytes.Buffer
-	code := run(args, func(k string) string { return b.env[k] }, func() time.Time { return b.now },
+	code := run(args, func(k string) string { return b.env[k] }, func() time.Time { return b.now }, b.waitContext,
 		strings.NewReader(b.stdin), &out, &errOut)
 	return result{code, out.String(), errOut.String()}
+}
+
+func (b *fixture) waitContext() (context.Context, context.CancelFunc) {
+	if b.waitCtx != nil {
+		return b.waitCtx, func() {}
+	}
+	return b.t.Context(), func() {}
 }
 
 func (b *fixture) ok(args ...string) string {
@@ -530,8 +539,7 @@ func TestWaitRepliesRemoved(t *testing.T) {
 	// Contexte déjà fini : tant que la commande existe, elle s'arrête aussitôt au lieu d'attendre.
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	defer func(old func() (context.Context, context.CancelFunc)) { waitContext = old }(waitContext)
-	waitContext = func() (context.Context, context.CancelFunc) { return ctx, cancel }
+	b.waitCtx = ctx
 	b.fails("wait board", "wait", "replies")
 	b.fails("wait board", "wait", "replies", "--interval", "100ms")
 	if _, err := os.Stat(b.db); !os.IsNotExist(err) {

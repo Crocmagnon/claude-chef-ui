@@ -66,8 +66,6 @@ func TestWaitBoardBlockersThenDone(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	defer func(old func() (context.Context, context.CancelFunc)) { waitContext = old }(waitContext)
-	waitContext = func() (context.Context, context.CancelFunc) { return t.Context(), func() {} }
 	r := awaitResult(t, runAsync(b, "wait", "board", "--interval", "100ms"))
 	if r.code != 0 || !strings.Contains(r.out, `"blockers":[{"id":1,"rule":"unattended","subject":"p-a","item":"p-a","itemTitle":"Carte A","situation":"`+board.SituationHold+`"`) {
 		t.Fatalf("code %d, sortie %s, erreur %s", r.code, r.out, r.errOut)

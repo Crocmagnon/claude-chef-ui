@@ -18,18 +18,17 @@ import (
 )
 
 const (
+	maxStdout = 8 << 20
 	maxStderr = 4 << 10
 	waitDelay = time.Second
 )
 
-// maxStdout borne la sortie de `claude agents` ; variable pour que les tests la réduisent.
-var maxStdout = 8 << 20
-
 // Agents implémente sessions.Lister.
 type Agents struct {
-	bin     string
-	ttl     time.Duration
-	timeout time.Duration
+	bin       string
+	ttl       time.Duration
+	timeout   time.Duration
+	maxStdout int // borne de la sortie de `claude agents` ; les tests la réduisent
 
 	mu       sync.Mutex
 	cached   []sessions.Session
@@ -49,7 +48,7 @@ type run struct {
 // New lit la liste par `<bin> agents --json --all`. Les appels à moins de ttl du précédent
 // rendent le résultat en cache (une seule exécution à la fois). Délai maximal : timeout.
 func New(bin string, ttl, timeout time.Duration) *Agents {
-	return &Agents{bin: bin, ttl: ttl, timeout: timeout}
+	return &Agents{bin: bin, ttl: ttl, timeout: timeout, maxStdout: maxStdout}
 }
 
 var _ sessions.Lister = (*Agents)(nil)
@@ -129,7 +128,7 @@ func (a *Agents) runCommand(ctx context.Context) ([]sessions.Session, []skip, er
 	defer cancel()
 	cmd := exec.CommandContext(ctx, a.bin, "agents", "--json", "--all")
 	cmd.WaitDelay = waitDelay
-	stdout := &cappedBuffer{max: maxStdout, onExceed: cancel}
+	stdout := &cappedBuffer{max: a.maxStdout, onExceed: cancel}
 	stderr := &limitedBuffer{max: maxStderr}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr

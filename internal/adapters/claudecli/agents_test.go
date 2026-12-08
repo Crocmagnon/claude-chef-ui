@@ -182,10 +182,8 @@ func TestListNonJSONOutput(t *testing.T) {
 }
 
 func TestListStdoutTooLarge(t *testing.T) {
-	old := maxStdout
-	maxStdout = 1000
-	t.Cleanup(func() { maxStdout = old })
 	a := New(fakeClaude(t, "head -c 100000 /dev/zero"), time.Second, 5*time.Second)
+	a.maxStdout = 1000
 	_, err := a.List(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "trop volumineuse") {
 		t.Fatalf("err = %v, want a too-large error", err)
@@ -193,10 +191,8 @@ func TestListStdoutTooLarge(t *testing.T) {
 }
 
 func TestListStdoutTooLargeKillsChildIgnoringSIGPIPE(t *testing.T) {
-	old := maxStdout
-	maxStdout = 1000
-	t.Cleanup(func() { maxStdout = old })
 	a := New(fakeClaude(t, "trap '' PIPE\nwhile :; do printf xxxxxxxxxx; done"), time.Second, 10*time.Second)
+	a.maxStdout = 1000
 	start := time.Now()
 	_, err := a.List(context.Background())
 	if !errors.Is(err, errStdoutTooLarge) {
