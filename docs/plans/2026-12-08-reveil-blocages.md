@@ -823,9 +823,11 @@ Avec des faux (lister, `RestReader`, `BlockerWriter` qui garde chaque `BlockerSy
 - `TestBlockersRunWithoutSubscriber` : aucun abonné SSE → un `BlockerSync` reçu au démarrage.
 - `TestBlockersKickedByBoardChange` : `changed()` appelé → un second `BlockerSync` en moins d'une
   seconde.
-- `TestBlockersOwnListerCall` : un lister qui réussit puis échoue ; une requête `/api/sessions`
-  entre les deux (qui garderait la vue réussie) ; la vérification suivante a `Checked` faux,
-  `Chef` nil, `UnjudgedRules` = règles 1 et 3.
+- `TestBlockersOwnListerCall` : un faux lister dont le résultat ne dépend pas de l'ordre des
+  appels mais d'un interrupteur du test (`atomic.Bool` « en panne ») : en marche, une requête
+  `/api/sessions` (qui garde la vue réussie) et une vérification ; puis le test met le lister en
+  panne, et la vérification suivante (coup de pied) a `Checked` faux, `Chef` nil, `UnjudgedRules` =
+  règles 1 et 3 ; une requête `/api/sessions` faite pendant la panne n'y change rien.
 - `TestBlockersChefRest` : chef vivant, `Rest` rend repos depuis T → `Chef == &ChefRest{IdleSince:
   T}` ; au travail → `Busy` vrai ; `ErrNoTranscript` → `IdleSince` = `StartedAt` du chef ; aucun
   chef vivant → `&ChefRest{}`.
@@ -988,7 +990,10 @@ Changements (§ 4), en anglais comme le reste de `chef.md`, au même ton :
 - La passe de 30 minutes lit aussi `chef-board list blockers --open --json` : un épisode non traité
   se traite comme au réveil, puis `blocker done <ids> --listed --as chef` (`--listed` : il n'a pas
   été rendu par `wait board`) ; un épisode traité sans note, encore ouvert depuis plus d'une passe,
-  est revu (une relance qui a échoué) ; un épisode noté n'est pas revu.
+  est revu (une relance qui a échoué) ; un épisode noté n'est pas revu. Un épisode dont
+  `unseenAt` est posé (la dernière vérification ne l'a pas vu, ou n'a pas pu le juger) n'est pas
+  traité à la passe et n'entre pas dans `--listed` : il se ferme seul, ou redevient vu et
+  `wait board` le rendra.
 - Un épisode traité qui revient est un nouveau blocage : sa situation a changé.
 - À chaque passe, `get chef --json` : un `blockersCheckedAt` de plus de 3 minutes veut dire que la
   vérification des blocages ne tourne plus (serveur arrêté, `claude agents` en échec) : le dire
