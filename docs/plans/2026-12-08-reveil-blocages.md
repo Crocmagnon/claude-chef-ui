@@ -359,7 +359,8 @@ func (s *Service) NoteBlocker(ctx context.Context, as string, id BlockerID, note
 | trouvé | aucun | ouvrir, `StartedAt = now` |
 | trouvé | même situation | si `UnseenAt` posé : l'effacer, `Unjudged = false` |
 | trouvé | autre situation | fermer l'ancien (`EndedAt = now`) ; ouvrir le nouveau avec `StartedAt` = celui de l'ancien s'il n'était pas traité (`HandledAt` nul), sinon `now` |
-| non trouvé, clé non jugée | ouvert | si `UnseenAt` nul : `UnseenAt = now`, `Unjudged = true` |
+| trouvé, clé non jugée | — | impossible : une clé non jugée ne produit pas de `Finding` |
+| non trouvé, clé non jugée | ouvert | `Unjudged = true` (écrit seulement s'il était faux) ; `UnseenAt = now` s'il était nul, **gardé** s'il était déjà posé : un épisode déjà non vu qui passe en vue inconnue retrouve ses 30 s entières à la première vérification qui juge de nouveau (ligne suivante) |
 | non trouvé, clé jugée | ouvert, `UnseenAt` nul ou `Unjudged` | `UnseenAt = now`, `Unjudged = false` |
 | non trouvé, clé jugée | ouvert, `UnseenAt` posé, `!Unjudged`, `now - UnseenAt >= BlockerCloseAfter` | `EndedAt = now` |
 
@@ -433,6 +434,9 @@ Avec l'horloge des tests du service (`newService`), chaque test avance l'horloge
   `Unjudged` ; à 60 s, toujours non jugée → pas fermé ; à 70 s, jugée, absent → `UnseenAt` = 70 s,
   `Unjudged` faux, toujours ouvert ; à 100 s → fermé. Variante : jugée et revue à 70 s → `UnseenAt`
   vide.
+- `TestSyncBlockersUnjudgedAfterUnseen` : ouvert à 0 s ; absent et jugé à 10 s (`UnseenAt` =
+  10 s) ; non jugé de 20 s à 200 s (`Unjudged` vrai, `UnseenAt` reste 10 s, pas fermé) ; jugé absent
+  à 210 s → **pas fermé**, `UnseenAt` = 210 s, `Unjudged` faux ; fermé à 240 s.
 - `TestSyncBlockersUnjudgedItem` : même chose par `UnjudgedItems` pour une règle 2 ; un épisode de
   règle 1 de la même carte est jugé normalement.
 - `TestSyncBlockersCardLeavesProgress` (de bout en bout, `Blockers` puis `SyncBlockers`) : carte
