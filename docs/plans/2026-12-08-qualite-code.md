@@ -386,37 +386,54 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 08/12/2026, 22 h 30, tenu par la session `refactor` (id c5610220, contexte plein :
-passation).
+État au 08/12/2026, 23 h 20, tenu par la session `refactor` (id d95e9aaa, relève de c5610220,
+contexte plein : passation). Worktree : `.claude/worktrees/refactor`.
 
-- **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248) ; #249
-  (CI de main) et #252 (kwrited : `creack/pty` ouvrait parfois `/dev/pts/0`, remplacé par
-  `TIOCGPTPEER` dans `ptyterm`).
-- **Fusionné aussi** : #254, phase 5 (lint élargi et constats, petits nettoyages), et #255,
-  phase 5 b (`-socket` retiré, carte `chef-retrait-socket`).
+- **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248), 5 (#254),
+  5 b (#255), #249, #252 (kwrited), passations #256 ; phase 6 : `cli.Parse` (#258),
+  `handover.prepareAndLaunch` (#262).
+- **En relecture** (brouillons, chacun part de `main` et se relit seul ; le chef lance la relecture
+  et fusionne) :
+  - #260 `refactor/cli-list` : golden des sorties de `list`/`get`
+    (`cmd/chef-board/testdata/list.golden`, `-update` le réécrit), `list` filtre sur les types du
+    domaine (`kept`, les `nolint:forcetypeassert` retirés), `write` découpée par objet, méthode
+    générique `Command.optional[T]` (Go 1.27).
+  - #261 `refactor/domaine-moveitem` : `TestMoveItemCheckOrder` fige l'ordre des 9 contrôles, puis
+    `move`, `prepareMove`, `checkStart`, `applyAssignee`, `applyMoveNote`, `moveGesture`.
+  - #263 `refactor/main-run` : `parseConfig` (testée), `run`/`newGate`/`newDeps`/`serve`, une seule
+    résolution de `XDG_STATE_HOME` (relatif ignoré, comme `sqlitestore.ResolvePath`), l'échec
+    d'une écoute passe par l'arrêt normal (reproducteur `TestServeShutsDownWhenAListenerFails`),
+    trois tests de relève demandés par la relecture de #262.
+  Après chaque relecture : corrections en commits séparés, rebase sur `main`, `ready` (titre et
+  `draft=false`), nouveau SHA au chef.
 - **Cartes** : `chef-refactor-code` en `build`, `--more-prs true` (à remettre après chaque
-  `item pr add`, qui le lève) ; elle ne passe en `review` qu'avec la PR de la phase 8.
+  `item pr add`, qui le lève). #259 y est rattachée par erreur (c'est la PR de la relève du chef) :
+  le chef le sait, `chef-board` n'a pas d'`item pr rm`.
 - **Points** : aucun ouvert.
-- **Suite** : phase 6 (découper les fonctions trop complexes), puis 7 et 8, une PR par phase.
-  `cli.list` : retirer les `//nolint:forcetypeassert` posés par la phase 5 (`cli/run.go`, `TODO` qui
-  renvoie ici). Nit de la relecture de #254 à reprendre en phase 6 : `httpui/auth.go:112` formate
-  `%w` avec `err == nil` (hash « x ») et affiche « %!w(<nil>) » : un message à part quand `err` est
-  nil, avec son test. Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) n'a pas été
-  essayé dans un vrai terminal de la page : il attend un déploiement.
-- **Décisions prises sans Gabriel, révisables** (dites dans l'état de la carte) : logger global
-  gardé ; `gosec` et `contextcheck` non activés ; `bodyclose`, `forcetypeassert`, `unparam` ne
-  lisent pas les `_test.go` ; `creack/pty` remplacé par `golang.org/x/sys/unix` ; paquet
-  `boardtest` (suite de contrat `board.Tx`) malgré « pas de `testutil` », jugé justifié par la
-  relecture ; messages des anciennes commandes à retirer le 09/01/2027.
-- **Test instable connu** : `TestWaitBoardWakesOnPauseFlipDuringHandling` a échoué une fois en CI
-  (réveil 94 ms après la dernière écriture, 300 ms de calme attendus). Cause non trouvée :
-  0 échec sur 100 passes en local sous charge. Hypothèse : le test mesure en temps monotone, le
-  domaine compare des heures murales, et un saut d'horloge de la VM de CI suffirait.
-- **Ne pas refaire** : les mesures et les audits de l'étude, déjà recoupés par les relecteurs.
-  Mesurer de nouveau seulement avant et après chaque phase, sous
-  `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0`. Suite complète : ~9,7 s.
-- **Outils** : pour trouver un faux `claude` hors de son pty, relever toutes les 10 ms
-  `readlink /proc/<pid>/fd/1` des `pgrep -f '^/bin/bash /.*/claude attach 11111111$'` pendant
-  les suites. Mesure des tests : `go test -race -json` puis tri des `Elapsed`, `-cpuprofile`,
-  `-coverpkg=./...`. Au rebase sur une PR qui touche les mêmes tests, repartir de la version de
-  main du fichier et rejouer ses propres suppressions coûte moins que résoudre les conflits.
+- **Suite de la phase 6** :
+  - une PR `refactor/gocognit` une fois #260, #261 et #263 fusionnées : activer `gocognit` (seuil 40,
+    `_test.go` exclus). Mesurer avant avec un `.golangci.yml` jetable (`default: none`,
+    `enable: [gocognit]`, `min-complexity: 15`). Après les découpages, rien ne dépasse 40 hors
+    `SyncBlockers` (50) et `transcripts.Store.Follow` (44), qui prennent un `//nolint:gocognit`
+    motivé (voir la phase 6). Restent sous 40 sans y toucher : `entries` (28), `stepLaunching` (20),
+    `get` (16).
+  - le nit `httpui/auth.go:112` (`%w` avec `err == nil` affiche « %!w(<nil>) » pour un hash « x ») :
+    un message à part quand `err` est nil, avec son test d'abord. Peut aller dans la PR gocognit ou
+    seul.
+- **Ensuite** : phase 7 (`refactor/types-tableau`), puis phase 8, une PR par constat, dans l'ordre
+  du plan. Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) attend toujours un
+  essai dans un vrai terminal de la page, après un déploiement.
+- **Décisions prises sans Gabriel, révisables** (dites dans l'état de la carte) : une PR par groupe
+  de la phase 6, comme le plan ; `XDG_STATE_HOME` relatif ignoré partout ; logger global gardé ;
+  `gosec` et `contextcheck` non activés ; `bodyclose`, `forcetypeassert`, `unparam` ne lisent pas
+  les `_test.go` ; `creack/pty` remplacé par `golang.org/x/sys/unix` ; paquet `boardtest` ;
+  messages des anciennes commandes à retirer le 09/01/2027.
+- **Façon de faire qui a marché** : un test de caractérisation vert sur l'ancien code d'abord
+  (messages exacts, ordre des contrôles, golden), puis le découpage, puis une ou deux mutations
+  (inverser deux contrôles) pour montrer que le test les attrape. Pour comparer à l'ancien code,
+  copier le fichier de `main` en place, tester, puis restaurer depuis une copie (jamais
+  `git checkout` d'un fichier non committé).
+- **Test instable connu** : `TestWaitBoardWakesOnPauseFlipDuringHandling` (une fois en CI, cause non
+  trouvée, hypothèse : saut d'horloge murale de la VM de CI).
+- **Ne pas refaire** : les mesures et audits de l'étude ; les découpages fusionnés. Suite complète :
+  ~7 à 15 s sous `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0`.
