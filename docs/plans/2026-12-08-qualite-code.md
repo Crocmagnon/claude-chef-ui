@@ -1,0 +1,216 @@
+# Qualité du code : plan
+
+> **Pour les sessions qui construisent :** une PR en brouillon par phase, les tests d'abord, les
+> corrections de relecture en commits séparés (`CLAUDE.md`). Cases `- [ ]` pour suivre.
+
+**But :** répondre à la carte `chef-refactor-code`. On corrige le bug de fermeture du terminal, on
+ramène `go test -race ./...` de ~165 s à moins de 30 s, et on comble les trous de test qui
+comptent. On fait aussi attraper par le lint les défauts réels, on découpe les fonctions trop
+complexes, on renforce les types choisis par Gabriel et on ramène dans le domaine le métier qui
+vit dans les adaptateurs. Rien de tout cela ne change le comportement, sauf le bug.
+
+**Étude :** `docs/plans/2026-12-08-qualite-code-etude.md`, à lire avant toute phase. Ce plan ne
+répète pas ses mesures ni ses constats. Les renvois « étude § n » pointent vers elle.
+
+## Contraintes globales
+
+- Chaque phase garde le comportement, sauf la phase 1, qui corrige un bug et ajoute une entrée à
+  `CHANGELOG.md`.
+- Chaque phase qui touche à la vitesse des tests donne dans sa PR le temps avant et après
+  (`time go test -race ./…`, même machine, aucune autre session au travail).
+- Les tests lourds tournent sous
+  `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0 …`.
+- Un défaut trouvé en chemin se corrige dans un commit séparé, après son test de reproduction vu
+  en échec.
+- Ordre : 1 → 2 → 3 d'abord (bug, puis vitesse : chaque phase suivante se teste plus vite). Les
+  phases 4 à 9 sont indépendantes entre elles. La phase 9 attend la réponse au point
+  `refactor-import-artifact`, et la phase 6 aussi pour `cli.ReadExport`.
+
+## Décisions
+
+- **Gabriel, le 08/12** (point `refactor-types-tableau`) : option B pour l'instant. On remplace
+  les chaînes nues qui désignent un identifiant, sans passer toutes les entités en champs non
+  exportés. L'étude (§ 2, « Vers l'option C ») garde ce qu'il faudrait pour aller plus tard vers
+  C.
+- **À Gabriel**, point `refactor-import-artifact` : retirer l'import de l'ancien artifact
+  (`import`, `friction import`, `chef handover seed`) ? Cela décide de la phase 9.
+- **Prises dans ce plan**, révisables :
+  - Le minimum de coût bcrypt (10) reste en production. Seuls les tests construisent un `Auth`
+    avec un coût plus bas, par un champ non exporté que `cmd/` ne peut pas toucher.
+  - Le logger reste global (`slog.Default`). Les tests qui le remplacent restent en série, les
+    autres passent en `t.Parallel`. Injecter un logger partout coûterait plus que ce qu'on y
+    gagne.
+  - Le lint n'active pas `wrapcheck`, `paralleltest`, `mnd`, `misspell` ni `revive`/exported :
+    du bruit dans ce projet (étude § 3). Pour `revive`/exported, la règle de Gabriel est qu'un
+    commentaire ne dit que ce que le code ne dit pas.
+  - Pas de paquet `testutil` : les petits helpers de test dupliqués restent locaux (étude § 3,
+    « Duplication »).
+  - Les sorties JSON de httpui et de la CLI restent séparées (lecteurs différents). Un test de
+    garde empêche qu'un champ y soit oublié.
+
+## Phase 1 : le terminal raccroche vraiment (bug de production)
+
+Branche `fix/terminal-sighup`.
+
+- [ ] Test de reproduction dans `internal/adapters/ptyterm/ptyterm_test.go` : `Start` un faux
+  `claude` (`echo ready; exec sleep 600`), une goroutine qui lit en boucle (comme `pumpOut`),
+  `killAfter` à 5 s, puis `Close`. On attend qu'il rende la main en moins d'1 s. Le montrer en
+  échec (2 s aujourd'hui, ici 5 s) pour la bonne raison.
+- [ ] Correction dans `process.Close` (`ptyterm.go:113`) : envoyer SIGHUP au groupe de processus
+  (`syscall.Kill(-pid, SIGHUP)`) avant de fermer le pty, puis garder l'attente de `killAfter` et
+  le SIGKILL. Corriger le commentaire, qui promet aujourd'hui un SIGHUP que la fermeture du fd
+  n'envoie pas quand une lecture est en cours.
+- [ ] Observabilité : journaliser à `Warn` quand le SIGKILL est nécessaire (`claude attach` tué
+  après le délai, avec pid et délai). Un `sortie=-1` systématique dans `terminal fermé` aurait dû
+  alerter. Ce journal l'aurait dit tout de suite.
+- [ ] Vérifier que les tests terminal de httpui passent de ~2 s à quelques dixièmes chacun, et que
+  `TestCloseKillsWhatIgnoresHangup` couvre toujours le SIGKILL.
+- [ ] `CHANGELOG.md` : « Fermer le terminal depuis la page raccroche `claude attach` au lieu de le
+  tuer au bout de 2 s. »
+- [ ] Essai réel, à proposer à Gabriel : ouvrir puis fermer un terminal depuis la page. Le journal
+  du serveur doit montrer une fermeture immédiate, sans le `Warn` du SIGKILL. Cela touche la
+  production : le déploiement attend son accord.
+
+## Phase 2 : bcrypt rapide dans les tests httpui
+
+Branche `test/httpui-bcrypt-rapide`.
+
+- [ ] `AuthConfig` gagne un champ non exporté `minCost int` : zéro veut dire `minHashCost` (10).
+  `checkHash` prend ce minimum en paramètre. `cmd/` ne peut pas le toucher.
+- [ ] Un seul hash d'essai par processus, à `bcrypt.MinCost`, calculé une fois (`sync.OnceValues`).
+  Les fixtures (`newAuthFixture`, `newGateFixture`, `newOIDCFixture`, `newTermFixture`,
+  `gate_test.go:315`) le prennent et passent `minCost: bcrypt.MinCost`.
+- [ ] Garder un test qui prouve qu'avec la configuration de production, un hash de coût < 10 est
+  refusé (`auth_test.go:218`, adapté).
+- [ ] Mesurer avant et après. Attendu : httpui sous `-race` de ~160 s à ~15 s (estimation, à
+  vérifier).
+
+## Phase 3 : tests en parallèle, et une base de test migrée une seule fois
+
+Branche `test/parallele`.
+
+- [ ] Lever ce qui bloque `t.Parallel` hors slog (étude § 4) : `waitContext` de
+  `cmd/chef-board` devient un paramètre de `run`, `maxStdout` (claudecli) et `maxLine`
+  (transcripts) des champs.
+- [ ] sqlitestore : un modèle de base migré une fois par processus (`sync.OnceValues`, dans un
+  dossier temporaire propre au processus), copié pour chaque test qui ne teste pas la migration
+  elle-même. Les tests de migration (`schema*`, `TestConcurrentOpenMigratesOnce`,
+  `TestRefusedMigration…`) continuent de partir d'une base vide ou ancienne.
+- [ ] sqlitestore : injecter l'horloge qui nomme les sauvegardes, pour retirer les 3 × 1,1 s de
+  `backup_test.go:158`.
+- [ ] `t.Parallel()` dans les tests de httpui, sqlitestore, `cmd/chef-board`, transcripts,
+  claudecli et du domaine, sauf ceux qui font `slog.SetDefault` ou `t.Setenv`, et
+  `cmd/claude-chef-ui/config_test.go:114` (port sondé puis réutilisé). Activer le linter
+  `tparallel`, pas `paralleltest`.
+- [ ] Remplacer les `time.Sleep` qui synchronisent par `eventually` ou par un signal du faux.
+  D'abord les deux tests faussement verts de `cli/wait_board_test.go:328,383`. Garder, en les
+  nommant, ceux qui vérifient qu'une chose n'arrive pas pendant un délai.
+- [ ] Recherche de tests instables : `go test -race -count=20` sur les paquets passés en
+  parallèle, sous le plafond mémoire. Zéro échec avant de demander la relecture.
+- [ ] Mesurer : `time go test -race ./...` total et par paquet. Objectif : moins de 30 s au
+  total.
+
+## Phase 4 : les trous de test qui comptent
+
+Branche `test/trous`.
+
+- [ ] Un test en table de `chef-board <collection> rm` dans `cmd/chef-board`, qui couvre de bout
+  en bout `RemoveSession`, `RemoveResource`, `RemoveNote`, `RemoveRule` et les `Delete*` de
+  sqlitestore : élément présent, absent, et bonne table touchée.
+- [ ] `handover.Runner.Run` : la boucle (réveil, enchaînement des étapes, arrêt sur annulation du
+  contexte) avec le harnais de `runner_test.go`.
+- [ ] `sqlitestore.Lazy.Purge` et la boucle `purgeEvery` qui l'appelle.
+- [ ] Test de garde de la sérialisation : par réflexion, chaque champ de `board.Item`, `Point` et
+  `ChefMeta` est servi par `itemJSON` (httpui) et par `entries` (CLI), sauf une liste d'exclusions
+  motivées.
+- [ ] Unifier la sérialisation d'un geste entre `list gestures` et `wait board` (`cli/wait.go:47`
+  dit qu'elles ont la même forme, ce qui n'est pas vrai).
+- [ ] Sortir `memStore` de `board/service_test.go` dans `memstore_test.go`, et lancer sur
+  `memStore` et sur sqlitestore une suite de contrat `board.Tx` pour les requêtes que les faux
+  réimplémentent (ordre, `HandoversFailedSince`).
+
+## Phase 5 : un lint qui attrape les défauts réels, et les petits nettoyages
+
+Branche `chore/lint`.
+
+- [ ] Activer dans `.golangci.yml` : `errorlint`, `exhaustive` (avec
+  `default-signifies-exhaustive: true`), `forcetypeassert`, `bodyclose`, `unconvert`, `unparam`,
+  `usestdlibvars`, `contextcheck` et `tparallel` (s'il n'est pas déjà activé en phase 3).
+- [ ] Corriger chaque constat (étude § 3) : `%w` à `auth.go:105` et `items.go:68`, un `default`
+  explicite ou les cas manquants sur les `switch` d'énumération, des assertions vérifiées dans
+  `transcripts/tools.go`. Celles de `cli/run.go` partent avec le découpage de `cli.list`
+  (phase 6) : en attendant, un `//nolint` avec renvoi. Un `//nolint:<linter> // <raison>`
+  seulement pour un cas voulu (le `context.WithoutCancel` du terminal).
+- [ ] `gosec` : pas activé. Ses 25 constats sont des faux positifs connus.
+- [ ] Petits nettoyages (étude § 3 et § 4) : retirer `board.Option`, `WithHandoverCooldown` et le
+  variadique de `board.New`, ainsi que `fakeScript`. Ajouter `checkNotDropped` (3 copies),
+  `itemTitles` (4 copies), un seul chargement du fuseau de Paris dans `cli`, une seule constante
+  `failedLookback`.
+- [ ] Les messages des commandes retirées de `cli/parse.go` : fixer leur date de retrait dans ce
+  plan (proposé : un mois après la fusion de cette phase) et la noter en `TODO` à côté.
+
+## Phase 6 : découper les fonctions trop complexes
+
+Une PR par groupe, chacune se relit seule : `refactor/cli-parse`, `refactor/cli-list`,
+`refactor/domaine-moveitem`, `refactor/handover`, `refactor/main-run`. Principe commun : les tests
+existants ne changent pas et passent avant comme après, et la couverture des fonctions touchées
+ne baisse pas. Découpages détaillés dans l'étude, § 3.
+
+- [ ] `cli.Parse` : `resolveKey`, `scanOptions`, `bindOptions`, `bindArgs`, `crossChecks`.
+- [ ] `cli.list` et `cli.write` : figer d'abord quelques sorties texte en golden (le chef les
+  lit). Filtrer ensuite sur les types du domaine avant de convertir, ce qui retire les
+  assertions `lookup(...).(time.Time)`.
+- [ ] `board.Service.MoveItem` : `checkStart`, `applyAssignee`, `applyMoveNote`,
+  `moveGesture`. Figer d'abord l'ordre des contrôles dans `items_test.go`.
+- [ ] `handover.Runner.prepareAndLaunch` : `cleanupFailedTrials`, `removeDeadChefs`,
+  `ensureNoLiveChef`, `launch`. Vérifier par un test que le premier `List` sous `if acted` est
+  redondant avant de le retirer.
+- [ ] `cmd/claude-chef-ui/main.go:run` : séparer la lecture et le contrôle de la configuration
+  (une fonction testée, qui rend une struct) du câblage et du service. Faire passer l'échec d'un
+  listener (`main.go:214`) par le chemin d'arrêt normal. Une seule résolution du dossier XDG, qui
+  prend `getenv`. Le chemin `-socket` déprécié reste tel quel : le retirer est une carte à part.
+- [ ] `cli.ReadExport` : seulement si la phase 9 garde l'import.
+- [ ] Activer `gocognit` avec un seuil de 40 une fois ces découpages faits. Ce qui reste au-dessus
+  est listé avec sa raison.
+
+## Phase 7 : types forts des entités du tableau (option B, choisie par Gabriel)
+
+Branche `refactor/types-tableau`.
+
+- [ ] Remplacer les chaînes nues qui désignent un identifiant par le type du domaine :
+  `Point.Author`, `Point.Session`, `Resource.Holder`, `Resource.Queue` en `board.ID`, analysés aux
+  frontières (CLI, HTTP, sqlitestore).
+- [ ] Les valeurs magiques de `sessions.Session` : des constantes typées pour `Kind`
+  (`"background"`) et `Status` (`"busy"`), et des méthodes `Background()` et `Busy()` à côté de
+  `Live()`, à la place des dix comparaisons à la main.
+- [ ] L'option C (champs non exportés, constructeurs, type `Actor`, nom du chef configurable
+  partout) n'est pas faite. Ce qu'elle demanderait est noté dans l'étude, § 2.
+
+## Phase 8 : ramener le métier dans le domaine
+
+Une PR par constat de gravité forte, puis une pour les moyens (étude § 2, « Du métier dans les
+adaptateurs »).
+
+- [ ] `refactor/blockers-runner` : la boucle des blocages quitte httpui pour un `Runner` du
+  domaine, sur le modèle de `handover.Runner` (horloge et ports injectés, `Run(ctx)`), câblé et
+  attendu par `cmd`. httpui ne garde que le réveil. `httpui.New` ne lance plus de goroutine
+  qu'on ne peut pas attendre : il rend un `Run(ctx)` que `main` lance dans son `WaitGroup`.
+- [ ] `refactor/chef-vivant` : la règle « aucun chef vivant » devient une seule fonction du
+  domaine, appelée par le refus 409 de la page et par le runner.
+- [ ] `refactor/attente-chef` : le protocole de `wait board` (`cli/wait.go:123-220`) passe dans le
+  domaine (`board.Waiter`). La CLI ne garde que la sérialisation.
+- [ ] `refactor/regles-page` : `Service.AddIdea`, avec un test de reproduction pour un projet
+  long qui donne un identifiant de plus de 128 octets. Puis `Service.CurrentHandover(now)`, les
+  prédicats de visibilité (`ShownAt(now)`), `Item.DueReached(today)`,
+  `board.Service.Purge(ctx)` avec `Purge(before)` sur le port `Store`, la sortie des champs de
+  présentation de `board.Snapshot`, et le contexte passé à `Open`/`OpenExisting` de sqlitestore.
+
+## Phase 9 : l'import de l'ancien artifact (selon la réponse de Gabriel)
+
+Branche `chore/retrait-import`, seulement si Gabriel répond « retirer » au point
+`refactor-import-artifact`.
+
+- [ ] Retirer `import`, `friction import`, `chef handover seed` (`SeedHandover`, `TriggerSeed`)
+  et leurs tests, ainsi que leurs mentions dans `README.md` et `docs/install.md`.
+- [ ] `CHANGELOG.md` : les trois commandes disparaissent.
+- [ ] Si Gabriel garde l'import : découper `cli.ReadExport` en phase 6, et rien ici.
