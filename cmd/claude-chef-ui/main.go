@@ -252,18 +252,19 @@ func newDeps(cfg config, claude, home string, boardDB *sqlitestore.Lazy, boardSv
 	return deps
 }
 
-// serve sert srv sur lns jusqu'au signal d'arrêt (ctx), puis l'arrête. stop annule ctx, ce qui
-// ferme les flux SSE et les terminaux.
+// serve sert srv sur lns jusqu'au signal d'arrêt (ctx) ou à l'échec d'une écoute, puis l'arrête.
+// stop annule ctx, ce qui ferme les flux SSE et les terminaux.
 func serve(ctx context.Context, stop context.CancelFunc, srv *http.Server, lns []net.Listener, terminals *sync.WaitGroup) error {
+	var serveErr error
 	select {
-	case err := <-serveListeners(srv, lns):
-		return err
+	case serveErr = <-serveListeners(srv, lns):
+		slog.Error("écoute en échec : arrêt", "erreur", serveErr)
 	case <-ctx.Done():
+		slog.Info("arrêt demandé")
 	}
 	// Un second signal pendant Shutdown tue le processus.
 	stop()
 
-	slog.Info("arrêt demandé")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	shutdownErr := srv.Shutdown(shutdownCtx)
@@ -272,7 +273,10 @@ func serve(ctx context.Context, stop context.CancelFunc, srv *http.Server, lns [
 	// claude attach soient tués avant de rendre la main.
 	waitTerminals(terminals, 5*time.Second)
 	if shutdownErr != nil {
-		return fmt.Errorf("arrêt : %w", shutdownErr)
+		shutdownErr = fmt.Errorf("arrêt : %w", shutdownErr)
+	}
+	if err := errors.Join(serveErr, shutdownErr); err != nil {
+		return err
 	}
 	slog.Info("arrêté")
 	return nil

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
 	"flag"
@@ -11,6 +12,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -292,5 +294,53 @@ func TestStateHome(t *testing.T) {
 	}
 	if got := usagePath("/home/g", func(string) string { return "/state" }); got != "/state/claude-usage/rate-limits.json" {
 		t.Errorf("usagePath : %q", got)
+	}
+}
+
+// TestServeShutsDownWhenAListenerFails : l'échec d'une écoute passe par l'arrêt normal. Les autres
+// écoutes ferment, le contexte des requêtes et des terminaux est annulé, et les terminaux sont
+// attendus avant de rendre l'erreur.
+func TestServeShutsDownWhenAListenerFails(t *testing.T) {
+	t.Parallel()
+	certs, err := httpui.NewCertStore(filepath.Join(t.TempDir(), "tls"), []string{"127.0.0.1"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lns, err := listenAll([]string{"127.0.0.1:0", "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = lns[0].Close() // son Serve échoue tout de suite
+	srv := &http.Server{
+		Handler:   http.NotFoundHandler(),
+		TLSConfig: &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12},
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	var terminals sync.WaitGroup
+	terminalClosed := make(chan struct{})
+	terminals.Go(func() {
+		<-ctx.Done()
+		close(terminalClosed)
+	})
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, stop, srv, lns, &terminals) }()
+	select {
+	case err = <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve ne rend pas la main")
+	}
+	if err == nil {
+		t.Fatal("l'échec de l'écoute n'est pas rendu")
+	}
+	select {
+	case <-terminalClosed:
+	default:
+		t.Error("serve a rendu la main avant la fermeture des terminaux")
+	}
+	if c, err := net.DialTimeout("tcp", lns[1].Addr().String(), time.Second); err == nil {
+		_ = c.Close()
+		t.Error("l'autre écoute accepte encore des connexions")
 	}
 }
