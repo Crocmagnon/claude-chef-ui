@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -205,8 +206,16 @@ func captureLogs(t *testing.T) *lockedBuffer {
 func TestAccessLogLinesNeverCarryCredentials(t *testing.T) {
 	logs := captureLogs(t)
 	srv := secureServer(t, fullHandler(t), true)
-	secureGet(t, srv, "/?secret=1", true, func(r *http.Request) { r.Header.Set("Tailscale-User-Login", "gabriel@example.com") })
-	secureGet(t, srv, "/", false, nil)
+	// AccessLog écrit sa ligne quand le gestionnaire rend la main, après que le client a reçu les
+	// en-têtes : seule la fin du corps garantit qu'elle est écrite.
+	for _, resp := range []*http.Response{
+		secureGet(t, srv, "/?secret=1", true, func(r *http.Request) { r.Header.Set("Tailscale-User-Login", "gabriel@example.com") }),
+		secureGet(t, srv, "/", false, nil),
+	} {
+		if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+			t.Fatal(err)
+		}
+	}
 	resp := secureGet(t, srv, "/api/sessions/"+validID+"/transcript", true, nil)
 	_, _ = bufio.NewReader(resp.Body).ReadString('\n')
 
