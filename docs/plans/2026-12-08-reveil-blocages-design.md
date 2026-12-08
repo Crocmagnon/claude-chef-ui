@@ -332,8 +332,9 @@ Le JSON du tableau porte les épisodes ouverts et ceux fermés depuis moins d'un
 
 ## Observabilité
 
-- Le serveur journalise chaque épisode ouvert et fermé (règle, sujet, situation, durée), et une
-  seule fois un échec répété de sa vérification.
+- Le serveur journalise chaque épisode ouvert et fermé (règle, sujet, situation, durée), le passage
+  du chef au travail et au repos, et une seule fois un échec répété de sa vérification ; son
+  battement dit à la page que la vérification tourne.
 - `wait board` journalise sa sortie avec le nombre d'épisodes et l'âge du plus ancien.
 - `chef-board list blockers --json` montre l'historique : quand chaque blocage a commencé, quand le
   chef l'a pris, ce qu'il en a dit, quand il a fini.
@@ -343,11 +344,13 @@ Le JSON du tableau porte les épisodes ouverts et ceux fermés depuis moins d'un
 
 Chaque tâche est livrable seule, dans cet ordre :
 
-1. **Domaine, base et CLI** : la fonction des blocages et ses tests, la collection `Blocker` et sa
-   migration, la synchronisation des épisodes, `wait board --blockers` (épisodes dus, calme propre
+1. **Domaine, base et CLI** : la copie Go de `stateOf` et sa table de cas commune avec la page, la
+   fonction des blocages et ses tests, la collection `Blocker` et sa migration, la synchronisation
+   des épisodes (30 s avant fermeture, `StartedAt` repris), `wait board --blockers` (épisodes dus, calme propre
    aux gestes, traitement en cours), `blocker done`, `blocker note`, `list blockers`, la purge.
 2. **Serveur** : la boucle de vérification, toutes les 10 s et sur changement du tableau, même
-   sans page ouverte.
+   sans page ouverte ; le suivi du chef au travail ou au repos ; le battement ; le cache de la
+   forge à 45 s.
 3. **Page** : la ligne de blocage sur les cartes, la ligne de session et « Hors carte », l'alerte des
    5 minutes.
 4. **`chef.md`** (PR dotfiles fusionnée par Gabriel) : `wait board --blockers`, le traitement des
