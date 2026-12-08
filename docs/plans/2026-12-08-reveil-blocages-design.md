@@ -187,15 +187,41 @@ Une boucle du serveur, à part de celle des contradictions *(choix de la session
   45 s** pour tenir la minute de la règle 2 ; quelques PR en cours, soit une dizaine d'appels `gh`
   par minute) ;
 - elle suit **l'état du chef par son transcript**, et non par `claude agents` *(retouche après la
-  mesure demandée par la deuxième relecture de la PR)* : le chef est **au repos** quand la dernière
-  entrée de son transcript (`~/.claude/projects/<cwd>/<session>.jsonl`, que le serveur sait déjà
-  lire) termine un tour, un message de l'assistant sans appel d'outil en attente ; il est **au
-  travail** sinon. Elle écrit dans la ligne `chef` l'heure à laquelle il est **passé au repos**
-  (l'heure de cette dernière entrée ; vide tant qu'il travaille), seulement quand cet état change :
-  deux écritures par tour du chef (§ 3). Si le format du transcript ne permet pas de reconnaître
-  une fin de tour, le repli est l'heure de sa dernière entrée : le chef est tenu pour au repos
-  45 s après, au risque d'un réveil pendant un appel d'outil de plus de 45 s (un lancement de
-  session lent), que le chef relit et marque traité. La détection exacte revient au plan.
+  mesure demandée par la deuxième relecture de la PR)*, selon la règle ci-dessous ; elle écrit dans
+  la ligne `chef` l'heure à laquelle il est **passé au repos** (vide tant qu'il travaille),
+  seulement quand cet état change : deux écritures par tour du chef (§ 3).
+
+  **La fin d'un tour dans le transcript** *(retouche du troisième tour de relecture de la PR ;
+  mesurée le 08/12 sur les 60 transcripts les plus récents et les 28 qui portent une
+  interruption)* :
+
+  - **Les entrées qui comptent** : `user`, `assistant`, et `system` de sous-type `turn_duration`.
+    Toutes les autres sont ignorées : Claude Code en écrit après la fin d'un tour, souvent sans
+    heure (`last-prompt`, `custom-title`, `agent-name`, `mode`, `permission-mode`,
+    `api-request-route`, `queue-operation`, `attachment`, `api-request`…), et la dernière ligne du
+    fichier n'est presque jamais un message.
+  - **Au repos** quand la dernière entrée qui compte est :
+    - un `system/turn_duration`, que Claude Code écrit environ 1,8 s après chaque tour fini ;
+    - un message `assistant` dont le `stop_reason` n'est pas `tool_use` : `end_turn`, ou
+      `stop_sequence` d'un tour fini en erreur (limite d'usage, `authentication_failed`,
+      `server_error`, `isApiErrorMessage`), avant que son `turn_duration` soit écrit ;
+    - un `user` « [Request interrupted by user] » ou « [Request interrupted by user for tool use] » :
+      Gabriel a interrompu le chef (Esc), qui attend sa saisie. Sur 32 interruptions mesurées, une
+      seule est suivie d'un `turn_duration` : sans ce cas, un chef interrompu resterait « au
+      travail » pour toujours.
+  - **Au travail** sinon : la dernière entrée qui compte est un `user` (un message reçu, un
+    résultat d'outil) ou un `assistant` en `tool_use`.
+  - **L'heure du passage au repos** est celle du dernier `user` ou `assistant` du tour (le
+    `turn_duration` qui suit ne la change pas).
+  - **Un chef interrompu ou arrêté par une erreur est réveillable** *(choix de la session, sur la
+    recommandation de la relecture)* : il ne fait rien, comme à la fin d'un tour, et un blocage
+    tu tant que Gabriel ne revient pas serait celui que la carte veut éviter. Un chef arrêté par
+    une limite d'usage ne tourne pas en boucle : `wait board` sort une fois, et le tour qu'elle
+    ouvre échoue sans la relancer ; la page dit alors que le chef n'écoute pas les blocages (§ 5).
+  - **Une permission en attente** (dernière entrée : un `assistant` en `tool_use`) laisse le chef
+    au travail *(choix de la session)* : un réveil ne l'atteindrait pas, la notification de
+    `wait board` attend la fin de son tour ; c'est Gabriel qu'il attend, et la page montre déjà la
+    session du chef « bloquée » (`waitingFor`, `stateOf`).
 
   **La mesure** (08/12, 9 h 18 à 9 h 35, Paris) : `claude agents --json --all` a montré le chef
   `busy` sur les 120 relevés (toutes les 6 puis 10 s, pendant 17 minutes, dont des moments où il
@@ -481,7 +507,11 @@ Une semaine après la PR dotfiles :
   - un épisode n'est dû que s'il a été vu à la dernière vérification (`UnseenAt`) (deuxième
     relecture de la PR) ;
   - le repos du chef lu dans son transcript, et non dans `claude agents`, qui le montre toujours
-    `busy` à cause de `wait board` en fond (mesure du 08/12) ;
+    `busy` à cause de `wait board` en fond (mesure du 08/12) ; la fin d'un tour reconnue aux
+    seules entrées `user`, `assistant` et `system/turn_duration`, une interruption comptant comme
+    une fin de tour (troisième relecture de la PR) ;
+  - un chef interrompu ou arrêté par une erreur (limite d'usage) est réveillable ; un chef qui
+    attend une permission reste au travail (troisième relecture de la PR) ;
   - le chef suivi selon la règle de la page, et l'heure de repos effacée quand il change
     (deuxième relecture de la PR) ;
   - la règle 1 suspendue pendant la pause complète (relecture du constructeur) ;
