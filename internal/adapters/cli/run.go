@@ -376,21 +376,12 @@ func entries(snap board.Snapshot, coll string, byColumn bool) []fields {
 				{"noteBy", it.NoteBy}, {"noteAt", it.NoteAt}, {"noteSendback", it.NoteSendback}})
 		}
 	case "gestures":
-		titles := map[board.ID]board.Title{}
-		for _, it := range snap.Items {
-			titles[it.ID] = it.Title
-		}
+		titles := itemTitles(snap)
 		for _, g := range snap.Gestures {
-			out = append(out, fields{{"id", int(g.ID)}, {"at", g.At}, {"kind", string(g.Kind)}, {"item", string(g.Item)},
-				{"itemTitle", string(titles[g.Item])}, {"note", string(g.Note)}, {"pauseFrom", string(g.PauseFrom)},
-				{"pauseTo", string(g.PauseTo)}, {"handledAt", g.HandledAt}, {"held", g.Held},
-				{"handover", int(g.Handover)}, {"handoverState", string(snap.HandoverStates[g.Handover])}})
+			out = append(out, gestureFields(snap, titles, g))
 		}
 	case "blockers":
-		titles := map[board.ID]board.Title{}
-		for _, it := range snap.Items {
-			titles[it.ID] = it.Title
-		}
+		titles := itemTitles(snap)
 		for _, b := range snap.Blockers {
 			out = append(out, fields{{"id", int(b.ID)}, {"rule", string(b.Rule)}, {"subject", string(b.Subject)},
 				{"item", string(b.Item)}, {"itemTitle", string(titles[b.Item])}, {"situation", b.Situation},
@@ -404,6 +395,24 @@ func entries(snap board.Snapshot, coll string, byColumn bool) []fields {
 		}
 	}
 	return out
+}
+
+// gestureFields : un geste tel que `list gestures` et `wait board` le servent. handoverState est
+// l'état actuel de la relève d'un geste handover, pas celui d'à la demande : le chef n'agit que sur
+// requested.
+func gestureFields(snap board.Snapshot, titles map[board.ID]board.Title, g board.Gesture) fields {
+	return fields{{"id", int(g.ID)}, {"at", g.At}, {"kind", string(g.Kind)}, {"item", string(g.Item)},
+		{"itemTitle", string(titles[g.Item])}, {"note", string(g.Note)}, {"pauseFrom", string(g.PauseFrom)},
+		{"pauseTo", string(g.PauseTo)}, {"handledAt", g.HandledAt}, {"held", g.Held},
+		{"handover", int(g.Handover)}, {"handoverState", string(snap.HandoverStates[g.Handover])}}
+}
+
+func itemTitles(snap board.Snapshot) map[board.ID]board.Title {
+	titles := make(map[board.ID]board.Title, len(snap.Items))
+	for _, it := range snap.Items {
+		titles[it.ID] = it.Title
+	}
+	return titles
 }
 
 // chefFields : la ligne du chef, plus la limite de sessions effective et les sessions qu'elle
