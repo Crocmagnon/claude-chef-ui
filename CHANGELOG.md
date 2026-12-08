@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Terminal : un terminal ouvert depuis la page pouvait, de temps en temps, lancer `claude attach` sur le pseudo-terminal d'un autre programme (`/dev/pts/0`, celui de kwrited sous KDE) au lieu du sien : la page restait muette et la sortie de claude partait en notifications « Local System Message Service ». En cause, `creack/pty` (v1.1.24), qui lisait l'index du pseudo-terminal par une adresse que le ramasse-miettes pouvait périmer. Le serveur ouvre désormais l'esclave directement depuis le maître (`TIOCGPTPEER`, Linux ≥ 4.13) et ne dépend plus de `creack/pty`.
+- `chef-board list chef --json` sort aussi `listeningAt`, le dernier battement de `wait board` qui écoute les réponses de Gabriel, que la page recevait déjà.
 
 ## v0.16.0 - 2026-12-08
 

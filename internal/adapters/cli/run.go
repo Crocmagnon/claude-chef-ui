@@ -416,7 +416,7 @@ func chefFields(snap board.Snapshot) fields {
 	}
 	return fields{{"word", c.Word}, {"wordAt", c.WordAt}, {"checkedAt", c.CheckedAt},
 		{"chefSessionId", string(c.ChefSessionID)}, {"reminders", c.Reminders},
-		{"pause", string(c.Pause)}, {"pauseAt", c.PauseAt}, {"pageWriteAt", c.PageWriteAt},
+		{"pause", string(c.Pause)}, {"pauseAt", c.PauseAt}, {"listeningAt", c.ListeningAt}, {"pageWriteAt", c.PageWriteAt},
 		{"gesturesListeningAt", c.GesturesListeningAt}, {"gesturesListeningSince", c.GesturesListeningSince},
 		{"handlingAt", c.HandlingAt}, {"handlingUpto", int(c.HandlingUpto)}, {"handlingRepliesUpto", c.HandlingRepliesUpto},
 		{"sessionLimit", c.Limit()}, {"sessionsActive", active}, {"updatedAt", c.UpdatedAt},
