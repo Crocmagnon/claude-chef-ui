@@ -105,9 +105,8 @@ chef-board list points --open --json
 
 Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|priority|edit`,
 `session set|rm`, `resource set|rm`, `note set|rm`, `done add`,
-`rule set|rm`, `project set|rm`, `friction add|rm|import`, `item add|set|move|pr add|rank|rm`, `chef set`, puis `list <collection>
-[--open] [--today] [--json]`, `get <collection> <id> [--json]` et `import <export.json>`
-(`import -` lit l'export sur l'entrée standard). Les collections : `points`, `sessions`,
+`rule set|rm`, `project set|rm`, `friction add|rm`, `item add|set|move|pr add|rank|rm`, `chef set`, puis `list <collection>
+[--open] [--today] [--json]` et `get <collection> <id> [--json]`. Les collections : `points`, `sessions`,
 `resources`, `notes`, `done`, `rules`, `projects`, `frictions`, `items`, `chef`.
 
 - Les options non données ne changent rien (fusion) ; les dates sont posées par la CLI.
@@ -124,11 +123,6 @@ Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|pr
 - `friction add <id> --as <session> --text …` note une friction (une ligne), datée de maintenant
   ou de `--at` (comme `done add`) ; `friction rm <id>` la retire. Une friction ne se purge jamais ;
   `list frictions` les donne de la plus récente à la plus ancienne.
-- `friction import <FRICTIONS.md | -> --as <auteur>` verse, une seule fois (la collection
-  `frictions` doit être vide), un fichier dont chaque ligne est `- AAAA-MM-JJ : texte` ou
-  `- AAAA-MM-JJ (précision) : texte` ; titres `# …` et lignes vides ignorés. La précision reste en
-  tête du texte, la date vaut midi à Paris, l'identifiant est `fm-<jour>-<rang dans le jour>`.
-  Une autre ligne fait tout refuser, avec son numéro.
 - Le backlog (`docs/plans/2026-12-05-backlog.md`) tient une carte par fonctionnalité d'un projet.
   `item add <id> --project <projet> --title … --as <session>` la crée à valider, en haut de la
   colonne (`--requested "<date et circonstance>"`, réservé à `--as chef`, pour une tâche que Gabriel a
@@ -148,13 +142,9 @@ Une commande par objet (`chef-board -h` les liste toutes) : `point open|close|pr
   noms de champs du tableau (`createdAt`, `sessionId`…), dates en RFC 3339 UTC, champs vides omis.
 - Toute erreur sort en code 1 avec un message qui dit quoi corriger.
 
-`import` verse une seule fois, dans une base vide, l'export de l'ancienne page artifact
-(`{"<collection>": [{"id", "data"}…]}`). Il imprime le compte par collection, les champs non
-versés, les titres tirés de la première ligne du texte, et les entrées invalides : s'il y en a
-une, rien n'est écrit. La collection `items` (`{"id", "data": {"project", "title", "text", "state",
-"rank", "assignee", "prs", "note", "createdAt", "stateAt", "updatedAt"}}`) fait exception : c'est le
-chemin qui crée des cartes dans tous les états, et un export de cartes seules se verse dans une
-base déjà remplie, dont les projets existent ; il refuse seulement un `id` de carte qui existe.
+`import`, `friction import` et `chef handover seed`, qui versaient l'export de l'ancienne page
+artifact et un fichier de frictions, sont retirés : la v0.15.0 est la dernière version qui les a
+(`docs/install.md`, étape 7 du cas 2).
 
 ## Développement
 

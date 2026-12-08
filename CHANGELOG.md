@@ -5,6 +5,7 @@
 - Fermer le terminal depuis la page raccroche `claude attach` au lieu de le tuer au bout de 2 s. Le serveur journalise désormais à `WARN` le cas où il doit encore le tuer (`claude attach tué après le délai de raccrochage`, avec pid et délai).
 - La ligne « réglé à 9 h 40 : … » d'un blocage fermé après avoir été rendu au chef ne reste plus une heure sur sa carte, mais deux minutes.
 - Un point ouvert sans `--session-id` ni où répondre (un accord de session lancée hors dépôt, par exemple) montre tout de même « claude attach <id> », Copier et « Ouvrir le terminal » : la page prend l'id de la ligne de sa session au tableau.
+- Retiré : `chef-board import`, `friction import` et `chef handover seed`, qui ne servaient qu'à la bascule depuis l'ancien artifact (dernière version qui les a : v0.15.0, voir `docs/install.md`). Ils répondent désormais par un message qui le dit. Une passation reprise par `chef handover seed` reste dans la base et se relit comme avant.
 
 ## v0.15.0 - 2026-12-08
 

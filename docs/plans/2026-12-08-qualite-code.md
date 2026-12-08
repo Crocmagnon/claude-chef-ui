@@ -310,7 +310,7 @@ Les constats moyens, une PR chacun :
 
 Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre global).
 
-- [ ] Retirer, avec leurs tests :
+- [x] Retirer, avec leurs tests :
   - CLI : `cli/import.go` en entier ; dans `parse.go`, les specs `import` (l. 280),
     `friction import` (l. 201) et `chef handover seed` (l. 260), le champ `File` (l. 30) et le cas
     `"import"` (l. 310) ; dans `run.go`, les branches des l. 37 et 50, `importExport`,
@@ -318,7 +318,15 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
   - domaine : `board.Service.Import` (`service.go:562`), `ImportFrictions` (`service.go:443`),
     `checkImportedItem` et `checkImportedNote` (`items.go:689-726`), `SeedHandover`
     (`handover.go:218`).
-- [ ] Les lignes `trigger='seed'` déjà en base restent. Une base qui a servi à la bascule en a
+  - Fait aussi : `ImportReport` était dans `import.go` ; `frictions.go` (`ReadFrictions`) part en
+    entier ; `paris`, `parseDate` et `parseAt` passent dans `cli/dates.go`. Les ports morts
+    `Tx.Empty` et `Tx.AnyFriction` partent avec leurs implémentations, `tableNames` (sqlitestore)
+    et `checkReplies` (domaine), qui ne servaient qu'à eux ou à l'import. Les tests qui posaient
+    des cartes par l'import les écrivent dans la base (`putItems` dans `cmd/chef-board`).
+  - Ajouté, comme pour `later` et `project step` : les trois commandes retirées répondent par un
+    message qui renvoie à la v0.15.0 (`importRemoved`, `cli/parse.go`) ; la phase 5 en fixe la
+    date de retrait avec les autres.
+- [x] Les lignes `trigger='seed'` déjà en base restent. Une base qui a servi à la bascule en a
   une : une relève `done`, écrite une fois par `SeedHandover`. Le déclencheur n'est pas validé à
   la lecture (`HandoverTrigger` est une chaîne, `board/handover.go:30-38`). La ligne se relit donc
   telle quelle, et son texte reste la dernière passation tant qu'aucune relève ne l'a remplacée.
@@ -333,14 +341,14 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
     relève ouverte ou la dernière échouée. `get handover` rend la ligne `seed` comme dernière
     passation reprise (`getHandover`, `LastDoneHandover`). Une nouvelle relève se demande
     normalement.
-- [ ] `docs/install.md` : le cas B (page artifact, base vide), la sauvegarde
+- [x] `docs/install.md` : le cas B (page artifact, base vide), la sauvegarde
   `frictions.md.avant-import` et l'étape d'import des frictions du cas 2 sont remplacés par un
   renvoi. Pour migrer depuis l'ancien artifact ou un `frictions.md`, on installe d'abord la
   dernière version qui sait importer (v0.15.0, à vérifier au moment du retrait et à citer avec
   sa commande `go install …@v0.15.0`), on importe, puis on met à jour. L'étape 6 du cas 1 ne
   renvoie plus à l'import. `README.md` : retirer `import` (l. 108-110, 151) et `friction import`
   (l. 127). Il ne mentionne pas `chef handover seed`.
-- [ ] `CHANGELOG.md` : « Retiré : `chef-board import`, `friction import` et
+- [x] `CHANGELOG.md` : « Retiré : `chef-board import`, `friction import` et
   `chef handover seed`, qui ne servaient qu'à la bascule depuis l'ancien artifact (dernière
   version qui les a : v0.15.0). »
 
