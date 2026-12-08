@@ -16,7 +16,7 @@ import (
 const testPassword = "bon-mot-de-passe"
 
 var testHashOnce = sync.OnceValues(func() ([]byte, error) {
-	return bcrypt.GenerateFromPassword([]byte(testPassword), minHashCost)
+	return bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
 })
 
 func testHash(t *testing.T) []byte {
@@ -42,7 +42,7 @@ func newAuthFixture(t *testing.T, max int) *authFixture {
 	f := &authFixture{}
 	start := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	f.clock.Store(&start)
-	f.auth, err = NewAuth(AuthConfig{User: "gabriel", Hash: hash, MaxFailures: max, Now: func() time.Time { return *f.clock.Load() }})
+	f.auth, err = NewAuth(AuthConfig{User: "gabriel", Hash: hash, MaxFailures: max, Now: func() time.Time { return *f.clock.Load() }, minCost: bcrypt.MinCost})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,25 +215,31 @@ func TestAuthQueuedFailuresRecheckBlockAfterLock(t *testing.T) {
 
 func TestNewAuthRefusesInvalidHash(t *testing.T) {
 	good := string(testHash(t))
-	low, err := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
-	if err != nil {
-		t.Fatal(err)
-	}
 	cases := map[string]string{
 		"vide":           "",
 		"pas du bcrypt":  "motdepasse",
 		"tronqué":        good[:59],
 		"trop long":      good + "a",
 		"sel non base64": good[:7] + "!" + good[8:],
-		"coût trop bas":  string(low),
 	}
 	for name, h := range cases {
-		if _, err := NewAuth(AuthConfig{User: "gabriel", Hash: []byte(h)}); err == nil {
+		if _, err := NewAuth(AuthConfig{User: "gabriel", Hash: []byte(h), minCost: bcrypt.MinCost}); err == nil {
 			t.Errorf("%s : hash accepté", name)
 		}
 	}
-	if _, err := NewAuth(AuthConfig{User: "gabriel", Hash: []byte(good)}); err != nil {
+	if _, err := NewAuth(AuthConfig{User: "gabriel", Hash: []byte(good), minCost: bcrypt.MinCost}); err != nil {
 		t.Errorf("bon hash refusé : %v", err)
+	}
+}
+
+// La configuration de production (minCost non renseigné) refuse un hash de coût inférieur à 10.
+func TestNewAuthRefusesLowCostInProduction(t *testing.T) {
+	low, err := bcrypt.GenerateFromPassword([]byte(testPassword), minHashCost-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewAuth(AuthConfig{User: "gabriel", Hash: low}); err == nil {
+		t.Errorf("hash de coût %d accepté", minHashCost-1)
 	}
 }
 

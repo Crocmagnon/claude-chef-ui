@@ -13,12 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
 )
 
 func newTestGate(t *testing.T) *Gate {
 	t.Helper()
-	a, err := NewAuth(AuthConfig{User: "gabriel", Hash: testHash(t)})
+	a, err := NewAuth(AuthConfig{User: "gabriel", Hash: testHash(t), minCost: bcrypt.MinCost})
 	if err != nil {
 		t.Fatal(err)
 	}
