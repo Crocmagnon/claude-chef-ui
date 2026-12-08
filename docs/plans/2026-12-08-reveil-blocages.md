@@ -199,11 +199,15 @@ const (
   `EntryStopped` → `SituationStopped` ; `EntryDone` → `SituationDone` ; `EntryHold` →
   `SituationHold` ; `EntryRun` (processus pas `busy`) → `SituationIdleLineRun` ; sinon
   (`EntryIdle`) → `SituationIdle`.
-- **Règle 2**, pour chaque carte non écartée : si l'une de ses PR est absente de `prs` (état
-  inconnu), la carte va dans `UnjudgedItems` ; sinon `prContradictions(it, prs)` ; une
-  contradiction rendue donne `Finding{Rule: BlockerPRsClosed, Subject: it.ID, Item: it.ID,
-  Situation: c.Text}` (« PR fusionnée », « fusionnée, à passer À tester », « PR fermée sans
-  fusion »). Une carte sans PR n'est ni jugée fausse ni non jugée.
+- **Règle 2**, pour chaque carte `needsAssignee` seulement (celles dont `PRsInProgress` demande les
+  PR à la forge) : si l'une de ses PR est absente de `prs` (état inconnu), la carte va dans
+  `UnjudgedItems` ; sinon `prContradictions(it, prs)` ; une contradiction rendue donne
+  `Finding{Rule: BlockerPRsClosed, Subject: it.ID, Item: it.ID, Situation: c.Text}` (« PR
+  fusionnée », « fusionnée, à passer À tester », « PR fermée sans fusion »). Une carte sans PR
+  n'est ni jugée fausse ni non jugée. **Une carte qui n'est plus en cours** (passée « À tester »,
+  prête, faite, écartée) est jugée sans rien trouver, jamais non jugée : ses PR ne sont plus
+  demandées, et son épisode de règle 2 doit se fermer par la synchronisation (30 s), pas rester
+  ouvert jusqu'à la purge.
 - **Règle 3**, seulement si `j.Known` (sinon `BlockerSessionWaiting` dans `UnjudgedRules`) : pour
   chaque entrée de `j.Live` qui a une ligne (le chef, à part dans `j.Chef`, n'en est jamais), d'état
   `EntryBlocked` ou `EntryYou`, et qu'aucun point ouvert ne nomme (`p.Session == string(e.Line.Name)`
@@ -239,6 +243,7 @@ const (
 | carte `design`, `AssigneeID` qu'aucune session ne porte | `SituationStopped` |
 | carte `build`, une attente (`Waiting` non vide), assignée en `hold` | `SituationHold` (pas d'exemption) |
 | carte `ready`, `trial`, `done` | rien |
+| carte `trial`, deux PR fusionnées, **absentes de `prs`** (la forge ne les demande plus) | `Found` vide **et** `UnjudgedItems` vide (`TestBlockers` compare aussi `UnjudgedItems` et `UnjudgedRules` pour chaque cas) |
 | pause complète, carte `review` en `hold` | rien, et `UnjudgedRules` vide |
 | pause démarrage, même carte | `SituationHold` |
 | vue inconnue (`Known: false`), carte `review` en `hold`, session `you` sans point | rien en règles 1 et 3 ; `UnjudgedRules == [unattended, session-waiting]` |
@@ -430,6 +435,10 @@ Avec l'horloge des tests du service (`newService`), chaque test avance l'horloge
   vide.
 - `TestSyncBlockersUnjudgedItem` : même chose par `UnjudgedItems` pour une règle 2 ; un épisode de
   règle 1 de la même carte est jugé normalement.
+- `TestSyncBlockersCardLeavesProgress` (de bout en bout, `Blockers` puis `SyncBlockers`) : carte
+  `review`, deux PR fusionnées → épisode `prs-closed` ouvert ; la carte passe en `trial` et `prs` ne
+  contient plus ses PR (comme `PRsInProgress` ne les demande plus) → `UnseenAt` posé à la
+  vérification suivante, l'épisode fermé 30 s plus tard.
 - `TestSyncBlockersIdempotent` : deux appels de suite, même entrée, horloge identique →
   l'instantané (`Read`) est identique après le second, `BlockerChanges` vide.
 - `TestSyncBlockersAfterRestart` : un épisode ouvert dans la base (comme laissé par un serveur
