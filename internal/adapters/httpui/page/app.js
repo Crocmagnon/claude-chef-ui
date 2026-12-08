@@ -890,7 +890,7 @@ function lateReply(r, b = board, now = Date.now()) {
 // battement depuis trois minutes, elle ne tourne plus.
 const BLOCKERS_STALE_MS = 3 * 60 * 1000;
 const blockersStale = (chef, now = Date.now()) => now - timeOr(chef && chef.blockersCheckedAt, 0) > BLOCKERS_STALE_MS;
-// Le chef écoute les blocages : battement de `wait board --blockers` récent, ou traitement en cours.
+// Le chef écoute les blocages : battement de `wait board` récent, ou traitement en cours.
 const hearsBlockers = (chef, now = Date.now()) => (!!chef && !deafAt(chef.blockersListeningAt, now)) || handlingOn(chef, now);
 const blockerList = (b) => (b && b.blockers) || [];
 

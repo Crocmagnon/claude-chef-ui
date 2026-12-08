@@ -405,7 +405,7 @@ type ChefMeta struct {
 	HandlingUpto        GestureID
 	HandlingRepliesUpto time.Time
 	// Les blocages (blockers.go) : l'état du chef lu par le serveur dans son transcript, et les
-	// battements de la vérification et de `wait board --blockers`. Aucun ne touche UpdatedAt.
+	// battements de la vérification et de `wait board`. Aucun ne touche UpdatedAt.
 	// ChefIdleSince : passage au repos ; nul : au travail, ou aucun chef vivant. BlockersDelay :
 	// le délai que le serveur applique ; 0 : BlockerDelay.
 	ChefBusy            bool

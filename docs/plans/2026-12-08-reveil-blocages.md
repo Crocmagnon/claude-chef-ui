@@ -633,7 +633,7 @@ Entrée de `CHANGELOG.md` : « `chef-board wait board --blockers` rend aussi les
 dus (`blockers` : id, règle, sujet, carte, situation, début) et les marque rendus ; le chef les
 marque traités par `blocker done`. Un épisode dû fait sortir l'attente sans attendre le calme de la
 page ; les gestes encore dans leur calme attendent le réveil suivant. Sans l'option, rien ne
-change. »
+change. » *(périmé : la tâche 8 rend les épisodes sans l'option ; l'entrée du CHANGELOG est réécrite.)*
 
 ```bash
 git commit -m "wait board --blockers : rendre les épisodes de blocage dus"
