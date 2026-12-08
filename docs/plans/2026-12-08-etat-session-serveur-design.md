@@ -5,7 +5,8 @@ choisi la voie A (point `etat-session-approche`). L'ordre avec la conception des
 (`2026-12-08-reveil-blocages-design.md`, PR #222) a été convenu avec la session `reveil-chef` et
 confirmé par le chef. Un relecteur l'a lu comme s'il devait en faire le plan ; ses deux questions
 sont tranchées par la session et marquées comme telles. La relecture de la PR a demandé des
-retouches, marquées elles aussi. Ce document ne contient pas d'implémentation : le plan viendra ensuite.
+retouches, marquées elles aussi. **Document approuvé par Gabriel le 08/12** (point
+`etat-session-validation`, « Ok »). Ce document ne contient pas d'implémentation : le plan viendra ensuite.
 
 ## Intention
 
@@ -325,7 +326,8 @@ Chaque tâche est livrable seule, dans cet ordre :
 
 ## Décisions et choix
 
-- **Décision de Gabriel (08/12)** : la voie A (point `etat-session-approche`, « A »).
+- **Décisions de Gabriel (08/12)** : la voie A (point `etat-session-approche`, « A ») ; le
+  document, avec les choix de la session ci-dessous (point `etat-session-validation`, « Ok »).
 - **Convenu entre sessions, confirmé par le chef (08/12)** : la construction de cette carte pose
   d'abord le rattachement et l'état en Go. Les blocages en dépendent et laissent tomber leur copie
   Go et leur table de cas commune. Leur besoin (état, `status` brut, assignée, relecteurs, vue
