@@ -117,7 +117,7 @@ func TestGetChefShowsHandling(t *testing.T) {
 	b.now = b.now.Add(time.Minute)
 	svc := b.asPage(nil)
 	ctx := context.Background()
-	if err := svc.BeginBoardWait(ctx, false); err != nil {
+	if err := svc.BeginBoardWait(ctx); err != nil {
 		t.Fatal(err)
 	}
 	b.now = b.now.Add(time.Minute)

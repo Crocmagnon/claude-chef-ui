@@ -148,7 +148,7 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 		// ctx est fini : l'effacement a son propre délai.
 		clearCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer stop()
-		logBeat(svc.SetBoardListening(clearCtx, false, true))
+		logBeat(svc.SetBoardListening(clearCtx, false))
 		return fmt.Errorf("attente interrompue : %w", ctx.Err())
 	}
 	ticker := time.NewTicker(beat)
@@ -157,7 +157,7 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 	// traitement resterait et la page croirait le chef occupé.
 	begun := false
 	begin := func() {
-		err := svc.BeginBoardWait(ctx, true)
+		err := svc.BeginBoardWait(ctx)
 		begun = err == nil
 		logBeat(err)
 	}
@@ -173,7 +173,7 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 		switch {
 		case err == nil:
 			lastUnavailable = ""
-			pending, dueAt, ok := board.PendingWake(snap, svc.Now(), quiet, true)
+			pending, dueAt, ok := board.PendingWake(snap, svc.Now(), quiet)
 			if ok {
 				return deliver(ctx, svc, snap, pending, w)
 			}
@@ -198,7 +198,7 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 		case <-quietAt:
 		case <-ticker.C:
 			if begun {
-				logBeat(svc.SetBoardListening(ctx, true, true))
+				logBeat(svc.SetBoardListening(ctx, true))
 			} else {
 				begin()
 			}
