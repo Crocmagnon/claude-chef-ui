@@ -11,20 +11,25 @@ import (
 
 const dueChefUUID = "0ea02119-1111-4111-8111-111111111111"
 
+// fakeClaude fait de `claude agents` un script qui rend agents : le test ne dépend ni du claude de
+// la machine ni de son PATH (le script n'utilise que des commandes internes du shell).
+func (b *fixture) fakeClaude(agents string) {
+	b.t.Helper()
+	bin := filepath.Join(b.t.TempDir(), "claude")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s\\n' '"+agents+"'\n"), 0o755); err != nil {
+		b.t.Fatal(err)
+	}
+	b.env["CHEF_BOARD_CLAUDE"] = bin
+}
+
 // dueFixture : un chef 0ea02119 parti depuis started, vivant pour un faux claude, avec le transcript
 // donné ; la base le désigne comme chef.
 func dueFixture(t *testing.T, started time.Time, transcript string) *fixture {
 	t.Helper()
 	b := newBoard(t)
 	b.ok("chef", "set", "--session-id", "0ea02119")
-	agents := fmt.Sprintf(`[{"id":"0ea02119","sessionId":%q,"name":"chef","kind":"background","state":"working","status":"idle","startedAt":%d}]`,
-		dueChefUUID, started.UnixMilli())
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "claude")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\ncat <<'EOF'\n"+agents+"\nEOF\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	b.env["CHEF_BOARD_CLAUDE"] = bin
+	b.fakeClaude(fmt.Sprintf(`[{"id":"0ea02119","sessionId":%q,"name":"chef","kind":"background","state":"working","status":"idle","startedAt":%d}]`,
+		dueChefUUID, started.UnixMilli()))
 	p := filepath.Join(b.env["HOME"], ".claude", "projects", "-chef", dueChefUUID+".jsonl")
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
@@ -111,6 +116,7 @@ func TestHandoverDueRefusesAChefThatIsNotAlive(t *testing.T) {
 func TestHandoverDueErrors(t *testing.T) {
 	t.Parallel()
 	b := newBoard(t)
+	b.fakeClaude("[]")
 	b.fails("aucun chef en base", "chef", "handover", "due")
 
 	b = dueFixture(t, t0.Add(-time.Hour), "")
