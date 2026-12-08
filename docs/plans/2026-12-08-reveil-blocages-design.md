@@ -129,7 +129,13 @@ Une boucle du serveur, à part de celle des contradictions *(choix de la session
 - **toutes les 10 s**, et dès que le tableau change (le serveur le voit déjà), **qu'une page soit
   ouverte ou non** (la boucle des contradictions, elle, ne tourne qu'avec un abonné) ;
 - elle lit le tableau, `claude agents --json --all` (35 ms mesurées le 08/12) et l'état des PR des
-  cartes en cours (par la forge et son cache de 2 minutes, partagé avec les contradictions) ;
+  cartes en cours (par la forge et son cache, partagé avec les contradictions, **ramené de 2 min à
+  45 s** pour tenir la minute de la règle 2 ; quelques PR en cours, soit une dizaine d'appels `gh`
+  par minute) ;
+- elle suit **l'état du chef** dans la même vue : sa session (`chefSessionId`) est-elle au travail
+  (`status` `busy`) ? Elle écrit dans la ligne `chef` l'heure à laquelle il est **passé au repos**
+  (vide tant qu'il travaille), seulement quand cet état change : deux écritures par tour du chef
+  (§ 3) ;
 - elle calcule les blocages (fonction du domaine) et les **synchronise** avec la base (§ 2) ;
 - **vue inconnue** (`claude agents` en échec) : les règles 1 et 3 ne sont pas jugées, leurs blocages
   ouverts restent tels quels, aucun ne s'ouvre ni ne se ferme ; de même pour la règle 2 sur une PR
@@ -172,29 +178,38 @@ par exemple la session a envoyé son message et le chef a lancé le relecteur).
 
 ### 3. Le réveil : `wait board`
 
-- **Un épisode est dû** quand il est ouvert, non traité, et que **45 s** ont passé depuis le plus
-  tardif de son `StartedAt` et du démarrage de l'attente en cours (`GesturesListeningSince`).
-  Avec une vérification toutes les 10 s et la sonde de la base de `wait board` (2 s), le chef est
-  réveillé au plus une minute environ après le début réel du blocage *(choix de la session pour
-  tenir « 1 min max » : les 45 s laissent passer les états de transition, une session qui écrit sa
-  ligne juste après avoir déplacé sa carte)*. Le délai est réglable par une option de `wait board`,
-  pour les essais.
-- **Le délai repart quand `wait board` repart** *(choix de la session après la relecture du
-  constructeur)* : beaucoup de règlements du chef ne passent pas par la base. Il relaie un verdict
-  ou relance une session par `SendMessage`, relance `wait board`, et la session ne remet sa ligne
-  en `run` que quelques secondes plus tard. Sans ce délai, `wait board` ressortirait aussitôt sur
-  un blocage que le chef vient de régler, à chaque relecture. La minute est donc tenue pour un
-  chef qui écoute ; un blocage né pendant un tour du chef attend 45 s après la fin de ce tour. Un
-  chef occupé sans relâche pourrait repousser un blocage : la passe de 30 minutes le reprend.
+- **Un épisode est dû** quand il est ouvert, non traité, que **le chef est au repos**, et que
+  **45 s** ont passé depuis le plus tardif de son `StartedAt` et du passage du chef au repos (§ 1).
+  Pour la règle 2, le délai est nul : une PR fusionnée n'est pas un état de transition.
+  *(Retouche de la relecture de la PR : la première version comptait le délai depuis le
+  redémarrage de `wait board`, or `wait board` tourne en fond pendant les tours du chef et ne
+  repart qu'à la fin d'un tour où elle s'est arrêtée. Le chef qui lance un relecteur sur le
+  message de la session y passe souvent plus de 45 s : il aurait été réveillé, à chaque PR, pour
+  ce qu'il était en train de régler.)*
+- **Pourquoi le repos du chef** : pendant son tour, le chef règle ce que les sessions lui envoient,
+  souvent sans écrire au tableau (il relaie un verdict par `SendMessage`, et la session ne remet sa
+  ligne en `run` que quelques secondes plus tard). Tant qu'il travaille, rien n'est dû ; une fois
+  au repos, les 45 s laissent aux effets de son tour le temps de se voir. Un blocage encore là
+  après est un vrai blocage. Un chef qui travaille sans relâche repousse les blocages : il est
+  occupé de toute façon, et le premier repos les rend.
+- **Ce que garantit la minute** *(retouche de la relecture de la PR)* : un chef au repos qui écoute
+  est réveillé au plus une minute après que le blocage est devenu vrai : vérification toutes les
+  10 s, 45 s de délai, sonde de la base de `wait board` (2 s), soit 57 s. Pour la règle 2, une
+  fusion faite hors du chef (Gabriel sur GitHub) se voit au plus 45 s après (cache de la forge),
+  plus 10 s de vérification et 2 s de sonde, sans délai : 57 s aussi. Un blocage né pendant un
+  tour du chef est rendu au plus une minute après la fin de ce tour. Le délai de 45 s est
+  réglable (option du serveur), pour les essais.
 - **Le calme de la page ne retient pas un blocage** *(choix de la session)* : les gestes attendent
   15 s de calme après la dernière écriture de Gabriel, sans borne haute ; un blocage, lui, doit
   sortir en une minute. Quand un épisode est dû, `wait board` sort et rend les épisodes dus, les
   réponses et les gestes **dont le calme est passé** ; ceux qui sont encore dans leur calme
   attendent le réveil suivant.
 - **Regroupement** : tout ce qui est dû au même moment sort en un seul réveil.
-- **Le chef au travail n'est pas réveillé** : `wait board` ne tourne qu'entre ses tours. Un blocage
-  qu'il règle pendant son tour se ferme dans les 45 s qui suivent la relance de l'attente ; un
-  blocage encore ouvert après ce délai la fait sortir.
+- **Le chef au travail n'est pas réveillé par un blocage** : rien n'est dû tant qu'il travaille.
+  Un blocage qu'il règle pendant son tour se ferme dans les 45 s qui suivent son passage au repos ;
+  un blocage encore ouvert après ce délai fait sortir `wait board`. Chef arrêté ou absent de la
+  vue : le délai se compte depuis `StartedAt` seul, et un nouveau chef reçoit les épisodes dus dès
+  qu'il lance `wait board`.
 - JSON : à côté des réponses et des gestes, `blockers` (`id`, `rule`, `subject`, `item` et son titre,
   `situation`, `startedAt`) et `blockersUpto`, le plus grand `ID` rendu.
 - **Le traitement en cours** (`HandlingAt` et ses repères) compte aussi les épisodes rendus : la
@@ -317,8 +332,10 @@ Une semaine après la PR dotfiles :
   de la session ci-dessous (« ok »).
 - **Choix de la session, à corriger si besoin** :
   - 45 s de blocage avant le réveil, vérification toutes les 10 s, pour tenir la minute ;
-  - le délai qui repart au démarrage de `wait board`, contre le réveil sur ce que le chef vient de
-    régler (relecture du constructeur) ;
+  - rien n'est dû pendant que le chef travaille, et le délai se compte aussi depuis son passage au
+    repos, contre le réveil sur ce qu'il vient de régler (relecture de la PR, à la place du délai
+    qui repartait au démarrage de `wait board`) ;
+  - pas de délai pour la règle 2, et le cache de la forge ramené à 45 s (relecture de la PR) ;
   - un point ouvert par la session assignée vaut un point rattaché à la carte (relecture du
     constructeur) ;
   - la règle 1 suspendue pendant la pause complète (relecture du constructeur) ;
