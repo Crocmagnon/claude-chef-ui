@@ -276,7 +276,7 @@ ne baisse pas. Découpages détaillés dans l'étude, § 3.
 - [x] `handover.Runner.prepareAndLaunch` : `cleanupFailedTrials`, `removeDeadChefs`,
   `ensureNoLiveChef`, `launch`. Vérifier par un test que le premier `List` sous `if acted` est
   redondant avant de le retirer.
-- [ ] `cmd/claude-chef-ui/main.go:run` : séparer la lecture et le contrôle de la configuration
+- [x] `cmd/claude-chef-ui/main.go:run` : séparer la lecture et le contrôle de la configuration
   (une fonction testée, qui rend une struct) du câblage et du service. Faire passer l'échec d'un
   listener (`main.go:214`) par le chemin d'arrêt normal. Une seule résolution du dossier XDG, qui
   prend `getenv`. Après la phase 5 b, `run` n'a plus qu'une façon de servir.
