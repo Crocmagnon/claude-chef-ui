@@ -14,8 +14,8 @@ répète pas ses mesures ni ses constats. Les renvois « étude § n » pointent
 
 ## Contraintes globales
 
-- Chaque phase garde le comportement, sauf la phase 1, qui corrige un bug et ajoute une entrée à
-  `CHANGELOG.md`.
+- Chaque phase garde le comportement, sauf trois : la phase 1 corrige un bug, la phase 5 b
+  retire `-socket` et la phase 9 retire l'import. Chacune ajoute une entrée à `CHANGELOG.md`.
 - Chaque phase qui touche à la vitesse des tests donne dans sa PR le temps avant et après
   (`time go test -race ./…`, même machine, aucune autre session au travail).
 - Les tests lourds tournent sous
@@ -34,6 +34,8 @@ répète pas ses mesures ni ses constats. Les renvois « étude § n » pointent
 - **Gabriel, le 08/12** (point `refactor-import-artifact`) : retirer l'import de l'ancien
   artifact (`import`, `friction import`, `chef handover seed`). C'est la phase 9 ;
   `cli.ReadExport` ne se découpe donc pas.
+- **Gabriel, le 08/12** (carte `chef-retrait-socket`) : retirer l'option `-socket` dépréciée.
+  C'est la phase 5 b.
 - **Prises dans ce plan**, révisables :
   - Le minimum de coût bcrypt (10) reste en production. Seuls les tests construisent un `Auth`
     avec un coût plus bas, par un champ non exporté que `cmd/` ne peut pas toucher.
@@ -149,6 +151,25 @@ Branche `chore/lint`.
 - [ ] Les messages des commandes retirées de `cli/parse.go` : fixer leur date de retrait dans ce
   plan (proposé : un mois après la fusion de cette phase) et la noter en `TODO` à côté.
 
+### Phase 5 b : retirer `-socket` (carte `chef-retrait-socket`, confiée par Gabriel le 08/12)
+
+Branche `chore/retrait-socket`. C'est une PR à part, car le changement est visible
+(`CHANGELOG.md`). Elle passe avant `refactor/main-run` (phase 6), puisqu'elle retire l'une des
+deux façons de servir de `run`. L'unité systemd de Gabriel (source chezmoi et unité active) ne
+passe pas `-socket` : rien à changer côté déploiement.
+
+- [ ] Test d'abord : `-socket` est refusé comme un drapeau inconnu (le démarrage échoue avec
+  le message d'usage).
+- [ ] `cmd/claude-chef-ui/main.go` : retirer le drapeau, la branche `if *socket != ""` de `run`,
+  `listen` (création du socket Unix), `withoutWrites`, et le paramètre `socket` de
+  `resolveListen`, `checkTerminal` et `parseOIDC`, avec leurs cas de test.
+- [ ] httpui : le commentaire de `Deps.Protect` (« nil : le serveur sur socket Unix, les
+  tests ») ne dit plus que « les tests ». Garder le mode sans protection seulement s'il sert
+  encore aux tests. Sinon, `Protect` devient obligatoire et `New` le refuse nil.
+- [ ] `README.md` et `docs/install.md` : retirer les mentions de `-socket`, et du proxy qui va
+  avec.
+- [ ] `CHANGELOG.md` : « Retiré : l'option `-socket`, dépréciée (utiliser `-listen`). »
+
 ## Phase 6 : découper les fonctions trop complexes
 
 Une PR par groupe, chacune se relit seule : `refactor/cli-parse`, `refactor/cli-list`,
@@ -168,7 +189,7 @@ ne baisse pas. Découpages détaillés dans l'étude, § 3.
 - [ ] `cmd/claude-chef-ui/main.go:run` : séparer la lecture et le contrôle de la configuration
   (une fonction testée, qui rend une struct) du câblage et du service. Faire passer l'échec d'un
   listener (`main.go:214`) par le chemin d'arrêt normal. Une seule résolution du dossier XDG, qui
-  prend `getenv`. Le chemin `-socket` déprécié reste tel quel : le retirer est une carte à part.
+  prend `getenv`. Après la phase 5 b, `run` n'a plus qu'une façon de servir.
 - [ ] Activer `gocognit` avec un seuil de 40 une fois ces découpages faits. Ce qui reste au-dessus
   est listé avec sa raison.
 
