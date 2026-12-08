@@ -2048,13 +2048,93 @@ test("backlog : la carte montre ses contradictions poussées, sur une seule lign
   assert.equal(descendants(p.byId["backlog-body"], "k-contra").length, 0);
 });
 
-test("backlog : « relue par » s'affiche sans alerte, « travaillée par » reste en alerte", () => {
-  const p = contraPage([item("a", "review"), item("b", "build", { rank: 2 })]);
-  pushContra(p, { a: [{ kind: "reviewed-by", text: "relue par review-125" }], b: [{ kind: "worked-by", text: "travaillée par autre" }] });
-  const [a, b] = ["a", "b"].map((id) => descendants(p.byId["backlog-body"], "kcard").find((c) => texts(descendants(c, "k-title"))[0] === "Carte " + id));
-  assert.deepEqual(texts(descendants(a, "k-reviewed")), ["relue par review-125"]);
-  assert.equal(descendants(a, "k-contra").length, 0);
+test("backlog : « travaillée par » reste en alerte, sans pastille", () => {
+  const p = contraPage([item("b", "build")]);
+  pushContra(p, { b: [{ kind: "worked-by", text: "travaillée par autre" }] });
+  const b = cardOf(p, "b");
   assert.deepEqual(texts(descendants(b, "k-contra")), ["travaillée par autre"]);
+  assert.equal(descendants(b, "k-who").length, 0);
+});
+
+const revLine = (name, state, extra = {}) => ({ name, sessionId: "rrrrrrr" + name.slice(-1), state, role: "reviewer", item: "a", updatedAt: "2026-12-05T13:00:00Z", ...extra });
+const whoOf = (p, id) => texts(descendants(cardOf(p, id), "k-who"));
+
+test("backlog : une relecture montre deux pastilles, l'assignée « attend » et le relecteur « travaille » avec son rôle", () => {
+  const p = backlogPage([item("a", "review", { assignee: "w", assigneeId: "aaaaaaaa" })], {
+    sessions: [{ name: "w", sessionId: "aaaaaaaa", state: "hold", role: "worker", item: "a" }, revLine("review-12", "run")],
+  });
+  assert.deepEqual(whoOf(p, "a"), ["wattend", "relecturereview-12travaille"]);
+  assert.equal(descendants(cardOf(p, "a"), "k-contra").length, 0);
+});
+
+test("backlog : les relecteurs suivent l'assignée, par nom, quel que soit l'état de la carte", () => {
+  const p = backlogPage([item("a", "build", { assignee: "w", assigneeId: "aaaaaaaa" })], {
+    sessions: [revLine("review-9", "run"), revLine("review-10", "hold"), { name: "w", sessionId: "aaaaaaaa", state: "run", role: "worker", item: "a" }],
+  });
+  assert.deepEqual(whoOf(p, "a"), ["wtravaille", "relecturereview-10attend", "relecturereview-9travaille"]);
+});
+
+test("backlog : une carte sans assignée montre la pastille du relecteur", () => {
+  const p = backlogPage([item("a", "review")], { sessions: [revLine("review-12", "run")] });
+  assert.deepEqual(whoOf(p, "a"), ["relecturereview-12travaille"]);
+});
+
+test("backlog : pas de pastille pour une ligne done, un autre rôle, une autre carte ou le relecteur qui est l'assignée", () => {
+  const p = backlogPage([item("a", "review", { assignee: "review-1", assigneeId: "rrrrrrr1" })], {
+    sessions: [
+      revLine("review-1", "run"),
+      revLine("review-2", "done"),
+      revLine("tester", "run", { role: "trial" }),
+      revLine("review-3", "run", { item: "autre" }),
+    ],
+  });
+  assert.deepEqual(whoOf(p, "a"), ["review-1travaille"]);
+});
+
+test("backlog : le relecteur qui est l'assignée n'a pas de seconde pastille, reconnu par le nom seul ou par l'id seul", () => {
+  const sessions = [revLine("review-1", "run")];
+  const byName = backlogPage([item("a", "review", { assignee: "review-1" })], { sessions });
+  assert.deepEqual(whoOf(byName, "a"), ["review-1"]);
+  // Assignée renommée : le nom de la carte n'est plus celui de la ligne, l'id de session reste.
+  const byId = backlogPage([item("a", "review", { assignee: "ancien-nom", assigneeId: "rrrrrrr1" })], { sessions });
+  assert.deepEqual(whoOf(byId, "a"), ["ancien-nomtravaille"]);
+});
+
+test("backlog : pas de pastille pour un relecteur dont la session est arrêtée ou finie", async () => {
+  const gone = agent({ sessionId: "bbbbbbbb-0000-4000-8000-000000000001", shortId: "rrrrrrr1", name: "review-1", status: "", live: false });
+  const fin = agent({ sessionId: "bbbbbbbb-0000-4000-8000-000000000002", shortId: "rrrrrrr2", name: "review-2", state: "done" });
+  const ok3 = agent({ sessionId: "bbbbbbbb-0000-4000-8000-000000000003", shortId: "rrrrrrr3", name: "review-3", status: "busy" });
+  const p = page([ok(JSON.stringify([gone, fin, ok3]))]);
+  await p.tick();
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("a", "review")],
+    sessions: [revLine("review-1", "run"), revLine("review-2", "run"), revLine("review-3", "run")] }) });
+  p.get("renderBoard")(NOW5);
+  assert.deepEqual(whoOf(p, "a"), ["relecturereview-3travaille"]);
+});
+
+test("backlog : un relecteur dont la ligne est done n'a pas de pastille même si son processus travaille", async () => {
+  const busy = agent({ sessionId: "bbbbbbbb-0000-4000-8000-000000000004", shortId: "rrrrrrr4", name: "review-4", status: "busy" });
+  const p = page([ok(JSON.stringify([busy]))]);
+  await p.tick();
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("a", "review")],
+    sessions: [revLine("review-4", "done")] }) });
+  p.get("renderBoard")(NOW5);
+  assert.deepEqual(whoOf(p, "a"), []);
+});
+
+test("backlog : la pastille du relecteur se redessine quand seul son état change, ou qu'il apparaît ou disparaît", () => {
+  const items = [item("a", "review", { assignee: "w", assigneeId: "aaaaaaaa" })];
+  const w = { name: "w", sessionId: "aaaaaaaa", state: "hold", role: "worker", item: "a" };
+  const push = (sessions) => {
+    p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items, sessions }) });
+    p.get("renderBoard")(NOW5);
+    return whoOf(p, "a");
+  };
+  const p = page([ok("[]")], "#backlog");
+  assert.deepEqual(push([w]), ["wattend"]);
+  assert.deepEqual(push([w, revLine("review-12", "run")]), ["wattend", "relecturereview-12travaille"]);
+  assert.deepEqual(push([w, revLine("review-12", "hold")]), ["wattend", "relecturereview-12attend"]);
+  assert.deepEqual(push([w]), ["wattend"]);
 });
 
 test("backlog : la page n'interroge plus les contradictions, le serveur les pousse", async () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Non publié
+
+- Kanban : une carte montre une pastille par session sur la carte, avec son rôle, en pied de carte : pendant une relecture, l'assignée « attend » et le relecteur « relecture review-12 travaille », au lieu d'une carte qui semble arrêtée avec une ligne grise « relue par ». Seules les sessions de rôle `reviewer` ont une pastille, tant que leur ligne n'est pas `done` et que leur session vit ; elle suit leur vrai état (travaille, au repos, bloquée…). Le serveur ne produit plus de contradiction `reviewed-by`.
+
 ## v0.14.1 - 2026-12-07
 
 - Terminal : une touche morte (^ puis o ou e) n'est plus avalée par intermittence dans Firefox sous Linux : quand xterm.js relisait son champ trop tôt, ô ou ê ne partait pas du tout. La page envoie désormais le caractère composé quand xterm.js ne l'a pas émis.
