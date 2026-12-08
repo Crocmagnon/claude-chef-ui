@@ -1014,8 +1014,10 @@ function pointCard(p, onCard = false) {
   const body = el("div", "pt-body");
   if (p.context) body.append(linkified("div", "ctx", p.context));
   // Seul claude attach se copie : un « où répondre » libre (« sur la forge ») n'est pas une commande.
-  const cmd = p.sessionId ? "claude attach " + p.sessionId : "";
-  const term = p.open && p.sessionId ? sessions.find((x) => x.terminal && x.shortId === p.sessionId) : null;
+  // Un point ouvert sans --session-id prend l'id de la ligne de sa session au tableau.
+  const sid = p.sessionId || ((board.sessions || []).find((x) => x.name === p.session) || {}).sessionId;
+  const cmd = sid ? "claude attach " + sid : "";
+  const term = p.open && sid ? sessions.find((x) => x.terminal && x.shortId === sid) : null;
   if (p.where || cmd) {
     const reply = el("div", "reply");
     reply.append(el("span", "", "Où répondre :"));

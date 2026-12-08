@@ -5584,6 +5584,18 @@ test("point : « Ouvrir le terminal » mène au terminal de la session par son i
   assert.equal(b.attrs.href, "#" + TERM_ID + "/terminal");
 });
 
+test("point sans sessionId : la ligne de sa session donne « claude attach » et le terminal", async () => {
+  const p = page([ok(JSON.stringify([agent({ sessionId: TERM_ID, shortId: "abcd1234", terminal: true })]))]);
+  await p.tick();
+  const pt = ask("ap", { kind: "approval", session: "paperless" });
+  const sessions = [{ name: "paperless", sessionId: "abcd1234", state: "you", role: "worker", updatedAt: T }];
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), points: [pt], sessions }) });
+  p.get("renderBoard")(NOW5);
+  const reply = descendants(p.byId["backlog-body"], "reply")[0];
+  assert.match(reply.textContent, /claude attach abcd1234/);
+  assert.equal(descendants(reply, "copy").map((b) => b.textContent).join(), "Copier,Ouvrir le terminal");
+});
+
 test("point : pas de bouton sans terminal possible (sans sessionId, session absente, terminal faux, interactive, point fermé)", async () => {
   const live = agent({ sessionId: TERM_ID, shortId: "abcd1234", terminal: true });
   const cases = [
