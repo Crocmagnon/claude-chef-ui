@@ -1019,15 +1019,17 @@ Changements (§ 4), en anglais comme le reste de `chef.md`, au même ton :
 
 Deux PR, après l'application de la tâche 7 (le chef relancé sur le nouveau `chef.md`).
 
-- [ ] **PR 1 (`feat/blocages-sans-option`)** : `wait board` rend toujours les épisodes ;
+- [x] **PR 1 (`feat/blocages-sans-option`, #236)** : `wait board` rend toujours les épisodes ;
   `--blockers` reste accepté sans effet (usage : « sans effet : les blocages sont toujours
   rendus ; retirée quand chef.md ne la passe plus »), `WaitBoard` perd son paramètre `blockers`.
   Tests : `TestWaitBoardReturnsBlockers` sans l'option ; `wait board --blockers` toujours accepté.
   Entrée de `CHANGELOG.md` : « `wait board` rend toujours les épisodes de blocage ; `--blockers`
   est sans effet. » Dans la même foulée, une PR dotfiles retire `--blockers` de `chef.md` (point
   `pr` pour Gabriel).
-- [ ] **PR 2**, une fois cette PR dotfiles appliquée : `--blockers` passe dans `removed` de la
+- [x] **PR 2** (#237), une fois cette PR dotfiles (#69) appliquée : `--blockers` passe dans `removed` de la
   spec (« --blockers est retirée : les blocages sont toujours rendus »). Entrée de `CHANGELOG.md`.
+  Suite : le paramètre `blockers`, toujours vrai, de `PendingWake`, `BeginBoardWait` et
+  `SetBoardListening` est retiré.
 
 ## Mesure du succès (conception)
 

@@ -186,10 +186,10 @@ const WakeQuiet = 15 * time.Second
 // attend, et la dernière écriture de la page a au moins quiet. Quand il attend le calme, dueAt est
 // l'heure où il sera dû ; sans rien en attente, il est nul.
 //
-// Avec blockers, les épisodes de blocage dus (DueBlockers) réveillent le chef sans attendre le
+// Les épisodes de blocage dus (DueBlockers) réveillent le chef sans attendre le
 // calme ; réponses et gestes ne sortent alors qu'avec lui si le calme est passé. dueAt est le plus
 // tôt de la fin du calme (s'il attend une réponse ou un geste) et du prochain épisode à venir.
-func PendingWake(s Snapshot, now time.Time, quiet time.Duration, blockers bool) (w Wake, dueAt time.Time, ok bool) {
+func PendingWake(s Snapshot, now time.Time, quiet time.Duration) (w Wake, dueAt time.Time, ok bool) {
 	w.Replies = PendingReplies(s)
 	for _, g := range s.Gestures {
 		if g.Pending() {
@@ -213,9 +213,7 @@ func PendingWake(s Snapshot, now time.Time, quiet time.Duration, blockers bool) 
 	}
 	calm := !now.Before(quietAt)
 	var next time.Time
-	if blockers {
-		w.Blockers, next = DueBlockers(s, now)
-	}
+	w.Blockers, next = DueBlockers(s, now)
 	hasWork := len(w.Replies) > 0 || len(w.Gestures) > 0
 	switch {
 	case len(w.Blockers) > 0:
@@ -238,7 +236,7 @@ func PendingWake(s Snapshot, now time.Time, quiet time.Duration, blockers bool) 
 // BeginBoardWait : `wait board` démarre. Elle efface le traitement d'un chef qui ne l'a pas
 // terminé (il est mort ou a oublié `gesture done` : ses gestes sont rendus à nouveau) et pose les
 // battements et l'heure de reprise de l'écoute.
-func (s *Service) BeginBoardWait(ctx context.Context, blockers bool) error {
+func (s *Service) BeginBoardWait(ctx context.Context) error {
 	return s.store.Update(ctx, func(tx Tx) error {
 		c, err := tx.Chef()
 		if err != nil {
@@ -247,18 +245,14 @@ func (s *Service) BeginBoardWait(ctx context.Context, blockers bool) error {
 		now := s.nowUTC()
 		c.HandlingAt, c.HandlingUpto, c.HandlingRepliesUpto = time.Time{}, 0, time.Time{}
 		c.GesturesListeningSince, c.ListeningAt, c.GesturesListeningAt = now, now, now
-		c.BlockersListeningAt = time.Time{}
-		if blockers {
-			c.BlockersListeningAt = now
-		}
+		c.BlockersListeningAt = now
 		return tx.PutChef(c)
 	})
 }
 
 // SetBoardListening pose les battements de `wait board` à maintenant (on), ou les efface (arrêt de
-// l'attente) ; l'heure de reprise reste. BlockersListeningAt suit blockers : posé seulement si
-// on et blockers.
-func (s *Service) SetBoardListening(ctx context.Context, on, blockers bool) error {
+// l'attente) ; l'heure de reprise reste.
+func (s *Service) SetBoardListening(ctx context.Context, on bool) error {
 	return s.store.Update(ctx, func(tx Tx) error {
 		c, err := tx.Chef()
 		if err != nil {
@@ -268,9 +262,7 @@ func (s *Service) SetBoardListening(ctx context.Context, on, blockers bool) erro
 		if on {
 			c.ListeningAt = s.nowUTC()
 			c.GesturesListeningAt = c.ListeningAt
-			if blockers {
-				c.BlockersListeningAt = c.ListeningAt
-			}
+			c.BlockersListeningAt = c.ListeningAt
 		}
 		return tx.PutChef(c)
 	})
