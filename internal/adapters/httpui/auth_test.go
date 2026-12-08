@@ -62,7 +62,7 @@ func (f *authFixture) advance(d time.Duration) {
 
 // do envoie une requête ; user vide : sans en-tête Authorization.
 func (f *authFixture) do(user, pass string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	if user != "" {
 		r.SetBasicAuth(user, pass)
 	}
@@ -105,7 +105,7 @@ func TestAuthRefusesWrongPasswordAndWrongUser(t *testing.T) {
 func TestAuthMalformedHeaderCounts(t *testing.T) {
 	t.Parallel()
 	f := newAuthFixture(t, 1)
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r.Header.Set("Authorization", "Basic !!pas-du-base64!!")
 	w := httptest.NewRecorder()
 	f.h.ServeHTTP(w, r)
@@ -280,7 +280,7 @@ func TestAuthMalformedHeaderDuringBlockIs429(t *testing.T) {
 	t.Parallel()
 	f := newAuthFixture(t, 1)
 	f.do("gabriel", "mauvais")
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r.Header.Set("Authorization", "Bearer x")
 	w := httptest.NewRecorder()
 	f.h.ServeHTTP(w, r)

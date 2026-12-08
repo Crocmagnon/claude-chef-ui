@@ -413,12 +413,12 @@ func TestTerminalHTTPRefusalsBeforeTheHandshake(t *testing.T) {
 		wrong = "y"
 	}
 	f.key = wrong + f.key[1:]
-	if _, resp, err := f.dial(t, good); err == nil || resp == nil || resp.StatusCode != 401 {
+	if _, resp, err := f.dial(t, good); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
 		t.Errorf("clé fausse : %v %v", resp, err)
 	}
 	// Sans cookie de session.
 	f.client.Jar, _ = cookiejar.New(nil)
-	if _, resp, err := f.dial(t, good); err == nil || resp == nil || resp.StatusCode != 401 {
+	if _, resp, err := f.dial(t, good); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
 		t.Errorf("sans session : %v %v", resp, err)
 	}
 	// Identifiant mal formé.
@@ -426,7 +426,7 @@ func TestTerminalHTTPRefusalsBeforeTheHandshake(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_, resp, err := websocket.Dial(ctx, f.wsURL("pas-un-uuid", good), &websocket.DialOptions{HTTPClient: f.client})
-	if err == nil || resp == nil || resp.StatusCode != 400 {
+	if err == nil || resp == nil || resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("identifiant invalide : %v %v", resp, err)
 	}
 }

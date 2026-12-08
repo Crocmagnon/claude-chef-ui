@@ -1,4 +1,24 @@
 version: "2"
 linters:
   enable:
+    - bodyclose
+    - errorlint
+    - exhaustive
+    - forcetypeassert
     - tparallel
+    - unconvert
+    - unparam
+    - usestdlibvars
+  settings:
+    exhaustive:
+      default-signifies-exhaustive: true
+  exclusions:
+    rules:
+      # Dans les tests : un helper qui ferme le corps par t.Cleanup (bodyclose), une assertion
+      # qui panique sur une donnée de test (forcetypeassert), un helper appelé toujours avec la
+      # même valeur (unparam) ne sont pas des défauts.
+      - path: _test\.go
+        linters:
+          - bodyclose
+          - forcetypeassert
+          - unparam

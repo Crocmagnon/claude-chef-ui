@@ -470,11 +470,11 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 	today := svc.Now().In(paris()).Format(time.DateOnly)
 	all = slices.DeleteFunc(all, func(fs fields) bool {
 		return (c.Open && fs.lookup("open") != true) ||
-			(c.Today && fs.lookup("at").(time.Time).In(paris()).Format(time.DateOnly) != today) ||
+			(c.Today && fs.lookup("at").(time.Time).In(paris()).Format(time.DateOnly) != today) || //nolint:forcetypeassert // TODO: le découpage de cli.list (phase 6 du plan qualité) filtre sur les types du domaine et retire ces assertions.
 			(c.Values["project"] != "" && fs.lookup("project") != c.Values["project"]) ||
 			(c.Values["state"] != "" && fs.lookup("state") != c.Values["state"]) ||
 			(c.Due && !dueReached(fs, today)) ||
-			(c.Pending && !fs.lookup("handledAt").(time.Time).IsZero())
+			(c.Pending && !fs.lookup("handledAt").(time.Time).IsZero()) //nolint:forcetypeassert // TODO: le découpage de cli.list (phase 6 du plan qualité) filtre sur les types du domaine et retire ces assertions.
 	})
 	progressOf := map[string]string{}
 	for _, p := range snap.Projects {
@@ -494,11 +494,11 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 		for _, name := range summary[c.Collection] {
 			v := fs.lookup(name)
 			if name == "progress" {
-				v = progressOf[fs.lookup("id").(string)]
+				v = progressOf[fs.lookup("id").(string)] //nolint:forcetypeassert // TODO: le découpage de cli.list (phase 6 du plan qualité) filtre sur les types du domaine et retire ces assertions.
 			}
 			if name == "pause" && c.Collection == "gestures" {
 				v = ""
-				if from, to := fs.lookup("pauseFrom").(string), fs.lookup("pauseTo").(string); from != "" || to != "" {
+				if from, to := fs.lookup("pauseFrom").(string), fs.lookup("pauseTo").(string); from != "" || to != "" { //nolint:forcetypeassert // TODO: le découpage de cli.list (phase 6 du plan qualité) filtre sur les types du domaine et retire ces assertions.
 					v = from + "→" + to
 				}
 			}

@@ -65,7 +65,7 @@ func (s *server) itemRead(w http.ResponseWriter, r *http.Request) {
 	s.write(w, r, "lu", &id, &body, func(ctx context.Context) error {
 		at, err := time.Parse(time.RFC3339, body.NewAt)
 		if err != nil {
-			return fmt.Errorf("carte %s : newAt illisible (RFC 3339 attendu) : %v : %w", id, err, board.ErrInvalid)
+			return fmt.Errorf("carte %s : newAt illisible (RFC 3339 attendu) : %w : %w", id, err, board.ErrInvalid)
 		}
 		return s.items.MarkItemRead(ctx, id, board.Gabriel, at)
 	})

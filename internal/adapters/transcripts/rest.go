@@ -52,6 +52,7 @@ func (r restRaw) at(now time.Time) sessions.Rest {
 		return sessions.Rest{Idle: true, Since: r.userAt.Add(restPendingUser)}
 	case restFallback:
 		return sessions.Rest{Idle: true, Since: r.since, Fallback: true}
+	case restIdle:
 	}
 	return sessions.Rest{Idle: true, Since: r.since}
 }
@@ -161,6 +162,7 @@ func (sc *restScan) feed(e entry) {
 			sc.idleSince(e.at)
 		case entryTurnDuration:
 			sc.pending, sc.markAt, sc.state = true, e.at, 2
+		case entryUser: // on remonte encore : userAt garde le plus récent
 		}
 	case 2:
 		if e.kind != entryTurnDuration {

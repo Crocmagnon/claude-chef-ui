@@ -185,6 +185,7 @@ func (r *Runner) stepOld(ctx context.Context, h board.Handover, list []sessions.
 		default:
 			return r.c.Stop(ctx, old.ShortID)
 		}
+	case board.HandoverLaunching, board.HandoverDone, board.HandoverFailed: // stepLaunching, ou relève close
 	}
 	return nil
 }
