@@ -173,6 +173,14 @@ Une boucle du serveur, à part de celle des contradictions *(choix de la session
 Le serveur n'écrit que les blocages : il ne déplace aucune carte, n'ouvre aucun point (choix 1A du
 plan backlog : la forge ne déplace jamais une carte, et la même règle vaut ici).
 
+**Un battement de la vérification** *(retouche de la relecture de la PR)* : une boucle arrêtée ou
+un `claude agents` en échec répété ne doit pas se taire. La boucle écrit dans la ligne `chef`
+l'heure de sa dernière vérification réussie, au plus une fois par minute (pour ne pas réveiller la
+page et `wait board` toutes les 10 s). Au-delà de 3 minutes sans battement, la page dit « la
+vérification des blocages ne tourne plus depuis 9 h 31 », et ses lignes de blocage le disent
+périmées ; le chef le lit à chaque passe (`get chef --json`) et le dit dans son mot. Les épisodes
+d'un serveur arrêté restent ouverts tels quels ; la vérification suivante les ferme ou les garde.
+
 ### 2. Les épisodes de blocage
 
 Une nouvelle collection du tableau, `Blocker` *(choix de la session : à part du journal des gestes,
@@ -187,7 +195,7 @@ que voit le chef ni la page)*.
 | `Item` | la carte concernée quand il y en a une (3 : la carte de la session ; 4 : la carte du point) ; vide sinon |
 | `Situation` | ce qui rend la règle fausse, en mots courts, montré au chef et sur la page : « session arrêtée », « session en hold sans relecteur ni point », « toutes les PR fusionnées »… |
 | `StartedAt` | la première vérification qui l'a vu |
-| `EndedAt` | la première vérification qui ne l'a plus vu ; vide tant qu'il dure |
+| `EndedAt` | posé quand le blocage n'a plus été vu pendant 30 s (trois vérifications) ; vide tant qu'il dure |
 | `HandledAt` | vide tant que le chef ne l'a pas traité |
 | `Note` | ce que le chef en dit quand il le juge normal ; vide sinon |
 
@@ -195,13 +203,23 @@ que voit le chef ni la page)*.
 transaction :
 
 - un blocage calculé sans épisode ouvert de même règle, sujet et situation : un épisode s'ouvre ;
-- un épisode ouvert que le calcul ne rend plus : il se ferme (`EndedAt`) ;
+- un épisode ouvert que le calcul ne rend plus **depuis 30 s** : il se ferme (`EndedAt`). Revu
+  dans ces 30 s, il continue *(retouche de la relecture de la PR : sinon un blocage traité qui
+  disparaît le temps d'une vérification, une ligne réécrite, un `claude agents` qui hésite, se
+  rouvrirait et réveillerait le chef une seconde fois)* ;
 - **la situation change** (la session passe de `hold` à arrêtée) : l'épisode se ferme et un autre
   s'ouvre, même si le chef avait traité le premier. C'est ce que veut dire « rien ne le rappelle
-  tant que la situation ne change pas » *(précision de la session)*.
+  tant que la situation ne change pas » *(précision de la session)*. **Tant que le premier n'est
+  pas traité, le nouveau reprend son `StartedAt`** *(retouche de la relecture de la PR : sinon une
+  session en `hold` à 0 s, puis arrêtée à 40 s, aurait repoussé le réveil à 85 s, contre « l'arrêt
+  n'y change rien » et la minute)* ; le premier, fermé sans avoir été rendu, ne l'est jamais.
 
 Un épisode fermé avant que le chef l'ait traité n'est jamais rendu (le blocage s'est résolu seul,
 par exemple la session a envoyé son message et le chef a lancé le relecteur).
+
+**Écritures** : la synchronisation n'écrit dans la base que ce qui change (un épisode ouvert,
+fermé ou rendu dû), et ne pose pas `PageWriteAt` : ce n'est pas une écriture de la page, elle ne
+repousse pas le calme des gestes.
 
 **Purge** : les épisodes fermés depuis plus de 30 jours disparaissent avec la purge existante.
 
@@ -239,6 +257,9 @@ par exemple la session a envoyé son message et le chef a lancé le relecteur).
   un blocage encore ouvert après ce délai fait sortir `wait board`. Chef arrêté ou absent de la
   vue : le délai se compte depuis `StartedAt` seul, et un nouveau chef reçoit les épisodes dus dès
   qu'il lance `wait board`.
+- **Un battement à elle** : avec `--blockers`, `wait board` écrit aussi son propre battement (comme
+  `GesturesListeningAt`), qui dit à la page que le chef écoute les blocages, et non seulement les
+  gestes.
 - JSON : à côté des réponses et des gestes, `blockers` (`id`, `rule`, `subject`, `item` et son titre,
   `situation`, `startedAt`) et `blockersUpto`, le plus grand `ID` rendu.
 - **Le traitement en cours** (`HandlingAt` et ses repères) compte aussi les épisodes rendus : la
@@ -277,8 +298,9 @@ fusionne. Dans la section « Page wake-ups », qui devient « Wake-ups » :
   - puis `blocker done --upto <blockersUpto> --as chef`.
 - Le tour se termine sans texte dans le chat (règle du flux du chef).
 - **La passe de 30 minutes** lit aussi `list blockers --open` : les épisodes non traités sont traités
-  comme au réveil ; les épisodes traités mais encore ouverts depuis plus d'une passe sont revus
-  (une relance qui a échoué, une ressource qui ne revient pas).
+  comme au réveil ; les épisodes traités **sans note** mais encore ouverts depuis plus d'une passe
+  sont revus (une relance qui a échoué). Un épisode noté normal n'est pas revu à chaque passe : il
+  l'a été, et un changement de situation en rouvre un autre.
 
 ### 5. La page
 
@@ -289,7 +311,9 @@ ligne, au premier cas qui s'applique :
 |---|---|
 | traité avec une note | « vu par le chef à 9 h 33 : <note> » |
 | traité | « chef prévenu à 9 h 32 : <situation> » |
-| le chef n'écoute pas les blocages (pas de `wait board --blockers` vivante, ni de traitement en cours) | « <situation> : le chef le verra à sa passe (h13, h43) » |
+| la vérification des blocages ne tourne plus (battement de plus de 3 minutes) | « <situation>, vu à 9 h 31 : la vérification ne tourne plus » |
+| aucun chef ne tourne (alerte « le chef n'écoute pas ») | « <situation> : aucun chef pour le voir » |
+| le chef tourne mais n'écoute pas les blocages (pas de battement de `wait board --blockers`, ni de traitement en cours) | « <situation> : le chef le verra à sa passe (h13, h43) » |
 | rendu, non traité | « <situation> : le chef s'en occupe » |
 | pas encore dû ou pas encore rendu | « <situation> depuis 9 h 31 : le chef sera prévenu » |
 
@@ -378,6 +402,11 @@ Une semaine après la PR dotfiles :
     est un blocage (relecture de la PR) ;
   - pas d'exemption pour une session qui attend une ressource : le tableau ne le sait pas
     (relecture de la PR) ;
+  - un épisode fermé seulement après 30 s sans être vu ; un nouvel épisode du même blocage reprend
+    le `StartedAt` du précédent non traité (relecture de la PR) ;
+  - un battement de la vérification, au plus une fois par minute, et un battement propre à
+    `wait board --blockers` (relecture de la PR) ;
+  - un épisode noté normal n'est pas revu à chaque passe (relecture de la PR) ;
   - la règle 1 suspendue pendant la pause complète (relecture du constructeur) ;
   - une carte en cours avec une attente reste soumise à la règle 1 (relecture du constructeur) ;
   - un épisode par règle, sujet et situation ; une situation qui change rouvre un épisode ;
