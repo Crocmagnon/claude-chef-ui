@@ -101,10 +101,10 @@ func (s *Service) SyncBlockers(ctx context.Context, in BlockerSync) (BlockerChan
 					return err
 				}
 			case cur.Situation == f.Situation:
-				if cur.UnseenAt.IsZero() && !cur.Unjudged {
+				if cur.UnseenAt.IsZero() && !cur.Unjudged && cur.Item == f.Item {
 					continue
 				}
-				cur.UnseenAt, cur.Unjudged = time.Time{}, false
+				cur.UnseenAt, cur.Unjudged, cur.Item = time.Time{}, false, f.Item
 				if err := tx.PutBlocker(cur); err != nil {
 					return err
 				}
@@ -209,7 +209,7 @@ func syncChef(tx Tx, in BlockerSync, now time.Time) error {
 		c.ChefBusy, c.ChefIdleSince = r.Busy, r.IdleSince
 		changed = true
 	}
-	if in.Checked && (c.BlockersCheckedAt.IsZero() || now.Sub(c.BlockersCheckedAt) >= BlockerBeat) {
+	if in.Checked && (c.BlockersCheckedAt.IsZero() || c.BlockersCheckedAt.After(now) || now.Sub(c.BlockersCheckedAt) >= BlockerBeat) {
 		c.BlockersCheckedAt = now
 		changed = true
 	}

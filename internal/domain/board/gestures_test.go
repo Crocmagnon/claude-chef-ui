@@ -677,3 +677,27 @@ func TestImportRefusedWhenGesturesExist(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNotEmpty", err)
 	}
 }
+
+func TestGesturesDoneKeepsHandlingWhileBlockerUnhandled(t *testing.T) {
+	ctx := context.Background()
+	f := gestureFixture(t, 2)
+	f.m.d.blockers = []board.Blocker{{ID: 1, Rule: board.BlockerUnattended, Subject: "c1", Item: "c1",
+		Situation: board.SituationHold, StartedAt: f.c.now, NotifiedAt: f.c.now}}
+	f.m.d.lastBlk = 1
+	if err := f.s.MarkHandling(ctx, board.Wake{GesturesUpto: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.MarkGesturesHandled(ctx, chef, 2); err != nil {
+		t.Fatal(err)
+	}
+	if f.m.d.chef.HandlingAt.IsZero() {
+		t.Error("le repère est effacé alors qu'un épisode rendu n'est pas traité")
+	}
+	f.m.d.blockers[0].HandledAt = f.c.now
+	if _, err := f.s.MarkGesturesHandled(ctx, chef, 2); err != nil {
+		t.Fatal(err)
+	}
+	if !f.m.d.chef.HandlingAt.IsZero() {
+		t.Error("l'épisode traité n'aurait plus dû retenir le repère")
+	}
+}

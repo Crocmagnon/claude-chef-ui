@@ -122,9 +122,13 @@ func TestSyncBlockersUnjudged(t *testing.T) {
 	if b := blockersOf(t, m)[0]; !b.UnseenAt.Equal(t0.Add(secs(10))) || !b.Unjudged {
 		t.Fatalf("à 10 s : %+v", b)
 	}
+	puts := m.d.blockerPuts
 	syncAt(t, s, c, 60, unjudgedRule(board.BlockerUnattended))
 	if !blockersOf(t, m)[0].Open() {
 		t.Fatal("fermé alors que la règle n'est pas jugée")
+	}
+	if m.d.blockerPuts != puts {
+		t.Errorf("un épisode déjà non jugé a été réécrit (%d écritures de plus)", m.d.blockerPuts-puts)
 	}
 	syncAt(t, s, c, 70, board.BlockerSync{})
 	if b := blockersOf(t, m)[0]; !b.UnseenAt.Equal(t0.Add(secs(70))) || b.Unjudged || !b.Open() {
@@ -412,5 +416,28 @@ func TestNoteBlocker(t *testing.T) {
 	}
 	if err := s.NoteBlocker(ctx, "w", 2, "x"); !errors.Is(err, board.ErrForbidden) {
 		t.Errorf("--as w : %v", err)
+	}
+}
+
+func TestSyncBlockersItemChangeKeepsEpisode(t *testing.T) {
+	s, m, c := newService(t)
+	f := hold("c")
+	f.Item = "old"
+	syncAt(t, s, c, 0, found(f))
+	f.Item = "new"
+	ch := syncAt(t, s, c, 10, found(f))
+	bs := blockersOf(t, m)
+	if len(bs) != 1 || bs[0].Item != "new" || len(ch.Opened)+len(ch.Closed) != 0 {
+		t.Errorf("épisodes = %+v, changes = %+v", bs, ch)
+	}
+}
+
+func TestSyncBlockersBeatAfterClockGoesBack(t *testing.T) {
+	s, m, c := newService(t)
+	checked := board.BlockerSync{Checked: true, Delay: secs(45)}
+	syncAt(t, s, c, 100, checked)
+	syncAt(t, s, c, 10, checked)
+	if !m.d.chef.BlockersCheckedAt.Equal(t0.Add(secs(10))) {
+		t.Errorf("le battement est resté dans le futur : %v", m.d.chef.BlockersCheckedAt)
 	}
 }

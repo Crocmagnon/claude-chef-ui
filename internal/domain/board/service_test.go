@@ -23,21 +23,22 @@ var t0 = time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
 type memStore struct{ d memData }
 
 type memData struct {
-	points    map[board.ID]board.Point
-	sessions  map[board.ID]board.SessionLine
-	resources map[board.ID]board.Resource
-	notes     map[board.ID]board.Note
-	done      map[board.ID]board.DoneItem
-	rules     map[board.ID]board.Rule
-	projects  map[board.ID]board.Project
-	frictions map[board.ID]board.Friction
-	items     map[board.ID]board.Item
-	gestures  []board.Gesture
-	lastGest  board.GestureID // jamais réutilisé, comme AUTOINCREMENT
-	chef      *board.ChefMeta
-	handovers []board.Handover
-	blockers  []board.Blocker
-	lastBlk   board.BlockerID // jamais réutilisé, comme AUTOINCREMENT
+	points      map[board.ID]board.Point
+	sessions    map[board.ID]board.SessionLine
+	resources   map[board.ID]board.Resource
+	notes       map[board.ID]board.Note
+	done        map[board.ID]board.DoneItem
+	rules       map[board.ID]board.Rule
+	projects    map[board.ID]board.Project
+	frictions   map[board.ID]board.Friction
+	items       map[board.ID]board.Item
+	gestures    []board.Gesture
+	lastGest    board.GestureID // jamais réutilisé, comme AUTOINCREMENT
+	chef        *board.ChefMeta
+	handovers   []board.Handover
+	blockers    []board.Blocker
+	lastBlk     board.BlockerID // jamais réutilisé, comme AUTOINCREMENT
+	blockerPuts int             // écritures de PutBlocker, pour vérifier qu'une synchronisation n'écrit que ce qui change
 }
 
 func newMem() *memStore {
@@ -95,7 +96,7 @@ func (m *memStore) Update(_ context.Context, fn func(board.Tx) error) error {
 		notes:     maps.Clone(m.d.notes), done: maps.Clone(m.d.done), rules: maps.Clone(m.d.rules),
 		projects: maps.Clone(m.d.projects), frictions: maps.Clone(m.d.frictions), items: maps.Clone(m.d.items), chef: m.d.chef,
 		gestures: slices.Clone(m.d.gestures), lastGest: m.d.lastGest, handovers: slices.Clone(m.d.handovers),
-		blockers: slices.Clone(m.d.blockers), lastBlk: m.d.lastBlk,
+		blockers: slices.Clone(m.d.blockers), lastBlk: m.d.lastBlk, blockerPuts: m.d.blockerPuts,
 	}
 	if err := fn(&memTx{&c}); err != nil {
 		return err
@@ -222,6 +223,7 @@ func (x *memTx) Blocker(id board.BlockerID) (board.Blocker, bool, error) {
 	return board.Blocker{}, false, nil
 }
 func (x *memTx) PutBlocker(b board.Blocker) error {
+	x.d.blockerPuts++
 	for i := range x.d.blockers {
 		if x.d.blockers[i].ID == b.ID {
 			x.d.blockers[i] = b
