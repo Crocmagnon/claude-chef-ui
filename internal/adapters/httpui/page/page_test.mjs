@@ -5166,6 +5166,20 @@ test("terminal : sans terminal connecté, une image collée n'est pas envoyée",
   await p.tick();
   assert.equal(p.posts.length, 0);
   assert.equal(e.prevented, true, "rien ne part, pas même un collage vide");
+  assert.equal(p.byId.conn.textContent, "image non envoyée : terminal déconnecté");
+});
+
+test("terminal : la connexion tombe pendant l'envoi de l'image, rien n'est collé et le terminal le dit", async () => {
+  const p = await termPage();
+  connected(p);
+  p.replies.push({ status: 200, body: '{"path":"/tmp/claude-chef-ui-images-1000/image-1.png"}' });
+  p.byId.terminal.listeners.paste(pasteEv());
+  closeWith(p, 1006);
+  await p.tick();
+  await p.tick();
+  assert.equal(p.terms[0].pasted, undefined);
+  assert.equal(p.byId.conn.textContent, "image non envoyée : terminal déconnecté");
+  assert.equal(p.byId.conn.dataset.state, "retry");
 });
 
 // Sur un serveur distant, claude n'a pas de presse-papiers natif (wl-copy, xclip) : il copie par

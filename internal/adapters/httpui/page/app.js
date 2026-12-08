@@ -3733,7 +3733,9 @@ function termPaste(e) {
   e.stopPropagation();
   const t = tm;
   const live = () => tm === t && $("conn").dataset.state === "live";
-  if (!live()) return;
+  // L'état courant reste (reconnexion, bouton) : seul le texte dit que l'image n'est pas partie.
+  const notSent = () => { if (tm === t) setConn("image non envoyée : terminal déconnecté", $("conn").dataset.state); };
+  if (!live()) { notSent(); return; }
   setConn(TERM_IMAGE_SENDING, "live");
   (async () => {
     const r = await postBody("/api/terminal/images", file.type, file);
@@ -3742,9 +3744,9 @@ function termPaste(e) {
     return body.path;
   })().then(
     (path) => {
-      if (tm !== t) return;
+      if (!live()) { notSent(); return; }
       t.xterm.paste(path);
-      if (live()) setConn("connecté", "live");
+      setConn("connecté", "live");
     },
     (err) => {
       console.warn("terminal : image collée refusée", err);
