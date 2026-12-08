@@ -69,7 +69,7 @@ type wakeOut struct {
 	Blockers     []blockerOut `json:"blockers"`
 }
 
-// blockerOut est un épisode de blocage tel que `wait board --blockers` l'écrit.
+// blockerOut est un épisode de blocage tel que `wait board` l'écrit.
 type blockerOut struct {
 	ID        int64  `json:"id"`
 	Rule      string `json:"rule"`
@@ -110,7 +110,7 @@ func gesturesOut(snap board.Snapshot, gs []board.Gesture) []gestureOut {
 
 // WaitBoard bloque jusqu'à ce qu'une réponse de Gabriel ou un geste de la page attende le chef et
 // que la page n'ait pas écrit depuis quiet, puis écrit tout ce qui attend sur w, en une ligne de
-// JSON, et rend nil. Avec blockers, un épisode de blocage dû le réveille aussi, sans attendre le
+// JSON, et rend nil. Un épisode de blocage dû le réveille aussi, sans attendre le
 // calme (PendingWake) ; il l'attend alors à l'heure où l'épisode devient dû, même sans changement. Elle relit le tableau d'abord, puis à chaque appel de changed par watch, et à
 // l'heure où le calme finit (une page qui s'arrête d'écrire ne signale rien). Une base
 // momentanément indisponible ne l'arrête pas ; une base plus récente que le binaire, si.
@@ -120,7 +120,7 @@ func gesturesOut(snap board.Snapshot, gs []board.Gesture) []gestureOut {
 // battement jusqu'à ce qu'il passe. À la sortie elle note ce qu'elle rend (MarkHandling) : un échec
 // est journalisé et ne retient pas la sortie. L'arrêt de ctx n'écrit rien sur w et efface les
 // battements ; le retour avec du travail les laisse, le chef relançant l'attente aussitôt.
-func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Context, func()) error, beat, quiet time.Duration, blockers bool, w io.Writer) error {
+func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Context, func()) error, beat, quiet time.Duration, w io.Writer) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	wake := make(chan struct{}, 1)
@@ -148,7 +148,7 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 		// ctx est fini : l'effacement a son propre délai.
 		clearCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer stop()
-		logBeat(svc.SetBoardListening(clearCtx, false, blockers))
+		logBeat(svc.SetBoardListening(clearCtx, false, true))
 		return fmt.Errorf("attente interrompue : %w", ctx.Err())
 	}
 	ticker := time.NewTicker(beat)
@@ -157,7 +157,7 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 	// traitement resterait et la page croirait le chef occupé.
 	begun := false
 	begin := func() {
-		err := svc.BeginBoardWait(ctx, blockers)
+		err := svc.BeginBoardWait(ctx, true)
 		begun = err == nil
 		logBeat(err)
 	}
@@ -173,7 +173,7 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 		switch {
 		case err == nil:
 			lastUnavailable = ""
-			pending, dueAt, ok := board.PendingWake(snap, svc.Now(), quiet, blockers)
+			pending, dueAt, ok := board.PendingWake(snap, svc.Now(), quiet, true)
 			if ok {
 				return deliver(ctx, svc, snap, pending, w)
 			}
@@ -198,7 +198,7 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 		case <-quietAt:
 		case <-ticker.C:
 			if begun {
-				logBeat(svc.SetBoardListening(ctx, true, blockers))
+				logBeat(svc.SetBoardListening(ctx, true, true))
 			} else {
 				begin()
 			}

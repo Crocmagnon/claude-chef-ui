@@ -114,15 +114,11 @@ type wakeJSON struct {
 }
 
 func startBoard(ctx context.Context, store board.Store, watch func(context.Context, func()) error, beat, quiet time.Duration) <-chan waitResult {
-	return startBoardBlockers(ctx, store, watch, beat, quiet, false)
-}
-
-func startBoardBlockers(ctx context.Context, store board.Store, watch func(context.Context, func()) error, beat, quiet time.Duration, blockers bool) <-chan waitResult {
 	done := make(chan waitResult, 1)
 	go func() {
 		var out bytes.Buffer
 		svc := board.New(store, time.Now)
-		err := cli.WaitBoard(ctx, svc, watch, beat, quiet, blockers, &out)
+		err := cli.WaitBoard(ctx, svc, watch, beat, quiet, &out)
 		done <- waitResult{out.String(), err}
 	}()
 	return done
@@ -211,7 +207,7 @@ func TestWaitBoardReturnsEverythingTogether(t *testing.T) {
 		t.Errorf("sortie : %s", r.out)
 	}
 	if !strings.Contains(r.out, `"blockers":[]`) {
-		t.Errorf("sans --blockers, la clé blockers est une liste vide : %s", r.out)
+		t.Errorf("sans épisode, la clé blockers est une liste vide : %s", r.out)
 	}
 	if w.Gestures[2].PauseFrom != "" || w.Gestures[2].PauseTo != "full" {
 		t.Errorf("geste de pause : %+v", w.Gestures[2])
@@ -474,7 +470,7 @@ func TestWaitBoardReturnsBlockers(t *testing.T) {
 		Items:    []board.Item{{ID: "p-a", Project: "p", Title: "Ma carte", State: board.ItemBuild}},
 		Blockers: []board.Blocker{openBlocker(1, start)},
 	}}
-	r := awaitBoard(t, startBoardBlockers(t.Context(), store, blockingWatch, time.Hour, time.Minute, true), time.Second)
+	r := awaitBoard(t, startBoard(t.Context(), store, blockingWatch, time.Hour, time.Minute), time.Second)
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
@@ -501,7 +497,7 @@ func TestWaitBoardWakesWhenBlockerBecomesDue(t *testing.T) {
 		Chef:     board.ChefMeta{BlockersDelay: 200 * time.Millisecond},
 	}}
 	start := time.Now()
-	r := awaitBoard(t, startBoardBlockers(t.Context(), store, blockingWatch, time.Hour, time.Minute, true), 2*time.Second)
+	r := awaitBoard(t, startBoard(t.Context(), store, blockingWatch, time.Hour, time.Minute), 2*time.Second)
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
@@ -513,20 +509,10 @@ func TestWaitBoardWakesWhenBlockerBecomesDue(t *testing.T) {
 	}
 }
 
-func TestWaitBoardBlockersFlagOff(t *testing.T) {
-	store := &boardStore{snap: board.Snapshot{Blockers: []board.Blocker{openBlocker(1, time.Now().UTC().Add(-time.Hour))}}}
-	done := startBoard(t.Context(), store, blockingWatch, time.Hour, time.Millisecond)
-	select {
-	case r := <-done:
-		t.Fatalf("rendu sans --blockers : %+v", r)
-	case <-time.After(150 * time.Millisecond):
-	}
-}
-
 func TestWaitBoardBeatsBlockers(t *testing.T) {
 	store := &boardStore{}
 	ctx, cancel := context.WithCancel(t.Context())
-	done := startBoardBlockers(ctx, store, blockingWatch, 10*time.Millisecond, time.Minute, true)
+	done := startBoard(ctx, store, blockingWatch, 10*time.Millisecond, time.Minute)
 	eventually(t, "BlockersListeningAt posé", func() bool { return !store.chef().BlockersListeningAt.IsZero() })
 	first := store.chef().BlockersListeningAt
 	eventually(t, "BlockersListeningAt battu", func() bool { return store.chef().BlockersListeningAt.After(first) })
@@ -537,16 +523,4 @@ func TestWaitBoardBeatsBlockers(t *testing.T) {
 	if c := store.chef(); !c.BlockersListeningAt.IsZero() {
 		t.Errorf("après l'arrêt : %v", c.BlockersListeningAt)
 	}
-}
-
-func TestWaitBoardBeatsWithoutBlockersLeavesThemUnset(t *testing.T) {
-	store := &boardStore{}
-	ctx, cancel := context.WithCancel(t.Context())
-	done := startBoard(ctx, store, blockingWatch, 10*time.Millisecond, time.Minute)
-	eventually(t, "au moins deux battements", func() bool { return store.nbeats() >= 2 })
-	if c := store.chef(); !c.BlockersListeningAt.IsZero() {
-		t.Errorf("BlockersListeningAt posé sans --blockers : %v", c.BlockersListeningAt)
-	}
-	cancel()
-	awaitBoard(t, done, time.Second)
 }

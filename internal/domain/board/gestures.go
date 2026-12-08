@@ -256,7 +256,7 @@ func (s *Service) BeginBoardWait(ctx context.Context, blockers bool) error {
 }
 
 // SetBoardListening pose les battements de `wait board` à maintenant (on), ou les efface (arrêt de
-// l'attente) ; l'heure de reprise reste. BlockersListeningAt suit `--blockers` : posé seulement si
+// l'attente) ; l'heure de reprise reste. BlockersListeningAt suit blockers : posé seulement si
 // on et blockers.
 func (s *Service) SetBoardListening(ctx context.Context, on, blockers bool) error {
 	return s.store.Update(ctx, func(tx Tx) error {

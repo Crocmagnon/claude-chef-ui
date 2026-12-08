@@ -168,7 +168,7 @@ type chefJSON struct {
 	HandlingUpto           int64  `json:"handlingUpto,omitempty"`
 	HandlingRepliesUpto    string `json:"handlingRepliesUpto,omitempty"`
 	// Les blocages : l'état du chef lu par le serveur, les battements de la vérification et de
-	// `wait board --blockers`, et le délai réglé (absent : celui par défaut).
+	// `wait board`, et le délai réglé (absent : celui par défaut).
 	ChefBusy            bool   `json:"chefBusy,omitempty"`
 	ChefIdleSince       string `json:"chefIdleSince,omitempty"`
 	BlockersCheckedAt   string `json:"blockersCheckedAt,omitempty"`
