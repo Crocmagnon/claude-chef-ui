@@ -5865,6 +5865,41 @@ test("chef : un chef vivant en arrière-plan : son id et son âge, pas de bouton
   assert.deepEqual(labelsOf(body), ["Nouveau chef"], "pas de « Lancer un chef » avec un chef vivant");
 });
 
+const dueOf = (over = {}) => ({ due: false, canGo: false, reasons: [], ageMinutes: 43, contextTokens: 213652, compactions: 0,
+  quietNeededMinutes: 30, quietMinutes: 29, blockedBy: [], contextThreshold: 250000, contextCeiling: 340000, ...over });
+const dueLines = (due) => {
+  const p = chefPage({ due }, [liveChefSession()]);
+  return descendants(openTab(p, "chef"), "chef-due").map((n) => n.textContent);
+};
+
+test("chef : la taille du contexte et le seuil, quand la relève n'est pas due", () => {
+  assert.deepEqual(dueLines(dueOf()), ["Contexte 213k, relève à 250k (calme nul à 340k)"]);
+  assert.deepEqual(dueLines(dueOf({ contextTokens: null })), ["Contexte inconnu, relève à 250k (calme nul à 340k)"]);
+});
+
+test("chef : relève due par le contexte, retenue par le calme : ses chiffres", () => {
+  assert.deepEqual(dueLines(dueOf({ due: true, reasons: ["context"], contextTokens: 281003, quietNeededMinutes: 19, quietMinutes: 7,
+    blockedBy: ["quiet"] })), ["Relève due (contexte 281k) : retenue, calme 7 min sur 19 exigées"]);
+});
+
+test("chef : relève due qui peut partir, par l'âge et par la compaction", () => {
+  assert.deepEqual(dueLines(dueOf({ due: true, canGo: true, reasons: ["age"], ageMinutes: 9 * 60 + 5 })), ["Relève due (âge 9 h 05, contexte 213k) : peut partir"]);
+  assert.deepEqual(dueLines(dueOf({ due: true, canGo: true, reasons: ["compaction"], compactions: 2, contextTokens: 67000 })),
+    ["Relève due (compaction automatique, contexte 67k) : peut partir"]);
+});
+
+test("chef : relève due retenue par la pause, une relève échouée ou ouverte", () => {
+  assert.deepEqual(dueLines(dueOf({ due: true, reasons: ["context"], contextTokens: 345000, quietNeededMinutes: 0, quietMinutes: 0,
+    blockedBy: ["pause-full", "failed-handover", "open-handover"] })),
+  ["Relève due (contexte 345k) : retenue, pause complète, relève échouée, relève ouverte"]);
+});
+
+test("chef : sans verdict du serveur, aucune ligne de contexte ; un chef interactif n'en a pas non plus", () => {
+  assert.deepEqual(dueLines(undefined), []);
+  const p = chefPage({ due: dueOf() }, [liveChefSession("interactive")]);
+  assert.deepEqual(descendants(openTab(p, "chef"), "chef-due").map((n) => n.textContent), []);
+});
+
 test("chef : un chef interactif : message sans bouton", () => {
   const p = chefPage({}, [liveChefSession("interactive")]);
   const body = openTab(p, "chef");
