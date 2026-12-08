@@ -55,3 +55,39 @@ func TestBlockerCommands(t *testing.T) {
 		t.Errorf("--open : %v", open)
 	}
 }
+
+func TestWaitBoardBlockersThenDone(t *testing.T) {
+	b := newBoard(t)
+	b.ok("project", "set", "p", "--title", "P")
+	b.ok("item", "add", "p-a", "--project", "p", "--title", "Carte A", "--as", "chef")
+	if _, err := b.asPage(nil).SyncBlockers(context.Background(), board.BlockerSync{Check: board.BlockerCheck{Found: []board.Finding{
+		{Rule: board.BlockerUnattended, Subject: "p-a", Item: "p-a", Situation: board.SituationHold},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer func(old func() (context.Context, context.CancelFunc)) { waitContext = old }(waitContext)
+	waitContext = func() (context.Context, context.CancelFunc) { return ctx, cancel }
+	done := runAsync(b, "wait", "board", "--interval", "100ms")
+	select {
+	case r := <-done:
+		t.Fatalf("rendu sans --blockers : %+v", r)
+	case <-time.After(300 * time.Millisecond):
+	}
+	cancel()
+	awaitResult(t, done)
+
+	waitContext = func() (context.Context, context.CancelFunc) { return t.Context(), func() {} }
+	r := awaitResult(t, runAsync(b, "wait", "board", "--blockers", "--interval", "100ms"))
+	if r.code != 0 || !strings.Contains(r.out, `"blockers":[{"id":1,"rule":"unattended","subject":"p-a","item":"p-a","itemTitle":"Carte A","situation":"`+board.SituationHold+`"`) {
+		t.Fatalf("code %d, sortie %s, erreur %s", r.code, r.out, r.errOut)
+	}
+	if all := b.list("blockers"); all[0]["notifiedAt"] == nil || all[0]["handledAt"] != nil {
+		t.Fatalf("après wait board : %v", all[0])
+	}
+	b.ok("blocker", "done", "1", "--as", "chef")
+	if all := b.list("blockers"); all[0]["handledAt"] == nil {
+		t.Errorf("après blocker done : %v", all[0])
+	}
+}

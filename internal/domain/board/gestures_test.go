@@ -455,7 +455,7 @@ func TestPendingWake(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			w, due, ok := board.PendingWake(tc.snap, tc.now, quiet)
+			w, due, ok := board.PendingWake(tc.snap, tc.now, quiet, false)
 			if ok != tc.ok || !due.Equal(tc.due) {
 				t.Fatalf("ok = %v, due = %v ; want %v, %v", ok, due, tc.ok, tc.due)
 			}
@@ -471,7 +471,7 @@ func TestPendingWake(t *testing.T) {
 
 func wakeAt(t *testing.T, f itemFixture, at time.Time) (board.Wake, time.Time, bool) {
 	t.Helper()
-	return board.PendingWake(mustSnapshot(t, f), at, time.Minute)
+	return board.PendingWake(mustSnapshot(t, f), at, time.Minute, false)
 }
 
 func TestPendingWakeAnyPageWritePushesBack(t *testing.T) {
@@ -564,7 +564,7 @@ func TestMarkHandlingAndBegin(t *testing.T) {
 		t.Fatalf("après MarkHandling : %+v", c)
 	}
 	f.c.tick()
-	if err := f.s.BeginBoardWait(ctx); err != nil {
+	if err := f.s.BeginBoardWait(ctx, false); err != nil {
 		t.Fatal(err)
 	}
 	c = *f.m.d.chef
@@ -575,14 +575,14 @@ func TestMarkHandlingAndBegin(t *testing.T) {
 		t.Errorf("BeginBoardWait : %+v, want les trois à %v", c, f.c.now)
 	}
 	f.c.tick()
-	if err := f.s.SetBoardListening(ctx, true); err != nil {
+	if err := f.s.SetBoardListening(ctx, true, false); err != nil {
 		t.Fatal(err)
 	}
 	if c := *f.m.d.chef; !c.ListeningAt.Equal(f.c.now) || !c.GesturesListeningAt.Equal(f.c.now) {
 		t.Errorf("battement : %+v", c)
 	}
 	since := f.m.d.chef.GesturesListeningSince
-	if err := f.s.SetBoardListening(ctx, false); err != nil {
+	if err := f.s.SetBoardListening(ctx, false, false); err != nil {
 		t.Fatal(err)
 	}
 	c = *f.m.d.chef
@@ -699,5 +699,143 @@ func TestGesturesDoneKeepsHandlingWhileBlockerUnhandled(t *testing.T) {
 	}
 	if !f.m.d.chef.HandlingAt.IsZero() {
 		t.Error("l'épisode traité n'aurait plus dû retenir le repère")
+	}
+}
+
+// dueBlocker : un épisode ouvert depuis start, dû 45 s plus tard (aucun chef vivant).
+func dueBlocker(id board.BlockerID, start time.Time) board.Blocker {
+	return board.Blocker{ID: id, Rule: board.BlockerUnattended, Subject: board.ID("c" + string(rune('0'+id))), Item: "c",
+		Situation: board.SituationHold, StartedAt: start}
+}
+
+func TestPendingWakeBlockers(t *testing.T) {
+	snap := board.Snapshot{Blockers: []board.Blocker{dueBlocker(1, t0)}}
+	w, due, ok := board.PendingWake(snap, t0.Add(time.Minute), 15*time.Second, true)
+	if !ok || len(w.Blockers) != 1 || !due.IsZero() {
+		t.Fatalf("wake = %+v, due = %v, ok = %v", w, due, ok)
+	}
+}
+
+func TestPendingWakeBlockersDuringQuiet(t *testing.T) {
+	now := t0.Add(time.Minute)
+	snap := board.Snapshot{
+		Blockers: []board.Blocker{dueBlocker(1, t0)},
+		Gestures: []board.Gesture{{ID: 3, At: t0, Kind: board.GestureValidate, Item: "a"}},
+		Chef:     board.ChefMeta{PageWriteAt: now.Add(-5 * time.Second)},
+	}
+	w, _, ok := board.PendingWake(snap, now, 15*time.Second, true)
+	if !ok || len(w.Blockers) != 1 || len(w.Gestures) != 0 || w.GesturesUpto != 0 || len(w.Replies) != 0 || !w.RepliesUpto.IsZero() {
+		t.Fatalf("wake = %+v, ok = %v", w, ok)
+	}
+}
+
+func TestPendingWakeBlockersWithCalmGestures(t *testing.T) {
+	now := t0.Add(time.Minute)
+	snap := board.Snapshot{
+		Blockers: []board.Blocker{dueBlocker(1, t0)},
+		Gestures: []board.Gesture{{ID: 3, At: t0, Kind: board.GestureValidate, Item: "a"}},
+		Chef:     board.ChefMeta{PageWriteAt: now.Add(-20 * time.Second)},
+	}
+	w, _, ok := board.PendingWake(snap, now, 15*time.Second, true)
+	if !ok || len(w.Blockers) != 1 || len(w.Gestures) != 1 || w.GesturesUpto != 3 {
+		t.Fatalf("wake = %+v, ok = %v", w, ok)
+	}
+}
+
+func TestPendingWakeWithoutBlockersFlag(t *testing.T) {
+	snap := board.Snapshot{Blockers: []board.Blocker{dueBlocker(1, t0)}}
+	w, due, ok := board.PendingWake(snap, t0.Add(time.Minute), 15*time.Second, false)
+	if ok || !due.IsZero() || len(w.Blockers) != 0 {
+		t.Fatalf("wake = %+v, due = %v, ok = %v", w, due, ok)
+	}
+}
+
+func TestPendingWakeNextBlocker(t *testing.T) {
+	snap := board.Snapshot{Blockers: []board.Blocker{dueBlocker(1, t0.Add(30*time.Second))}}
+	_, due, ok := board.PendingWake(snap, t0.Add(45*time.Second), 15*time.Second, true)
+	if ok || !due.Equal(t0.Add(75*time.Second)) {
+		t.Fatalf("due = %v, ok = %v ; veut 75 s", due, ok)
+	}
+}
+
+func TestPendingWakeEarliestOfQuietEndAndNextBlocker(t *testing.T) {
+	now := t0.Add(time.Minute)
+	snap := board.Snapshot{
+		Blockers: []board.Blocker{dueBlocker(1, now.Add(-30*time.Second))},
+		Gestures: []board.Gesture{{ID: 3, At: t0, Kind: board.GestureValidate, Item: "a"}},
+		Chef:     board.ChefMeta{PageWriteAt: now.Add(-5 * time.Second)},
+	}
+	_, due, ok := board.PendingWake(snap, now, 15*time.Second, true)
+	if ok || !due.Equal(now.Add(10*time.Second)) {
+		t.Fatalf("due = %v, ok = %v ; veut la fin du calme, dans 10 s (l'épisode est dû dans 15 s)", due, ok)
+	}
+	snap.Blockers[0].StartedAt = now.Add(-38 * time.Second)
+	_, due, ok = board.PendingWake(snap, now, 15*time.Second, true)
+	if ok || !due.Equal(now.Add(7*time.Second)) {
+		t.Fatalf("due = %v, ok = %v ; veut l'épisode, dans 7 s (avant la fin du calme)", due, ok)
+	}
+}
+
+func TestMarkHandlingNotifiesBlockers(t *testing.T) {
+	ctx := context.Background()
+	f := newItems(t)
+	first := t0.Add(-time.Minute)
+	f.m.d.blockers = []board.Blocker{dueBlocker(1, t0), dueBlocker(2, t0), dueBlocker(3, t0), dueBlocker(4, t0)}
+	f.m.d.blockers[1].NotifiedAt = first
+	f.m.d.blockers[2].HandledAt = first
+	f.m.d.blockers[3].EndedAt = first
+	f.c.now = t0.Add(time.Minute)
+	w := board.Wake{Blockers: f.m.d.blockers}
+	if err := f.s.MarkHandling(ctx, w); err != nil {
+		t.Fatal(err)
+	}
+	bs := f.m.d.blockers
+	if !bs[0].NotifiedAt.Equal(f.c.now) || !bs[1].NotifiedAt.Equal(first) || !bs[2].NotifiedAt.IsZero() || !bs[3].NotifiedAt.IsZero() {
+		t.Errorf("NotifiedAt = %v, %v, %v, %v", bs[0].NotifiedAt, bs[1].NotifiedAt, bs[2].NotifiedAt, bs[3].NotifiedAt)
+	}
+	if !f.m.d.chef.HandlingAt.Equal(f.c.now) {
+		t.Errorf("HandlingAt = %v", f.m.d.chef.HandlingAt)
+	}
+}
+
+func TestBoardListeningBlockers(t *testing.T) {
+	ctx := context.Background()
+	f := newItems(t)
+	if err := f.s.BeginBoardWait(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if !f.m.d.chef.BlockersListeningAt.Equal(f.c.now) {
+		t.Errorf("BeginBoardWait(true) : %v", f.m.d.chef.BlockersListeningAt)
+	}
+	f.c.tick()
+	if err := f.s.SetBoardListening(ctx, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if !f.m.d.chef.BlockersListeningAt.Equal(f.c.now) {
+		t.Errorf("battement avec --blockers : %v", f.m.d.chef.BlockersListeningAt)
+	}
+	if err := f.s.SetBoardListening(ctx, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if !f.m.d.chef.BlockersListeningAt.IsZero() || f.m.d.chef.ListeningAt.IsZero() {
+		t.Errorf("battement sans --blockers : %+v", *f.m.d.chef)
+	}
+	if err := f.s.SetBoardListening(ctx, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.SetBoardListening(ctx, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if !f.m.d.chef.BlockersListeningAt.IsZero() {
+		t.Errorf("arrêt : %v", f.m.d.chef.BlockersListeningAt)
+	}
+	if err := f.s.BeginBoardWait(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.BeginBoardWait(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if !f.m.d.chef.BlockersListeningAt.IsZero() {
+		t.Errorf("BeginBoardWait(false) : %v", f.m.d.chef.BlockersListeningAt)
 	}
 }

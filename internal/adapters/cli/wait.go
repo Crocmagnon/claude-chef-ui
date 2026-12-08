@@ -66,6 +66,31 @@ type wakeOut struct {
 	Replies      []pendingOut `json:"replies"`
 	Gestures     []gestureOut `json:"gestures"`
 	GesturesUpto int64        `json:"gesturesUpto"`
+	Blockers     []blockerOut `json:"blockers"`
+}
+
+// blockerOut est un épisode de blocage tel que `wait board --blockers` l'écrit.
+type blockerOut struct {
+	ID        int64  `json:"id"`
+	Rule      string `json:"rule"`
+	Subject   string `json:"subject"`
+	Item      string `json:"item,omitempty"`
+	ItemTitle string `json:"itemTitle,omitempty"`
+	Situation string `json:"situation"`
+	StartedAt string `json:"startedAt"`
+}
+
+func blockersOut(snap board.Snapshot, bs []board.Blocker) []blockerOut {
+	titles := make(map[board.ID]board.Title, len(snap.Items))
+	for _, it := range snap.Items {
+		titles[it.ID] = it.Title
+	}
+	out := make([]blockerOut, 0, len(bs))
+	for _, b := range bs {
+		out = append(out, blockerOut{ID: int64(b.ID), Rule: string(b.Rule), Subject: string(b.Subject), Item: string(b.Item),
+			ItemTitle: string(titles[b.Item]), Situation: b.Situation, StartedAt: b.StartedAt.UTC().Format(time.RFC3339)})
+	}
+	return out
 }
 
 func gesturesOut(snap board.Snapshot, gs []board.Gesture) []gestureOut {
@@ -85,7 +110,8 @@ func gesturesOut(snap board.Snapshot, gs []board.Gesture) []gestureOut {
 
 // WaitBoard bloque jusqu'à ce qu'une réponse de Gabriel ou un geste de la page attende le chef et
 // que la page n'ait pas écrit depuis quiet, puis écrit tout ce qui attend sur w, en une ligne de
-// JSON, et rend nil. Elle relit le tableau d'abord, puis à chaque appel de changed par watch, et à
+// JSON, et rend nil. Avec blockers, un épisode de blocage dû le réveille aussi, sans attendre le
+// calme (PendingWake) ; il l'attend alors à l'heure où l'épisode devient dû, même sans changement. Elle relit le tableau d'abord, puis à chaque appel de changed par watch, et à
 // l'heure où le calme finit (une page qui s'arrête d'écrire ne signale rien). Une base
 // momentanément indisponible ne l'arrête pas ; une base plus récente que le binaire, si.
 //
@@ -94,7 +120,7 @@ func gesturesOut(snap board.Snapshot, gs []board.Gesture) []gestureOut {
 // battement jusqu'à ce qu'il passe. À la sortie elle note ce qu'elle rend (MarkHandling) : un échec
 // est journalisé et ne retient pas la sortie. L'arrêt de ctx n'écrit rien sur w et efface les
 // battements ; le retour avec du travail les laisse, le chef relançant l'attente aussitôt.
-func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Context, func()) error, beat, quiet time.Duration, w io.Writer) error {
+func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Context, func()) error, beat, quiet time.Duration, blockers bool, w io.Writer) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	wake := make(chan struct{}, 1)
@@ -122,7 +148,7 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 		// ctx est fini : l'effacement a son propre délai.
 		clearCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer stop()
-		logBeat(svc.SetBoardListening(clearCtx, false))
+		logBeat(svc.SetBoardListening(clearCtx, false, blockers))
 		return fmt.Errorf("attente interrompue : %w", ctx.Err())
 	}
 	ticker := time.NewTicker(beat)
@@ -131,7 +157,7 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 	// traitement resterait et la page croirait le chef occupé.
 	begun := false
 	begin := func() {
-		err := svc.BeginBoardWait(ctx)
+		err := svc.BeginBoardWait(ctx, blockers)
 		begun = err == nil
 		logBeat(err)
 	}
@@ -147,7 +173,7 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 		switch {
 		case err == nil:
 			lastUnavailable = ""
-			pending, dueAt, ok := board.PendingWake(snap, svc.Now(), quiet)
+			pending, dueAt, ok := board.PendingWake(snap, svc.Now(), quiet, blockers)
 			if ok {
 				return deliver(ctx, svc, snap, pending, w)
 			}
@@ -172,7 +198,7 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 		case <-quietAt:
 		case <-ticker.C:
 			if begun {
-				logBeat(svc.SetBoardListening(ctx, true))
+				logBeat(svc.SetBoardListening(ctx, true, blockers))
 			} else {
 				begin()
 			}
@@ -200,15 +226,20 @@ func deliver(ctx context.Context, svc *board.Service, snap board.Snapshot, pendi
 	for _, g := range pending.Gestures {
 		oldest = max(oldest, now.Sub(g.At))
 	}
+	var oldestBlocker time.Duration
+	for _, b := range pending.Blockers {
+		oldestBlocker = max(oldestBlocker, now.Sub(b.StartedAt))
+	}
 	slog.Info("wait board : sortie", "points", len(pending.Replies), "gestes", len(pending.Gestures),
-		"gestePlusAncien", oldest.Round(time.Second))
+		"gestePlusAncien", oldest.Round(time.Second), "blocages", len(pending.Blockers),
+		"blocagePlusAncien", oldestBlocker.Round(time.Second))
 	if states, err := svc.HandoverStatesOf(ctx, pending.Gestures); err != nil {
 		slog.Warn("wait board : état des relèves illisible, les gestes handover partent sans", "err", err)
 	} else {
 		snap.HandoverStates = states
 	}
 	out := wakeOut{Replies: pendingOutputs(pending.Replies), Gestures: gesturesOut(snap, pending.Gestures),
-		GesturesUpto: int64(pending.GesturesUpto)}
+		GesturesUpto: int64(pending.GesturesUpto), Blockers: blockersOut(snap, pending.Blockers)}
 	_, err := w.Write(append(marshal(out), '\n'))
 	return err
 }
