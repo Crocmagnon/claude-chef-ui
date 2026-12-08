@@ -189,7 +189,10 @@ Une boucle du serveur, à part de celle des contradictions *(choix de la session
 - elle suit **l'état du chef par son transcript**, et non par `claude agents` *(retouche après la
   mesure demandée par la deuxième relecture de la PR)*, selon la règle ci-dessous ; elle écrit dans
   la ligne `chef` l'heure à laquelle il est **passé au repos** (vide tant qu'il travaille),
-  seulement quand cet état change : deux écritures par tour du chef (§ 3).
+  dès que l'heure lue diffère de celle écrite : au plus deux écritures par tour du chef (§ 3), une
+  seule pour un tour tombé entre deux vérifications, qui ne l'a jamais montré au travail
+  *(retouche du troisième tour de relecture : n'écrire qu'au changement d'état laissait ce tour
+  sans date)*.
 
   **La fin d'un tour dans le transcript** *(retouche du troisième tour de relecture de la PR ;
   mesurée le 08/12 sur les 60 transcripts les plus récents et les 28 qui portent une
@@ -327,9 +330,10 @@ d'un serveur relancé (dès son démarrage) le pose ou le laisse vide.
   après est un vrai blocage. Un chef qui travaille sans relâche repousse les blocages : il est
   occupé de toute façon, et le premier repos les rend.
 - **Un tour très court** *(signalé par la deuxième relecture de la PR)* : un tour du chef de moins
-  de 10 s peut tomber entre deux vérifications. Le transcript le garde : l'heure du passage au
-  repos est celle de la dernière entrée, et non celle de la vérification qui l'a vu ; un tour
-  court qui a réglé un blocage repousse donc quand même le délai.
+  de 10 s peut tomber entre deux vérifications : la vérification suivante voit le chef encore au
+  repos, mais à une heure plus tardive, et l'écrit (§ 1). L'heure est celle du transcript, et non
+  celle de la vérification qui l'a vue ; un tour court qui a réglé un blocage repousse donc quand
+  même le délai.
 - **Ce que garantit la minute** *(retouches des relectures de la PR)* : un chef au repos qui écoute
   est réveillé **environ une minute** après que le blocage est devenu vrai. Pour les règles 1 et 3 :
   12 s de détection (vérification toutes les 10 s, vue de `claude agents` en cache 2 s), 45 s de
