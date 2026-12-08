@@ -132,7 +132,7 @@ type Joined struct {
 func Join(s Snapshot, view SessionView, chefName string) Joined
 func (j Joined) All() []Entry                  // Chef (s'il existe), puis Live, puis Ended
 func (j Joined) Assignee(it Item) (Entry, bool) // première entrée de All() qui porte it.AssigneeID
-func (j Joined) Reviewers(it Item) []Entry      // triés par nom de ligne
+func (j Joined) Reviewers(it Item) []Entry      // triés par nom de carte, comme la page
 
 func Contradictions(ctx context.Context, s Snapshot, j Joined, forge Forge) map[ID][]Contradiction
 ```
@@ -165,7 +165,10 @@ relecteurs sont `Assignee` et `Reviewers` ; une vue inconnue est `Joined.Known =
   (`Session.ShortID == ""` et l'UUID commence par `id`).
 - Relecteurs d'une carte : parmi `Live` seulement, les entrées dont la ligne a `Role ==
   RoleReviewer`, `Item == it.ID`, `State != "done"`, et qui ne sont pas l'assignée
-  (`Line.Name != it.Assignee` et `!e.Carries(it.AssigneeID)`).
+  (`Line.Name != it.Assignee` et `!e.Carries(it.AssigneeID)`). Triés comme la page
+  (`reviewersOf`, `app.js` l. 1347, qui trie par `c.name`) : par le nom de la session, `(sans
+  nom)` pour une session sans nom, et par le nom de la ligne pour une ligne sans session. Une
+  fonction non exportée `cardName(e Entry) string` porte cette règle.
 - Contradictions : « session arrêtée » si la carte demande une assignée (`needsAssignee`), que
   `j.Known`, que `AssigneeID != ""`, et que `Assignee(it)` est absente ou `Ended()`. « travaillée
   par » pour chaque entrée de `All()` dont la ligne cite la carte, n'est pas `done`, n'est pas de
@@ -222,8 +225,13 @@ l. 959 à 1011 et 1070 à 1160 (« carte : … » et « rattachement : … » qu
   ligne `done` exclue même si le processus travaille, session arrêtée ou finie exclue,
   l'assignée exclue par le nom seul ou par l'id seul), plus : un relecteur en sous-agent (ligne
   `reviewer` sans `SessionID`, orpheline, `run`) en est un ; une ligne `reviewer` rattachée au
-  chef n'en est pas un ; une session interactive dont l'UUID commence par `AssigneeID` est exclue ;
-  tri par nom.
+  chef n'en est pas un ; une session interactive dont l'UUID commence par `AssigneeID` est exclue.
+  Ordre : trois relecteurs, une session nommée `zz` dont la ligne s'appelle `aa`, une session
+  nommée `mm` (ligne `mm`) et un sous-agent (ligne `bb`, sans session) → `bb`, `mm`, `zz` (nom de
+  carte), et non `aa`, `bb`, `mm` (nom de ligne).
+- `TestJoinGroupsOrder` : l'ordre des groupes, que la page affiche tel quel : dans `Live` et
+  `Ended`, les entrées de session dans l'ordre de `sessions.Sort` (une `waiting`, une `busy`, une
+  `idle` données dans le désordre), puis les lignes orphelines dans l'ordre du tableau.
 
 - [ ] **Étape 3 : vérifier que les tests échouent**
 
