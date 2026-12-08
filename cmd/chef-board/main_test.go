@@ -379,7 +379,8 @@ var fieldNames = []string{
 	"createdAt", "closedAt", "outcome", "name", "repo", "worktree", "pr", "state", "label", "now",
 	"updatedAt", "holder", "queue", "note", "text", "due", "project", "at", "given", "word",
 	"wordAt", "checkedAt", "chefSessionId", "reminders", "phase", "role",
-	"pause", "pauseAt", "sessionLimit", "sessionsActive",
+	"pause", "pauseAt", "sessionLimit", "sessionsActive", "chefBusy", "chefIdleSince", "blockersCheckedAt",
+	"blockersDelay", "blockersListeningAt",
 }
 
 func TestChefSessionLimit(t *testing.T) {

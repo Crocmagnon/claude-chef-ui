@@ -75,6 +75,13 @@ type Tx interface {
 	// AnyUnforwardedReplyUpTo : une réponse non transmise, d'At au plus at, existe (faux pour at nul).
 	AnyUnforwardedReplyUpTo(at time.Time) (bool, error)
 
+	// Les épisodes de blocage. AddBlocker laisse la base poser l'ID (b.ID est ignoré) ; un ID purgé
+	// ne revient jamais. OpenBlockers : les épisodes non fermés, par ID croissant.
+	AddBlocker(Blocker) (BlockerID, error)
+	Blocker(BlockerID) (Blocker, bool, error)
+	PutBlocker(Blocker) error
+	OpenBlockers() ([]Blocker, error)
+
 	// Les relèves du chef. OpenHandover : la relève ouverte (au plus une). LastHandover : la plus
 	// récente dans cet état, par id décroissant. LatestHandoverText : le texte non vide le plus
 	// récent, toutes relèves confondues (TextAt, puis id décroissants). LastLaunchStartedAt : le

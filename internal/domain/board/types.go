@@ -404,6 +404,15 @@ type ChefMeta struct {
 	HandlingAt          time.Time
 	HandlingUpto        GestureID
 	HandlingRepliesUpto time.Time
+	// Les blocages (blockers.go) : l'état du chef lu par le serveur dans son transcript, et les
+	// battements de la vérification et de `wait board --blockers`. Aucun ne touche UpdatedAt.
+	// ChefIdleSince : passage au repos ; nul : au travail, ou aucun chef vivant. BlockersDelay :
+	// le délai que le serveur applique ; 0 : BlockerDelay.
+	ChefBusy            bool
+	ChefIdleSince       time.Time
+	BlockersCheckedAt   time.Time
+	BlockersDelay       time.Duration
+	BlockersListeningAt time.Time
 	// UpdatedAt : aucun des champs de battement, de page ou de traitement ci-dessus n'y touche.
 	UpdatedAt time.Time
 }
@@ -420,6 +429,7 @@ type Snapshot struct {
 	Frictions []Friction
 	Items     []Item    // par projet, puis rang croissant
 	Gestures  []Gesture // tout le journal, par ID croissant
+	Blockers  []Blocker // tous les épisodes, par ID croissant
 	Chef      ChefMeta
 	// La relève du chef n'est pas lue par la base du tableau : l'adaptateur HTTP les remplit quand
 	// la relève est activée. Handover : la relève ouverte, sinon la dernière fermée ; LastDone : la

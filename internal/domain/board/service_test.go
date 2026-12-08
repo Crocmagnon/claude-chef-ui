@@ -23,19 +23,22 @@ var t0 = time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
 type memStore struct{ d memData }
 
 type memData struct {
-	points    map[board.ID]board.Point
-	sessions  map[board.ID]board.SessionLine
-	resources map[board.ID]board.Resource
-	notes     map[board.ID]board.Note
-	done      map[board.ID]board.DoneItem
-	rules     map[board.ID]board.Rule
-	projects  map[board.ID]board.Project
-	frictions map[board.ID]board.Friction
-	items     map[board.ID]board.Item
-	gestures  []board.Gesture
-	lastGest  board.GestureID // jamais réutilisé, comme AUTOINCREMENT
-	chef      *board.ChefMeta
-	handovers []board.Handover
+	points      map[board.ID]board.Point
+	sessions    map[board.ID]board.SessionLine
+	resources   map[board.ID]board.Resource
+	notes       map[board.ID]board.Note
+	done        map[board.ID]board.DoneItem
+	rules       map[board.ID]board.Rule
+	projects    map[board.ID]board.Project
+	frictions   map[board.ID]board.Friction
+	items       map[board.ID]board.Item
+	gestures    []board.Gesture
+	lastGest    board.GestureID // jamais réutilisé, comme AUTOINCREMENT
+	chef        *board.ChefMeta
+	handovers   []board.Handover
+	blockers    []board.Blocker
+	lastBlk     board.BlockerID // jamais réutilisé, comme AUTOINCREMENT
+	blockerPuts int             // écritures de PutBlocker, pour vérifier qu'une synchronisation n'écrit que ce qui change
 }
 
 func newMem() *memStore {
@@ -54,7 +57,7 @@ func (m *memStore) Read(context.Context) (board.Snapshot, error) {
 		Resources: values(m.d.resources), Notes: values(m.d.notes),
 		Done: values(m.d.done), Rules: values(m.d.rules), Projects: values(m.d.projects),
 		Frictions: values(m.d.frictions), Items: sortedItems(m.d.items, ""),
-		Gestures: slices.Clone(m.d.gestures),
+		Gestures: slices.Clone(m.d.gestures), Blockers: slices.Clone(m.d.blockers),
 	}
 	if m.d.chef != nil {
 		s.Chef = *m.d.chef
@@ -93,6 +96,7 @@ func (m *memStore) Update(_ context.Context, fn func(board.Tx) error) error {
 		notes:     maps.Clone(m.d.notes), done: maps.Clone(m.d.done), rules: maps.Clone(m.d.rules),
 		projects: maps.Clone(m.d.projects), frictions: maps.Clone(m.d.frictions), items: maps.Clone(m.d.items), chef: m.d.chef,
 		gestures: slices.Clone(m.d.gestures), lastGest: m.d.lastGest, handovers: slices.Clone(m.d.handovers),
+		blockers: slices.Clone(m.d.blockers), lastBlk: m.d.lastBlk, blockerPuts: m.d.blockerPuts,
 	}
 	if err := fn(&memTx{&c}); err != nil {
 		return err
@@ -171,7 +175,7 @@ func (x *memTx) Chef() (board.ChefMeta, error) {
 }
 func (x *memTx) Empty() (bool, error) {
 	return len(x.d.points)+len(x.d.sessions)+len(x.d.resources)+len(x.d.notes)+len(x.d.done)+
-		len(x.d.rules)+len(x.d.projects)+len(x.d.frictions)+len(x.d.items)+len(x.d.gestures)+len(x.d.handovers) == 0 && x.d.chef == nil, nil
+		len(x.d.rules)+len(x.d.projects)+len(x.d.frictions)+len(x.d.items)+len(x.d.gestures)+len(x.d.handovers)+len(x.d.blockers) == 0 && x.d.chef == nil, nil
 }
 func (x *memTx) AddGesture(g board.Gesture) (board.GestureID, error) {
 	x.d.lastGest++
@@ -200,6 +204,38 @@ func (x *memTx) PendingGestures() ([]board.Gesture, error) {
 	for _, g := range x.d.gestures {
 		if g.Pending() {
 			out = append(out, g)
+		}
+	}
+	return out, nil
+}
+func (x *memTx) AddBlocker(b board.Blocker) (board.BlockerID, error) {
+	x.d.lastBlk++
+	b.ID = x.d.lastBlk
+	x.d.blockers = append(x.d.blockers, b)
+	return b.ID, nil
+}
+func (x *memTx) Blocker(id board.BlockerID) (board.Blocker, bool, error) {
+	for _, b := range x.d.blockers {
+		if b.ID == id {
+			return b, true, nil
+		}
+	}
+	return board.Blocker{}, false, nil
+}
+func (x *memTx) PutBlocker(b board.Blocker) error {
+	x.d.blockerPuts++
+	for i := range x.d.blockers {
+		if x.d.blockers[i].ID == b.ID {
+			x.d.blockers[i] = b
+		}
+	}
+	return nil
+}
+func (x *memTx) OpenBlockers() ([]board.Blocker, error) {
+	var out []board.Blocker
+	for _, b := range x.d.blockers {
+		if b.Open() {
+			out = append(out, b)
 		}
 	}
 	return out, nil
