@@ -160,6 +160,9 @@ func New(ctx context.Context, d Deps) http.Handler {
 	if d.Terminal != nil {
 		s.term = &terminalState{cfg: d.Terminal.withDefaults()}
 		mux.HandleFunc("GET /api/sessions/{id}/terminal", s.terminal)
+		if d.Terminal.Images != nil {
+			mux.HandleFunc("POST /api/terminal/images", s.terminalImage)
+		}
 	}
 	mux.HandleFunc("GET /app.js", script(appJS))
 	mux.HandleFunc("GET /return.js", script(returnJS))

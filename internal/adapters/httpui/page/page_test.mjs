@@ -117,7 +117,9 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     fetch: async (url, init) => {
       fetched.push({ url, key: init?.headers?.["X-Chef-Key"] });
       if (init?.method === "POST") {
-        posts.push({ url, body: JSON.parse(init.body), headers: init.headers });
+        // Un corps JSON est relu ; un autre (l'image collée) est gardé tel quel.
+        const json = init.headers?.["Content-Type"] === "application/json";
+        posts.push({ url, body: json ? JSON.parse(init.body) : init.body, headers: init.headers });
         const r = replies.length ? replies.shift() : { status: 204, body: "" };
         if (r.throws) throw new Error(r.throws);
         return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => JSON.parse(r.body) };
@@ -5081,6 +5083,89 @@ test("terminal : quitter la page demande confirmation tant que le terminal est c
 test("terminal : pas de confirmation sur le transcript", async () => {
   const p = await termPage("#" + ID);
   assert.equal(unload(p).prevented, false);
+});
+
+// Une image collée : claude ne lit pas le presse-papiers du poste de la page. La page l'envoie au
+// serveur, qui la dépose sur la machine de claude et rend son chemin, collé dans le terminal.
+const imageFile = { type: "image/png", size: 4 };
+const pasteEv = ({ text = "", files = [imageFile] } = {}) => {
+  const e = {
+    clipboardData: { getData: (t) => (t === "text/plain" ? text : ""), items: files.map((f) => ({ kind: "file", type: f.type, getAsFile: () => f })) },
+    prevented: false, stopped: false,
+  };
+  e.preventDefault = () => { e.prevented = true; };
+  e.stopPropagation = () => { e.stopped = true; };
+  return e;
+};
+
+test("terminal : Ctrl+V n'envoie pas ^V, le navigateur colle", async () => {
+  const p = await termPage();
+  p.sockets[0].readyState = 1;
+  for (const e of [keyEv("v", { ctrlKey: true }), keyEv("V", { ctrlKey: true })]) {
+    assert.equal(p.terms[0].on.key(e), false, "xterm n'envoie pas ^V");
+    assert.equal(e.prevented, false, "le navigateur déclenche le collage");
+  }
+  assert.equal(p.sockets[0].sent.length, 0);
+  for (const e of [keyEv("v", { ctrlKey: true, shiftKey: true }), keyEv("v", { ctrlKey: true, altKey: true }), keyEv("v")]) {
+    assert.equal(p.terms[0].on.key(e), true, JSON.stringify(e));
+  }
+});
+
+test("terminal : une image collée part au serveur, son chemin est collé dans le terminal", async () => {
+  const p = await termPage();
+  connected(p);
+  p.replies.push({ status: 200, body: '{"path":"/tmp/claude-chef-ui-images-1000/image-1.png"}' });
+  const e = pasteEv();
+  p.byId.terminal.listeners.paste(e);
+  assert.equal(e.prevented, true);
+  assert.equal(e.stopped, true, "xterm ne colle pas un texte vide");
+  assert.equal(p.byId.conn.textContent, "connecté · envoi de l'image…");
+  await p.tick();
+  await p.tick();
+  assert.equal(p.posts.length, 1);
+  assert.equal(p.posts[0].url, "/api/terminal/images");
+  assert.equal(p.posts[0].body, imageFile);
+  assert.deepEqual({ ...p.posts[0].headers }, { "Content-Type": "image/png", "X-Chef-Key": "K1" });
+  assert.deepEqual(p.terms[0].pasted, ["/tmp/claude-chef-ui-images-1000/image-1.png"]);
+  assert.equal(p.byId.conn.textContent, "connecté");
+});
+
+test("terminal : un collage avec du texte reste à xterm, même avec une image", async () => {
+  const p = await termPage();
+  connected(p);
+  for (const e of [pasteEv({ text: "bonjour" }), pasteEv({ files: [] }), pasteEv({ files: [{ type: "text/uri-list" }] })]) {
+    p.byId.terminal.listeners.paste(e);
+    assert.equal(e.prevented, false);
+    assert.equal(e.stopped, false);
+  }
+  await p.tick();
+  assert.equal(p.posts.length, 0);
+});
+
+test("terminal : une image refusée par le serveur le dit dans l'état du terminal, rien n'est collé", async () => {
+  const p = await termPage();
+  connected(p);
+  p.replies.push({ status: 415, body: '{"error":"pas une image PNG, JPEG, GIF ou WebP"}' });
+  p.byId.terminal.listeners.paste(pasteEv());
+  await p.tick();
+  await p.tick();
+  assert.equal(p.terms[0].pasted, undefined);
+  assert.equal(p.byId.conn.textContent, "connecté · image refusée : pas une image PNG, JPEG, GIF ou WebP");
+  assert.equal(p.byId.conn.dataset.state, "live");
+  p.replies.push({ throws: "réseau coupé" });
+  p.byId.terminal.listeners.paste(pasteEv());
+  await p.tick();
+  await p.tick();
+  assert.equal(p.byId.conn.textContent, "connecté · image refusée : réseau coupé");
+});
+
+test("terminal : sans terminal connecté, une image collée n'est pas envoyée", async () => {
+  const p = await termPage();
+  const e = pasteEv();
+  p.byId.terminal.listeners.paste(e);
+  await p.tick();
+  assert.equal(p.posts.length, 0);
+  assert.equal(e.prevented, true, "rien ne part, pas même un collage vide");
 });
 
 // Sur un serveur distant, claude n'a pas de presse-papiers natif (wl-copy, xclip) : il copie par
