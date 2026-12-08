@@ -126,7 +126,10 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
       }
       const r = responses.length > 1 ? responses.shift() : responses[0];
       r.during?.();
-      return { ok: r.status === 200, status: r.status, headers: headers(r), text: async () => r.body };
+      // Un tableau de sessions nu, que les tests écrivent encore, est servi comme l'objet du serveur
+      // (served) ; raw laisse le corps tel quel.
+      const body = !r.raw && typeof r.body === "string" && r.body.startsWith("[") ? JSON.stringify(served(JSON.parse(r.body))) : r.body;
+      return { ok: r.status === 200, status: r.status, headers: headers(r), text: async () => body };
     },
     EventSource: class {
       constructor(url) { this.url = url; this.on = {}; sources.push(this); }
@@ -214,6 +217,8 @@ test("tableau : seul le message du bandeau est annoncé, pas l'âge qui change c
 const md = (text) => ser(page([ok("[]")]).get("renderMarkdown")(text));
 
 const ok = (body) => ({ status: 200, body });
+// La réponse de /api/sessions : la vue, puis le rattachement que la page ne lit pas encore.
+const served = (agents, extra = {}) => ({ known: true, sessions: agents, chef: null, live: [], ended: [], items: {}, ...extra });
 const live = `{"sessionId":"${ID}","name":"x","cwd":"/","live":true,"startedAt":"2026-01-01T00:00:00Z"}`;
 
 for (const [name, responses, hadChild] of [
@@ -6005,4 +6010,43 @@ test("backlog : mémoire des colonnes illisible ou stockage refusé, les défaut
     p.get("renderBoard")(NOW5);
     assert.equal(columns(p)[1].open, true, JSON.stringify(opts));
   }
+});
+
+// La réponse de /api/sessions est un objet : la vue, puis le rattachement.
+const raw = (body) => ({ status: 200, body: JSON.stringify(body), raw: true });
+const sessionIn = (name) => agent({ sessionId: "cccccccc-0000-4000-8000-00000000000" + name.length, name, status: "busy" });
+const listError = (p) => p.byId["list-error"].textContent;
+const cardsIn = (p) => descendants(p.byId.live, "card");
+
+test("liste : une réponse qui n'est pas un objet avec sessions → réponse inattendue", async () => {
+  const p = page([raw([sessionIn("a")])]);
+  await p.tick();
+  assert.equal(listError(p), "Liste indisponible : réponse inattendue");
+  assert.equal(cardsIn(p).length, 0);
+});
+
+test("liste : une vue périmée s'affiche avec son erreur", async () => {
+  const p = page([raw(served([sessionIn("a")], { error: "panne" }))]);
+  await p.tick();
+  assert.equal(cardsIn(p).length, 1);
+  assert.equal(listError(p), "Liste indisponible : panne");
+  assert.equal(p.byId["list-error"].title, "Liste indisponible : panne");
+});
+
+test("liste : une vue inconnue ne remplace pas une liste connue", async () => {
+  const p = page([raw(served([sessionIn("a")])), raw(served([], { known: false, error: "panne" }))]);
+  await p.tick();
+  assert.equal(cardsIn(p).length, 1);
+  await p.refresh();
+  assert.equal(cardsIn(p).length, 1);
+  assert.equal(p.byId["side-toggle"].textContent, "Sessions (1)");
+  assert.equal(listError(p), "Liste indisponible : panne");
+});
+
+test("liste : une vue inconnue avant toute liste laisse la page non chargée", async () => {
+  const p = page([raw(served([], { known: false, error: "panne" }))]);
+  await p.tick();
+  assert.equal(p.byId["side-toggle"].textContent, "Sessions");
+  assert.equal(p.byId.empty.hidden, true);
+  assert.equal(listError(p), "Liste indisponible : panne");
 });
