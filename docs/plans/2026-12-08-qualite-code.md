@@ -149,9 +149,10 @@ Branche `test/parallele`.
 
 Branche `test/trous`.
 
-- [ ] Un test en table de `chef-board <collection> rm` dans `cmd/chef-board`, qui couvre de bout
+- [x] Un test en table de `chef-board <collection> rm` dans `cmd/chef-board`, qui couvre de bout
   en bout `RemoveSession`, `RemoveResource`, `RemoveNote`, `RemoveRule` et les `Delete*` de
-  sqlitestore : élément présent, absent, et bonne table touchée.
+  sqlitestore : élément présent, absent, et bonne table touchée. (`rm_test.go` ; il échoue bien si
+  `rule rm` appelle `RemoveNote`.)
 - [ ] `handover.Runner.Run` : la boucle (réveil, enchaînement des étapes, arrêt sur annulation du
   contexte) avec le harnais de `runner_test.go`.
 - [ ] `sqlitestore.Lazy.Purge` (`lazy.go:51`, 0 %) : purge réelle par la base paresseuse, et
@@ -164,6 +165,14 @@ Branche `test/trous`.
   motivées.
 - [ ] Unifier la sérialisation d'un geste entre `list gestures` et `wait board` (`cli/wait.go:47`
   dit qu'elles ont la même forme, ce qui n'est pas vrai).
+- [ ] `TestTerminalCapAndFreedByMissedPing` (`httpui/terminal_test.go:457`, signalé par le chef le
+  08/12) : un échec sur ~11 suites complètes (« size: jamais vu … use of closed network
+  connection », la 3e connexion refusée en 4008 « trop de terminaux ouverts, ouverts=1 »).
+  `srvOpen()` compte les « terminal ouvert/fermé » dans le slog global : la fermeture d'un test
+  voisin le fait tomber trop tôt. Compter par fixture et non dans le slog global. Reproducteur
+  d'abord si possible (le test en parallèle avec un autre test de terminal, `-count=N`).
+- [ ] Le `TestMain` de sqlitestore ne nettoie pas son dossier modèle si un test panique (nit du
+  chef, 08/12).
 - [ ] Sortir `memStore` de `board/service_test.go` dans `memstore_test.go`, et lancer sur
   `memStore` et sur sqlitestore une suite de contrat `board.Tx` pour les requêtes que les faux
   réimplémentent (ordre, `HandoversFailedSince`).
@@ -354,42 +363,39 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 08/12/2026, 20 h 45, tenu par la session `refactor`.
+État au 08/12/2026, 22 h 15, tenu par la session `refactor` (contexte plein : passation).
 
-- **Fait** : le plan (#240). Phase 1 (#244) et phase 2 (#245) fusionnées. L'essai réel de la
-  phase 1 a réussi le 08/12 à 20 h 37 (7 fermetures immédiates depuis la page, aucun `WARN`) ;
-  `claude-chef-ui` est déployé à main `1d45ef4`, alors que dotfiles épingle encore v0.15.0.
-  Phase 3 : PR sur la branche `test/parallele`. Test total : 166 s → 43 s (phase 2) → 9,5 s
-  (phase 3).
+- **Fait** : le plan (#240). Phases 1 (#244), 2 (#245) et 3 (#246) fusionnées. L'essai réel de
+  la phase 1 a réussi le 08/12 à 20 h 37. `claude-chef-ui` est déployé à main `1d45ef4`, alors
+  que dotfiles épingle encore v0.15.0. Test total : 166 s → 43 s → 9,5 s.
+- **Phase 9** : PR #247 (branche `chore/retrait-import`, tête `ebaf691`), relue (fusionnable,
+  aucun défaut), rebasée sur main après #246, passée en ready. review-246 fait le range-diff ;
+  la fusion revient au chef. Ce qu'elle fait en plus du plan est noté dans sa section (ports
+  morts, `checkReplies`, message `importRemoved`). Carte créée, à valider :
+  `dotfiles-chef-sans-import`. L'étape 2 du démarrage de `chef.md` (dotfiles) appelle encore
+  `chef-board import` ; elle se change dans la PR dotfiles qui épinglera une version après
+  v0.15.0.
+- **Phase 4 en cours** : branche `test/trous`, partie de main après #246, pas encore poussée
+  ni en PR. Fait : le test des `rm` (`cmd/chef-board/rm_test.go`). Suite, dans l'ordre de la
+  section : `handover.Runner.Run`, puis le reste. Pour `Run` : le harnais est celui de
+  `runner_test.go` (`newHarness`, `request`, `want`) ; `Run` fait un `Step` au départ, puis à
+  chaque envoi sur `changes` et à chaque tic de `pollEvery` (5 s, constante du paquet, à ne
+  pas attendre) ; il rend la main sur `ctx.Done()`. À tester : le pas de départ, un pas par
+  changement, et le retour sur annulation (lancer `Run` dans une goroutine, attendre sa fin).
+  Les nouveaux tests prennent `t.Parallel` quand c'est sûr (convention de la phase 3). Ouvrir
+  la PR en brouillon dès le premier push, et l'ajouter à la carte (`item pr add`).
 - **Cartes** (tenues par la session `refactor`) : `chef-refactor-code` (en `build`, toutes les
-  phases) et `chef-retrait-socket` (en `design`, phase 5 b).
-- **Points** : aucun ouvert (`refactor-essai-terminal` fermé, essai fait).
-- **Suite** : phase 9, puis 4 à 8 (5 b avant `refactor/main-run`), une PR par phase, chacune
-  relue et fusionnée par le chef. Ne rien déployer sans le dire au chef. Corrections du plan à
-  faire dans la PR de leur phase : phase 5, « 31 appels de test sans Protect » devient une
-  cinquantaine ; phase 9, `ImportReport` est dans `import.go:18` ; phase 5 b, finir par un
-  `grep -n socket` de `main.go`.
-- **Passation de la phase 9** (session `refactor`, contexte plein, 08/12 vers 20 h 50) : rien
-  n'est commencé dans le code. Partir d'une branche neuve `chore/retrait-import` depuis
-  `origin/main` (consigne du chef ; si #246 est fusionnée avant, elle sera dedans, sinon se
-  rebaser dessus après). Repérages déjà faits, à vérifier au compilateur :
-  - CLI : `run.go` (branches `case "import"` et `friction` / `import` d'`Execute`,
-    `importExport`, `printReport`), `frictions.go` (`importFrictions`, `ReadFrictions` et ce qui
-    ne sert qu'à lui), `handover.go` (`case "handover seed"`), `parse.go` (specs `import`,
-    `friction import`, `chef handover seed`, champ `File`, `"import"` dans la liste des
-    commandes d'un mot), `import.go` en entier, `Usage` et le commentaire de `Command.Object` ;
-  - domaine : `Import`, `validateSnapshot`, `importItems`, `onlyItems`, `putAll`, `putChef`,
-    `ImportFrictions` (`service.go`), `checkImportedItem`, `checkImportedNote` (`items.go`),
-    `SeedHandover` (`handover.go`), `ErrNotEmpty` et `ErrFrictionsNotEmpty` (`types.go`) ;
-  - ports devenus morts une fois l'import retiré : `Tx.Empty` et `Tx.AnyFriction`
-    (`ports.go`), leurs implémentations dans sqlitestore (`store.go`) et dans les faux
-    (`memStore`, `boardStore`…), et les tests `TestEmptyCounts*` de sqlitestore. Les retirer
-    aussi : ils n'ont pas d'autre appelant (vérifié par grep, hors tests) ;
-  - le message de `items.go:255` (« seul l'import crée dans un autre état ») et les tests de
-    `cmd/chef-board` qui importent (`items_test.go:190`, `main_test.go:346` et `:486`).
-
-  Puis `golangci-lint run` (linter `unused`) pour le reste, et la doc et le CHANGELOG comme
-  dit plus haut.
+  phases ; son dernier état est à jour au 08/12 à 22 h) et `chef-retrait-socket` (en `design`,
+  phase 5 b).
+- **Points** : aucun ouvert.
+- **Suite** : finir la phase 4, puis 5 à 8 (5 b avant `refactor/main-run`), une PR par phase,
+  chacune relue et fusionnée par le chef. Ne rien déployer sans le dire au chef. Corrections du
+  plan à faire dans la PR de leur phase : phase 5, « 31 appels de test sans Protect » devient une
+  cinquantaine ; phase 5 b, finir par un `grep -n socket` de `main.go`.
+- **Outil** : `rmfunc.py` (retirer une fonction Go de premier niveau et son commentaire de tête)
+  était dans le dossier temporaire du job ; il est facile à réécrire. Au rebase sur une PR qui
+  touche les mêmes tests, repartir de la version de main du fichier et rejouer ses propres
+  suppressions coûte moins que résoudre les conflits à la main.
 - **Test instable connu** : `TestWaitBoardWakesOnPauseFlipDuringHandling` a échoué une fois en CI
   (réveil 94 ms après la dernière écriture, 300 ms de calme attendus). Cause non trouvée :
   0 échec sur 100 passes en local sous charge. Hypothèse : le test mesure en temps monotone, le
