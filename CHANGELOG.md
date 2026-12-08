@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Terminal : un terminal ouvert depuis la page pouvait, de temps en temps, lancer `claude attach` sur le pseudo-terminal d'un autre programme (`/dev/pts/0`, celui de kwrited sous KDE) au lieu du sien : la page restait muette et la sortie de claude partait en notifications « Local System Message Service ». En cause, `creack/pty` (v1.1.24), qui lisait l'index du pseudo-terminal par une adresse que le ramasse-miettes pouvait périmer. Le serveur ouvre désormais l'esclave directement depuis le maître (`TIOCGPTPEER`, Linux ≥ 4.13) et ne dépend plus de `creack/pty`.
+
 ## v0.16.0 - 2026-12-08
 
 - Terminal : coller une image (capture d'écran, copie d'image) dans la page l'envoie au serveur (`POST /api/terminal/images`, PNG, JPEG, GIF ou WebP, 32 Mio au plus), qui la dépose dans `$TMPDIR/claude-chef-ui-images-<uid>` (0700, fichiers purgés au bout de 24 h) et la page colle son chemin dans le terminal : claude en fait un `[Image #N]`. Avant, claude lisait le presse-papiers de la machine du serveur, d'où une image absente ou en double. Ctrl+V n'envoie donc plus ^V : le navigateur colle. Un refus du serveur s'affiche dans l'état du terminal. Un collage qui contient du texte reste inchangé. La route n'existe qu'avec `-terminal`. Une image collée pendant que le terminal est déconnecté, ou que la connexion tombe pendant l'envoi, n'est pas collée : l'état du terminal dit « image non envoyée : terminal déconnecté ».

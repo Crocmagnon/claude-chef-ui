@@ -11,7 +11,7 @@ Préférer la bibliothèque standard est une recommandation, pas une règle : un
 quand elle est vraiment pertinente (`docs/vision.md`). Dépendances hors bibliothèque standard :
 `modernc.org/sqlite` (pilote SQLite pur Go, sans CGO), pour la base du tableau ;
 `golang.org/x/crypto` (bcrypt), pour le mot de passe de la page ; `github.com/coreos/go-oidc/v3` et
-`golang.org/x/oauth2`, pour la connexion par Authelia ; `github.com/creack/pty` (pseudo-terminal) et
+`golang.org/x/oauth2`, pour la connexion par Authelia ; `golang.org/x/sys/unix` (pseudo-terminal) et
 `github.com/coder/websocket`, pour le terminal des sessions (`docs/plans/2026-12-06-terminal-design.md`).
 
 ## Organisation Go
