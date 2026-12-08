@@ -82,11 +82,24 @@ en cours »), les noms dans le Détail (on ne voit plus qui sans ouvrir).
   carte, de rôle `reviewer`, qui n'est pas l'assignée (ni par le nom ni par `sessionId`), non
   `done`, et dont l'état calculé n'est ni « finie » ni « arrêtée ». Ce sont les règles d'exclusion
   de `ReviewedBy` aujourd'hui, appliquées par la page.
+- **Ligne `done`, session encore active** : la pastille disparaît, comme aujourd'hui (le domaine
+  écarte toute ligne `done`). Le chef pose `done` à la réception du rapport, parfois pendant que
+  le relecteur tourne encore ; sa relecture est finie pour la carte. `joined.live` ne suffit pas
+  ici : `stateOf` rend « travaille » pour un processus `busy` même si sa ligne est `done`, d'où un
+  test explicite sur `c.line.state !== "done"` (choix de conception, d'après la relecture).
 - **Ce qu'elle montre** : le rôle en clair (`reviewer` → « relecture »), le nom de la session, sa
   pastille d'état. Dans l'ordre : l'assignée, puis les relecteurs par nom.
 - **Où** : dans le pied de carte, dans le même `k-who` que l'assignée ou un `k-who` voisin ; le
-  pied passe à la ligne en colonne étroite (il le fait déjà).
-- **Quelles cartes** : toute carte qui n'est ni écartée ni finie, quel que soit son état ; un
+  pied passe à la ligne en colonne étroite (il le fait déjà). Les pastilles de relecteurs
+  s'affichent aussi sur une carte sans assignée (`limit.go` compte alors le relecteur pour
+  lui-même) : le pied ne les conditionne pas à `it.assignee`, contrairement à celle de
+  l'assignée.
+- **Redessin** : le kanban ne se reconstruit que si sa clé change (`backlogKey`, dans
+  `renderBacklog`). Elle contient aujourd'hui l'assignée de chaque carte et ses contradictions,
+  qui portaient `ReviewedBy` ; sans lui, un relecteur qui apparaît, disparaît ou change d'état
+  sans que l'assignée bouge laisserait une pastille périmée. La clé reçoit donc, par carte,
+  `[nom, rôle, état]` de chacun de ses relecteurs.
+- **Quelles cartes** : toute carte qui n'est pas écartée, quel que soit son état ; un
   relecteur peut passer sur une carte en conception (relecture d'un document) ou en construction
   (une PR intermédiaire), comme `ReviewedBy` aujourd'hui.
 - **La phrase de la carte** (`k-now`) : inchangée, celle de l'assignée quand la carte n'a pas de
@@ -107,9 +120,15 @@ en cours »), les noms dans le Détail (on ne voit plus qui sans ouvrir).
   `hold` et relecteur en `run` : deux pastilles, « attend » et « travaille ») et les cas
   d'exclusion (ligne `done`, session arrêtée, relecteur qui est l'assignée) ; les cas
   `ReviewedBy` du domaine deviennent « aucune contradiction ».
+- Retirer la classe `.k-reviewed` (`index.html`), qui n'a plus d'usage.
 - Une entrée de `CHANGELOG.md`.
 
 ## Recouvrements
+
+- `chef.md` (dotfiles, `~/.claude/agents/chef.md`, description de `session set --item`) parle de
+  « relue par » et de « while it is in `review` » ; c'est déjà inexact (le domaine ne regarde pas
+  l'état de la carte). À mettre à jour par une PR dotfiles avec l'implémentation : une pastille
+  par relecteur, quel que soit l'état de la carte.
 
 - `reveil-chef` (réveil du chef sur les changements de session) : pas de recouvrement de code.
   Les deux dépendent de ce que le chef tient la ligne du relecteur à jour (`run`, puis `done` à la
