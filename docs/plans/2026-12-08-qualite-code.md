@@ -173,14 +173,21 @@ Branche `test/trous`.
   d'abord si possible (le test en parallèle avec un autre test de terminal, `-count=N`). (Cause : le serveur rend sa place (`release`) après la ligne « terminal fermé » ; reproducteur jetable, un handler slog qui s'attarde après cette ligne : 10/10 échecs. Correctif : `dialWhenFree` réessaie tant que 4008, et les comptes viennent du spawner de la fixture, plus du journal global.)
 - [x] Le `TestMain` de sqlitestore ne nettoie pas son dossier modèle si un test panique (nit du
   chef, 08/12). (`TestMain` retiré : le modèle vit en mémoire, son dossier disparaît à sa création. Reproducteur jetable : 1 dossier laissé avant, 0 après.)
-- [ ] Sortir `memStore` de `board/service_test.go` dans `memstore_test.go`, et lancer sur
+- [x] Sortir `memStore` de `board/service_test.go` dans `memstore_test.go`, et lancer sur
   `memStore` et sur sqlitestore une suite de contrat `board.Tx` pour les requêtes que les faux
-  réimplémentent (ordre, `HandoversFailedSince`).
+  réimplémentent (ordre, `HandoversFailedSince`). (`handover_mem_test.go` fondu dans
+  `memstore_test.go`. La suite vit dans un paquet non-test, `internal/domain/board/boardtest`
+  (`RunTxContract`), seul moyen de la partager entre les deux paquets : écart assumé à « pas de
+  `testutil` », qui visait les petits helpers. Onze mutations des requêtes, du faux ou de
+  sqlitestore, attrapées.)
 - [x] `TestSecureHijackThroughAuthAndLog` : le `time.Sleep(100 ms)` devient `eventually` (demandé par
   le chef le 08/12, même motif que #249).
-- [ ] **Sortie du faux `claude` chez kwrited** (signalé par le chef le 08/12) : Gabriel reçoit des
+- [x] **Sortie du faux `claude` chez kwrited** (signalé par le chef le 08/12) : Gabriel reçoit des
   notifications KDE « Local System Message Service » avec la sortie de `fakeAttach`
-  (`httpui/terminal_test.go`). Voir le § Handoff : cause non trouvée, observée.
+  (`httpui/terminal_test.go`). (Bug de production, corrigé à part dans #252 : `creack/pty` v1.1.24
+  lisait l'index de l'esclave par un pointeur converti en `uintptr` avant l'appel système ; une
+  copie de pile entre les deux laissait l'index à 0, et l'esclave ouvert était `/dev/pts/0`, celui
+  de kwrited. `ptyterm` ouvre désormais l'esclave par `TIOCGPTPEER`, `creack/pty` est retiré.)
 
 ## Phase 5 : un lint qui attrape les défauts réels, et les petits nettoyages
 
@@ -368,67 +375,27 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 08/12/2026, 21 h 45, tenu par la session `refactor` (contexte plein : passation).
+État au 08/12/2026, 21 h 50, tenu par la session `refactor` (relève de 88d5b5be).
 
-- **Fait** : le plan (#240). Phases 1 (#244), 2 (#245), 3 (#246) et 9 (#247, rebasée sur main
-  après #249, tête 901bab6) fusionnées ou en fusion chez le chef. #249 (hors plan) : la CI de main
-  était rouge depuis #246 ; `TestAccessLogLinesNeverCarryCredentials` lisait le journal avant la
-  ligne écrite au retour du gestionnaire ; fusionnée.
-- **Phase 4 en cours** : PR #248 en brouillon, branche `test/trous`, rebasée sur main après #249.
-  Fait : tout ce qui est coché dans la section, chaque point dans son commit. Reste, dans l'ordre :
-  1. **kwrited** (priorité du chef). Ce qui est établi : kwrited est un module de `kded6` (pid
-     1144) qui tient le maître `/dev/ptmx` d'index 0 et l'esclave `/dev/pts/0` (inscrit dans utmp,
-     `who` : `pts/0 … (:0)`), instance devpts de l'hôte (`dev=29`, `rdev=136:0`). Un relevé toutes
-     les 10 ms des fd 0/1 des faux `claude` (`pgrep -f '^/bin/bash /.*/claude attach 11111111$'`)
-     pendant 5 suites `go test -race -count=1 ./...` en a vu 142 sur `/dev/pts/0` (198 sur leur
-     propre `pts/7`) ; aucune autre session ne testait. La même série a eu un échec « size: jamais
-     vu … lu : "" » (`TestTerminalCutWhenThePageSessionStopsBeingValid`), comme
-     `TestTerminalBasicSessionSkipsTheLock` plus tôt (5,02 s) : un faux qui écrit chez kwrited ne
-     répond jamais au test. 3 suites de plus : 0. Pas de bac à sable Claude configuré ; toutes les
-     sessions sont dans l'espace de noms de l'hôte, où `/dev/ptmx` et `/dev/pts` désignent la même
-     instance (vérifié : maître et esclave de `pty.Open` sont la même paire, taille relue).
-     Inexpliqué : comment l'esclave ouvert par chemin (`creack/pty` v1.1.24, `open()` :
-     `TIOCGPTN` puis `os.OpenFile("/dev/pts/N")`) peut être `pts/0` alors que l'index 0 est pris.
-     Piste suivante : attraper un cas (`catch.sh` ci-dessous) et comparer `stat -L` de son fd 1 et
-     le `tty-index` du maître dans `/proc/<parent>/fdinfo`. Correctif candidat, indépendant de la
-     cause : ouvrir l'esclave par `TIOCGPTPEER` sur le maître (Linux ≥ 4.13), sans chemin, dans
-     `ptyterm`, avec un test qui pose une taille sur le maître et la relit sur l'esclave. **La
-     production** passe par le même `pty.StartWithSize` : tant que la cause n'est pas trouvée, on
-     ne peut pas exclure qu'un terminal de la page écrive dans le pty de kwrited (vu une fois en
-     production : `claude attach f4f7204c` sur son propre `pts/9`, normal).
-  2. `memStore` dans `memstore_test.go` (y fondre `handover_mem_test.go`), et la suite de contrat
-     `board.Tx` sur `memStore` et sqlitestore. Elle demande un paquet partagé non-test (proposé :
-     `internal/domain/board/boardtest`, `RunTxContract(t, newStore)`), écart à la décision « pas de
-     `testutil` » à signaler dans la PR. Requêtes à couvrir : ordre de `Items`/`ItemsOf` (projet,
-     rang, création, id), `PendingGestures` et `OpenBlockers` (id croissant), `LastGestureID`,
-     `AnyUnforwardedReplyUpTo`, `PointsOf`, `OpenHandover`, `LastHandover`, `LatestHandoverText`
-     (TextAt puis id décroissants), `HandoversFailedSince`, `LastLaunchStartedAt`, `Empty`.
-- **Cartes** (tenues par la session `refactor`) : `chef-refactor-code` (en `build`, PR #248 et
-  #249 rattachées) et `chef-retrait-socket` (en `design`, phase 5 b).
+- **Fait** : le plan (#240). Phases 1 (#244), 2 (#245), 3 (#246) et 9 (#247) fusionnées ; #249
+  (CI de main) et #252 (kwrited, bug de production) fusionnées. Phase 4 : PR #248, toutes les
+  cases cochées, en relecture.
+- **Cartes** (tenues par la session `refactor`) : `chef-refactor-code` (en `build`) et
+  `chef-retrait-socket` (en `design`, phase 5 b).
 - **Points** : aucun ouvert.
-- **Suite** : finir la phase 4, puis 5 à 8 (5 b avant `refactor/main-run`), une PR par phase,
+- **Suite** : phases 5 à 8 dans l'ordre (5 b avant `refactor/main-run`), une PR par phase,
   chacune relue et fusionnée par le chef. Ne rien déployer sans le dire au chef. Corrections du
   plan à faire dans la PR de leur phase : phase 5, « 31 appels de test sans Protect » devient une
   cinquantaine ; phase 5 b, finir par un `grep -n socket` de `main.go`.
-- **Chevauchement** : #250 (collage d'image, session `collage-build`) touche `app.js` et
-  `page_test.mjs` ; la phase 4 n'y touche pas.
-- **Outils** : `catch.sh` et `load.sh` (job `88d5b5be`, `tmp/`) : faciles à réécrire. `load.sh`
-  fait tourner 12 boucles du binaire de test httpui (`-test.run 'Parallel|Secure|Board'`) pendant
-  le test visé : c'est la charge qui a reproduit #249 (2/300). `rmfunc.py` (retirer une fonction Go de premier niveau et son commentaire de tête)
-  était dans le dossier temporaire du job ; il est facile à réécrire. Au rebase sur une PR qui
-  touche les mêmes tests, repartir de la version de main du fichier et rejouer ses propres
-  suppressions coûte moins que résoudre les conflits à la main.
 - **Test instable connu** : `TestWaitBoardWakesOnPauseFlipDuringHandling` a échoué une fois en CI
   (réveil 94 ms après la dernière écriture, 300 ms de calme attendus). Cause non trouvée :
   0 échec sur 100 passes en local sous charge. Hypothèse : le test mesure en temps monotone, le
   domaine compare des heures murales, et un saut d'horloge de la VM de CI suffirait.
 - **Ne pas refaire** : les mesures et les audits de l'étude, déjà recoupés par les relecteurs.
-  Les chiffres de référence sont ceux de l'étude (§ 1) et la mesure du relecteur (phase 2).
   Mesurer de nouveau seulement avant et après chaque phase, sous
   `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0`.
-- **Outils de mesure utilisés** (à refaire au besoin) :
-  - `go test -race -json ./<paquet>` puis tri des `Elapsed` par test ;
-  - `-cpuprofile` avec `go tool pprof -top -cum` ;
-  - un banc d'essai `bcrypt.CompareHashAndPassword` aux coûts 4 et 10, dans un fichier `_test.go`
-    jetable ;
-  - `-coverpkg=./...` pour la couverture entre paquets.
+- **Outils** : pour retrouver un faux `claude` hors de son pty, relever toutes les 10 ms
+  `readlink /proc/<pid>/fd/1` des `pgrep -f '^/bin/bash /.*/claude attach 11111111$'` pendant
+  les suites. Mesure des tests : `go test -race -json` puis tri des `Elapsed`, `-cpuprofile`,
+  `-coverpkg=./...`. Au rebase sur une PR qui touche les mêmes tests, repartir de la version de
+  main du fichier et rejouer ses propres suppressions coûte moins que résoudre les conflits.
