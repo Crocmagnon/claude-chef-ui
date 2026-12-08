@@ -3,6 +3,7 @@ package ptyterm
 import (
 	"bytes"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -146,6 +147,10 @@ func TestCloseKillsWhatIgnoresHangup(t *testing.T) {
 		t.Fatal(err)
 	}
 	readUntil(t, p, "ready")
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
 	start := time.Now()
 	_ = p.Close()
 	if d := time.Since(start); d > 3*time.Second {
@@ -153,6 +158,9 @@ func TestCloseKillsWhatIgnoresHangup(t *testing.T) {
 	}
 	if code, _ := p.Wait(); code != -1 {
 		t.Errorf("code %d, -1 attendu pour un SIGKILL", code)
+	}
+	if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), "delai=200ms") {
+		t.Errorf("SIGKILL non journalisé : %q", logs.String())
 	}
 }
 

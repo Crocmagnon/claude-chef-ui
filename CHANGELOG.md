@@ -1,7 +1,8 @@
 # Changelog
 
-## Non publié
+## Unreleased
 
+- Fermer le terminal depuis la page raccroche `claude attach` au lieu de le tuer au bout de 2 s. Le serveur journalise désormais à `WARN` le cas où il doit encore le tuer (`claude attach tué après le délai de raccrochage`, avec pid et délai).
 - La ligne « réglé à 9 h 40 : … » d'un blocage fermé après avoir été rendu au chef ne reste plus une heure sur sa carte, mais deux minutes.
 
 ## v0.15.0 - 2026-12-08
