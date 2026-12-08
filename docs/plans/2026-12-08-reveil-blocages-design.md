@@ -1,0 +1,331 @@
+# Les blocages réveillent le chef (conception)
+
+État : conception du 08/12 (session `reveil-chef`, carte `chef-reveil-du-chef-par-changements-session`).
+Gabriel a fait ses choix sur la page (points `reveil-chef-declencheur`, `reveil-chef-blocages`,
+`reveil-chef-approche`). Un relecteur l'a lu comme s'il devait en faire le plan ; ses quatre
+questions sont tranchées par la session, marquées comme telles. Ce document ne contient pas d'implémentation : le plan viendra ensuite.
+
+## Intention
+
+Gabriel, le 08/12 : « la création d'un point par une session, le changement de statut d'une carte
+par une session, la détection d'un état incohérent (carte en cours mais session arrêtée), etc
+devraient déclencher un réveil du chef pour vérification et continuité d'activité. Pour éviter par
+exemple les deadlocks : la session écrit sur sa carte qu'elle attend une review, le chef n'est pas
+prévenu, la session s'arrête, rien ne progresse plus. »
+
+**Aujourd'hui**, le chef apprend ce que font les sessions de trois façons :
+
+- le message de la session (`SendMessage` à `chef`), que `worker.md` demande quand elle a fini ou
+  qu'elle est bloquée ;
+- `chef-board wait board`, qui ne le réveille que sur les gestes de Gabriel sur la page (conception
+  du 06/12, `2026-12-06-reveil-gestes-design.md`, qui écartait exprès les écritures des sessions
+  pour éviter les réveils en rafale) ;
+- sa passe de 30 minutes (h13 et h43), qui lit `claude agents` mais pas l'état des cartes.
+
+Une session qui oublie son message, ou qui s'arrête avant de l'envoyer (limite d'usage, plantage,
+fin de tour), laisse donc sa carte en plan sans que personne le sache. Le serveur calcule déjà,
+pour la page, ce qui contredit l'état d'une carte (`internal/domain/board/contradictions.go` :
+session arrêtée, PR fusionnée, PR fermée), mais ne le signale pas au chef, et seulement quand une
+page est ouverte. Une session vivante en `hold` (« attend la relecture ») n'y est pas une
+contradiction : l'exemple de Gabriel passe à travers même si la session reste en vie.
+
+## Objectifs
+
+- **Rien ne reste bloqué sans que le chef le sache** : quand l'une des règles ci-dessous reste
+  fausse, le chef est réveillé **au plus une minute** après le début du blocage (décision de
+  Gabriel : « 1min max »), s'il écoute.
+- **Indépendant des sessions** : le mécanisme ne compte pas sur ce qu'une session écrit ou envoie ;
+  il lit l'état. Une session morte sans rien écrire est rattrapée.
+- **La page dit où en est chaque blocage** : détecté, chef prévenu, vu par le chef (et pourquoi
+  c'est normal), fini.
+
+## Non-objectifs
+
+- **Réveiller le chef à chaque événement d'une session** (point ouvert, carte déplacée, dernier état
+  réécrit) : écarté par Gabriel (approche A du point `reveil-chef-declencheur`). Un événement ne
+  réveille que s'il laisse un état bloqué.
+- **Un chef lui-même arrêté** : personne d'autre à réveiller ; la page le signale déjà (« le chef
+  n'écoute pas »).
+- **Supprimer la passe de 30 minutes** : elle reste en filet.
+- **Changer ce que font les sessions** : `worker.md` ne change pas ; le message au chef reste la voie
+  normale, le blocage est le filet.
+- **Une liste de règles complète** : Gabriel, le 08/12 : « je ne sais pas s'il en manque on verra à
+  l'usage ». Une règle de plus doit pouvoir s'ajouter sans revoir le mécanisme.
+
+## Anti-objectifs
+
+- **Un chef réveillé en rafale** : plusieurs blocages et gestes dus en même temps font un seul
+  réveil.
+- **Un chef réveillé deux fois pour le même blocage** : une fois qu'il l'a traité, rien ne le
+  rappelle tant que la situation ne change pas.
+- **Un chef réveillé pour ce qu'il vient de régler** : un blocage résolu pendant son tour (il lance
+  le relecteur sur le message de la session) ne le réveille pas ensuite.
+- **Plus de points pour Gabriel** (vision) : le mécanisme n'ouvre aucun point. La règle 3 pousse le
+  chef à ouvrir un point qui aurait déjà dû exister (une session attend Gabriel sans qu'il le
+  sache) : c'est justifié.
+
+## Les règles
+
+**Décidées par Gabriel le 08/12** (point `reveil-chef-blocages`, « ok pour ces règles »). Le chef
+est réveillé quand l'une d'elles est fausse.
+
+| | Règle | Elle est fausse quand… | Ce que fait le chef |
+|---|---|---|---|
+| 1 | **Une carte en cours a quelqu'un qui agit** | une carte en conception, construction ou relecture n'a ni sa session assignée vivante avec sa ligne en `run`, ni un relecteur vivant (ligne de rôle `reviewer` dont l'`item` est la carte), ni un point ouvert rattaché à la carte ou ouvert par sa session assignée. Cas typiques : session arrêtée, session finie sans rapport, session en `hold` ou en `you` sans relecteur ni point | selon le cas : lancer la relecture qu'attend la session, relancer ou réassigner la session, rendre la carte à « Prête », ouvrir pour la session le point qui manque, ou juger que c'est normal (une session qui attend une ressource) |
+| 2 | **Une carte en cours n'a pas toutes ses PR closes** | toutes ses PR non abandonnées sont fusionnées (carte en conception ou construction sans « d'autres PR à venir », ou en relecture), ou toutes sont fermées sans fusion (carte en relecture) : les contradictions `pr-merged`, `all-merged` et `all-closed` d'aujourd'hui | passer la carte « À tester », demander à la session s'il reste une PR, ou voir pourquoi la PR a été fermée |
+| 3 | **Une session bloquée a un point pour Gabriel** | une session qui a une ligne au tableau (pas le chef) attend une permission ou une saisie (`status` `waiting` dans `claude agents`) et aucun point ouvert ne la nomme (`session`) | ouvrir le point pour elle (cas déjà décrit dans `chef.md`, « Your cases ») |
+| 4 | **Un point ouvert a une priorité** | un point ouvert n'a pas de priorité : le chef ne l'a pas encore vu | vérifier sa forme, lui donner une priorité |
+
+« Vivante » et « arrêtée » ont le sens qu'ils ont déjà dans les contradictions (`sessionEnded`) et
+sur la page : une session finie (`done`) dont la ligne dit `you` ou `hold` est vivante ; finie avec
+une ligne en `run`, elle est arrêtée.
+
+**Précisions de la session après la relecture du constructeur** (à corriger si besoin) :
+
+- **Un point de la session assignée suffit**, même sans `--item` (facultatif pour un worker) :
+  sinon une session en `you` qui a bien ouvert son point serait prise pour bloquée.
+- **Pause complète** : la règle 1 n'est pas jugée pendant une pause complète. Chaque worker y met sa
+  ligne en `hold` « en pause » et s'arrête : la règle serait fausse pour toutes les cartes en cours,
+  alors que c'est voulu et que la passation tient déjà la liste des sessions à reprendre. Ses
+  épisodes ouverts se ferment à l'entrée en pause complète ; après la reprise, une session restée
+  « en pause » rouvre un épisode comme tout blocage. La pause démarrage ne change rien : les
+  sessions y travaillent.
+- **Une carte en cours avec une attente** (`--waiting`) n'est pas exemptée : l'exemple de Gabriel est
+  justement une session qui écrit qu'elle attend, puis s'arrête. Le chef juge et note
+  (`blocker note`) ; rien ne le rappelle tant que la situation ne change pas.
+
+**L'exemple de Gabriel** : la session passe sa carte en relecture, met sa ligne en `hold` « attend
+la relecture », n'envoie rien au chef. Aucun relecteur, aucun point : la règle 1 est fausse, le
+chef est réveillé moins d'une minute après. Que la session s'arrête ensuite n'y change rien.
+
+**Faux blocages connus** *(choix de la session)* : une session qui attend une tâche de fond
+(`run_in_background`) peut apparaître finie avec une ligne en `run`, et une session en `hold` peut
+attendre légitimement une ressource ou une autre session. Le chef le juge et le note (« vu,
+normal ») ; rien ne le rappelle tant que la situation ne change pas (§ Épisodes). Si l'usage montre
+qu'un faux blocage revient souvent, la règle s'affine.
+
+**Une seule fonction du domaine** calcule les blocages, à côté de `Contradictions` et en
+partageant ses briques (`sessionEnded`, `findSession`, `prContradictions`) : elle prend l'instantané
+du tableau, la vue des sessions et l'état des PR, et rend la liste des règles fausses. Ajouter une
+règle, c'est ajouter un cas à cette fonction et ses tests.
+
+## Approches
+
+| | Approche | Pour | Contre |
+|---|---|---|---|
+| **A** (choisie) | **Le serveur de la page vérifie** les règles toutes les quelques secondes, même sans page ouverte, et note chaque blocage dans la base ; `wait board` les rend au chef | une seule lecture des sessions et de GitHub (le serveur le fait déjà pour les contradictions, avec son cache de la forge) ; la page montre chaque blocage et ce qu'en a fait le chef | sans serveur lancé, pas de réveil (reste la passe) ; une PR fusionnée par Gabriel sur GitHub n'est vue qu'en 2 min 30 au plus (cache de la forge) |
+| B | **`wait board` vérifie elle-même** (`claude agents` et `gh` toutes les quelques secondes) | marche serveur arrêté ; ne tourne que quand le chef écoute | deux lectures des sessions et de GitHub en parallèle ; pour que la page montre les blocages, il faut quand même les écrire dans la base |
+| C | **Sans code** : une tâche du chef toutes les minutes | rien à construire | un tour du chef par minute avec tout son contexte ; rien sur la page (forme déjà écartée pour les gestes) |
+
+**Gabriel a choisi A** le 08/12 (point `reveil-chef-approche`).
+
+## Conception
+
+### 1. Le serveur vérifie
+
+Une boucle du serveur, à part de celle des contradictions *(choix de la session)* :
+
+- **toutes les 10 s**, et dès que le tableau change (le serveur le voit déjà), **qu'une page soit
+  ouverte ou non** (la boucle des contradictions, elle, ne tourne qu'avec un abonné) ;
+- elle lit le tableau, `claude agents --json --all` (35 ms mesurées le 08/12) et l'état des PR des
+  cartes en cours (par la forge et son cache de 2 minutes, partagé avec les contradictions) ;
+- elle calcule les blocages (fonction du domaine) et les **synchronise** avec la base (§ 2) ;
+- **vue inconnue** (`claude agents` en échec) : les règles 1 et 3 ne sont pas jugées, leurs blocages
+  ouverts restent tels quels, aucun ne s'ouvre ni ne se ferme ; de même pour la règle 2 sur une PR
+  d'état inconnu. Un échec répété est journalisé une fois, comme les contradictions.
+
+Le serveur n'écrit que les blocages : il ne déplace aucune carte, n'ouvre aucun point (choix 1A du
+plan backlog : la forge ne déplace jamais une carte, et la même règle vaut ici).
+
+### 2. Les épisodes de blocage
+
+Une nouvelle collection du tableau, `Blocker` *(choix de la session : à part du journal des gestes,
+qui est le journal de Gabriel ; le plan peut les fondre s'il le juge plus simple, sans changer ce
+que voit le chef ni la page)*.
+
+| Champ | Règle |
+|---|---|
+| `ID` | entier croissant, posé par la base |
+| `Rule` | `unattended` (1), `prs-closed` (2), `session-waiting` (3), `point-untriaged` (4) |
+| `Subject` | la carte (1, 2), la session (3) ou le point (4) |
+| `Item` | la carte concernée quand il y en a une (3 : la carte de la session ; 4 : la carte du point) ; vide sinon |
+| `Situation` | ce qui rend la règle fausse, en mots courts, montré au chef et sur la page : « session arrêtée », « session en hold sans relecteur ni point », « toutes les PR fusionnées »… |
+| `StartedAt` | la première vérification qui l'a vu |
+| `EndedAt` | la première vérification qui ne l'a plus vu ; vide tant qu'il dure |
+| `HandledAt` | vide tant que le chef ne l'a pas traité |
+| `Note` | ce que le chef en dit quand il le juge normal ; vide sinon |
+
+**Un épisode** est identifié par sa règle, son sujet et sa situation. La synchronisation, dans une
+transaction :
+
+- un blocage calculé sans épisode ouvert de même règle, sujet et situation : un épisode s'ouvre ;
+- un épisode ouvert que le calcul ne rend plus : il se ferme (`EndedAt`) ;
+- **la situation change** (la session passe de `hold` à arrêtée) : l'épisode se ferme et un autre
+  s'ouvre, même si le chef avait traité le premier. C'est ce que veut dire « rien ne le rappelle
+  tant que la situation ne change pas » *(précision de la session)*.
+
+Un épisode fermé avant que le chef l'ait traité n'est jamais rendu (le blocage s'est résolu seul,
+par exemple la session a envoyé son message et le chef a lancé le relecteur).
+
+**Purge** : les épisodes fermés depuis plus de 30 jours disparaissent avec la purge existante.
+
+### 3. Le réveil : `wait board`
+
+- **Un épisode est dû** quand il est ouvert, non traité, et que **45 s** ont passé depuis le plus
+  tardif de son `StartedAt` et du démarrage de l'attente en cours (`GesturesListeningSince`).
+  Avec une vérification toutes les 10 s et la sonde de la base de `wait board` (2 s), le chef est
+  réveillé au plus une minute environ après le début réel du blocage *(choix de la session pour
+  tenir « 1 min max » : les 45 s laissent passer les états de transition, une session qui écrit sa
+  ligne juste après avoir déplacé sa carte)*. Le délai est réglable par une option de `wait board`,
+  pour les essais.
+- **Le délai repart quand `wait board` repart** *(choix de la session après la relecture du
+  constructeur)* : beaucoup de règlements du chef ne passent pas par la base. Il relaie un verdict
+  ou relance une session par `SendMessage`, relance `wait board`, et la session ne remet sa ligne
+  en `run` que quelques secondes plus tard. Sans ce délai, `wait board` ressortirait aussitôt sur
+  un blocage que le chef vient de régler, à chaque relecture. La minute est donc tenue pour un
+  chef qui écoute ; un blocage né pendant un tour du chef attend 45 s après la fin de ce tour. Un
+  chef occupé sans relâche pourrait repousser un blocage : la passe de 30 minutes le reprend.
+- **Le calme de la page ne retient pas un blocage** *(choix de la session)* : les gestes attendent
+  15 s de calme après la dernière écriture de Gabriel, sans borne haute ; un blocage, lui, doit
+  sortir en une minute. Quand un épisode est dû, `wait board` sort et rend les épisodes dus, les
+  réponses et les gestes **dont le calme est passé** ; ceux qui sont encore dans leur calme
+  attendent le réveil suivant.
+- **Regroupement** : tout ce qui est dû au même moment sort en un seul réveil.
+- **Le chef au travail n'est pas réveillé** : `wait board` ne tourne qu'entre ses tours. Un blocage
+  qu'il règle pendant son tour se ferme dans les 45 s qui suivent la relance de l'attente ; un
+  blocage encore ouvert après ce délai la fait sortir.
+- JSON : à côté des réponses et des gestes, `blockers` (`id`, `rule`, `subject`, `item` et son titre,
+  `situation`, `startedAt`) et `blockersUpto`, le plus grand `ID` rendu.
+- **Le traitement en cours** (`HandlingAt` et ses repères) compte aussi les épisodes rendus : la
+  page dit « le chef s'en occupe », et il s'efface quand plus aucun épisode rendu n'est à traiter,
+  comme pour les gestes.
+- **Transition** *(choix de la session)* : `wait board` ne rend les blocages qu'avec une option
+  (`--blockers`), que le nouveau `chef.md` passe. Sans elle, un chef sur l'ancien `chef.md` ne
+  marquerait jamais les épisodes traités, et serait réveillé en boucle. L'option disparaît (les
+  blocages rendus par défaut) une fois `chef.md` passé.
+
+**Marquer** : `chef-board blocker done --upto <id> --as chef` pose `HandledAt` sur les épisodes non
+traités d'`ID ≤ upto` ; `chef-board blocker note <id> --text … --as chef` dit pourquoi un épisode
+est normal (et le marque traité). Réservés au chef. `chef-board list blockers [--open] [--json]`
+liste les épisodes, pour la passe, le débogage et un nouveau chef. *(Formes de commande à fixer au
+plan.)*
+
+### 4. Ce que fait le chef au réveil (`chef.md`, changement proposé)
+
+Changement de `~/.claude/agents/chef.md` (source chezmoi), dans une PR dotfiles que Gabriel
+fusionne. Dans la section « Page wake-ups », qui devient « Wake-ups » :
+
+- `wait board --blockers` partout où le chef lance `wait board`.
+- Au réveil, après les réponses et les gestes (eux d'abord : la pause décide du reste), les
+  épisodes, chacun relu dans l'état en cours (`get items`, `list sessions`, `claude agents --json
+  --all`) :
+  - **règle 1** : la session attend une relecture, la lancer ; elle est arrêtée ou finie sans
+    rapport, la relancer ou réassigner la carte comme `chef.md` le décrit déjà (« A session stopped
+    with its work handed back… ») ; elle attend Gabriel sans point, ouvrir le point pour elle ; elle
+    attend légitimement, `blocker note` ;
+  - **règle 2** : comme les contradictions aujourd'hui (passer « À tester », ou demander à la
+    session) ;
+  - **règle 3** : ouvrir le point pour la session (« Your cases ») ;
+  - **règle 4** : vérifier la forme du point, lui donner sa priorité ;
+  - en **pause complète**, ne lancer ni relancer aucune session : noter le blocage dans la liste de
+    `## Passation` des choses retenues, comme les renvois, et le marquer traité ;
+  - puis `blocker done --upto <blockersUpto> --as chef`.
+- Le tour se termine sans texte dans le chat (règle du flux du chef).
+- **La passe de 30 minutes** lit aussi `list blockers --open` : les épisodes non traités sont traités
+  comme au réveil ; les épisodes traités mais encore ouverts depuis plus d'une passe sont revus
+  (une relance qui a échoué, une ressource qui ne revient pas).
+
+### 5. La page
+
+Sur une carte qui porte un épisode ouvert (règle 1 ou 2, ou 3 et 4 quand le sujet a une carte), une
+ligne, au premier cas qui s'applique :
+
+| Cas | Texte |
+|---|---|
+| traité avec une note | « vu par le chef à 9 h 33 : <note> » |
+| traité | « chef prévenu à 9 h 32 : <situation> » |
+| le chef n'écoute pas les blocages (pas de `wait board --blockers` vivante, ni de traitement en cours) | « <situation> : le chef le verra à sa passe (h13, h43) » |
+| rendu, non traité | « <situation> : le chef s'en occupe » |
+| pas encore dû ou pas encore rendu | « <situation> depuis 9 h 31 : le chef sera prévenu » |
+
+Elle remplace, sur la carte, la contradiction de même sens (« session arrêtée », « PR fusionnée »)
+pour ne pas la dire deux fois ; les contradictions sans règle (« travaillée par », « relue par »)
+restent.
+
+Un épisode sans carte (règle 3 d'une session sans carte, règle 4 d'un point hors carte) se montre
+sur la ligne de la session ou dans le bloc « Hors carte », avec le même texte.
+
+**Un épisode en retard** : dû (délai compté comme au § 3), pas rendu, alors que le chef écoute,
+passe en alerte au bout de 5 minutes, comme un geste (§ 4 de la conception des gestes).
+
+Le JSON du tableau porte les épisodes ouverts et ceux fermés depuis moins d'une heure.
+
+## Observabilité
+
+- Le serveur journalise chaque épisode ouvert et fermé (règle, sujet, situation, durée), et une
+  seule fois un échec répété de sa vérification.
+- `wait board` journalise sa sortie avec le nombre d'épisodes et l'âge du plus ancien.
+- `chef-board list blockers --json` montre l'historique : quand chaque blocage a commencé, quand le
+  chef l'a pris, ce qu'il en a dit, quand il a fini.
+- La page montre chaque blocage ouvert, son âge et ce qu'en a fait le chef.
+
+## Découpage proposé pour le plan
+
+Chaque tâche est livrable seule, dans cet ordre :
+
+1. **Domaine, base et CLI** : la fonction des blocages et ses tests, la collection `Blocker` et sa
+   migration, la synchronisation des épisodes, `wait board --blockers` (épisodes dus, calme propre
+   aux gestes, traitement en cours), `blocker done`, `blocker note`, `list blockers`, la purge.
+2. **Serveur** : la boucle de vérification, toutes les 10 s et sur changement du tableau, même
+   sans page ouverte.
+3. **Page** : la ligne de blocage sur les cartes, la ligne de session et « Hors carte », l'alerte des
+   5 minutes.
+4. **`chef.md`** (PR dotfiles fusionnée par Gabriel) : `wait board --blockers`, le traitement des
+   épisodes au réveil et à la passe. Elle ne fusionne qu'une fois les tâches 1 et 2 déployées.
+5. **Retrait de l'option `--blockers`**, une fois le chef passé.
+
+La page (tâche 3) se déploie avec `chef.md` ou après : avant, aucun épisode n'est jamais marqué
+traité et la page dirait « le chef sera prévenu » pour rien.
+
+## Mesure du succès
+
+Une semaine après la PR dotfiles :
+
+- aucune carte en cours restée plus de 5 minutes sans personne qui agit sans que le chef ait été
+  prévenu, alors qu'il écoutait (`list blockers --json` : `HandledAt` moins `StartedAt`) ;
+- le nombre d'épisodes par jour et la part de ceux que le chef juge normaux (`Note`) : beaucoup de
+  « normal » sur une même règle dit qu'elle est à affiner.
+
+## Laissé au plan et à la construction
+
+- Les noms exacts des champs, commandes, options et types, la migration de schéma.
+- La forme exacte du JSON de `wait board` et du tableau.
+- Les textes exacts des situations.
+- Fondre ou non les épisodes dans le journal des gestes (§ 2).
+- Qui, dans le domaine, a le droit d'écrire les épisodes (un acteur « serveur », ou une méthode
+  propre au serveur).
+- Si l'export et l'import du tableau emportent les épisodes (recommandation : oui).
+- La mise en forme de la page, dans le style existant.
+
+## Décisions et choix
+
+- **Décisions de Gabriel (08/12)** : le chef est réveillé quand un état reste bloqué, pas à chaque
+  événement des sessions (« réveil sur blocage: B ») ; les 4 règles (« ok pour ces règles, je ne
+  sais pas s'il en manque on verra à l'usage ») ; au plus une minute (« 5min ça parait long. 1min
+  max ») ; le serveur vérifie et note les blocages dans la base (« A »).
+- **Choix de la session, à corriger si besoin** :
+  - 45 s de blocage avant le réveil, vérification toutes les 10 s, pour tenir la minute ;
+  - le délai qui repart au démarrage de `wait board`, contre le réveil sur ce que le chef vient de
+    régler (relecture du constructeur) ;
+  - un point ouvert par la session assignée vaut un point rattaché à la carte (relecture du
+    constructeur) ;
+  - la règle 1 suspendue pendant la pause complète (relecture du constructeur) ;
+  - une carte en cours avec une attente reste soumise à la règle 1 (relecture du constructeur) ;
+  - un épisode par règle, sujet et situation ; une situation qui change rouvre un épisode ;
+  - le calme de la page ne retient pas un blocage ; seuls les gestes dans leur calme attendent ;
+  - une collection à part du journal des gestes ;
+  - une boucle du serveur à part de celle des contradictions, qui tourne sans page ouverte ;
+  - l'option `--blockers` pendant la transition ;
+  - en pause complète, un blocage est noté et retenu, pas traité ;
+  - la ligne de blocage remplace sur la carte la contradiction de même sens ;
+  - les faux blocages connus (tâche de fond, attente légitime) laissés au jugement du chef.
