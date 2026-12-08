@@ -1,6 +1,6 @@
 # Changelog
 
-## Non publié
+## v0.15.0 - 2026-12-08
 
 - `chef-board wait board` rend aussi les épisodes de blocage dus (`blockers` : id, règle, sujet, carte, situation, début) et les marque rendus ; le chef les marque traités par `blocker done`. Un épisode dû fait sortir l'attente sans attendre le calme de la page ; les gestes encore dans leur calme attendent le réveil suivant. `--blockers` est retirée : `chef-board` la refuse (« les blocages sont toujours rendus »). La sortie JSON gagne la clé `blockers`.
 - Le serveur vérifie toutes les 10 s, même sans page ouverte, les quatre règles des blocages (carte en cours sans personne qui agit, PR toutes closes, session bloquée sans point, point sans priorité) et note chaque épisode dans la base ; il suit l'état du chef (au travail ou au repos) dans son transcript. Nouvelle option `-blockers-delay` (45 s). Le cache de la forge passe de 2 minutes à 45 s : une PR fusionnée se voit en moins d'une minute et quart.
