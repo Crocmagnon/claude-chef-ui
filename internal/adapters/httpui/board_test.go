@@ -428,9 +428,9 @@ func TestBoardJSONBlockers(t *testing.T) {
 			{ID: 1, Rule: board.BlockerUnattended, Subject: "a", Item: "a", Situation: board.SituationStopped, StartedAt: at(10 * time.Minute),
 				NotifiedAt: at(5 * time.Minute), Note: "je m'en occupe"},
 			{ID: 2, Rule: board.BlockerPointUntriaged, Subject: "p", Situation: board.SituationUntriaged, StartedAt: at(time.Hour),
-				EndedAt: at(30 * time.Minute), NotifiedAt: at(40 * time.Minute), HandledAt: at(35 * time.Minute)},
+				EndedAt: at(time.Minute), NotifiedAt: at(40 * time.Minute), HandledAt: at(35 * time.Minute)},
 			{ID: 3, Rule: board.BlockerUnattended, Subject: "c", Item: "c", Situation: board.SituationHold, StartedAt: at(3 * time.Hour),
-				EndedAt: at(2 * time.Hour)},
+				EndedAt: at(3 * time.Minute)},
 		},
 		Chef: board.ChefMeta{
 			ChefIdleSince: at(time.Hour), BlockersCheckedAt: at(5 * time.Second), BlockersListeningAt: at(20 * time.Second),
@@ -453,7 +453,7 @@ func TestBoardJSONBlockers(t *testing.T) {
 			"startedAt": "2026-12-08T11:50:00Z", "notifiedAt": "2026-12-08T11:55:00Z", "note": "je m'en occupe",
 			"dueAt": "2026-12-08T11:50:10Z"},
 		{"id": 2.0, "rule": "point-untriaged", "subject": "p", "situation": board.SituationUntriaged,
-			"startedAt": "2026-12-08T11:00:00Z", "endedAt": "2026-12-08T11:30:00Z",
+			"startedAt": "2026-12-08T11:00:00Z", "endedAt": "2026-12-08T11:59:00Z",
 			"notifiedAt": "2026-12-08T11:20:00Z", "handledAt": "2026-12-08T11:25:00Z"},
 	}
 	if !reflect.DeepEqual(got.Blockers, want) {

@@ -33,7 +33,7 @@ Les numéros de paragraphe (§ 1 à § 5) renvoient à elle.
   alerte d'un épisode en retard après **5 minutes** ; cache de la forge à **45 s** ; un `user` resté
   sans réponse après une fin de tour tient le chef au travail **30 s** au plus ; purge des épisodes
   fermés depuis plus de **30 jours** (la rétention existante, `boardRetention`) ; le JSON du tableau
-  porte les épisodes ouverts et ceux fermés depuis moins d'**une heure**.
+  porte les épisodes ouverts et ceux fermés depuis moins de **deux minutes**.
 - Le mécanisme **n'ouvre aucun point, ne déplace aucune carte** ; il n'écrit que les épisodes, et
   sur la ligne du chef son état et ses battements.
 - Aucune de ses écritures ne pose `PageWriteAt` ni ne touche `ChefMeta.UpdatedAt`.
@@ -61,7 +61,7 @@ Les numéros de paragraphe (§ 1 à § 5) renvoient à elle.
 | Le délai réglable « option du serveur », alors que `wait board` calcule ce qui est dû | Le serveur écrit le délai dans la ligne du chef (`BlockersDelay`) avec son battement ; `wait board` et la page le lisent (0 : 45 s). |
 | Se souvenir qu'un `UnseenAt` vient d'une vue inconnue | Un champ de plus, `Unjudged` : à la première vérification qui juge de nouveau, un épisode non revu reçoit l'heure de cette vérification (§ 1, « vue inconnue »). |
 | Ce qui est « dû », pour `wait board` et pour la page | Une seule définition en Go, `Blocker.DueAt(ChefMeta)` ; le JSON du tableau porte `dueAt`, la page ne le recalcule pas. |
-| « Fini » sur la page (§ Objectifs) | La table du § 5 ne le dit pas : un épisode fermé **après avoir été rendu** garde une heure la ligne « réglé à 9 h 40 : <situation> » ; un épisode fermé sans avoir été rendu ne montre rien (il s'est réglé seul). *(Choix de ce plan.)* |
+| « Fini » sur la page (§ Objectifs) | La table du § 5 ne le dit pas : un épisode fermé **après avoir été rendu** garde deux minutes la ligne « réglé à 9 h 40 : <situation> » ; un épisode fermé sans avoir été rendu ne montre rien (il s'est réglé seul). *(Choix de ce plan.)* |
 | Textes des situations | Fixés à la tâche 1. |
 | « Ses épisodes ouverts se ferment à l'entrée en pause complète » | En pause complète, la règle 1 est jugée sans rien trouver : ses épisodes reçoivent `UnseenAt` à la vérification suivante (ils ne sont donc plus dus) et se ferment 30 s plus tard, par la synchronisation ordinaire, sans cas à part. |
 | Retrait de `--blockers` | En deux temps (tâche 8) : l'option devient sans effet (blocages toujours rendus), puis, une fois `chef.md` sans elle, refusée avec un message. |
@@ -884,7 +884,7 @@ d'`etat-session-serveur`** (`app.js`). Elle se déploie avec la tâche 7 ou apr�
 
 - Consomme : `Snapshot.Blockers`, `Blocker.DueAt`, les champs de `ChefMeta` (tâches 2, 3).
 - Produit : dans le JSON du tableau (`toBoardJSON`), `blockers` : les épisodes ouverts et ceux
-  fermés depuis moins d'une heure (par rapport au `now` de `toBoardJSON`), chacun `{id, rule,
+  fermés depuis moins de deux minutes (par rapport au `now` de `toBoardJSON`), chacun `{id, rule,
   subject, item?, situation, startedAt, unseenAt?, endedAt?, notifiedAt?, handledAt?, note?,
   dueAt?}` (dates RFC 3339, omises nulles ; `dueAt` de `DueAt(snap.Chef)`) ; dans `chef` :
   `chefBusy`, `chefIdleSince`, `blockersCheckedAt`, `blockersListeningAt`, `blockersDelayMs`.
