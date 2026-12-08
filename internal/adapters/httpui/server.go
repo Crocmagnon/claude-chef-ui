@@ -113,7 +113,7 @@ type Deps struct {
 	// Board nil : pas de routes du tableau (404).
 	Board BoardSource
 	// Protect authentifie les requêtes, après le refus d'une origine étrangère et avant les routes.
-	// Nil : pas d'authentification (le serveur sur socket Unix, les tests).
+	// Nil : tests seulement.
 	Protect func(http.Handler) http.Handler
 	// Items nil, ou Board nil : pas de routes d'écriture des cartes (404).
 	Items ItemWriter

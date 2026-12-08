@@ -18,27 +18,24 @@ func TestResolveListen(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		listens []string
-		socket  string
 		want    []string
 		wantErr bool
 	}{
-		{nil, "", []string{"127.0.0.1:8743"}, false},
-		{[]string{"10.0.0.5:9000"}, "", []string{"10.0.0.5:9000"}, false},
-		{[]string{"10.0.0.5:21761", "127.0.0.1:21761"}, "", []string{"10.0.0.5:21761", "127.0.0.1:21761"}, false},
-		{[]string{":8743"}, "", []string{":8743"}, false},
-		{[]string{"[::1]:8743"}, "", []string{"[::1]:8743"}, false},
-		{nil, "/run/ui.sock", nil, false},
-		{[]string{"127.0.0.1:8743"}, "/run/ui.sock", nil, true},
-		{[]string{"127.0.0.1:8743", "127.0.0.1:8743"}, "", nil, true},
-		{[]string{"127.0.0.1"}, "", nil, true},
-		{[]string{"127.0.0.1:abc"}, "", nil, true},
-		{[]string{"127.0.0.1:0"}, "", nil, true},
-		{[]string{"127.0.0.1:70000"}, "", nil, true},
+		{nil, []string{"127.0.0.1:8743"}, false},
+		{[]string{"10.0.0.5:9000"}, []string{"10.0.0.5:9000"}, false},
+		{[]string{"10.0.0.5:21761", "127.0.0.1:21761"}, []string{"10.0.0.5:21761", "127.0.0.1:21761"}, false},
+		{[]string{":8743"}, []string{":8743"}, false},
+		{[]string{"[::1]:8743"}, []string{"[::1]:8743"}, false},
+		{[]string{"127.0.0.1:8743", "127.0.0.1:8743"}, nil, true},
+		{[]string{"127.0.0.1"}, nil, true},
+		{[]string{"127.0.0.1:abc"}, nil, true},
+		{[]string{"127.0.0.1:0"}, nil, true},
+		{[]string{"127.0.0.1:70000"}, nil, true},
 	}
 	for _, c := range cases {
-		got, err := resolveListen(c.listens, c.socket)
+		got, err := resolveListen(c.listens)
 		if (err != nil) != c.wantErr || !slices.Equal(got, c.want) {
-			t.Errorf("(%q, %q) : %q, %v", c.listens, c.socket, got, err)
+			t.Errorf("%q : %q, %v", c.listens, got, err)
 		}
 	}
 }
@@ -46,10 +43,10 @@ func TestResolveListen(t *testing.T) {
 func TestParseOIDC(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name                          string
-		issuer, clientID, users, sock string
-		wantErr                       string
-		wantUsers                     []string
+		name                    string
+		issuer, clientID, users string
+		wantErr                 string
+		wantUsers               []string
 	}{
 		{name: "désactivé"},
 		{name: "complet", issuer: "https://auth.example", clientID: "c", users: "gaugendre", wantUsers: []string{"gaugendre"}},
@@ -59,14 +56,13 @@ func TestParseOIDC(t *testing.T) {
 		{name: "issuer sans hôte", issuer: "https://", clientID: "c", users: "a", wantErr: "https://"},
 		{name: "sans client", issuer: "https://auth.example", users: "a", wantErr: "-oidc-client-id"},
 		{name: "sans utilisateurs", issuer: "https://auth.example", clientID: "c", users: " , ", wantErr: "-oidc-users"},
-		{name: "avec socket", issuer: "https://auth.example", clientID: "c", users: "a", sock: "/run/ui.sock", wantErr: "-socket"},
 		{name: "client sans issuer", clientID: "c", wantErr: "-oidc-issuer"},
 		{name: "utilisateurs sans issuer", users: "a", wantErr: "-oidc-issuer"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := parseOIDC(c.issuer, c.clientID, c.users, c.sock)
+			got, err := parseOIDC(c.issuer, c.clientID, c.users)
 			if c.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
 					t.Fatalf("erreur %v, %q attendu", err, c.wantErr)
@@ -178,25 +174,23 @@ func TestTLSDir(t *testing.T) {
 func TestCheckTerminal(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		name   string
-		on     bool
-		socket string
-		oidc   bool
-		age    time.Duration
-		max    int
-		want   string
+		name string
+		on   bool
+		oidc bool
+		age  time.Duration
+		max  int
+		want string
 	}{
-		{"désactivé par défaut", false, "", false, 12 * time.Hour, 4, ""},
-		{"activé", true, "", true, 12 * time.Hour, 4, ""},
-		{"refusé avec -socket", true, "/run/x.sock", true, 12 * time.Hour, 4, "-socket"},
-		{"refusé sans OIDC", true, "", false, time.Hour, 4, "-oidc-issuer"},
-		{"âge nul", true, "", true, 0, 4, "-terminal-auth-max-age"},
-		{"âge négatif", true, "", true, -time.Hour, 4, "-terminal-auth-max-age"},
-		{"aucun terminal permis", true, "", true, time.Hour, 0, "-terminal-max"},
+		{"désactivé par défaut", false, false, 12 * time.Hour, 4, ""},
+		{"activé", true, true, 12 * time.Hour, 4, ""},
+		{"refusé sans OIDC", true, false, time.Hour, 4, "-oidc-issuer"},
+		{"âge nul", true, true, 0, 4, "-terminal-auth-max-age"},
+		{"âge négatif", true, true, -time.Hour, 4, "-terminal-auth-max-age"},
+		{"aucun terminal permis", true, true, time.Hour, 0, "-terminal-max"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			err := checkTerminal(c.on, c.socket, c.oidc, c.age, c.max)
+			err := checkTerminal(c.on, c.oidc, c.age, c.max)
 			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 				t.Fatalf("erreur %v, %q attendu", err, c.want)
 			}

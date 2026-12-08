@@ -234,13 +234,13 @@ passe pas `-socket` : rien à changer côté déploiement.
 Le lanceur du serveur du travail (`dot_local/bin/executable_claude-chef-ui-serve` dans la source
 chezmoi) passe lui aussi `-listen`, pas `-socket`.
 
-- [ ] Test d'abord : `-socket` est refusé comme un drapeau inconnu. `run` (`main.go:46`) lit
+- [x] Test d'abord : `-socket` est refusé comme un drapeau inconnu. `run` (`main.go:46`) lit
   `flag.CommandLine` en `ExitOnError` sur `os.Args`, et aucun test ne l'appelle. Le test relance
   donc le binaire de test en sous-processus : un `TestMain` qui, si une variable d'environnement
   le demande, appelle `main()` au lieu des tests. On vérifie le code de sortie 2 et le message
   `flag provided but not defined: -socket`. C'est le seul test de ce genre : le découpage de
   `run` (phase 6) permettra de tester la configuration sans sous-processus.
-- [ ] `cmd/claude-chef-ui/main.go` : retirer
+- [x] `cmd/claude-chef-ui/main.go` : retirer
   - le drapeau ;
   - la branche `if *socket != ""` de `run` ;
   - `listen`, qui crée le socket Unix ;
@@ -249,13 +249,14 @@ chezmoi) passe lui aussi `-listen`, pas `-socket`.
     test ;
   - les mentions de `-socket` dans l'aide de `-terminal` (`main.go:66`) et dans les commentaires
     `main.go:242,307,323`.
-- [ ] httpui : `Protect` nil reste, car 31 appels de test s'en servent (par exemple
+- [x] httpui : `Protect` nil reste, car une cinquantaine d'appels de test s'en servent (par exemple
   `chef_test.go:198`). Le commentaire de `Deps.Protect` (`server.go:116`) devient « nil : tests
   seulement ».
-- [ ] `docs/install.md` : retirer les mentions de `-socket` (l. 434, 444, 526) et la section
+- [x] `docs/install.md` : retirer les mentions de `-socket` (l. 434, 444, 526) et la section
   historique « Forme Caddy v0.5.2 » (l. 407-419), qui part avec lui. `README.md` : l. 24, 33,
   69.
-- [ ] `CHANGELOG.md` : « Retiré : l'option `-socket`, dépréciée (utiliser `-listen`). »
+- [x] `CHANGELOG.md` : « Retiré : l'option `-socket`, dépréciée (utiliser `-listen`). »
+- [x] Fin : `grep -n socket cmd/claude-chef-ui/main.go` ne trouve plus que `websocket`.
 
 ## Phase 6 : découper les fonctions trop complexes
 

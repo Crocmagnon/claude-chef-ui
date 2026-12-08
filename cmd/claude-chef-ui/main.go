@@ -50,7 +50,6 @@ func run() error {
 		listens = append(listens, v)
 		return nil
 	})
-	socket := flag.String("socket", "", "DÉPRÉCIÉ : socket Unix sans TLS ni mot de passe, derrière un proxy (dossier parent en 0700)")
 	var tlsNames []string
 	flag.Func("tls-name", "nom DNS ou adresse IP à ajouter au certificat (répétable) : celui par lequel on atteint le serveur quand -listen ne le donne pas", func(v string) error {
 		if err := httpui.ValidCertName(v); err != nil {
@@ -64,7 +63,7 @@ func run() error {
 	oidcUsers := flag.String("oidc-users", "", "utilisateurs (preferred_username) admis par OpenID Connect, séparés par des virgules")
 	maxFailures := flag.Int("max-auth-failures", 10, "mots de passe refusés par minute avant de répondre 429 (global)")
 	db := flag.String("db", "", "chemin de la base du tableau (défaut : $CHEF_BOARD_DB, sinon $XDG_STATE_HOME/claude-chef-ui/board.db)")
-	terminalOn := flag.Bool("terminal", false, "ouvre le terminal des sessions dans la page (claude attach par WebSocket) ; refusé avec -socket")
+	terminalOn := flag.Bool("terminal", false, "ouvre le terminal des sessions dans la page (claude attach par WebSocket)")
 	terminalAuthMaxAge := flag.Duration("terminal-auth-max-age", httpui.DefaultTerminalAuthMaxAge, "âge maximal de la connexion Authelia pour ouvrir un terminal")
 	terminalMax := flag.Int("terminal-max", 4, "terminaux ouverts en même temps")
 	var ho handoverOptions
@@ -75,14 +74,14 @@ func run() error {
 	flag.BoolVar(&ho.scope, "handover-scope", true, "lance le chef dans son scope systemd, pour qu'il survive au redémarrage du service")
 	blockersDelay := flag.Duration("blockers-delay", board.BlockerDelay, "délai avant qu'un blocage réveille le chef, pour les essais")
 	flag.Parse()
-	if err := checkTerminal(*terminalOn, *socket, *oidcIssuer != "", *terminalAuthMaxAge, *terminalMax); err != nil {
+	if err := checkTerminal(*terminalOn, *oidcIssuer != "", *terminalAuthMaxAge, *terminalMax); err != nil {
 		return err
 	}
-	addrs, err := resolveListen(listens, *socket)
+	addrs, err := resolveListen(listens)
 	if err != nil {
 		return err
 	}
-	oidcOpts, err := parseOIDC(*oidcIssuer, *oidcClientID, *oidcUsers, *socket)
+	oidcOpts, err := parseOIDC(*oidcIssuer, *oidcClientID, *oidcUsers)
 	if err != nil {
 		return err
 	}
@@ -150,71 +149,56 @@ func run() error {
 
 	var terminals sync.WaitGroup
 	var served <-chan error
-	if *socket != "" {
-		ln, err := listen(*socket)
-		if err != nil {
-			return err
-		}
-		// Sans mot de passe, la page n'écrit pas : l'acteur gabriel serait à quiconque atteint le socket.
-		deps = withoutWrites(deps)
-		srv.Handler = httpui.New(boardCtx, deps)
-		slog.Warn("-socket est déprécié : ni TLS ni mot de passe, un proxy doit les porter ; passer à -listen", "socket", *socket)
-		slog.Info("démarrage", "version", version(), "socket", *socket, "claude", claude, "base", dbPath)
-		one := make(chan error, 1)
-		go func() { one <- srv.Serve(ln) }()
-		served = one
-	} else {
-		hash, err := hashFromEnv(os.Getenv)
-		if err != nil {
-			return err
-		}
-		// Les `claude agents` lancés toutes les 2 s hériteraient du hash.
-		if err := os.Unsetenv(hashEnv); err != nil {
-			return err
-		}
-		auth, err := httpui.NewAuth(httpui.AuthConfig{User: authUser, Hash: hash, MaxFailures: *maxFailures})
-		if err != nil {
-			return fmt.Errorf("%s : %w", hashEnv, err)
-		}
-		gateCfg := httpui.GateConfig{Basic: auth, TerminalAuthMaxAge: *terminalAuthMaxAge}
-		if oidcOpts.issuer != "" {
-			gateCfg.SigningKey, err = httpui.LoadSigningKey(stateDir(home, os.Getenv))
-			if err != nil {
-				return fmt.Errorf("clé de signature des sessions : %w", err)
-			}
-			gateCfg.OIDC = &httpui.OIDCConfig{Issuer: oidcOpts.issuer, ClientID: oidcOpts.clientID}
-			gateCfg.OIDCUsers = oidcOpts.users
-			gateCfg.LoginPath = "/auth/login"
-		}
-		gate, err := httpui.NewGate(gateCfg)
-		if err != nil {
-			return err
-		}
-		host, _ := os.Hostname()
-		dir := tlsDir(home, os.Getenv)
-		certs, err := httpui.NewCertStore(dir, httpui.CertNames(addrs, host, tlsNames...), nil)
-		if err != nil {
-			return fmt.Errorf("certificat TLS (%s) : %w", dir, err)
-		}
-		lns, err := listenAll(addrs)
-		if err != nil {
-			return err
-		}
-		deps.Protect = gate.Protect
-		if *terminalOn {
-			imagesDir := pastedimages.DefaultDir()
-			deps.Terminal = &httpui.TerminalConfig{
-				Spawner: ptyterm.New(claude, home), Images: pastedimages.New(imagesDir),
-				AuthMaxAge: *terminalAuthMaxAge, MaxOpen: *terminalMax, Running: &terminals,
-			}
-			slog.Info("terminal des sessions activé", "auth_max_age", *terminalAuthMaxAge, "max", *terminalMax, "images_collees", imagesDir)
-		}
-		srv.Handler = httpui.AccessLog(httpui.New(boardCtx, deps))
-		srv.TLSConfig = &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12}
-		purging.Go(func() { certs.Run(boardCtx, 24*time.Hour) })
-		slog.Info("démarrage", "version", version(), "ecoute", addrs, "tls", dir, "echecs_max_par_minute", *maxFailures, "claude", claude, "base", dbPath, "oidc_issuer", oidcOpts.issuer, "oidc_client_id", oidcOpts.clientID)
-		served = serveListeners(srv, lns)
+	hash, err := hashFromEnv(os.Getenv)
+	if err != nil {
+		return err
 	}
+	// Les `claude agents` lancés toutes les 2 s hériteraient du hash.
+	if err := os.Unsetenv(hashEnv); err != nil {
+		return err
+	}
+	auth, err := httpui.NewAuth(httpui.AuthConfig{User: authUser, Hash: hash, MaxFailures: *maxFailures})
+	if err != nil {
+		return fmt.Errorf("%s : %w", hashEnv, err)
+	}
+	gateCfg := httpui.GateConfig{Basic: auth, TerminalAuthMaxAge: *terminalAuthMaxAge}
+	if oidcOpts.issuer != "" {
+		gateCfg.SigningKey, err = httpui.LoadSigningKey(stateDir(home, os.Getenv))
+		if err != nil {
+			return fmt.Errorf("clé de signature des sessions : %w", err)
+		}
+		gateCfg.OIDC = &httpui.OIDCConfig{Issuer: oidcOpts.issuer, ClientID: oidcOpts.clientID}
+		gateCfg.OIDCUsers = oidcOpts.users
+		gateCfg.LoginPath = "/auth/login"
+	}
+	gate, err := httpui.NewGate(gateCfg)
+	if err != nil {
+		return err
+	}
+	host, _ := os.Hostname()
+	dir := tlsDir(home, os.Getenv)
+	certs, err := httpui.NewCertStore(dir, httpui.CertNames(addrs, host, tlsNames...), nil)
+	if err != nil {
+		return fmt.Errorf("certificat TLS (%s) : %w", dir, err)
+	}
+	lns, err := listenAll(addrs)
+	if err != nil {
+		return err
+	}
+	deps.Protect = gate.Protect
+	if *terminalOn {
+		imagesDir := pastedimages.DefaultDir()
+		deps.Terminal = &httpui.TerminalConfig{
+			Spawner: ptyterm.New(claude, home), Images: pastedimages.New(imagesDir),
+			AuthMaxAge: *terminalAuthMaxAge, MaxOpen: *terminalMax, Running: &terminals,
+		}
+		slog.Info("terminal des sessions activé", "auth_max_age", *terminalAuthMaxAge, "max", *terminalMax, "images_collees", imagesDir)
+	}
+	srv.Handler = httpui.AccessLog(httpui.New(boardCtx, deps))
+	srv.TLSConfig = &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12}
+	purging.Go(func() { certs.Run(boardCtx, 24*time.Hour) })
+	slog.Info("démarrage", "version", version(), "ecoute", addrs, "tls", dir, "echecs_max_par_minute", *maxFailures, "claude", claude, "base", dbPath, "oidc_issuer", oidcOpts.issuer, "oidc_client_id", oidcOpts.clientID)
+	served = serveListeners(srv, lns)
 	select {
 	case err := <-served:
 		return err
@@ -244,15 +228,9 @@ const (
 	hashEnv       = "CLAUDE_CHEF_UI_HASH"
 )
 
-// resolveListen choisit les adresses TCP ; -listen et -socket ensemble sont refusés, comme une
-// adresse en double ou sans port valide. Avec -socket seul, la liste rendue est vide.
-func resolveListen(listens []string, socket string) ([]string, error) {
-	switch {
-	case len(listens) > 0 && socket != "":
-		return nil, errors.New("-listen et -socket s'excluent")
-	case socket != "":
-		return nil, nil
-	case len(listens) == 0:
+// resolveListen choisit les adresses TCP ; une adresse en double ou sans port valide est refusée.
+func resolveListen(listens []string) ([]string, error) {
+	if len(listens) == 0 {
 		return []string{defaultListen}, nil
 	}
 	for i, l := range listens {
@@ -309,11 +287,9 @@ func waitTerminals(wg *sync.WaitGroup, d time.Duration) {
 	}
 }
 
-// checkTerminal refuse les réglages du terminal incohérents : -socket n'a ni TLS ni mot de passe.
-func checkTerminal(on bool, socket string, oidc bool, authMaxAge time.Duration, max int) error {
+// checkTerminal refuse les réglages du terminal incohérents.
+func checkTerminal(on bool, oidc bool, authMaxAge time.Duration, max int) error {
 	switch {
-	case on && socket != "":
-		return errors.New("-terminal et -socket s'excluent : le terminal exige la connexion par TLS et mot de passe")
 	case on && !oidc:
 		return errors.New("-terminal exige -oidc-issuer : sans OIDC, la porte ne sait pas dater la connexion et chaque terminal serait refusé")
 	case authMaxAge <= 0:
@@ -325,8 +301,8 @@ func checkTerminal(on bool, socket string, oidc bool, authMaxAge time.Duration, 
 }
 
 // parseOIDC lit les options -oidc-* : toutes vides, OIDC est désactivé ; un issuer exige un
-// client et des utilisateurs, et exclut -socket (sans TLS, les cookies Secure n'y marchent pas).
-func parseOIDC(issuer, clientID, users, socket string) (oidcOptions, error) {
+// client et des utilisateurs.
+func parseOIDC(issuer, clientID, users string) (oidcOptions, error) {
 	var list []string
 	for u := range strings.SplitSeq(users, ",") {
 		if u = strings.TrimSpace(u); u != "" {
@@ -347,8 +323,6 @@ func parseOIDC(issuer, clientID, users, socket string) (oidcOptions, error) {
 		return oidcOptions{}, errors.New("-oidc-issuer exige -oidc-client-id")
 	case len(list) == 0:
 		return oidcOptions{}, errors.New("-oidc-issuer exige -oidc-users")
-	case socket != "":
-		return oidcOptions{}, errors.New("-oidc-issuer et -socket s'excluent : -socket n'a pas de TLS")
 	}
 	return oidcOptions{issuer: issuer, clientID: clientID, users: list}, nil
 }
@@ -375,15 +349,6 @@ func stateDir(home string, getenv func(string) string) string {
 // tlsDir : le dossier du certificat auto-signé.
 func tlsDir(home string, getenv func(string) string) string {
 	return filepath.Join(stateDir(home, getenv), "tls")
-}
-
-// withoutWrites retire les écritures de la page (cartes, réponses aux points) : sans mot de passe,
-// elles seraient à quiconque atteint le socket.
-func withoutWrites(d httpui.Deps) httpui.Deps {
-	d.Items = nil
-	d.Points = nil
-	d.Chef = nil
-	return d
 }
 
 // boardRetention : un point fermé, un fait ou une carte écartée plus anciens sortent du tableau.
@@ -423,38 +388,6 @@ func usagePath(home string) string {
 		state = filepath.Join(home, ".local", "state")
 	}
 	return filepath.Join(state, "claude-usage", "rate-limits.json")
-}
-
-// listen crée le socket en 0600 dans un dossier qui doit être en 0700, en retirant d'abord un
-// socket laissé par un processus précédent (jamais un autre type de fichier).
-func listen(path string) (net.Listener, error) {
-	dir := filepath.Dir(path)
-	info, err := os.Stat(dir)
-	if err != nil {
-		return nil, err
-	}
-	if perm := info.Mode().Perm(); perm != 0o700 {
-		return nil, fmt.Errorf("le dossier %s est en %#o, 0700 attendu", dir, perm)
-	}
-	switch info, err := os.Lstat(path); {
-	case err == nil && info.Mode().Type() != fs.ModeSocket:
-		return nil, fmt.Errorf("%s existe et n'est pas un socket", path)
-	case err == nil:
-		if err := os.Remove(path); err != nil {
-			return nil, err
-		}
-	case !errors.Is(err, fs.ErrNotExist):
-		return nil, err
-	}
-	ln, err := net.Listen("unix", path)
-	if err != nil {
-		return nil, err
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		_ = ln.Close()
-		return nil, err
-	}
-	return ln, nil
 }
 
 func version() string {

@@ -21,7 +21,7 @@ CLAUDE_CHEF_UI_HASH='$2a$14$…' ./claude-chef-ui -listen 192.168.1.5:8743
   `127.0.0.1:21761` pour le tunnel SSH).
 - Connexion par Authelia (OpenID Connect), en client public (PKCE, sans secret) :
   `-oidc-issuer https://auth.example` (vide : mot de passe seul), `-oidc-client-id <client>` et
-  `-oidc-users <nom,nom>` (le `preferred_username` admis) vont ensemble, et refusent `-socket`. La
+  `-oidc-users <nom,nom>` (le `preferred_username` admis) vont ensemble. La
   `redirect_uri` à déclarer chez Authelia est `https://<hôte et port d'accès>/auth/callback`, une
   par adresse d'accès (`https://localhost:8743/auth/callback`, le nom `ts.net`, …). La session
   dure 30 jours glissants (90 au plus) ; la clé qui la signe est dans
@@ -29,11 +29,11 @@ CLAUDE_CHEF_UI_HASH='$2a$14$…' ./claude-chef-ui -listen 192.168.1.5:8743
   démarrage ; la supprimer et redémarrer coupe toutes les sessions). Authelia injoignable n'empêche
   pas de démarrer : la découverte est retentée au plus une fois par minute.
 - `-terminal` (désactivé par défaut) : ouvre le terminal d'une session (`claude attach`, session
-  vivante d'arrière-plan) par un WebSocket, `GET /api/sessions/<id>/terminal`. Refusé avec
-  `-socket`. Une session `oidc` n'y accède qu'avec une authentification Authelia de moins de
-  `-terminal-auth-max-age` (défaut 12 h) et un `amr` contenant `mfa` ; le terminal ouvert est
-  coupé à l'expiration. `-terminal-max` (défaut 4) borne les terminaux ouverts. Le lien de secours
-  par mot de passe (`/auth/basic`, depuis la machine) n'est pas soumis au verrou.
+  vivante d'arrière-plan) par un WebSocket, `GET /api/sessions/<id>/terminal`. Une session `oidc`
+  n'y accède qu'avec une authentification Authelia de moins de `-terminal-auth-max-age` (défaut
+  12 h) et un `amr` contenant `mfa` ; le terminal ouvert est coupé à l'expiration. `-terminal-max`
+  (défaut 4) borne les terminaux ouverts. Le lien de secours par mot de passe (`/auth/basic`, depuis
+  la machine) n'est pas soumis au verrou.
 - Lien de secours **`/auth/basic`** (`https://localhost:8743/auth/basic`) : avec OIDC, le mot de
   passe seul n'ouvre une session que depuis la machine du serveur (adresse de bouclage, hôte
   `localhost`, sans `X-Forwarded-For` ni `Tailscale-User-*`), donc aussi par un tunnel SSH. Par le
@@ -66,8 +66,6 @@ CLAUDE_CHEF_UI_HASH='$2a$14$…' ./claude-chef-ui -listen 192.168.1.5:8743
 - Depuis le tailnet : `tailscale serve --https=443 https+insecure://localhost:8743`. `serve`
   garde l'hôte `<machine>.<tailnet>.ts.net` de la requête, que le serveur accepte (il refuse
   seulement une `Origin` d'un autre hôte que `Host`).
-- `-socket <chemin>` (déprécié, retiré à la version suivante) : socket Unix sans TLS ni mot de
-  passe, derrière un proxy ; incompatible avec `-listen`.
 
 ## Tableau du chef
 

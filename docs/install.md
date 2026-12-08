@@ -366,29 +366,8 @@ de frictions (`FRICTIONS.md` ou `frictions.md`, que `detect.sh` signale) :
 
 ## Serveur et accès
 
-> Cette section est la seule qui dépend du montage réseau. Deux formes : la forme Caddy
-> (`v0.5.2` et avant) et la forme sans Caddy (depuis `v0.5.3`).
-
-### Forme Caddy (`v0.5.2` et avant) : Caddy devant un socket Unix
-
-`claude-chef-ui` n'écoute que sur un socket Unix (`-socket`, dossier parent en `0700`, socket en
-`0600`) ; Caddy porte TLS (`tls internal`) et le mot de passe.
-
-- Unités utilisateur (dotfiles, perso) : `claude-chef-ui.service` lance
-  `~/.local/bin/claude-chef-ui -socket %t/claude-chef-ui/ui.sock -db %S/claude-chef-ui/board.db` ;
-  `claude-chef-ui-caddy.service` lance
-  `caddy run --config ~/.config/caddy/claude-chef-ui.Caddyfile --adapter caddyfile`, avec
-  `EnvironmentFile=~/.config/claude-chef-ui/caddy.env`.
-- Caddyfile : `https://localhost:8743` (et `https://*.*.ts.net:8743` pour le tailnet),
-  `bind 127.0.0.1`, `basic_auth` utilisateur `gabriel`, mot de passe = hash bcrypt de
-  `CLAUDE_CHEF_UI_HASH` (`caddy.env`, `0600`), `reverse_proxy` vers le socket.
-- Tailnet : `claude-chef-ui-tailscale.service` publie la vue par
-  `tailscale serve --bg --https=443 https+insecure://localhost:8743`, soit
-  `https://<machine>.<tailnet>.ts.net` ; l'utilisateur doit être opérateur de tailscaled
-  (`sudo tailscale set --operator=$USER`, une fois). Jamais de Funnel.
-- Navigateur : certificat d'une autorité interne, exception à accepter une fois.
-- Sans session ouverte, les unités utilisateur s'arrêtent : sur un serveur, `sudo loginctl
-  enable-linger $USER` (une fois ; desktop perso : `Linger=no`, inutile).
+> Cette section est la seule qui dépend du montage réseau. La forme Caddy (`v0.5.2` et avant,
+> Caddy devant un socket Unix) n'est plus servie : `-socket` est retiré.
 
 ### Forme sans Caddy (depuis `v0.5.3`)
 
@@ -396,17 +375,14 @@ Livrée en `v0.5.3` (#86) ; `-tls-name` arrive en `v0.5.4` (#89), et le serveur 
 besoin : installe `v0.5.4` ou plus récent. `v0.5.3` migre la base au schéma 6, sans retour
 arrière. Les dotfiles des desktops perso sont sur cette forme (dotfiles#31).
 
-- Un seul binaire : `claude-chef-ui -listen <adresse>` (défaut `127.0.0.1:8743`). `-socket` (sans
-  TLS, sans mot de passe ni journal d'accès, derrière un proxy) est encore accepté en `v0.5.4`,
-  déprécié (avertissement au démarrage), sans date de retrait, et ne se combine pas avec
-  `-listen`.
+- Un seul binaire : `claude-chef-ui -listen <adresse>` (défaut `127.0.0.1:8743`).
 - TLS auto-signé, créé au premier démarrage dans
   `${XDG_STATE_HOME:-~/.local/state}/claude-chef-ui/tls/` (`cert.pem`, `key.pem`, dossier `0700`).
   Noms du certificat : `localhost`, `127.0.0.1`, `::1`, le nom de la machine, l'hôte de
   `-listen` et chaque `-tls-name` (répétable). Réutilisé d'un démarrage à l'autre, refait s'il manque, si les noms changent ou à
   30 jours de l'expiration (825 jours de validité) : le navigateur redemande alors une exception.
 - Mot de passe : variable d'environnement `CLAUDE_CHEF_UI_HASH`, hash bcrypt de 60 caractères et de
-  coût au moins 10, obligatoire (le serveur refuse de démarrer sans), sauf avec `-socket` ; utilisateur `gabriel`. Pour
+  coût au moins 10, obligatoire (le serveur refuse de démarrer sans) ; utilisateur `gabriel`. Pour
   le produire sans mot de passe sur la ligne de commande : `htpasswd -nBC 14 x` (garder ce qui suit
   `x:`) ou `caddy hash-password`.
 - Limite d'essais : `-max-auth-failures` mots de passe refusés par minute (global, défaut 10), puis
@@ -474,13 +450,9 @@ arrière. Les dotfiles des desktops perso sont sur cette forme (dotfiles#31).
    barrière et la limite d'essais est globale, pas par adresse.
 5. Mets l'adresse (`https://sdev.g4b.ovh:21761`) dans `## Vue` de `BOARD.md`.
 
-*Avec `v0.5.2` ou avant*, tu n'as que la forme Caddy, et **installe plutôt la forme sans
-Caddy (`v0.5.4` ou plus récent) que d'improviser** : le montage Caddy n'est pas livré pour le
-serveur. Il faudrait au minimum : Caddy lui-même, `caddy.env` créé à la main (voir ci-dessus),
-le chemin du binaire de `ExecStart` corrigé (`/usr/bin/caddy` n'existe pas si Caddy vient de mise),
-le `bind` et l'adresse de site du Caddyfile changés pour l'hôte ou l'IP du port NATé (sans l'hôte
-de la requête dans l'adresse de site, Caddy répond un 200 vide, et `tls internal` n'émet de
-certificat que pour les noms de l'adresse de site). Ce montage n'a pas été essayé au travail.
+*Avec `v0.5.2` ou avant* (forme Caddy), **installe la forme sans Caddy** (`v0.5.4` ou plus
+récent) : le montage Caddy n'a jamais été livré pour le serveur, et `-socket`, dont il dépendait,
+est retiré.
 
 #### Connexion par Authelia (OIDC)
 
@@ -488,7 +460,7 @@ Optionnelle ; sans `-oidc-issuer`, la forme ci-dessus ne change pas (plan
 `docs/plans/2026-12-05-authelia-oidc.md`).
 
 - Options : `-oidc-issuer https://auth.srv-1.augendre.info`, `-oidc-client-id claude-chef-ui-<machine>`,
-  `-oidc-users gaugendre` (les trois ensemble, sans `-socket`). `CLAUDE_CHEF_UI_HASH` reste
+  `-oidc-users gaugendre` (les trois ensemble). `CLAUDE_CHEF_UI_HASH` reste
   obligatoire : c'est le repli.
 - Authelia : un client **public** par machine (`public`, `token_endpoint_auth_method = "none"`,
   PKCE S256, scopes `openid profile`), dont les `redirect_uris` sont
