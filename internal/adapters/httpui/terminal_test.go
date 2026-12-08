@@ -70,18 +70,49 @@ type termFixture struct {
 	spawner *recordingSpawner
 }
 
-// recordingSpawner garde les processus lancés.
+// recordingSpawner compte les processus lancés et ceux encore ouverts, par fixture : le journal
+// global, lui, reçoit aussi les fermetures tardives des tests précédents.
 type recordingSpawner struct {
-	inner *ptyterm.Spawner
-	mu    sync.Mutex
-	n     int
+	inner   *ptyterm.Spawner
+	mu      sync.Mutex
+	n, live int
 }
 
 func (r *recordingSpawner) Start(id sessions.ShortID, size terminal.Size) (terminal.Process, error) {
 	r.mu.Lock()
 	r.n++
 	r.mu.Unlock()
-	return r.inner.Start(id, size)
+	p, err := r.inner.Start(id, size)
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	r.live++
+	r.mu.Unlock()
+	return &recordedProcess{Process: p, r: r}, nil
+}
+
+// open : processus lancés et pas encore fermés.
+func (r *recordingSpawner) open() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.live
+}
+
+type recordedProcess struct {
+	terminal.Process
+	r    *recordingSpawner
+	once sync.Once
+}
+
+func (p *recordedProcess) Close() error {
+	err := p.Process.Close()
+	p.once.Do(func() {
+		p.r.mu.Lock()
+		p.r.live--
+		p.r.mu.Unlock()
+	})
+	return err
 }
 
 func (r *recordingSpawner) started() int {
@@ -168,22 +199,30 @@ func (f *termFixture) mustDial(t *testing.T, query string) *websocket.Conn {
 	return conn
 }
 
-// readUntil lit les messages binaires jusqu'à voir want.
+// readUntilWS lit les messages binaires jusqu'à voir want.
 func readUntilWS(t *testing.T, c *websocket.Conn, want string) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	got, err := readWS(ctx, c, want)
+	if err != nil {
+		t.Fatalf("« %s » jamais vu (%v), lu : %q", want, err, got)
+	}
+	return got
+}
+
+func readWS(ctx context.Context, c *websocket.Conn, want string) (string, error) {
 	var got strings.Builder
 	for !strings.Contains(got.String(), want) {
 		typ, data, err := c.Read(ctx)
 		if err != nil {
-			t.Fatalf("« %s » jamais vu (%v), lu : %q", want, err, got.String())
+			return got.String(), err
 		}
 		if typ == websocket.MessageBinary {
 			got.Write(data)
 		}
 	}
-	return got.String()
+	return got.String(), nil
 }
 
 // wantClose lit jusqu'à la fermeture et vérifie son code et sa raison.
@@ -432,13 +471,27 @@ func TestTerminalOversizedMessageClosesTheConnection(t *testing.T) {
 			break
 		}
 	}
-	eventually(t, "place rendue", func() bool { return f.srvOpen() <= 0 })
+	eventually(t, "processus fermé", func() bool { return f.spawner.open() == 0 })
 }
 
-// srvOpen : terminaux ouverts d'après le journal d'ouverture et de fermeture. Un terminal d'un essai
-// précédent peut se fermer tard dans ce journal (slog.Default est global) : d'où le <= 0 des attentes.
-func (f *termFixture) srvOpen() int {
-	return strings.Count(f.logs.String(), "terminal ouvert") - strings.Count(f.logs.String(), "terminal fermé")
+// dialWhenFree ouvre un terminal dès qu'une place se libère. Le serveur rend sa place après avoir
+// fermé le processus et journalisé la fermeture : rien de ce que le test voit ne la précède, d'où
+// les essais répétés tant qu'il refuse pour « trop de terminaux ».
+func (f *termFixture) dialWhenFree(t *testing.T, query string) *websocket.Conn {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for {
+		c := f.mustDial(t, query)
+		got, err := readWS(ctx, c, "size:")
+		if err == nil {
+			return c
+		}
+		if websocket.CloseStatus(err) != CloseTooMany || ctx.Err() != nil {
+			t.Fatalf("« size: » jamais vu (%v), lu : %q", err, got)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 func TestTerminalCapAndFreedByMissedPing(t *testing.T) {
@@ -452,9 +505,7 @@ func TestTerminalCapAndFreedByMissedPing(t *testing.T) {
 	eventually(t, "ping manqué journalisé", func() bool {
 		return strings.Contains(f.logs.String(), "ping manqué") || func() bool { t.Log(f.logs.String()); return false }()
 	})
-	eventually(t, "place libérée", func() bool { return f.srvOpen() <= 0 })
-	third := f.mustDial(t, "&cols=80&rows=24")
-	readUntilWS(t, third, "size:")
+	f.dialWhenFree(t, "&cols=80&rows=24")
 }
 
 func TestTerminalClosedProcessIsKilledAndReaped(t *testing.T) {
@@ -469,7 +520,7 @@ func TestTerminalClosedProcessIsKilledAndReaped(t *testing.T) {
 	}
 	_ = c.Close(websocket.StatusNormalClosure, "")
 	eventually(t, "processus disparu", func() bool { return syscall.Kill(pid, 0) == syscall.ESRCH })
-	eventually(t, "fermeture journalisée", func() bool { return f.srvOpen() <= 0 })
+	eventually(t, "processus fermé par le serveur", func() bool { return f.spawner.open() == 0 })
 }
 
 func TestTerminalEndOfAttach(t *testing.T) {
