@@ -3,6 +3,7 @@ package board
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
 )
@@ -186,5 +187,54 @@ func TestBlockersOrder(t *testing.T) {
 	want := []string{"unattended/a", "unattended/b", "prs-closed/a", "session-waiting/l", "point-untriaged/p1"}
 	if !reflect.DeepEqual(keys, want) {
 		t.Errorf("ordre = %v, veut %v", keys, want)
+	}
+}
+
+func TestBlockerDueAt(t *testing.T) {
+	at := func(s int) time.Time { return time.Date(2026, 12, 8, 10, 0, s, 0, time.UTC) }
+	open := Blocker{ID: 1, Rule: BlockerUnattended, Subject: "c", StartedAt: at(0)}
+	idle := ChefMeta{ChefIdleSince: at(10)}
+	with := func(b Blocker, f func(*Blocker)) Blocker { f(&b); return b }
+	cases := []struct {
+		name string
+		b    Blocker
+		c    ChefMeta
+		want time.Time // nul : jamais dû
+	}{
+		{"ouvert, chef au repos depuis 10 s", open, idle, at(55)},
+		{"aucun chef vivant : StartedAt seul", open, ChefMeta{}, at(45)},
+		{"repos avant le début", open, ChefMeta{ChefIdleSince: at(-20)}, at(45)},
+		{"chef au travail", open, ChefMeta{ChefBusy: true, ChefIdleSince: at(10)}, time.Time{}},
+		{"pas vu à la dernière vérification", with(open, func(b *Blocker) { b.UnseenAt = at(5) }), idle, time.Time{}},
+		{"traité", with(open, func(b *Blocker) { b.HandledAt = at(5) }), idle, time.Time{}},
+		{"fermé", with(open, func(b *Blocker) { b.EndedAt = at(5) }), idle, time.Time{}},
+		{"règle 2 : aucun délai", with(open, func(b *Blocker) { b.Rule = BlockerPRsClosed }), idle, at(10)},
+		{"délai réglé à 5 s", open, ChefMeta{ChefIdleSince: at(10), BlockersDelay: 5 * time.Second}, at(15)},
+		{"rendu, non traité : encore dû", with(open, func(b *Blocker) { b.NotifiedAt = at(60) }), idle, at(55)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := tc.b.DueAt(tc.c)
+			if ok != !tc.want.IsZero() || !got.Equal(tc.want) {
+				t.Errorf("DueAt = %v, %v ; veut %v", got, ok, tc.want)
+			}
+		})
+	}
+}
+
+func TestDueBlockers(t *testing.T) {
+	t0 := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	s := Snapshot{Blockers: []Blocker{
+		{ID: 2, Rule: BlockerUnattended, Subject: "b", StartedAt: t0.Add(25 * time.Second)},
+		{ID: 1, Rule: BlockerUnattended, Subject: "a", StartedAt: t0},
+		{ID: 3, Rule: BlockerUnattended, Subject: "c", StartedAt: t0.Add(30 * time.Second)},
+	}}
+	due, next := DueBlockers(s, t0.Add(50*time.Second))
+	if len(due) != 1 || due[0].ID != 1 || !next.Equal(t0.Add(70*time.Second)) {
+		t.Errorf("due = %+v, next = %v ; veut l'épisode 1 et 70 s", due, next)
+	}
+	due, next = DueBlockers(s, t0.Add(80*time.Second))
+	if len(due) != 3 || due[0].ID != 1 || due[1].ID != 2 || due[2].ID != 3 || !next.IsZero() {
+		t.Errorf("due = %+v, next = %v ; veut 1, 2, 3 par ID et pas de suivant", due, next)
 	}
 }

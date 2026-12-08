@@ -167,12 +167,13 @@ func (s *Service) editGesture(ctx context.Context, as string, id GestureID, fn f
 	})
 }
 
-// Wake est ce que `wait board` rend au chef : tout ce qui attend, réponses et gestes. GesturesUpto
-// est le plus grand ID de geste rendu (0 sans geste), RepliesUpto la plus récente At des réponses
-// rendues (nul sans réponse).
+// Wake est ce que `wait board` rend au chef : tout ce qui attend, réponses, gestes et épisodes de
+// blocage dus. GesturesUpto est le plus grand ID de geste rendu (0 sans geste), RepliesUpto la plus
+// récente At des réponses rendues (nul sans réponse).
 type Wake struct {
 	Replies      []PendingReply
 	Gestures     []Gesture
+	Blockers     []Blocker
 	GesturesUpto GestureID
 	RepliesUpto  time.Time
 }
@@ -184,15 +185,16 @@ const WakeQuiet = 15 * time.Second
 // PendingWake dit si le chef doit être réveillé : une réponse non transmise ou un geste non traité
 // attend, et la dernière écriture de la page a au moins quiet. Quand il attend le calme, dueAt est
 // l'heure où il sera dû ; sans rien en attente, il est nul.
-func PendingWake(s Snapshot, now time.Time, quiet time.Duration) (w Wake, dueAt time.Time, ok bool) {
+//
+// Avec blockers, les épisodes de blocage dus (DueBlockers) réveillent le chef sans attendre le
+// calme ; réponses et gestes ne sortent alors qu'avec lui si le calme est passé. dueAt est le plus
+// tôt de la fin du calme (s'il attend une réponse ou un geste) et du prochain épisode à venir.
+func PendingWake(s Snapshot, now time.Time, quiet time.Duration, blockers bool) (w Wake, dueAt time.Time, ok bool) {
 	w.Replies = PendingReplies(s)
 	for _, g := range s.Gestures {
 		if g.Pending() {
 			w.Gestures = append(w.Gestures, g)
 		}
-	}
-	if len(w.Replies) == 0 && len(w.Gestures) == 0 {
-		return Wake{}, time.Time{}, false
 	}
 	slices.SortFunc(w.Gestures, func(a, b Gesture) int { return int(a.ID - b.ID) })
 	if n := len(w.Gestures); n > 0 {
@@ -205,18 +207,38 @@ func PendingWake(s Snapshot, now time.Time, quiet time.Duration) (w Wake, dueAt 
 			}
 		}
 	}
+	var quietAt time.Time
 	if !s.Chef.PageWriteAt.IsZero() {
-		if dueAt = s.Chef.PageWriteAt.Add(quiet); now.Before(dueAt) {
-			return Wake{}, dueAt, false
-		}
+		quietAt = s.Chef.PageWriteAt.Add(quiet)
 	}
-	return w, time.Time{}, true
+	calm := !now.Before(quietAt)
+	var next time.Time
+	if blockers {
+		w.Blockers, next = DueBlockers(s, now)
+	}
+	hasWork := len(w.Replies) > 0 || len(w.Gestures) > 0
+	switch {
+	case len(w.Blockers) > 0:
+		if !calm {
+			w.Replies, w.Gestures, w.GesturesUpto, w.RepliesUpto = nil, nil, 0, time.Time{}
+		}
+		return w, time.Time{}, true
+	case hasWork && calm:
+		return w, time.Time{}, true
+	}
+	if hasWork {
+		dueAt = quietAt
+	}
+	if !next.IsZero() && (dueAt.IsZero() || next.Before(dueAt)) {
+		dueAt = next
+	}
+	return Wake{}, dueAt, false
 }
 
 // BeginBoardWait : `wait board` démarre. Elle efface le traitement d'un chef qui ne l'a pas
 // terminé (il est mort ou a oublié `gesture done` : ses gestes sont rendus à nouveau) et pose les
 // battements et l'heure de reprise de l'écoute.
-func (s *Service) BeginBoardWait(ctx context.Context) error {
+func (s *Service) BeginBoardWait(ctx context.Context, blockers bool) error {
 	return s.store.Update(ctx, func(tx Tx) error {
 		c, err := tx.Chef()
 		if err != nil {
@@ -225,36 +247,60 @@ func (s *Service) BeginBoardWait(ctx context.Context) error {
 		now := s.nowUTC()
 		c.HandlingAt, c.HandlingUpto, c.HandlingRepliesUpto = time.Time{}, 0, time.Time{}
 		c.GesturesListeningSince, c.ListeningAt, c.GesturesListeningAt = now, now, now
+		c.BlockersListeningAt = time.Time{}
+		if blockers {
+			c.BlockersListeningAt = now
+		}
 		return tx.PutChef(c)
 	})
 }
 
 // SetBoardListening pose les battements de `wait board` à maintenant (on), ou les efface (arrêt de
-// l'attente) ; l'heure de reprise reste.
-func (s *Service) SetBoardListening(ctx context.Context, on bool) error {
+// l'attente) ; l'heure de reprise reste. BlockersListeningAt suit `--blockers` : posé seulement si
+// on et blockers.
+func (s *Service) SetBoardListening(ctx context.Context, on, blockers bool) error {
 	return s.store.Update(ctx, func(tx Tx) error {
 		c, err := tx.Chef()
 		if err != nil {
 			return err
 		}
-		c.ListeningAt, c.GesturesListeningAt = time.Time{}, time.Time{}
+		c.ListeningAt, c.GesturesListeningAt, c.BlockersListeningAt = time.Time{}, time.Time{}, time.Time{}
 		if on {
 			c.ListeningAt = s.nowUTC()
 			c.GesturesListeningAt = c.ListeningAt
+			if blockers {
+				c.BlockersListeningAt = c.ListeningAt
+			}
 		}
 		return tx.PutChef(c)
 	})
 }
 
 // MarkHandling note que `wait board` a rendu w au chef : l'heure, le dernier geste et la dernière
-// réponse rendus, jusqu'à ce que `gesture done` et `point forwarded` les marquent.
+// réponse rendus, jusqu'à ce que `gesture done` et `point forwarded` les marquent. Les épisodes de
+// w encore ouverts, non traités et jamais rendus gardent l'heure de leur premier rendu.
 func (s *Service) MarkHandling(ctx context.Context, w Wake) error {
 	return s.store.Update(ctx, func(tx Tx) error {
 		c, err := tx.Chef()
 		if err != nil {
 			return err
 		}
-		c.HandlingAt, c.HandlingUpto, c.HandlingRepliesUpto = s.nowUTC(), w.GesturesUpto, w.RepliesUpto
+		now := s.nowUTC()
+		c.HandlingAt, c.HandlingUpto, c.HandlingRepliesUpto = now, w.GesturesUpto, w.RepliesUpto
+		if len(w.Blockers) > 0 {
+			open, err := tx.OpenBlockers()
+			if err != nil {
+				return err
+			}
+			for _, b := range open {
+				if b.NotifiedAt.IsZero() && b.HandledAt.IsZero() && slices.ContainsFunc(w.Blockers, func(x Blocker) bool { return x.ID == b.ID }) {
+					b.NotifiedAt = now
+					if err := tx.PutBlocker(b); err != nil {
+						return err
+					}
+				}
+			}
+		}
 		return tx.PutChef(c)
 	})
 }

@@ -16,8 +16,11 @@ func TestParseWaitBoard(t *testing.T) {
 	if c.Object != "wait" || c.Verb != "board" || c.Quiet != 2*time.Second || c.Interval != time.Second {
 		t.Errorf("commande : %+v", c)
 	}
-	if c, err = cli.Parse([]string{"wait", "board"}); err != nil || c.Quiet != 0 || c.Interval != 0 {
+	if c, err = cli.Parse([]string{"wait", "board"}); err != nil || c.Quiet != 0 || c.Interval != 0 || c.Blockers {
 		t.Errorf("sans option : %+v, %v", c, err)
+	}
+	if c, err = cli.Parse([]string{"wait", "board", "--blockers"}); err != nil || !c.Blockers {
+		t.Errorf("--blockers : %+v, %v", c, err)
 	}
 	for _, q := range []string{"0s", "-5s", "abc"} {
 		if _, err := cli.Parse([]string{"wait", "board", "--quiet", q}); err == nil || !strings.Contains(err.Error(), "--quiet") {
