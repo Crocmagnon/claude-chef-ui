@@ -19,11 +19,14 @@ Ce que disent les transcripts des chefs des 07 et 08/12 (`~/.claude/projects/…
 | `425f1133` | 07/12 12h08 | 13h52 (+1 h 45) | aucune : relevé à 303k | 15h04 |
 
 - La règle des 8 h ne joue presque jamais : le contexte du chef passe 250k une à trois heures après
-  son départ, et la compaction automatique tombe vers 350-370k pour son modèle
-  (`claude-opus-5-5`). Une compaction efface le détail que le chef tient en tête ; c'est ce que la
+  son départ, et la compaction automatique est tombée à 369k pour le seul chef compacté
+  (`0ea02119`) ; les autres sessions compactées en décembre l'ont été entre 367k et 371k. Une
+  compaction efface le détail que le chef tient en tête ; c'est ce que la
   relève doit éviter.
 - Le hook `session-age.py` (dotfiles) alerte bien le chef à 250k (« context at 252k tokens »), une
-  seule fois, quand un message arrive (y compris d'un pair). Le chef ne s'en sert pas : sa règle ne
+  seule fois, quand un message arrive, y compris d'un pair (chez `0ea02119`, l'alerte est arrivée
+  avec un rapport de sous-agent, `origin.kind == "peer"`, aucun message de Gabriel depuis 45 min).
+  Le chef ne s'en sert pas : sa règle ne
   regarde que l'âge, et le texte du hook lui dit de proposer une relève à Gabriel, ce que la relève
   automatique remplace.
 - Avec un calme fixe de 30 min, la course est perdue quand Gabriel écrit souvent : `f4f7204c` a
@@ -99,7 +102,8 @@ La taille du contexte d'une session est celle de la dernière requête envoyée 
 transcript : sur la dernière ligne `"type":"assistant"` de la session principale (pas
 `isSidechain`) dont l'usage n'est pas nul,
 `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`. Les messages synthétiques
-(erreurs, interruptions) ont un usage nul et sont sautés. C'est le calcul du hook `session-age.py`.
+(erreurs, interruptions) ont un usage nul et sont sautés. C'est le calcul du hook `session-age.py`,
+plus le filtre `isSidechain`.
 
 Vérifié sur les 12 compactions automatiques des transcripts de la machine (`compactMetadata.
 preTokens`, le compte de Claude Code lui-même au moment de compacter) :
@@ -120,8 +124,17 @@ preTokens`, le compte de Claude Code lui-même au moment de compacter) :
 | `f69ccf37` | 368 138 | 368 886 | 0,2 % |
 
 L'écart, toujours par défaut et d'au plus 1 %, est la dernière réponse et les résultats d'outils
-pas encore renvoyés au modèle. Les points de compaction varient selon la session (267k à 913k) :
-ils dépendent du modèle et de sa fenêtre, d'où des seuils réglables.
+pas encore renvoyés au modèle.
+
+Le point de compaction n'est pas une propriété du modèle : les 12 compactions sont toutes
+`claude-opus-5-5`, à 267k, 352k, 367-371k ou 573-913k. Celles de décembre (5, dans 4 sessions dont
+un chef) tombent toutes entre 367k et 371k ; les autres, d'octobre et novembre, ont une cause
+inconnue (fenêtre de 1M, version de Claude Code, réglage). Le point du chef n'est mesuré qu'une
+fois (`0ea02119`, 369k). Ni le transcript ni `claude agents` ne disent la fenêtre ou le seuil de
+compaction d'une session lancée par `claude --bg --agent chef` (aucun champ de ce genre dans les
+transcripts du chef ; la ligne d'état en reçoit un, mais seulement pour une session affichée dans
+un terminal) : le plafond ne peut pas en être lu, d'où un plafond réglable et le motif
+`compaction` comme filet.
 
 Une ligne `"subtype":"compact_boundary"` compte une compaction ; après elle, la taille repart de la
 première requête suivante.
@@ -152,8 +165,10 @@ Le **calme constaté** est le temps écoulé depuis le dernier message de Gabrie
 depuis le départ du chef (règle actuelle de `chef.md`, inchangée).
 
 La relève **peut partir** si elle est due, que le calme constaté atteint le calme exigé, que la
-pause n'est pas `full` et qu'aucune relève `failed` n'a ce chef pour `oldId` (deux conditions
-actuelles de `chef.md`, que la base tient). Reste au chef la seule condition qu'il est seul à
+pause n'est pas `full`, qu'aucune relève `failed` n'a ce chef pour `oldId`, et qu'aucune relève
+n'est ouverte (`requested`, `ready`, `stopping`, `launching` : un clic « Nouveau chef » pendant que
+la relève est due ne doit pas ouvrir une seconde voie vers `handover ready`). Ce sont trois
+conditions actuelles de `chef.md`, que la base tient. Reste au chef la seule condition qu'il est seul à
 connaître : aucun geste, réponse ou message en attente quand il finit son tour.
 
 ### Réglages
@@ -166,11 +181,12 @@ laissée au constructeur : options de `chef-board`, variables d'environnement ou
 | âge | 8 h | règle actuelle |
 | calme de base | 30 min | règle actuelle |
 | seuil de contexte | 250 000 | seuil du hook, choisi par Gabriel |
-| plafond de contexte (calme nul) | 340 000 | ~25k sous la compaction observée du chef (~367k) |
+| plafond de contexte (calme nul) | 340 000 | ~29k sous la seule compaction mesurée du chef (369k) |
 
-Un plafond inférieur ou égal au seuil est refusé au démarrage. Si le modèle du chef change de
-fenêtre, le plafond doit suivre : le verdict donne la taille, la page aussi (plus bas), ce qui
-rend un plafond mal réglé visible.
+Un plafond inférieur ou égal au seuil est refusé au démarrage. Si le seuil de compaction du chef
+change, le plafond doit suivre : le verdict donne la taille, la page aussi (plus bas), ce qui rend
+un plafond mal réglé visible ; une compaction survenue avant lui rend de toute façon la relève due
+(motif `compaction`).
 
 ### Commande
 
@@ -193,10 +209,19 @@ rend un plafond mal réglé visible.
 }
 ```
 
-`blockedBy` dit ce qui retient une relève due (`quiet`, `pause-full`, `failed-handover`). En texte :
-une ligne, par exemple « relève due (contexte 281k) : calme 7 min sur 19 exigées ». Un transcript
-introuvable ou illisible est une erreur (sortie 1), sauf pour la taille du contexte seule, rendue
-`null` avec le motif `context` absent.
+`blockedBy` dit ce qui retient une relève due (`quiet`, `pause-full`, `failed-handover`,
+`open-handover`). En texte : une ligne, par exemple « relève due (contexte 281k) : calme 7 min sur
+19 exigées ».
+
+Cas limites de la lecture :
+
+- transcript introuvable, illisible, ou lu en partie (erreur de lecture, ligne au-delà de la limite
+  du lecteur) : erreur, sortie 1. Une lecture partielle ne rend pas un verdict partiel : la taille,
+  les compactions et le dernier message humain viennent du même parcours ;
+- dernière ligne tronquée (écriture en cours) : ignorée, comme toute ligne qui ne se décode pas ;
+- aucune ligne d'usage non nul (chef qui vient de partir) : `contextTokens` vaut `null` et le
+  motif `context` ne joue pas ; les autres motifs jouent normalement. C'est le seul cas où la
+  taille est `null`.
 
 L'âge vient du départ de la session : `startedAt` de `claude agents --json` (règle actuelle). La
 première ligne du transcript n'est pas une source sûre : des transcripts de chefs commencent par
@@ -206,14 +231,19 @@ humain).
 
 **Quel chef est jugé** (choix de la session) : la commande juge `chefSessionId` de la base, et
 refuse (sortie 1, « le chef de la base n'est pas le chef vivant ») quand cet id n'est pas une
-session `chef` vivante de `claude agents --json`. Sans ce garde-fou, un chef neuf qui n'a pas
+session `chef` vivante. Vivante a le sens du tableau : la ligne de `claude agents --json --all`
+dont l'id commence par `chefSessionId`, nommée `chef`, et `Live()` (`internal/domain/sessions`,
+comme `joinSessions`). Pendant une relève, deux lignes `chef` coexistent : seule compte celle de
+`chefSessionId`. La commande ne sait pas qui l'appelle ; elle juge le chef de la base, quel que
+soit l'appelant. Sans ce garde-fou, un chef neuf qui n'a pas
 encore mis son id à jour lirait le transcript de l'ancien, à 340k : relève due sans calme, d'où
 une boucle que le délai du runner ralentit sans l'empêcher. Le nouveau chef met déjà son id à jour
 à son démarrage (`chef set --session-id`) ; `chef.md` le dit explicitement (plus bas).
 
-**Sur une erreur de la commande**, le chef revient à la règle actuelle (8 h, 30 min de calme,
-qu'il calcule lui-même) et le signale dans son mot : un chef qui ne se relèverait plus sans le
-savoir est pire qu'une relève tardive.
+**Sur une erreur de la commande**, le chef revient à la règle actuelle (8 h, 30 min de calme et
+les autres conditions, qu'il calcule lui-même) et le signale dans son mot, une fois par erreur
+distincte et non à chaque tour : un chef qui ne se relèverait plus sans le savoir est pire qu'une
+relève tardive.
 
 ### Où vit le code
 
@@ -225,7 +255,11 @@ Selon `CLAUDE.md` :
 - `internal/adapters/transcripts` : une lecture qui rend (taille du contexte, compactions, dernier
   message humain) d'une session, sur le modèle de `Rest` et de `readUsage`. Le calcul de taille
   peut partager le décodage d'usage de `tokens.go`.
-- `internal/adapters/cli` et `cmd/chef-board` : la commande et son câblage.
+- `internal/adapters/cli` et `cmd/chef-board` : la commande et son câblage. C'est un câblage
+  nouveau : `cmd/chef-board` ne branche aujourd'hui que la base (`sqlitestore`) et, pour `tokens`
+  seulement, les transcripts ; `due` a besoin de la base, des transcripts et de `claudecli`
+  (`claude agents`). Dans `handoverCommand`, tout verbe autre que `ready` est traité comme
+  `status` : le nouveau verbe y prend son propre cas.
 
 ### La page (choix de la session)
 
@@ -240,13 +274,15 @@ La section « Handing over » de `~/.local/share/chezmoi/dot_claude/agents/chef.
 
 - « A handover is due when you are more than 8 hours old » devient : due quand
   `chef-board chef handover due --json` le dit (`due`), ou quand Gabriel la demande (inchangé).
-- La liste des conditions du moment calme est remplacée par : à chaque fin de tour, si `canGo` est
-  vrai et qu'aucun geste, réponse ou message n'attend, la relève part (étapes 1 à 4 inchangées).
+- La voie nominale devient : à chaque fin de tour, si `canGo` est vrai et qu'aucun geste, réponse
+  ou message n'attend, la relève part (étapes 1 à 4 inchangées). La liste actuelle des conditions
+  du moment calme reste dans `chef.md`, comme repli sur erreur de la commande (ci-dessous).
 - La ligne « A handover to a fresh chef is made once you are more than 8 hours old » (section
   Context) renvoie à la nouvelle règle.
 - Au démarrage, le chef met son id à jour (`chef-board chef set --session-id <son id court>`)
   avant tout `handover due`, pas seulement lors de la migration.
-- Sur une erreur de `handover due`, retour à la règle actuelle des 8 h, signalé dans le mot.
+- Sur une erreur de `handover due`, retour à la règle actuelle des 8 h et à sa liste de
+  conditions, signalé dans le mot une fois par erreur distincte.
 - Une ligne : l'alerte du hook de session lourde (« This session has … ») est couverte par cette
   règle ; le chef ne propose pas de relève à Gabriel.
 
@@ -259,8 +295,10 @@ qu'une fois la commande livrée et déployée ; avant, le chef garde la règle d
 - Le nom et la forme exacte de la commande et de sa sortie.
 - La forme des réglages.
 - Le découpage en PR (commande, page, `chef.md`), dans cet ordre.
-- La lecture du transcript : entière ou par la queue ; un chef à 350k a un transcript de quelques
-  Mo, lu à chaque fin de tour.
+- La lecture du transcript : entière ou avec un cache. Les transcripts des chefs mesurent 5 à
+  8 Mo ; la taille est en queue, mais les compactions, et le dernier message humain quand il est
+  ancien, demandent le fichier entier, que `Rest` ne lit pas (il ne lit que la queue). Lu à chaque
+  fin de tour.
 
 ## Choix faits sans Gabriel
 
