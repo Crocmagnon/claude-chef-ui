@@ -10,6 +10,7 @@ import (
 )
 
 func TestTokenSource(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	proj := filepath.Join(dir, "-home-x")
 	// msg_1 est écrite sur deux lignes (un bloc chacune) : le compte de sortie partiel de la
@@ -62,6 +63,7 @@ func TestTokenSource(t *testing.T) {
 }
 
 func TestTokenSourceSkipsOldFilesAndMissingDir(t *testing.T) {
+	t.Parallel()
 	if got, _, err := NewTokenSource(filepath.Join(t.TempDir(), "absent")).Sessions(context.Background(), time.Time{}); err != nil || got != nil {
 		t.Errorf("dossier absent : %v, %v", got, err)
 	}
@@ -79,6 +81,7 @@ func TestTokenSourceSkipsOldFilesAndMissingDir(t *testing.T) {
 }
 
 func TestTokenSourceSkipsUnreadableFileAndClampsNegatives(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	src := NewTokenSource(dir)
 	src.maxLine = 1 << 20

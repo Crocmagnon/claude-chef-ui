@@ -73,6 +73,7 @@ func TestFindTranscript(t *testing.T) {
 }
 
 func TestFindTranscriptRejectsForgedID(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "secret.jsonl"), "")
 	if err := os.MkdirAll(filepath.Join(dir, "proj"), 0o755); err != nil {

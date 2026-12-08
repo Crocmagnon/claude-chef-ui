@@ -198,6 +198,7 @@ func (h *harness) launchDirect(trigger board.HandoverTrigger) {
 }
 
 func TestRequestedOldLiveWaits(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("old00001", "chef", "busy"))
 	h.request()
 	h.step()
@@ -209,6 +210,7 @@ func TestRequestedOldLiveWaits(t *testing.T) {
 }
 
 func TestRequestedNoOldFails(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.request()
 	h.step()
@@ -219,6 +221,7 @@ func TestRequestedNoOldFails(t *testing.T) {
 }
 
 func TestReadyNoOldLaunches(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.ready("A")
 	h.step()
@@ -227,6 +230,7 @@ func TestReadyNoOldLaunches(t *testing.T) {
 }
 
 func TestReadyIdleStops(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("old00001", "chef", "idle"))
 	h.ready("A")
 	h.step()
@@ -235,6 +239,7 @@ func TestReadyIdleStops(t *testing.T) {
 }
 
 func TestReadyWaitingStops(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("old00001", "chef", "waiting"))
 	h.ready("A")
 	h.step()
@@ -243,6 +248,7 @@ func TestReadyWaitingStops(t *testing.T) {
 }
 
 func TestReadyBusyTimesOut(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("old00001", "chef", "busy"))
 	h.ready("A")
 	h.step() // pose OldID
@@ -256,6 +262,7 @@ func TestReadyBusyTimesOut(t *testing.T) {
 }
 
 func TestStoppingRepeatsStop(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("old00001", "chef", "busy"))
 	h.launchDirect(board.TriggerRestart)
 	h.step()
@@ -268,6 +275,7 @@ func TestStoppingRepeatsStop(t *testing.T) {
 }
 
 func TestStoppingTimesOut(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("old00001", "chef", "busy"))
 	h.launchDirect(board.TriggerRestart)
 	h.step()
@@ -278,6 +286,7 @@ func TestStoppingTimesOut(t *testing.T) {
 }
 
 func TestStoppingOldGoneLaunches(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.launchDirect(board.TriggerRestart)
 	h.step()
@@ -285,6 +294,7 @@ func TestStoppingOldGoneLaunches(t *testing.T) {
 }
 
 func TestLaunchOrder(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("dead0001", "chef", ""))
 	h.launchDirect(board.TriggerLaunch)
 	h.step()
@@ -296,6 +306,7 @@ func TestLaunchOrder(t *testing.T) {
 }
 
 func TestLaunchingDone(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.launchDirect(board.TriggerLaunch)
 	h.step()
@@ -304,6 +315,7 @@ func TestLaunchingDone(t *testing.T) {
 }
 
 func TestLaunchingNotLiveFails(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.launchDirect(board.TriggerLaunch)
 	h.step()
@@ -317,6 +329,7 @@ func TestLaunchingNotLiveFails(t *testing.T) {
 }
 
 func TestLaunchInterruptedAdoptsLiveChef(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("live0001", "chef", "busy"))
 	h.st.hs = []board.Handover{{ID: 1, Trigger: board.TriggerLaunch, State: board.HandoverLaunching, LaunchStartedAt: t0, CreatedAt: t0, UpdatedAt: t0}}
 	h.step()
@@ -328,6 +341,7 @@ func TestLaunchInterruptedAdoptsLiveChef(t *testing.T) {
 }
 
 func TestLaunchInterruptedWaits(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.st.hs = []board.Handover{{ID: 1, Trigger: board.TriggerLaunch, State: board.HandoverLaunching, LaunchStartedAt: t0, CreatedAt: t0, UpdatedAt: t0}}
 	h.advance(4 * time.Minute)
@@ -340,6 +354,7 @@ func TestLaunchInterruptedWaits(t *testing.T) {
 }
 
 func TestLaunchGuardIdBecomesNewID(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("born0001", "chef", "busy"))
 	h.w.launchID = "born0001" // le garde-fou de Launch rend la session née entre-temps
 	h.st.hs = []board.Handover{{ID: 1, Trigger: board.TriggerLaunch, State: board.HandoverLaunching, CreatedAt: t0, UpdatedAt: t0}}
@@ -354,6 +369,7 @@ func TestLaunchGuardIdBecomesNewID(t *testing.T) {
 }
 
 func TestNoLaunchWhileChefLive(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("live0001", "chef", "busy"))
 	h.launchDirect(board.TriggerLaunch)
 	h.step()
@@ -365,6 +381,7 @@ func TestNoLaunchWhileChefLive(t *testing.T) {
 }
 
 func TestFailedIDStoppedBeforeLaunch(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("fail0001", "chef", "busy"))
 	h.st.hs = []board.Handover{{ID: 1, Trigger: board.TriggerLaunch, State: board.HandoverFailed, Reason: "x", NewID: "fail0001",
 		LaunchStartedAt: t0.Add(-time.Minute), CreatedAt: t0, UpdatedAt: t0}}
@@ -374,6 +391,7 @@ func TestFailedIDStoppedBeforeLaunch(t *testing.T) {
 }
 
 func TestUnknownFailedIDBlocksFiveMinutes(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.st.hs = []board.Handover{{ID: 1, State: board.HandoverFailed, Reason: "x", NewID: "gone0001", LaunchStartedAt: t0, CreatedAt: t0, UpdatedAt: t0}}
 	h.launchDirect(board.TriggerLaunch)
@@ -386,6 +404,7 @@ func TestUnknownFailedIDBlocksFiveMinutes(t *testing.T) {
 }
 
 func TestFailedIDOtherNameUntouched(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("oth00001", "autre", "busy"))
 	h.st.hs = []board.Handover{{ID: 1, State: board.HandoverFailed, Reason: "x", NewID: "oth00001", LaunchStartedAt: t0, CreatedAt: t0, UpdatedAt: t0}}
 	h.launchDirect(board.TriggerLaunch)
@@ -394,6 +413,7 @@ func TestFailedIDOtherNameUntouched(t *testing.T) {
 }
 
 func TestCleanRefusalFailsWithoutBlocking(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.w.noID, h.w.launchErr = true, errors.New("claude --bg : refusé")
 	h.launchDirect(board.TriggerLaunch)
@@ -409,6 +429,7 @@ func TestCleanRefusalFailsWithoutBlocking(t *testing.T) {
 }
 
 func TestLaunchNotesIDOnError(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.w.launchErr = errors.New("sortie 1 après création")
 	h.launchDirect(board.TriggerLaunch)
@@ -419,6 +440,7 @@ func TestLaunchNotesIDOnError(t *testing.T) {
 }
 
 func TestDoneClearsLaunchErrorReason(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.w.launchErr = errors.New("WaitDelay expiré")
 	h.launchDirect(board.TriggerLaunch)
@@ -434,6 +456,7 @@ func TestDoneClearsLaunchErrorReason(t *testing.T) {
 }
 
 func TestRemoveRefusedFails(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("dead0001", "chef", ""))
 	h.w.removeErr = errors.New("rm refusé")
 	h.launchDirect(board.TriggerLaunch)
@@ -445,6 +468,7 @@ func TestRemoveRefusedFails(t *testing.T) {
 }
 
 func TestInteractiveChefBlocks(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, sessions.Session{ShortID: "term0001", Name: "chef", Kind: "interactive", Status: "busy"})
 	h.ready("A")
 	h.step()
@@ -453,6 +477,7 @@ func TestInteractiveChefBlocks(t *testing.T) {
 }
 
 func TestTwoLiveChefsFail(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("a0000001", "chef", "idle"), bg("b0000001", "chef", "idle"))
 	h.ready("A")
 	h.step()
@@ -461,6 +486,7 @@ func TestTwoLiveChefsFail(t *testing.T) {
 }
 
 func TestOnlyNamedSessionsTouched(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("old00001", "chef", "idle"), bg("oth00001", "autre", "idle"), bg("oth00002", "autre", ""))
 	h.ready("A")
 	h.step()
@@ -476,6 +502,7 @@ func TestOnlyNamedSessionsTouched(t *testing.T) {
 }
 
 func TestOldIDFromListNotChefMeta(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("other001", "autre", "idle"))
 	h.ready("A")
 	h.step()
@@ -486,6 +513,7 @@ func TestOldIDFromListNotChefMeta(t *testing.T) {
 }
 
 func TestStepIdempotent(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.launchDirect(board.TriggerLaunch)
 	h.step()
@@ -503,6 +531,7 @@ func TestStepIdempotent(t *testing.T) {
 }
 
 func TestTriggerAutoEndToEnd(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("old00001", "chef", "idle"))
 	h.ready("A")
 	for range 6 {
@@ -513,6 +542,7 @@ func TestTriggerAutoEndToEnd(t *testing.T) {
 }
 
 func TestTriggerPageEndToEnd(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("old00001", "chef", "busy"))
 	h.request()
 	h.step()
@@ -528,6 +558,7 @@ func TestTriggerPageEndToEnd(t *testing.T) {
 }
 
 func TestTriggerRestartEndToEnd(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, bg("old00001", "chef", "idle"))
 	h.launchDirect(board.TriggerRestart)
 	for range 6 {
@@ -538,6 +569,7 @@ func TestTriggerRestartEndToEnd(t *testing.T) {
 }
 
 func TestTriggerLaunchEndToEnd(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.launchDirect(board.TriggerLaunch)
 	for range 4 {

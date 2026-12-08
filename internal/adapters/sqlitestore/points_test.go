@@ -20,6 +20,7 @@ func somePoint(id string, with ...func(*board.Point)) board.Point {
 }
 
 func TestRoundTripPointItemAndReplies(t *testing.T) {
+	t.Parallel()
 	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	p := somePoint("q", func(p *board.Point) {
@@ -62,6 +63,7 @@ func TestRoundTripPointItemAndReplies(t *testing.T) {
 }
 
 func TestPutPointReplacesReplies(t *testing.T) {
+	t.Parallel()
 	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	p := somePoint("q", func(p *board.Point) {
@@ -82,6 +84,7 @@ func TestPutPointReplacesReplies(t *testing.T) {
 }
 
 func TestPointsOfItem(t *testing.T) {
+	t.Parallel()
 	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	err := s.Update(ctx, func(tx board.Tx) error {
@@ -126,6 +129,7 @@ func countRows(t *testing.T, s *Store, query string) int {
 }
 
 func TestPurgeRemovesRepliesOfPurgedPoints(t *testing.T) {
+	t.Parallel()
 	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	old := itemAt.Add(-40 * 24 * time.Hour)
@@ -155,6 +159,7 @@ func TestPurgeRemovesRepliesOfPurgedPoints(t *testing.T) {
 }
 
 func TestPurgeDetachesPointsOfPurgedItems(t *testing.T) {
+	t.Parallel()
 	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	old := itemAt.Add(-40 * 24 * time.Hour)
@@ -198,6 +203,7 @@ func TestPurgeDetachesPointsOfPurgedItems(t *testing.T) {
 // Une base v11 passe la migration : ses points gardent leurs données, sans carte ni réponse, et
 // l'écriture d'une réponse marche ensuite.
 func TestMigrateKeepsPointsWithoutItemOrReplies(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	want := somePoint("q")
 	writeOldBase(t, path, 11, func(tx board.Tx) error { return putV1Point(tx, want) })

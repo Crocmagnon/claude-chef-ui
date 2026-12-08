@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -15,12 +16,16 @@ import (
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
 )
 
-// fakeClaude écrit un script shell exécutable et rend son chemin.
+// fakeClaude écrit un script shell exécutable et rend son chemin. Un processus fils l'écrit : un fd
+// en écriture ouvert ici pendant qu'un test parallèle fait fork serait hérité par l'enfant jusqu'à
+// son exec, et l'exec du script échouerait en « text file busy ».
 func fakeClaude(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "claude")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
-		t.Fatal(err)
+	cmd := exec.Command("sh", "-c", `cat > "$1" && chmod 700 "$1"`, "sh", path)
+	cmd.Stdin = strings.NewReader("#!/bin/sh\n" + body + "\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("écriture du faux claude : %v %s", err, out)
 	}
 	return path
 }
@@ -35,6 +40,7 @@ func fixturePath(t *testing.T) string {
 }
 
 func TestListParsesFixture(t *testing.T) {
+	t.Parallel()
 	a := New(fakeClaude(t, `cat "`+fixturePath(t)+`"`), time.Second, 5*time.Second)
 	got, err := a.List(context.Background())
 	if err != nil {
@@ -61,6 +67,7 @@ func TestListParsesFixture(t *testing.T) {
 }
 
 func TestListSkipsBadIDs(t *testing.T) {
+	t.Parallel()
 	out := `[
  {"id":"a1b2c3d4","sessionId":"../etc/passwd","name":"x","cwd":"/","kind":"background","state":"done","startedAt":1},
  {"id":"NOPE","sessionId":"11111111-1111-4111-8111-111111111111","name":"y","cwd":"/","kind":"background","state":"done","startedAt":2},
@@ -77,6 +84,7 @@ func TestListSkipsBadIDs(t *testing.T) {
 }
 
 func TestListCaches(t *testing.T) {
+	t.Parallel()
 	counter := filepath.Join(t.TempDir(), "count")
 	a := New(fakeClaude(t, `echo x >> "`+counter+`"; echo '[]'`), time.Minute, 5*time.Second)
 	for range 2 {
@@ -94,6 +102,7 @@ func TestListCaches(t *testing.T) {
 }
 
 func TestListSharedRunSurvivesCallerCancel(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	started, release := filepath.Join(dir, "started"), filepath.Join(dir, "release")
 	a := New(fakeClaude(t, `touch "`+started+`"; while [ ! -f "`+release+`" ]; do sleep 0.01; done; cat "`+fixturePath(t)+`"`), time.Minute, 30*time.Second)
@@ -152,6 +161,7 @@ func waitFor(t *testing.T, path string) {
 }
 
 func TestListDoesNotCacheErrors(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	counter, ok := filepath.Join(dir, "count"), filepath.Join(dir, "ok")
 	a := New(fakeClaude(t, `echo x >> "`+counter+`"; [ -f "`+ok+`" ] || exit 1; echo '[]'`), time.Minute, 5*time.Second)
@@ -174,6 +184,7 @@ func TestListDoesNotCacheErrors(t *testing.T) {
 }
 
 func TestListNonJSONOutput(t *testing.T) {
+	t.Parallel()
 	a := New(fakeClaude(t, "echo not json"), time.Second, 5*time.Second)
 	_, err := a.List(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "illisible") {
@@ -182,6 +193,7 @@ func TestListNonJSONOutput(t *testing.T) {
 }
 
 func TestListStdoutTooLarge(t *testing.T) {
+	t.Parallel()
 	a := New(fakeClaude(t, "head -c 100000 /dev/zero"), time.Second, 5*time.Second)
 	a.maxStdout = 1000
 	_, err := a.List(context.Background())
@@ -191,6 +203,7 @@ func TestListStdoutTooLarge(t *testing.T) {
 }
 
 func TestListStdoutTooLargeKillsChildIgnoringSIGPIPE(t *testing.T) {
+	t.Parallel()
 	a := New(fakeClaude(t, "trap '' PIPE\nwhile :; do printf xxxxxxxxxx; done"), time.Second, 10*time.Second)
 	a.maxStdout = 1000
 	start := time.Now()
@@ -228,6 +241,7 @@ func TestListWarnsOncePerInvalidEntry(t *testing.T) {
 }
 
 func TestListCommandFails(t *testing.T) {
+	t.Parallel()
 	a := New(fakeClaude(t, "echo boom >&2; exit 1"), time.Second, 5*time.Second)
 	_, err := a.List(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "boom") {
@@ -236,6 +250,7 @@ func TestListCommandFails(t *testing.T) {
 }
 
 func TestListCommandTimesOut(t *testing.T) {
+	t.Parallel()
 	a := New(fakeClaude(t, "exec sleep 5"), time.Second, 100*time.Millisecond)
 	start := time.Now()
 	_, err := a.List(context.Background())
@@ -248,6 +263,7 @@ func TestListCommandTimesOut(t *testing.T) {
 }
 
 func TestListConcurrentSort(t *testing.T) {
+	t.Parallel()
 	a := New(fakeClaude(t, `cat "`+fixturePath(t)+`"`), time.Minute, 5*time.Second)
 	var wg sync.WaitGroup
 	for range 8 {
@@ -266,6 +282,7 @@ func TestListConcurrentSort(t *testing.T) {
 }
 
 func TestListCommandTimesOutWithGrandchild(t *testing.T) {
+	t.Parallel()
 	a := New(fakeClaude(t, "sleep 5 & wait"), time.Second, 100*time.Millisecond)
 	start := time.Now()
 	_, err := a.List(context.Background())
@@ -278,6 +295,7 @@ func TestListCommandTimesOutWithGrandchild(t *testing.T) {
 }
 
 func TestListErrorWithoutStderrHasNoDanglingColon(t *testing.T) {
+	t.Parallel()
 	a := New(fakeClaude(t, "exit 3"), time.Second, 5*time.Second)
 	_, err := a.List(context.Background())
 	if err == nil || strings.HasSuffix(err.Error(), ":") || strings.HasSuffix(err.Error(), ": ") {

@@ -37,6 +37,7 @@ func readHandover(t *testing.T, s *Store, id board.HandoverID) board.Handover {
 }
 
 func TestHandoverRoundTrip(t *testing.T) {
+	t.Parallel()
 	_, s := newHandoverService(t)
 	ctx := context.Background()
 	in := board.Handover{Trigger: board.TriggerLaunch, State: board.HandoverLaunching, Text: "T", TextAt: hAt, Stale: true,
@@ -53,6 +54,7 @@ func TestHandoverRoundTrip(t *testing.T) {
 }
 
 func TestOneOpenHandoverEnforced(t *testing.T) {
+	t.Parallel()
 	_, s := newHandoverService(t)
 	ctx := context.Background()
 	add := func() error {
@@ -70,6 +72,7 @@ func TestOneOpenHandoverEnforced(t *testing.T) {
 }
 
 func TestStartLaunchTwiceOneHandover(t *testing.T) {
+	t.Parallel()
 	svc, s := newHandoverService(t)
 	ctx := context.Background()
 	if _, err := svc.StartLaunch(ctx, board.Gabriel, board.TriggerLaunch); err != nil {
@@ -85,6 +88,7 @@ func TestStartLaunchTwiceOneHandover(t *testing.T) {
 }
 
 func TestReadyKeepsTextVerbatim(t *testing.T) {
+	t.Parallel()
 	svc, s := newHandoverService(t)
 	text := strings.Repeat("ligne é 🎉\n\tretrait\n", 400)
 	if len(text) < 8000 {
@@ -100,6 +104,7 @@ func TestReadyKeepsTextVerbatim(t *testing.T) {
 }
 
 func TestMigrationKeepsExistingRows(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeOldBase(t, path, schemaVersion-1, func(tx board.Tx) error {
 		return tx.PutNote(board.Note{ID: "n", Title: "Note", UpdatedAt: hAt})
@@ -115,6 +120,7 @@ func TestMigrationKeepsExistingRows(t *testing.T) {
 }
 
 func TestEmptyCountsHandovers(t *testing.T) {
+	t.Parallel()
 	svc, s := newHandoverService(t)
 	ctx := context.Background()
 	empty := func() bool {
@@ -145,6 +151,7 @@ func addHandover(t *testing.T, s *Store, h board.Handover) board.HandoverID {
 }
 
 func TestPutHandoverSecondOpenFailsKeepsOther(t *testing.T) {
+	t.Parallel()
 	_, s := newHandoverService(t)
 	ctx := context.Background()
 	done := addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverDone, CreatedAt: hAt, UpdatedAt: hAt})
@@ -166,6 +173,7 @@ func TestPutHandoverSecondOpenFailsKeepsOther(t *testing.T) {
 }
 
 func TestLatestHandoverTextTieBreaksByID(t *testing.T) {
+	t.Parallel()
 	_, s := newHandoverService(t)
 	for _, text := range []string{"vieux", "A", "B"} {
 		at := hAt
@@ -185,6 +193,7 @@ func TestLatestHandoverTextTieBreaksByID(t *testing.T) {
 }
 
 func TestLastHandoverByIDNotUpdatedAt(t *testing.T) {
+	t.Parallel()
 	_, s := newHandoverService(t)
 	first := addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverDone, CreatedAt: hAt, UpdatedAt: hAt.Add(time.Hour)})
 	second := addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverDone, CreatedAt: hAt, UpdatedAt: hAt})
@@ -198,6 +207,7 @@ func TestLastHandoverByIDNotUpdatedAt(t *testing.T) {
 }
 
 func TestHandoverCooldownThroughRealStore(t *testing.T) {
+	t.Parallel()
 	svc, s := newHandoverService(t)
 	ctx := context.Background()
 	addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverDone, CreatedAt: hAt, UpdatedAt: hAt,
@@ -212,6 +222,7 @@ func TestHandoverCooldownThroughRealStore(t *testing.T) {
 }
 
 func TestHandoversFailedSinceFiltersByDateAndState(t *testing.T) {
+	t.Parallel()
 	_, s := newHandoverService(t)
 	old := addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverFailed, Reason: "vieux", CreatedAt: hAt, UpdatedAt: hAt.Add(-2 * time.Hour)})
 	recent := addHandover(t, s, board.Handover{Trigger: board.TriggerAuto, State: board.HandoverFailed, Reason: "récent", CreatedAt: hAt, UpdatedAt: hAt.Add(-10 * time.Minute)})
@@ -229,6 +240,7 @@ func TestHandoversFailedSinceFiltersByDateAndState(t *testing.T) {
 }
 
 func TestGestureHandoverRoundTrip(t *testing.T) {
+	t.Parallel()
 	svc, s := newHandoverService(t)
 	ctx := context.Background()
 	id, err := svc.RequestHandover(ctx, board.Gabriel)

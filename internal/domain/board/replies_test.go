@@ -25,6 +25,7 @@ func pointFixture(t *testing.T, with ...func(*board.Point)) (itemFixture, board.
 }
 
 func TestOpenPointWithItem(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.put("c", build)
@@ -56,6 +57,7 @@ func TestOpenPointWithItem(t *testing.T) {
 }
 
 func TestEditPointDetachesWithEmptyItem(t *testing.T) {
+	t.Parallel()
 	f, _ := pointFixture(t, func(p *board.Point) { p.Item = "" })
 	f.put("c", build)
 	ctx := context.Background()
@@ -72,6 +74,7 @@ func TestEditPointDetachesWithEmptyItem(t *testing.T) {
 }
 
 func TestReplyPointAppends(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, _ := pointFixture(t)
 	f.c.tick()
@@ -92,6 +95,7 @@ func TestReplyPointAppends(t *testing.T) {
 }
 
 func TestReplyPointRefusesClosedAndApproval(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, _ := pointFixture(t)
 	if err := f.s.OpenPoint(ctx, assignee, board.Point{ID: "a", Kind: board.KindApproval, Title: "Je pousse ?"}); err != nil {
@@ -131,6 +135,7 @@ func TestReplyPointRefusesClosedAndApproval(t *testing.T) {
 }
 
 func TestMarkForwardedOnlyChef(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, _ := pointFixture(t)
 	for _, text := range []string{"un", "deux"} {
@@ -173,6 +178,7 @@ func TestMarkForwardedOnlyChef(t *testing.T) {
 }
 
 func TestMarkForwardedLeavesLaterReplies(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, _ := pointFixture(t)
 	for _, text := range []string{"un", "deux"} {
@@ -194,6 +200,7 @@ func TestMarkForwardedLeavesLaterReplies(t *testing.T) {
 }
 
 func TestPendingRepliesIncludesClosedPoints(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, _ := pointFixture(t)
 	if err := f.s.ReplyPoint(ctx, "q", board.Gabriel, "oui"); err != nil {
@@ -220,6 +227,7 @@ func TestPendingRepliesIncludesClosedPoints(t *testing.T) {
 }
 
 func TestPendingRepliesOrderedByCreation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	for _, id := range []string{"b", "a", "c"} {
@@ -244,6 +252,7 @@ func TestPendingRepliesOrderedByCreation(t *testing.T) {
 }
 
 func TestRemoveItemRefusedWhileOpenPointCarriesIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.put("c", build)
@@ -268,6 +277,7 @@ func TestRemoveItemRefusedWhileOpenPointCarriesIt(t *testing.T) {
 }
 
 func TestImportPointRepliesChecked(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	at := t0.Add(-time.Hour)
 	good := board.Point{ID: "g", Kind: "question", Title: "Q", Replies: []board.Reply{

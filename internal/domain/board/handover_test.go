@@ -32,6 +32,7 @@ func finish(t *testing.T, s *board.Service, id board.HandoverID, at time.Time) {
 }
 
 func TestRequestHandoverCreatesRequested(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	id2, err := s.RequestHandover(ctx, board.Gabriel)
 	if err != nil {
@@ -47,6 +48,7 @@ func TestRequestHandoverCreatesRequested(t *testing.T) {
 }
 
 func TestRequestHandoverRefusesWhenOpen(t *testing.T) {
+	t.Parallel()
 	s, _, _ := newService(t)
 	if _, err := s.RequestHandover(ctx, board.Gabriel); err != nil {
 		t.Fatal(err)
@@ -57,6 +59,7 @@ func TestRequestHandoverRefusesWhenOpen(t *testing.T) {
 }
 
 func TestRequestHandoverCooldown(t *testing.T) {
+	t.Parallel()
 	s, _, c := newService(t)
 	id, err := s.ReadyHandover(ctx, board.Chef, "A")
 	if err != nil {
@@ -74,6 +77,7 @@ func TestRequestHandoverCooldown(t *testing.T) {
 }
 
 func TestReadyEmptyTextRefused(t *testing.T) {
+	t.Parallel()
 	s, _, _ := newService(t)
 	for _, text := range []string{"", "  \n\t"} {
 		if _, err := s.ReadyHandover(ctx, board.Chef, text); !errors.Is(err, board.ErrInvalid) {
@@ -86,6 +90,7 @@ func TestReadyEmptyTextRefused(t *testing.T) {
 }
 
 func TestReadyFromRequested(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	req, _ := s.RequestHandover(ctx, board.Gabriel)
 	got, err := s.ReadyHandover(ctx, board.Chef, "  passation\n")
@@ -99,6 +104,7 @@ func TestReadyFromRequested(t *testing.T) {
 }
 
 func TestReadyAutoCreates(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	id, err := s.ReadyHandover(ctx, board.Chef, "A")
 	if err != nil {
@@ -110,6 +116,7 @@ func TestReadyAutoCreates(t *testing.T) {
 }
 
 func TestReadyAfterStoppingRefused(t *testing.T) {
+	t.Parallel()
 	s, _, _ := newService(t)
 	id, _ := s.ReadyHandover(ctx, board.Chef, "A")
 	if err := s.AdvanceHandover(ctx, id, board.HandoverStopping, board.HandoverPatch{}); err != nil {
@@ -121,6 +128,7 @@ func TestReadyAfterStoppingRefused(t *testing.T) {
 }
 
 func TestStartLaunchReplacesRequested(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	req, _ := s.RequestHandover(ctx, board.Gabriel)
 	id, err := s.StartLaunch(ctx, board.Gabriel, board.TriggerLaunch)
@@ -136,6 +144,7 @@ func TestStartLaunchReplacesRequested(t *testing.T) {
 }
 
 func TestStartLaunchConflictsWhenLaunching(t *testing.T) {
+	t.Parallel()
 	s, _, _ := newService(t)
 	if _, err := s.StartLaunch(ctx, board.Gabriel, board.TriggerLaunch); err != nil {
 		t.Fatal(err)
@@ -146,6 +155,7 @@ func TestStartLaunchConflictsWhenLaunching(t *testing.T) {
 }
 
 func TestStartLaunchNoCooldown(t *testing.T) {
+	t.Parallel()
 	s, _, c := newService(t)
 	id, _ := s.ReadyHandover(ctx, board.Chef, "A")
 	finish(t, s, id, c.now)
@@ -155,6 +165,7 @@ func TestStartLaunchNoCooldown(t *testing.T) {
 }
 
 func TestRestartCooldown(t *testing.T) {
+	t.Parallel()
 	s, _, c := newService(t)
 	id, _ := s.ReadyHandover(ctx, board.Chef, "A")
 	finish(t, s, id, c.now)
@@ -168,6 +179,7 @@ func TestRestartCooldown(t *testing.T) {
 }
 
 func TestStartLaunchEmptyTextWithoutDone(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	id, _ := s.StartLaunch(ctx, board.Gabriel, board.TriggerLaunch)
 	if h := lastOf(m, id); h.Text != "" || !h.Stale {
@@ -176,6 +188,7 @@ func TestStartLaunchEmptyTextWithoutDone(t *testing.T) {
 }
 
 func TestStartLaunchTakesFreshestText(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	a, _ := s.ReadyHandover(ctx, board.Chef, "A")
 	finish(t, s, a, c.now)
@@ -196,6 +209,7 @@ func TestStartLaunchTakesFreshestText(t *testing.T) {
 }
 
 func TestSeedAfterEmptyLaunch(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	id, _ := s.StartLaunch(ctx, board.Gabriel, board.TriggerLaunch)
 	finish(t, s, id, c.now) // done au texte vide
@@ -209,6 +223,7 @@ func TestSeedAfterEmptyLaunch(t *testing.T) {
 }
 
 func TestSeedRefusedAfterText(t *testing.T) {
+	t.Parallel()
 	s, _, _ := newService(t)
 	if _, err := s.ReadyHandover(ctx, board.Chef, "A"); err != nil {
 		t.Fatal(err)
@@ -219,6 +234,7 @@ func TestSeedRefusedAfterText(t *testing.T) {
 }
 
 func TestHandoverView(t *testing.T) {
+	t.Parallel()
 	s, _, c := newService(t)
 	open, last, err := s.HandoverView(ctx)
 	if err != nil || open != nil || last != nil {
@@ -237,6 +253,7 @@ func TestHandoverView(t *testing.T) {
 }
 
 func TestAdvanceOnlyAllowedTransitions(t *testing.T) {
+	t.Parallel()
 	states := []board.HandoverState{board.HandoverRequested, board.HandoverReady, board.HandoverStopping,
 		board.HandoverLaunching, board.HandoverDone, board.HandoverFailed}
 	allowed := map[[2]board.HandoverState]bool{
@@ -268,6 +285,7 @@ func TestAdvanceOnlyAllowedTransitions(t *testing.T) {
 }
 
 func TestFailedNeedsReason(t *testing.T) {
+	t.Parallel()
 	s, _, _ := newService(t)
 	id, _ := s.ReadyHandover(ctx, board.Chef, "A")
 	if err := s.AdvanceHandover(ctx, id, board.HandoverFailed, board.HandoverPatch{}); !errors.Is(err, board.ErrInvalid) {
@@ -276,6 +294,7 @@ func TestFailedNeedsReason(t *testing.T) {
 }
 
 func TestRequestHandoverAddsGesture(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	id, err := s.RequestHandover(ctx, board.Gabriel)
 	if err != nil {
@@ -291,6 +310,7 @@ func TestRequestHandoverAddsGesture(t *testing.T) {
 }
 
 func TestRequestHandoverRefusedAddsNoGesture(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	if _, err := s.RequestHandover(ctx, board.Gabriel); err != nil {
 		t.Fatal(err)
@@ -304,6 +324,7 @@ func TestRequestHandoverRefusedAddsNoGesture(t *testing.T) {
 }
 
 func TestHandoverStatesOf(t *testing.T) {
+	t.Parallel()
 	s, _, _ := newService(t)
 	id, _ := s.RequestHandover(ctx, board.Gabriel)
 	gs := []board.Gesture{{Kind: board.GestureHandover, Handover: id}, {Kind: board.GestureHandover, Handover: id + 10}, {Kind: board.GestureLimit}}

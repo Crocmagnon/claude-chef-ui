@@ -19,6 +19,7 @@ func update(t *testing.T, s *Store, fn func(board.Tx) error) {
 // Une base v15 migre en 16 : la ligne chef garde ses champs, les nouveaux sont nuls, le journal est
 // vide.
 func TestMigrationAddsGesturesKeepsChef(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	chef := v1Snapshot(t).Chef
 	chef.Pause, chef.PauseAt = board.PauseFull, time.Date(2026, 12, 5, 22, 10, 0, 7, time.UTC)
@@ -47,6 +48,7 @@ func TestMigrationAddsGesturesKeepsChef(t *testing.T) {
 }
 
 func TestGestureRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	at := time.Date(2026, 12, 6, 9, 31, 0, 5, time.UTC)
@@ -107,6 +109,7 @@ func TestGestureRoundTrip(t *testing.T) {
 }
 
 func TestLastGestureIDEmptyJournal(t *testing.T) {
+	t.Parallel()
 	s := open(t, migratedPath(t))
 	update(t, s, func(tx board.Tx) error {
 		if last, err := tx.LastGestureID(); err != nil || last != 0 {
@@ -117,6 +120,7 @@ func TestLastGestureIDEmptyJournal(t *testing.T) {
 }
 
 func TestAnyUnforwardedReplyUpTo(t *testing.T) {
+	t.Parallel()
 	s := open(t, migratedPath(t))
 	t0 := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
 	t1, t2 := t0.Add(time.Minute), t0.Add(2*time.Minute)
@@ -146,6 +150,7 @@ func TestAnyUnforwardedReplyUpTo(t *testing.T) {
 }
 
 func TestPurgeGestures(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	days := func(n int) time.Time { return now.AddDate(0, 0, -n) }
 	s := open(t, migratedPath(t))
@@ -183,6 +188,7 @@ func TestPurgeGestures(t *testing.T) {
 
 // Un ID purgé ne revient jamais : un vieux --upto ne doit pas marquer un geste neuf.
 func TestGestureIDsNotReusedAfterPurge(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	s := open(t, migratedPath(t))
 	update(t, s, func(tx board.Tx) error {
@@ -205,6 +211,7 @@ func TestGestureIDsNotReusedAfterPurge(t *testing.T) {
 }
 
 func TestEmptyCountsGestures(t *testing.T) {
+	t.Parallel()
 	s := open(t, migratedPath(t))
 	update(t, s, func(tx board.Tx) error {
 		if _, err := tx.AddGesture(board.Gesture{At: time.Now(), Kind: board.GesturePause, PauseTo: board.PauseFull}); err != nil {

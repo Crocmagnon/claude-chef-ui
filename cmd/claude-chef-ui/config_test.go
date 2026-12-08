@@ -15,6 +15,7 @@ import (
 )
 
 func TestResolveListen(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		listens []string
 		socket  string
@@ -43,6 +44,7 @@ func TestResolveListen(t *testing.T) {
 }
 
 func TestParseOIDC(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name                          string
 		issuer, clientID, users, sock string
@@ -63,6 +65,7 @@ func TestParseOIDC(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := parseOIDC(c.issuer, c.clientID, c.users, c.sock)
 			if c.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
@@ -78,6 +81,7 @@ func TestParseOIDC(t *testing.T) {
 }
 
 func TestServeListenersAnswersOnEveryAddress(t *testing.T) {
+	t.Parallel()
 	certs, err := httpui.NewCertStore(filepath.Join(t.TempDir(), "tls"), []string{"localhost", "127.0.0.1", "127.0.0.2"}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -138,6 +142,7 @@ func TestListenAllClosesOpenedListenersOnFailure(t *testing.T) {
 }
 
 func TestHashFromEnv(t *testing.T) {
+	t.Parallel()
 	env := func(v string) func(string) string {
 		return func(k string) string {
 			if k != "CLAUDE_CHEF_UI_HASH" {
@@ -159,6 +164,7 @@ func TestHashFromEnv(t *testing.T) {
 }
 
 func TestTLSDir(t *testing.T) {
+	t.Parallel()
 	none := func(string) string { return "" }
 	if got := tlsDir("/home/g", none); got != "/home/g/.local/state/claude-chef-ui/tls" {
 		t.Errorf("sans XDG_STATE_HOME : %q", got)
@@ -170,6 +176,7 @@ func TestTLSDir(t *testing.T) {
 }
 
 func TestCheckTerminal(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		on     bool
@@ -188,6 +195,7 @@ func TestCheckTerminal(t *testing.T) {
 		{"aucun terminal permis", true, "", true, time.Hour, 0, "-terminal-max"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			err := checkTerminal(c.on, c.socket, c.oidc, c.age, c.max)
 			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 				t.Fatalf("erreur %v, %q attendu", err, c.want)

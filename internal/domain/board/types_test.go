@@ -8,6 +8,7 @@ import (
 )
 
 func TestParseIDRejects(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{"", "a/b", "a\nb", "a\x00b", strings.Repeat("a", 129)} {
 		if _, err := board.ParseID(in); err == nil {
 			t.Errorf("%q devrait être refusé", in)
@@ -21,6 +22,7 @@ func TestParseIDRejects(t *testing.T) {
 }
 
 func TestParseTitleRejectsNewline(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{"", "deux\nlignes", "retour\rchariot"} {
 		if _, err := board.ParseTitle(in); err == nil {
 			t.Errorf("%q devrait être refusé", in)
@@ -32,6 +34,7 @@ func TestParseTitleRejectsNewline(t *testing.T) {
 }
 
 func TestParseLineAcceptsEmptyRejectsNewline(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{"deux\nlignes", "retour\rchariot"} {
 		if _, err := board.ParseLine(in); err == nil {
 			t.Errorf("%q devrait être refusé", in)
@@ -45,6 +48,7 @@ func TestParseLineAcceptsEmptyRejectsNewline(t *testing.T) {
 }
 
 func TestParsePriorityRange(t *testing.T) {
+	t.Parallel()
 	for _, in := range []int{0, 4, -1} {
 		if _, err := board.ParsePriority(in); err == nil {
 			t.Errorf("%d devrait être refusé", in)
@@ -58,6 +62,7 @@ func TestParsePriorityRange(t *testing.T) {
 }
 
 func TestParseDue(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{"2026-12-04", ""} {
 		if got, err := board.ParseDue(in); err != nil || string(got) != in {
 			t.Errorf("%q : got %q, %v", in, got, err)
@@ -71,6 +76,7 @@ func TestParseDue(t *testing.T) {
 }
 
 func TestParseClosedValues(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{"question", "decision", "approval", "pr", "trial"} {
 		if _, err := board.ParsePointKind(in); err != nil {
 			t.Errorf("kind %q : %v", in, err)

@@ -9,6 +9,7 @@ import (
 )
 
 func TestWithoutWritesCutsCardsAndPointReplies(t *testing.T) {
+	t.Parallel()
 	svc := board.New(nil, time.Now)
 	deps := withoutWrites(httpui.Deps{Items: svc, Points: svc, Backlog: 300})
 	if deps.Items != nil || deps.Points != nil {

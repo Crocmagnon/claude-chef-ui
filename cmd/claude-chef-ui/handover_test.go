@@ -7,6 +7,7 @@ import (
 )
 
 func TestHandoverEnvKeepsOnlyListedWithValue(t *testing.T) {
+	t.Parallel()
 	vars := map[string]string{"PATH": "/bin", "HOME": "/h", "SECRET": "x", "EMPTY": ""}
 	env, missing := handoverEnv("PATH, HOME,EMPTY,ABSENT,", func(k string) (string, bool) { v, ok := vars[k]; return v, ok })
 	if !slices.Equal(env, []string{"PATH=/bin", "HOME=/h"}) {
@@ -18,6 +19,7 @@ func TestHandoverEnvKeepsOnlyListedWithValue(t *testing.T) {
 }
 
 func TestCheckHandoverEnvScopeNeedsBus(t *testing.T) {
+	t.Parallel()
 	if err := checkHandoverEnv([]string{"PATH=/bin"}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -31,6 +33,7 @@ func TestCheckHandoverEnvScopeNeedsBus(t *testing.T) {
 }
 
 func TestCheckConfigDir(t *testing.T) {
+	t.Parallel()
 	withDir := func(k string) (string, bool) { return "/cfg", k == "CLAUDE_CONFIG_DIR" }
 	if err := checkConfigDir(nil, withDir); err == nil {
 		t.Error("CLAUDE_CONFIG_DIR défini pour le serveur mais absent de la liste : doit être refusé")

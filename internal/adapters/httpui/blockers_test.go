@@ -146,6 +146,7 @@ func startBlockers(t *testing.T, snap board.Snapshot, forge board.Forge) *blocke
 }
 
 func TestBlockersRunWithoutSubscriber(t *testing.T) {
+	t.Parallel()
 	env := startBlockers(t, board.Snapshot{}, nil)
 	env.rec.next(t, 2*time.Second)
 	if in := env.rec.last(); !in.Checked || in.Delay != 7*time.Second {
@@ -154,6 +155,7 @@ func TestBlockersRunWithoutSubscriber(t *testing.T) {
 }
 
 func TestBlockersKickedByBoardChange(t *testing.T) {
+	t.Parallel()
 	env := startBlockers(t, board.Snapshot{}, nil)
 	env.rec.quiesce(t)
 	before := env.rec.count()
@@ -165,6 +167,7 @@ func TestBlockersKickedByBoardChange(t *testing.T) {
 }
 
 func TestBlockersOwnListerCall(t *testing.T) {
+	t.Parallel()
 	env := startBlockers(t, board.Snapshot{}, nil)
 	env.rec.quiesce(t)
 	if in := env.rec.last(); !in.Checked || in.Chef == nil {
@@ -190,6 +193,7 @@ func TestBlockersOwnListerCall(t *testing.T) {
 }
 
 func TestBlockersChefRest(t *testing.T) {
+	t.Parallel()
 	since := chefStart.Add(time.Minute)
 	env := startBlockers(t, board.Snapshot{}, nil)
 	env.rec.quiesce(t)
@@ -215,6 +219,7 @@ func TestBlockersChefRest(t *testing.T) {
 }
 
 func TestBlockersFollowNewChef(t *testing.T) {
+	t.Parallel()
 	snap := board.Snapshot{Chef: board.ChefMeta{ChefSessionID: "aaaaaaa1"}}
 	env := startBlockers(t, snap, nil)
 	env.lister.mu.Lock()
@@ -245,6 +250,7 @@ func (f *recordingForge) PRStates(_ context.Context, urls []string) map[string]b
 }
 
 func TestBlockersForgeOnlyInProgress(t *testing.T) {
+	t.Parallel()
 	snap := board.Snapshot{Items: []board.Item{
 		{ID: "en-cours", State: board.ItemReview, Assignee: "w", AssigneeID: "bbbbbbb2", PRs: []string{"https://github.com/o/r/pull/1"}},
 		{ID: "fini", State: board.ItemDone, PRs: []string{"https://github.com/o/r/pull/2"}},
@@ -313,6 +319,7 @@ func TestBlockersLogsOpenedAndClosed(t *testing.T) {
 }
 
 func TestBlockersBoardUnreadable(t *testing.T) {
+	t.Parallel()
 	env := &blockersEnv{rec: newSyncRecorder(), board: &fakeBoard{err: errors.New("base verrouillée"), watching: make(chan func(), 1)}}
 	New(t.Context(), Deps{Lister: &switchLister{}, Transcripts: &fakeTranscripts{}, Board: env.board, Backlog: 300,
 		Blockers: env.rec, BlockersEvery: 20 * time.Millisecond})

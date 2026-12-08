@@ -33,6 +33,7 @@ func ln(name, short string, st SessionState) SessionLine {
 }
 
 func TestStateOf(t *testing.T) {
+	t.Parallel()
 	line := func(st SessionState) *SessionLine { l := ln("s", "", st); return &l }
 	lineWithID := func(short string, st SessionState) *SessionLine { l := ln("s", short, st); return &l }
 	ptr := func(s sessions.Session) *sessions.Session { return &s }
@@ -91,6 +92,7 @@ func TestStateOf(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			if got := stateOf(tc.s, tc.l, tc.known); got != tc.want {
 				t.Fatalf("stateOf = %q, attendu %q", got, tc.want)
 			}
@@ -99,6 +101,7 @@ func TestStateOf(t *testing.T) {
 }
 
 func TestLineSays(t *testing.T) {
+	t.Parallel()
 	snap := func(l SessionLine) Snapshot { return Snapshot{Sessions: []SessionLine{l}} }
 	view := func(s sessions.Session) SessionView { return SessionView{Known: true, Sessions: []sessions.Session{s}} }
 	named := func(s sessions.Session) sessions.Session { return withIDs(withName(s, "w"), uuid("1"), "abcd1234") }
@@ -134,6 +137,7 @@ func names(es []Entry) []string {
 func known(ss ...sessions.Session) SessionView { return SessionView{Known: true, Sessions: ss} }
 
 func TestJoinUnmatchedLineIsStoppedAndOrphanEnded(t *testing.T) {
+	t.Parallel()
 	j := Join(Snapshot{Sessions: []SessionLine{ln("w", "abcd1234", "run")}}, known(), "chef")
 	if len(j.Live) != 0 || len(j.Ended) != 1 || j.Ended[0].State != EntryStopped || j.Ended[0].Session != nil {
 		t.Fatalf("attendu une orpheline arrêtée parmi les terminées : %+v", j)
@@ -141,6 +145,7 @@ func TestJoinUnmatchedLineIsStoppedAndOrphanEnded(t *testing.T) {
 }
 
 func TestJoinUnknownView(t *testing.T) {
+	t.Parallel()
 	j := Join(Snapshot{Sessions: []SessionLine{ln("w", "abcd1234", "run")}}, SessionView{}, "chef")
 	if j.Known || len(j.Live) != 1 || j.Live[0].State != EntryRun || len(j.Ended) != 0 {
 		t.Fatalf("vue inconnue : %+v", j)
@@ -148,6 +153,7 @@ func TestJoinUnknownView(t *testing.T) {
 }
 
 func TestJoinLineWithIDIsNotJoinedByName(t *testing.T) {
+	t.Parallel()
 	fresh := withIDs(withName(rBusy, "w"), uuid("1"), "ffffffff")
 	j := Join(Snapshot{Sessions: []SessionLine{ln("w", "abcd1234", "you")}}, known(fresh), "chef")
 	if j.Ended[0].State != EntryStopped || j.Live[0].Line != nil {
@@ -161,6 +167,7 @@ func TestJoinLineWithIDIsNotJoinedByName(t *testing.T) {
 }
 
 func TestJoinLineWithoutIDTakesAnySessionByName(t *testing.T) {
+	t.Parallel()
 	withShort := withIDs(withName(rBusy, "w"), uuid("1"), "ffffffff")
 	j := Join(Snapshot{Sessions: []SessionLine{ln("w", "", "hold")}}, known(withShort), "chef")
 	if len(j.Live) != 1 || j.Live[0].Line == nil || j.Live[0].Session.ShortID != "ffffffff" {
@@ -169,6 +176,7 @@ func TestJoinLineWithoutIDTakesAnySessionByName(t *testing.T) {
 }
 
 func TestJoinStoppedOrFailedSessionIsEnded(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"stopped", "failed"} {
 		s := withName(sessions.Session{State: state, Status: "idle"}, "w")
 		j := Join(Snapshot{}, known(s), "chef")
@@ -179,6 +187,7 @@ func TestJoinStoppedOrFailedSessionIsEnded(t *testing.T) {
 }
 
 func TestJoinInteractiveSessionOneEntry(t *testing.T) {
+	t.Parallel()
 	inter := withIDs(withName(rBusy, "w"), uuid("1"), "")
 	// Par le début de son identifiant complet…
 	// Le nom de la ligne diffère de celui de la session : seul le début d'UUID peut les rattacher.
@@ -194,6 +203,7 @@ func TestJoinInteractiveSessionOneEntry(t *testing.T) {
 }
 
 func TestJoinUUIDPrefixDoesNotTakeLineOfSessionWithThatShortID(t *testing.T) {
+	t.Parallel()
 	owner := withIDs(withName(rBusy, "a"), "aaaaaaaa-0000-4000-8000-000000000001", "11111111")
 	inter := withIDs(withName(rBusy, "b"), "11111111-2222-4222-8222-222222222222", "")
 	lines := []SessionLine{ln("a", "11111111", "you"), ln("b", "22222222", "hold")}
@@ -217,6 +227,7 @@ func TestJoinUUIDPrefixDoesNotTakeLineOfSessionWithThatShortID(t *testing.T) {
 }
 
 func TestJoinByShortIDThenByName(t *testing.T) {
+	t.Parallel()
 	un := withIDs(withName(rIdle, "un"), uuid("1"), "aaaaaaaa")
 	deux := withIDs(withName(rIdle, "deux"), uuid("2"), "bbbbbbbb")
 	// La première ligne « deux » porte l'id court de « un » : l'id l'emporte sur le nom ; la seconde se rattache par nom.
@@ -232,6 +243,7 @@ func TestJoinByShortIDThenByName(t *testing.T) {
 }
 
 func TestJoinChefByNameOrByID(t *testing.T) {
+	t.Parallel()
 	w := withName(rIdle, "w")
 	byName := Join(Snapshot{}, known(w, withIDs(withName(rIdle, "chef"), uuid("3"), "")), "chef")
 	if byName.Chef == nil || byName.Chef.Session.Name != "chef" || !slices.Equal(names(byName.Live), []string{"w"}) {
@@ -248,6 +260,7 @@ func TestJoinChefByNameOrByID(t *testing.T) {
 }
 
 func TestJoinChefOrder(t *testing.T) {
+	t.Parallel()
 	stale := withIDs(withName(sessions.Session{State: "working"}, "ancien"), uuid("5"), "dddddddd")
 	named := withIDs(withName(rIdle, "chef"), uuid("6"), "")
 	byLiveID := withIDs(withName(rIdle, "pilote"), uuid("7"), "eeeeeeee")
@@ -269,6 +282,7 @@ func TestJoinChefOrder(t *testing.T) {
 }
 
 func TestJoinChefName(t *testing.T) {
+	t.Parallel()
 	pilote := withName(rIdle, "pilote")
 	chef := withName(rIdle, "chef")
 	for _, tc := range []struct{ chefName, wantChef, wantLive string }{
@@ -284,6 +298,7 @@ func TestJoinChefName(t *testing.T) {
 }
 
 func TestJoinByNameLiveSessionFirst(t *testing.T) {
+	t.Parallel()
 	old := withIDs(withName(sessions.Session{State: "working"}, "w"), uuid("8"), "")
 	cur := withIDs(withName(rIdle, "w"), uuid("9"), "")
 	lines := []SessionLine{{Name: "w", State: "hold", Now: "attend"}}
@@ -296,6 +311,7 @@ func TestJoinByNameLiveSessionFirst(t *testing.T) {
 }
 
 func TestJoinStoppedSessionWithRunLineIsEnded(t *testing.T) {
+	t.Parallel()
 	j := Join(Snapshot{Sessions: []SessionLine{ln("w", "", "run")}}, known(withName(sessions.Session{State: "working"}, "w")), "chef")
 	if len(j.Live) != 0 || !slices.Equal(names(j.Ended), []string{"w"}) || j.Ended[0].State != EntryStopped {
 		t.Fatalf("%+v", j)
@@ -303,6 +319,7 @@ func TestJoinStoppedSessionWithRunLineIsEnded(t *testing.T) {
 }
 
 func TestJoinOrphanLines(t *testing.T) {
+	t.Parallel()
 	lines := []SessionLine{ln("loin", "", "run"), ln("fini", "", "done"), ln("w", "", "done")}
 	j := Join(Snapshot{Sessions: lines}, known(withName(rIdle, "w")), "chef")
 	if !slices.Equal(names(j.Live), []string{"loin"}) || j.Live[0].Session != nil {
@@ -321,6 +338,7 @@ func TestJoinOrphanLines(t *testing.T) {
 }
 
 func TestJoinGroupsOrder(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
 	mk := func(name string, base sessions.Session) sessions.Session {
 		base.StartedAt = at
@@ -343,6 +361,7 @@ func TestJoinGroupsOrder(t *testing.T) {
 }
 
 func TestJoinIgnoresViewOrder(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
 	mk := func(name, id string, minutes int) sessions.Session {
 		return sessions.Session{ID: sessions.SessionID(id), Name: name, State: "working", Status: "idle", StartedAt: t0.Add(time.Duration(minutes) * time.Minute)}
@@ -384,6 +403,7 @@ func permute(s []sessions.Session, f func([]sessions.Session)) {
 }
 
 func TestJoinDoesNotMutateView(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
 	view := known(
 		sessions.Session{ID: sessions.SessionID(uuid("1")), Name: "a", Status: "idle", StartedAt: t0},
@@ -398,6 +418,7 @@ func TestJoinDoesNotMutateView(t *testing.T) {
 }
 
 func TestAssignee(t *testing.T) {
+	t.Parallel()
 	it := func(id string) Item { return Item{ID: "c", AssigneeID: sessions.ShortID(id)} }
 	// Par la ligne.
 	byLine := Join(Snapshot{Sessions: []SessionLine{ln("w", "aaaaaaa1", "run")}}, known(), "chef")
@@ -538,6 +559,7 @@ func TestReviewers(t *testing.T) {
 }
 
 func TestEntryCarries(t *testing.T) {
+	t.Parallel()
 	if (Entry{}).Carries("") {
 		t.Fatal("un id vide ne porte rien")
 	}

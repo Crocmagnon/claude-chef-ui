@@ -8,6 +8,7 @@ import (
 )
 
 func TestParseSessionIDAccepts(t *testing.T) {
+	t.Parallel()
 	const in = "f7acde20-cdd1-43f0-8d22-9291ba19b6be"
 	got, err := sessions.ParseSessionID(in)
 	if err != nil {
@@ -19,6 +20,7 @@ func TestParseSessionIDAccepts(t *testing.T) {
 }
 
 func TestParseSessionIDRejects(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{
 		"",
 		"../etc/passwd",
@@ -34,6 +36,7 @@ func TestParseSessionIDRejects(t *testing.T) {
 }
 
 func TestParseShortID(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{"f7acde20", ""} {
 		got, err := sessions.ParseShortID(in)
 		if err != nil {
@@ -51,6 +54,7 @@ func TestParseShortID(t *testing.T) {
 }
 
 func TestSort(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	in := []sessions.Session{
 		{Name: "done récente", State: "done", StartedAt: now},

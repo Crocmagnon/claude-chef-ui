@@ -3,6 +3,7 @@ package sqlitestore
 import "testing"
 
 func TestResolvePath(t *testing.T) {
+	t.Parallel()
 	env := func(m map[string]string) func(string) string {
 		return func(k string) string { return m[k] }
 	}

@@ -45,6 +45,7 @@ func (b *fixture) reply(id, text string) {
 }
 
 func TestWaitBoardRepliesThenForwarded(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("project", "set", "p", "--title", "P")
 	b.ok("item", "add", "p-a", "--project", "p", "--title", "T", "--as", "chef")
@@ -110,6 +111,7 @@ func TestWaitBoardRepliesThenForwarded(t *testing.T) {
 }
 
 func TestWaitBoardWithoutBaseStopsOnCancelAndCreatesNothing(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	b.waitCtx = ctx
@@ -130,6 +132,7 @@ func TestWaitBoardWithoutBaseStopsOnCancelAndCreatesNothing(t *testing.T) {
 }
 
 func TestPointOpenItemMustExistAndItemRmWaits(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("project", "set", "p", "--title", "P")
 	b.ok("item", "add", "p-a", "--project", "p", "--title", "T", "--as", "chef")

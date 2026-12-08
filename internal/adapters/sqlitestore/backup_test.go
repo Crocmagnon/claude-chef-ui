@@ -21,6 +21,7 @@ func backups(t *testing.T, path string) []string {
 }
 
 func TestOpenBacksUpBeforeMigrating(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	from := schemaVersion - 1
 	writeOldBase(t, path, from, func(board.Tx) error { return nil })
@@ -52,6 +53,7 @@ func TestOpenBacksUpBeforeMigrating(t *testing.T) {
 }
 
 func TestOpenNoBackupWithoutMigration(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	if err := open(t, path).Close(); err != nil { // base neuve : rien à sauvegarder
 		t.Fatal(err)
@@ -68,6 +70,7 @@ func TestOpenNoBackupWithoutMigration(t *testing.T) {
 }
 
 func TestOpenBacksUpOncePerMigration(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeOldBase(t, path, schemaVersion-1, func(board.Tx) error { return nil })
 	// Une copie de la même migration existe déjà (migration refusée aux appels précédents).
@@ -90,6 +93,7 @@ func TestOpenBacksUpOncePerMigration(t *testing.T) {
 // Après une restauration, la base a été réécrite : l'ancienne copie ne couvre plus ce qui s'y
 // trouve, la migration en veut une nouvelle.
 func TestOpenBacksUpAgainWhenCopyIsStale(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeOldBase(t, path, schemaVersion-1, func(board.Tx) error { return nil })
 	prev := path + ".avant-mig" + strconv.Itoa(schemaVersion) + "-20000101-000000"
@@ -109,6 +113,7 @@ func TestOpenBacksUpAgainWhenCopyIsStale(t *testing.T) {
 }
 
 func TestOpenRefusesMigrationWhenBackupFails(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	from := schemaVersion - 1
 	writeOldBase(t, path, from, func(board.Tx) error { return nil })
@@ -146,6 +151,7 @@ func TestOpenRefusesMigrationWhenBackupFails(t *testing.T) {
 // Un -wal vide, que toute connexion peut créer, ne contient aucune écriture : il ne doit pas faire
 // passer la copie précédente pour périmée, sans quoi chaque refus de migration en refait une.
 func TestRefusedMigrationBacksUpOnce(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeV6Base(t, path, 1, "Ensuite")
 	// Le nom de la copie compte les secondes : chaque Open a la sienne, sans quoi un Open qui refait

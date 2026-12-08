@@ -24,6 +24,7 @@ func modelEvent(t *testing.T, e sessions.Event, model, effort string) {
 }
 
 func TestFollowEmitsCurrentModelAfterBacklog(t *testing.T) {
+	t.Parallel()
 	// Le modèle actuel est celui de la dernière réponse, même hors de la fenêtre du backlog.
 	content := assistantLine("claude-opus-5-5", "high") + assistantLine("claude-sonnet-5-5", "medium") +
 		assistantLine("<synthetic>", "") + userLines(5)
@@ -39,6 +40,7 @@ func TestFollowEmitsCurrentModelAfterBacklog(t *testing.T) {
 }
 
 func TestFollowEmitsModelChange(t *testing.T) {
+	t.Parallel()
 	dir, path := setup(t, assistantLine("claude-opus-5-5", "high"))
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
 	f.drain(t, 1)
@@ -56,6 +58,7 @@ func TestFollowEmitsModelChange(t *testing.T) {
 }
 
 func TestFollowEmitsEffortChangeOnly(t *testing.T) {
+	t.Parallel()
 	dir, path := setup(t, assistantLine("claude-opus-5-5", "high"))
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
 	f.drain(t, 2)
@@ -66,6 +69,7 @@ func TestFollowEmitsEffortChangeOnly(t *testing.T) {
 }
 
 func TestFollowResendsModelAfterReset(t *testing.T) {
+	t.Parallel()
 	dir, path := setup(t, assistantLine("claude-opus-5-5", "high")+userLines(3))
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
 	f.drain(t, 5)
@@ -79,6 +83,7 @@ func TestFollowResendsModelAfterReset(t *testing.T) {
 }
 
 func TestFollowModelWithoutEffort(t *testing.T) {
+	t.Parallel()
 	dir, _ := setup(t, assistantLine("claude-opus-5-5", ""))
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
 	f.drain(t, 1)
@@ -86,6 +91,7 @@ func TestFollowModelWithoutEffort(t *testing.T) {
 }
 
 func TestFollowNoModelEventWithoutAssistant(t *testing.T) {
+	t.Parallel()
 	dir, _ := setup(t, userLines(2))
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
 	f.drain(t, 2)

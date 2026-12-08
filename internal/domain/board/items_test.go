@@ -99,10 +99,12 @@ func (f itemFixture) put(id string, st board.ItemState, with ...func(*board.Item
 func (f itemFixture) item(id string) board.Item { return f.m.d.items[board.ID(id)] }
 
 func TestMoveItemEveryTransitionForEveryActor(t *testing.T) {
+	t.Parallel()
 	for _, from := range allStates {
 		for _, to := range allStates {
 			for _, who := range []string{gabriel, chef, assignee, other} {
 				t.Run(fmt.Sprintf("%s→%s par %s", from, to, who), func(t *testing.T) {
+					t.Parallel()
 					f := newItems(t)
 					f.put("c", from)
 					f.c.tick()
@@ -147,6 +149,7 @@ func TestMoveItemEveryTransitionForEveryActor(t *testing.T) {
 }
 
 func TestAddItem(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	for _, as := range []string{gabriel, chef, assignee} {
@@ -190,6 +193,7 @@ func TestAddItem(t *testing.T) {
 }
 
 func TestAddItemIgnoresWhatOnlyImportMayWrite(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	err := f.s.AddItem(context.Background(), chef, board.Item{ID: "p-a", Project: "p", Title: "T",
 		Assignee: assignee, PRs: []string{"https://x.test/1"}, Note: "n", Rank: 9})
@@ -203,6 +207,7 @@ func TestAddItemIgnoresWhatOnlyImportMayWrite(t *testing.T) {
 }
 
 func TestAddItemGoesOnTopAndLeavesOtherColumnsAlone(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	if err := f.s.SetProject(ctx, "q", board.ProjectPatch{Title: new(board.Title("Autre"))}); err != nil {
@@ -241,6 +246,7 @@ func TestAddItemGoesOnTopAndLeavesOtherColumnsAlone(t *testing.T) {
 }
 
 func TestMoveItemRankGoesToEndOfDestinationColumn(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("a", ready, func(i *board.Item) { i.Rank = 1 })
 	f.put("b", ready, func(i *board.Item) { i.Rank = 4 })
@@ -356,6 +362,7 @@ func TestMoveItemAssignee(t *testing.T) {
 }
 
 func TestMoveItemNote(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.put("c", trial)
@@ -385,6 +392,7 @@ func TestMoveItemNote(t *testing.T) {
 }
 
 func TestMoveItemUnknownOrInvalid(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	if err := f.s.MoveItem(ctx, "nope", ready, chef, board.MoveOpts{}); !errors.Is(err, board.ErrNotFound) {
@@ -466,6 +474,7 @@ func TestSetItem(t *testing.T) {
 }
 
 func TestAddItemPR(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.put("c", build)
@@ -495,6 +504,7 @@ func TestAddItemPR(t *testing.T) {
 
 // « D'autres PR à venir » se pose et se lève par SetItem, et se lève de lui-même à l'ajout d'une PR.
 func TestMorePRs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.put("c", build)
@@ -527,6 +537,7 @@ func TestMorePRs(t *testing.T) {
 
 // Une carte qui passe à tester, faite ou écartée n'attend plus de PR ; en relecture, le drapeau reste.
 func TestMoveItemLowersMorePRsWhenFinished(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, tc := range []struct {
 		from, to board.ItemState
@@ -549,6 +560,7 @@ func TestMoveItemLowersMorePRsWhenFinished(t *testing.T) {
 }
 
 func TestRankItem(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	for i, id := range []string{"a", "b", "c", "d"} {
@@ -607,6 +619,7 @@ func TestRankItem(t *testing.T) {
 }
 
 func TestRemoveItem(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.put("c", validate)
@@ -624,6 +637,7 @@ func TestRemoveItem(t *testing.T) {
 }
 
 func TestRemoveProjectRefusesWhileItHasItems(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.put("c", validate)
@@ -642,6 +656,7 @@ func TestRemoveProjectRefusesWhileItHasItems(t *testing.T) {
 }
 
 func TestSetSessionItem(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.put("c", build)
@@ -679,6 +694,7 @@ func TestSetSessionItem(t *testing.T) {
 }
 
 func TestProgressCountsItems(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	for st, n := range map[board.ItemState]int{validate: 1, ready: 1, build: 2, done: 3, dropped: 4} {
@@ -716,6 +732,7 @@ func TestProgressCountsItems(t *testing.T) {
 func importSnap(items ...board.Item) board.Snapshot { return board.Snapshot{Items: items} }
 
 func TestImportItemsIntoNonEmptyBase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.c.tick()
@@ -758,6 +775,7 @@ func TestImportItemsIntoNonEmptyBase(t *testing.T) {
 }
 
 func TestImportItemsIsAllOrNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	err := f.s.Import(ctx, importSnap(
@@ -783,6 +801,7 @@ func TestImportItemsIsAllOrNothing(t *testing.T) {
 }
 
 func TestImportItemsValidation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	future := t0.Add(time.Hour)
@@ -824,6 +843,7 @@ func TestImportItemsValidation(t *testing.T) {
 }
 
 func TestImportWithOtherCollectionsStillNeedsEmptyBase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	snap := importSnap(board.Item{ID: "i", Project: "p", Title: "T", State: ready})
@@ -852,6 +872,7 @@ func TestImportWithOtherCollectionsStillNeedsEmptyBase(t *testing.T) {
 }
 
 func TestItemWaitingAndDue(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	if err := f.s.AddItem(ctx, chef, board.Item{ID: "p-a", Project: "p", Title: "T",
@@ -920,6 +941,7 @@ func TestItemWaitingAndDue(t *testing.T) {
 // Dans une colonne : les cartes à lancer avant celles en attente, et dans chaque groupe les datées
 // d'abord, par échéance, puis les autres par rang.
 func TestCompareItemsInColumn(t *testing.T) {
+	t.Parallel()
 	items := []board.Item{
 		{ID: "w-rank1", Rank: 1, Waiting: "x"},
 		{ID: "w-due", Rank: 5, Waiting: "x", Due: "2026-12-20"},
@@ -941,6 +963,7 @@ func TestCompareItemsInColumn(t *testing.T) {
 
 // Une carte en attente ne se lance pas : le chef lève l'attente d'abord.
 func TestMoveItemRefusesLaunchingWaitingCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, to := range []board.ItemState{design, build} {
 		f := newItems(t)
@@ -980,6 +1003,7 @@ func TestMoveItemRefusesLaunchingWaitingCard(t *testing.T) {
 
 // CompareItems : par projet, puis dans l'ordre des colonnes, puis comme dans une colonne.
 func TestCompareItems(t *testing.T) {
+	t.Parallel()
 	items := []board.Item{
 		{ID: "q-ready", Project: "q", State: ready},
 		{ID: "p-done-due", Project: "p", State: done, Due: "2026-12-01"},
@@ -1009,9 +1033,11 @@ func pausedItems(t *testing.T, level board.PauseLevel) itemFixture {
 }
 
 func TestMoveItemRefusedDuringPause(t *testing.T) {
+	t.Parallel()
 	for level, label := range map[board.PauseLevel]string{board.PauseStart: "pause démarrage", board.PauseFull: "pause complète"} {
 		for _, to := range []board.ItemState{design, build} {
 			t.Run(fmt.Sprintf("%s→%s", level, to), func(t *testing.T) {
+				t.Parallel()
 				f := pausedItems(t, level)
 				f.put("c", ready)
 				err := f.s.MoveItem(context.Background(), "c", to, chef, board.MoveOpts{Assignee: assignee})
@@ -1028,6 +1054,7 @@ func TestMoveItemRefusedDuringPause(t *testing.T) {
 }
 
 func TestMoveItemDuringPauseOtherMovesAllowed(t *testing.T) {
+	t.Parallel()
 	f := pausedItems(t, board.PauseFull)
 	ctx := context.Background()
 	f.put("v", validate)
@@ -1050,6 +1077,7 @@ func TestMoveItemDuringPauseOtherMovesAllowed(t *testing.T) {
 }
 
 func TestMoveItemNoChefRowNotPaused(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", ready)
 	if f.m.d.chef != nil {

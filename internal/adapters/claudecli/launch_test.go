@@ -43,6 +43,7 @@ func read(t *testing.T, dir, name string) string {
 }
 
 func TestLaunchArgsAndDir(t *testing.T) {
+	t.Parallel()
 	l, out := launcher(t, `[]`, `printf '`+strings.ReplaceAll(bgLine, "\n", `\n`)+`'`)
 	id, err := l.Launch(context.Background())
 	if err != nil || id != "ab12cd34" {
@@ -71,6 +72,7 @@ func TestLaunchEnvExact(t *testing.T) {
 }
 
 func TestLaunchParsesID(t *testing.T) {
+	t.Parallel()
 	l, _ := launcher(t, `[]`, `printf 'Starting background service…\nbackgrounded · 0123abcd · chef\n'`)
 	if id, err := l.Launch(context.Background()); err != nil || id != "0123abcd" {
 		t.Fatalf("id %q, err %v", id, err)
@@ -82,6 +84,7 @@ func TestLaunchParsesID(t *testing.T) {
 }
 
 func TestLaunchNotesIDOnError(t *testing.T) {
+	t.Parallel()
 	l, _ := launcher(t, `[]`, `printf 'backgrounded · ab12cd34 · chef\n'; echo "boum" >&2; exit 3`)
 	id, err := l.Launch(context.Background())
 	if id != "ab12cd34" || err == nil || !strings.Contains(err.Error(), "boum") {
@@ -90,6 +93,7 @@ func TestLaunchNotesIDOnError(t *testing.T) {
 }
 
 func TestLaunchTimeoutKeepsPartialID(t *testing.T) {
+	t.Parallel()
 	l, _ := launcher(t, `[]`, `printf 'backgrounded · ab12cd34 · chef\n'; exec sleep 30`)
 	l.Timeout = 500 * time.Millisecond
 	start := time.Now()
@@ -100,6 +104,7 @@ func TestLaunchTimeoutKeepsPartialID(t *testing.T) {
 }
 
 func TestLaunchIgnoresChildHoldingStdout(t *testing.T) {
+	t.Parallel()
 	l, _ := launcher(t, `[]`, `printf 'backgrounded · ab12cd34 · chef\n'; (sleep 5 &); exit 0`)
 	id, err := l.Launch(context.Background())
 	if err != nil || id != "ab12cd34" {
@@ -108,6 +113,7 @@ func TestLaunchIgnoresChildHoldingStdout(t *testing.T) {
 }
 
 func TestLaunchScopePrefix(t *testing.T) {
+	t.Parallel()
 	l, out := launcher(t, `[]`, `printf 'backgrounded · ab12cd34 · chef\n'`)
 	l.Scope = true
 	l.Now = func() time.Time { return time.Unix(1796643000, 0) }
@@ -122,6 +128,7 @@ func TestLaunchScopePrefix(t *testing.T) {
 }
 
 func TestLaunchSkipsWhenNamedSessionLives(t *testing.T) {
+	t.Parallel()
 	live := `[{"id":"feed0001","sessionId":"feed0001-0000-0000-0000-000000000000","name":"chef","kind":"background","status":"busy","state":"working","cwd":"/x"}]`
 	l, out := launcher(t, live, `printf 'backgrounded · ab12cd34 · chef\n'`)
 	id, err := l.Launch(context.Background())
@@ -134,6 +141,7 @@ func TestLaunchSkipsWhenNamedSessionLives(t *testing.T) {
 }
 
 func TestCommandTimeout(t *testing.T) {
+	t.Parallel()
 	l, out := launcher(t, `[]`, `echo $$ > "$OUT/pid"; exec sleep 30`)
 	l.Timeout = 300 * time.Millisecond
 	start := time.Now()
@@ -157,6 +165,7 @@ func TestCommandTimeout(t *testing.T) {
 }
 
 func TestRemoveArgs(t *testing.T) {
+	t.Parallel()
 	l, out := launcher(t, `[]`, `true`)
 	if err := l.Remove(context.Background(), "ab12cd34"); err != nil {
 		t.Fatal(err)

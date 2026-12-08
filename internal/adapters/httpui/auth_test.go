@@ -72,6 +72,7 @@ func (f *authFixture) do(user, pass string) *httptest.ResponseRecorder {
 }
 
 func TestAuthWithoutHeaderIs401AndNotCounted(t *testing.T) {
+	t.Parallel()
 	f := newAuthFixture(t, 2)
 	for range 5 {
 		w := f.do("", "")
@@ -88,6 +89,7 @@ func TestAuthWithoutHeaderIs401AndNotCounted(t *testing.T) {
 }
 
 func TestAuthRefusesWrongPasswordAndWrongUser(t *testing.T) {
+	t.Parallel()
 	f := newAuthFixture(t, 10)
 	for _, c := range [][2]string{{"gabriel", "mauvais"}, {"autre", testPassword}, {"gabriel", " "}} {
 		w := f.do(c[0], c[1])
@@ -101,6 +103,7 @@ func TestAuthRefusesWrongPasswordAndWrongUser(t *testing.T) {
 }
 
 func TestAuthMalformedHeaderCounts(t *testing.T) {
+	t.Parallel()
 	f := newAuthFixture(t, 1)
 	r := httptest.NewRequest("GET", "/", nil)
 	r.Header.Set("Authorization", "Basic !!pas-du-base64!!")
@@ -115,6 +118,7 @@ func TestAuthMalformedHeaderCounts(t *testing.T) {
 }
 
 func TestAuthBlocksAfterMaxFailuresThenRecovers(t *testing.T) {
+	t.Parallel()
 	f := newAuthFixture(t, 3)
 	for i := range 3 {
 		if w := f.do("gabriel", "mauvais"+strconv.Itoa(i)); w.Code != 401 {
@@ -139,6 +143,7 @@ func TestAuthBlocksAfterMaxFailuresThenRecovers(t *testing.T) {
 }
 
 func TestAuthAcceptedPairPassesDuringBlock(t *testing.T) {
+	t.Parallel()
 	f := newAuthFixture(t, 2)
 	if w := f.do("gabriel", testPassword); w.Code != 200 {
 		t.Fatalf("code %d", w.Code)
@@ -158,6 +163,7 @@ func TestAuthAcceptedPairPassesDuringBlock(t *testing.T) {
 }
 
 func TestAuthOneBcryptAtATime(t *testing.T) {
+	t.Parallel()
 	f := newAuthFixture(t, 100)
 	var running, peak atomic.Int32
 	f.auth.compare = func(_, _ []byte) error {
@@ -183,6 +189,7 @@ func TestAuthOneBcryptAtATime(t *testing.T) {
 }
 
 func TestAuthQueuedFailuresRecheckBlockAfterLock(t *testing.T) {
+	t.Parallel()
 	f := newAuthFixture(t, 2)
 	var calls atomic.Int32
 	f.auth.compare = func(_, _ []byte) error {
@@ -214,6 +221,7 @@ func TestAuthQueuedFailuresRecheckBlockAfterLock(t *testing.T) {
 }
 
 func TestNewAuthRefusesInvalidHash(t *testing.T) {
+	t.Parallel()
 	good := string(testHash(t))
 	cases := map[string]string{
 		"vide":           "",
@@ -234,6 +242,7 @@ func TestNewAuthRefusesInvalidHash(t *testing.T) {
 
 // La configuration de production (minCost non renseigné) refuse un hash de coût inférieur à 10.
 func TestNewAuthRefusesLowCostInProduction(t *testing.T) {
+	t.Parallel()
 	low, err := bcrypt.GenerateFromPassword([]byte(testPassword), minHashCost-1)
 	if err != nil {
 		t.Fatal(err)
@@ -244,6 +253,7 @@ func TestNewAuthRefusesLowCostInProduction(t *testing.T) {
 }
 
 func TestAuthQueuedSamePairRechecksAcceptedAfterLock(t *testing.T) {
+	t.Parallel()
 	f := newAuthFixture(t, 10)
 	real := f.auth.compare
 	var calls atomic.Int32
@@ -267,6 +277,7 @@ func TestAuthQueuedSamePairRechecksAcceptedAfterLock(t *testing.T) {
 }
 
 func TestAuthMalformedHeaderDuringBlockIs429(t *testing.T) {
+	t.Parallel()
 	f := newAuthFixture(t, 1)
 	f.do("gabriel", "mauvais")
 	r := httptest.NewRequest("GET", "/", nil)
@@ -280,6 +291,7 @@ func TestAuthMalformedHeaderDuringBlockIs429(t *testing.T) {
 
 // Les en-têtes viennent de guard, au-dessus de l'authentification, y compris sur ses refus.
 func TestAuthResponsesCarrySecurityHeaders(t *testing.T) {
+	t.Parallel()
 	f := newAuthFixture(t, 1)
 	f.h = guard(f.h)
 	for _, w := range []*httptest.ResponseRecorder{f.do("", ""), f.do("gabriel", "x"), f.do("gabriel", "y")} {
@@ -290,6 +302,7 @@ func TestAuthResponsesCarrySecurityHeaders(t *testing.T) {
 }
 
 func TestAuthRefusedPairsCountOnceWhileRecent(t *testing.T) {
+	t.Parallel()
 	f := newAuthFixture(t, 100)
 	f.auth.compare = func(_, _ []byte) error {
 		f.calls.Add(1)
@@ -311,6 +324,7 @@ func TestAuthRefusedPairsCountOnceWhileRecent(t *testing.T) {
 }
 
 func TestAuthRefusedPairsAreBounded(t *testing.T) {
+	t.Parallel()
 	f := newAuthFixture(t, 100)
 	f.auth.compare = func(_, _ []byte) error {
 		f.calls.Add(1)

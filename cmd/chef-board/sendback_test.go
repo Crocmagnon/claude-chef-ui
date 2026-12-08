@@ -8,6 +8,7 @@ import (
 // Le chef et la session assignée renvoient une carte à tester sur un retour de Gabriel ; la carte
 // dit qui a posé la note, et l'import relit ce que l'export écrit.
 func TestItemSendbackByChefOrAssignee(t *testing.T) {
+	t.Parallel()
 	b := itemBoard(t)
 	b.ok("import", writeExport(t, `{"items": [
 		{"id": "p-1", "data": {"project": "p", "title": "Un", "state": "trial", "assignee": "worker"}},

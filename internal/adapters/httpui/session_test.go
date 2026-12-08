@@ -12,6 +12,7 @@ import (
 )
 
 func TestLoadSigningKeyCreatesWith0600AndReuses(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "etat", "claude-chef-ui")
 	a, err := LoadSigningKey(dir)
 	if err != nil {
@@ -31,6 +32,7 @@ func TestLoadSigningKeyCreatesWith0600AndReuses(t *testing.T) {
 }
 
 func TestLoadSigningKeyRefusesOpenOrWrongSizedFile(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []os.FileMode{0o640, 0o604, 0o644, 0o660} {
 		dir := t.TempDir()
 		if _, err := LoadSigningKey(dir); err != nil {
@@ -54,6 +56,7 @@ func TestLoadSigningKeyRefusesOpenOrWrongSizedFile(t *testing.T) {
 }
 
 func TestSessionCodecKeysAreDerivedPerUse(t *testing.T) {
+	t.Parallel()
 	key := []byte("0123456789abcdef0123456789abcdef")
 	c := newSessionCodec(key)
 	m := hmac.New(sha256.New, key)
@@ -68,6 +71,7 @@ func TestSessionCodecKeysAreDerivedPerUse(t *testing.T) {
 
 // Une signature n'a qu'une écriture : les bits de bourrage du dernier caractère ne la changent pas.
 func TestSessionCodecRejectsNonCanonicalSignature(t *testing.T) {
+	t.Parallel()
 	c := newSessionCodec([]byte("0123456789abcdef0123456789abcdef"))
 	value := c.seal(sessionClaims{V: sessionVersion, User: "gabriel"})
 	if _, reason := c.open(value); reason != "" {
@@ -83,6 +87,7 @@ func TestSessionCodecRejectsNonCanonicalSignature(t *testing.T) {
 }
 
 func TestLoadSigningKeyNeverExposesAnEmptyFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	const n = 32
 	keys := make([][]byte, n)

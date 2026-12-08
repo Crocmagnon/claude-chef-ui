@@ -9,6 +9,7 @@ import (
 )
 
 func TestSetSessionRoleIsKeptByOtherPatches(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	role, now := board.Role("reviewer"), "Relit"
@@ -31,6 +32,7 @@ func TestSetSessionRoleIsKeptByOtherPatches(t *testing.T) {
 }
 
 func TestParseRole(t *testing.T) {
+	t.Parallel()
 	for _, ok := range []string{"", "worker", "reviewer", "project-lead", "a1", strings.Repeat("a", 32)} {
 		if _, err := board.ParseRole(ok); err != nil {
 			t.Errorf("%q refusé : %v", ok, err)
@@ -44,6 +46,7 @@ func TestParseRole(t *testing.T) {
 }
 
 func TestSetSessionRefusesBadRole(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	bad := board.Role("Deux mots")
 	if err := s.SetSession(context.Background(), "w", board.SessionPatch{Role: &bad}); err == nil {

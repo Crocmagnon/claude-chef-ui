@@ -80,6 +80,7 @@ const (
 )
 
 func TestSessionsJoined(t *testing.T) {
+	t.Parallel()
 	l := &fakeLister{sessions: []sessions.Session{
 		{ID: uuidB, ShortID: "bbbbbbbb", Name: "b", State: "working", Status: "idle"},
 		{ID: uuidA, ShortID: "aaaaaaaa", Name: "a", State: "working", Status: "busy"},
@@ -201,6 +202,7 @@ func TestSessionsUnknownView(t *testing.T) {
 }
 
 func TestSessionsChefName(t *testing.T) {
+	t.Parallel()
 	l := &fakeLister{sessions: []sessions.Session{
 		{ID: uuidA, Name: "pilote", State: "working", Status: "idle"},
 		{ID: uuidB, Name: "chef", State: "working", Status: "idle"},
@@ -217,6 +219,7 @@ func TestSessionsChefName(t *testing.T) {
 }
 
 func TestSessionsBoardUnreadable(t *testing.T) {
+	t.Parallel()
 	src := &fakeBoard{err: errors.New("base illisible")}
 	rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300}), "/api/sessions", nil)
 	var body struct{ Error string }

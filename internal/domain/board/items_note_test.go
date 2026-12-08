@@ -19,8 +19,10 @@ type noteFields struct {
 func noteOf(it board.Item) noteFields { return noteFields{it.NoteBy, it.NoteAt, it.NoteSendback} }
 
 func TestMoveItemSendbackNoteFields(t *testing.T) {
+	t.Parallel()
 	for _, who := range []string{gabriel, chef, assignee} {
 		t.Run(who, func(t *testing.T) {
+			t.Parallel()
 			f := newItems(t)
 			f.put("c", trial)
 			f.c.tick()
@@ -55,6 +57,7 @@ func TestMoveItemSendbackNoteFields(t *testing.T) {
 
 // Une note blanche hors renvoi vaut une note vide : elle efface la note et ses trois champs.
 func TestMoveItemBlankNoteClearsNote(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", build, func(it *board.Item) { it.Note, it.NoteBy, it.NoteAt, it.NoteSendback = "n", gabriel, t0, true })
 	if err := f.s.MoveItem(context.Background(), "c", ready, chef, board.MoveOpts{Note: new("   ")}); err != nil {
@@ -67,6 +70,7 @@ func TestMoveItemBlankNoteClearsNote(t *testing.T) {
 
 // Le chef et la session ont déjà le retour de Gabriel : leur renvoi ne réveille personne.
 func TestMoveItemSendbackByChefOrAssigneeWritesNoGesture(t *testing.T) {
+	t.Parallel()
 	for _, who := range []string{chef, assignee} {
 		f := newItems(t)
 		f.put("c", trial)
@@ -83,6 +87,7 @@ func TestMoveItemSendbackByChefOrAssigneeWritesNoGesture(t *testing.T) {
 }
 
 func TestMoveItemNoteFieldsFollowNote(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.put("c", trial)
@@ -125,6 +130,7 @@ func TestMoveItemNoteFieldsFollowNote(t *testing.T) {
 }
 
 func TestImportItemNoteFields(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.c.tick()

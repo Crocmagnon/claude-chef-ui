@@ -77,6 +77,7 @@ func secureGet(t *testing.T, srv *httptest.Server, path string, auth bool, mod f
 }
 
 func TestSecureServesPageOnlyWithPasswordOverHTTP2(t *testing.T) {
+	t.Parallel()
 	srv := secureServer(t, fullHandler(t), true)
 	resp := secureGet(t, srv, "/", false, nil)
 	if resp.StatusCode != 401 || resp.ProtoMajor != 2 {
@@ -92,6 +93,7 @@ func TestSecureServesPageOnlyWithPasswordOverHTTP2(t *testing.T) {
 }
 
 func TestSecureTailscaleHostAndOrigin(t *testing.T) {
+	t.Parallel()
 	srv := secureServer(t, fullHandler(t), true)
 	const host = "desktop-gab.taila7a600.ts.net"
 	resp := secureGet(t, srv, "/api/sessions", true, func(r *http.Request) {
@@ -115,6 +117,7 @@ func TestSecureTailscaleHostAndOrigin(t *testing.T) {
 }
 
 func TestSecureSSEThroughAuth(t *testing.T) {
+	t.Parallel()
 	srv := secureServer(t, fullHandler(t), true)
 	path := "/api/sessions/" + validID + "/transcript"
 	if resp := secureGet(t, srv, path, false, nil); resp.StatusCode != 401 {

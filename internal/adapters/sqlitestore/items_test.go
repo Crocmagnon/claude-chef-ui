@@ -33,6 +33,7 @@ func someItems() []board.Item {
 }
 
 func TestRoundTripItemsAndSessionItem(t *testing.T) {
+	t.Parallel()
 	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	items := someItems()
@@ -58,6 +59,7 @@ func TestRoundTripItemsAndSessionItem(t *testing.T) {
 }
 
 func TestTxItemAndItemsOf(t *testing.T) {
+	t.Parallel()
 	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	items := someItems()
@@ -90,6 +92,7 @@ func TestTxItemAndItemsOf(t *testing.T) {
 }
 
 func TestPutItemReplacesPRsAndDeleteTakesThem(t *testing.T) {
+	t.Parallel()
 	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	it := someItems()[0]
@@ -140,6 +143,7 @@ func TestPutItemReplacesPRsAndDeleteTakesThem(t *testing.T) {
 }
 
 func TestEmptyCountsItemsAndPRs(t *testing.T) {
+	t.Parallel()
 	s := open(t, migratedPath(t))
 	err := s.Update(context.Background(), func(tx board.Tx) error {
 		if err := tx.PutItem(board.Item{ID: "i", Project: "p", Title: "Seule", State: board.ItemValidate}); err != nil {
@@ -168,6 +172,7 @@ func TestEmptyCountsItemsAndPRs(t *testing.T) {
 // Une base v5 remplie passe à la version de ce binaire sans rien perdre : elle gagne les cartes,
 // leurs PR et la colonne item des lignes de session, qui s'écrivent ensuite.
 func TestMigrateV5ToV6AddsItems(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	want := v1Snapshot(t)
 	writeOldBase(t, path, 5, func(tx board.Tx) error { return putV1(tx, want) })
@@ -188,6 +193,7 @@ func TestMigrateV5ToV6AddsItems(t *testing.T) {
 
 // Une carte d'une base v7 passe la migration sans attente ni échéance.
 func TestMigrateV7KeepsItemsWithoutWaitingOrDue(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeOldBase(t, path, 7, func(tx board.Tx) error {
 		_, err := tx.(txn).tx.Exec(`INSERT INTO items (id, project, title, text, state, rank, assignee, assignee_id,
@@ -209,6 +215,7 @@ func TestMigrateV7KeepsItemsWithoutWaitingOrDue(t *testing.T) {
 
 // Une carte d'une base v10 passe la migration sans dernier état ni « lu », et l'état s'écrit ensuite.
 func TestMigrateKeepsItemsWithoutStatus(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeOldBase(t, path, 10, func(tx board.Tx) error {
 		_, err := tx.(txn).tx.Exec(`INSERT INTO items (id, project, title, text, state, rank, assignee, assignee_id,
@@ -239,6 +246,7 @@ func TestMigrateKeepsItemsWithoutStatus(t *testing.T) {
 
 // Une carte d'une base v12 passe la migration sans « d'autres PR à venir », et le drapeau s'écrit ensuite.
 func TestMigrateKeepsItemsWithoutMorePRs(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeOldBase(t, path, 12, func(tx board.Tx) error {
 		_, err := tx.(txn).tx.Exec(`INSERT INTO items (id, project, title, text, state, rank, assignee, assignee_id,
@@ -264,6 +272,7 @@ func TestMigrateKeepsItemsWithoutMorePRs(t *testing.T) {
 
 // Une carte d'une base v16 passe la migration sans auteur de création, et l'auteur s'écrit ensuite.
 func TestMigrateKeepsItemsWithoutCreatedBy(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeOldBase(t, path, 16, func(tx board.Tx) error {
 		_, err := tx.(txn).tx.Exec(`INSERT INTO items (id, project, title, text, state, rank, assignee, assignee_id,
@@ -290,6 +299,7 @@ func TestMigrateKeepsItemsWithoutCreatedBy(t *testing.T) {
 // Deux Store écrivent des cartes en même temps : un déplacement par l'un, un texte par l'autre,
 // sur la même carte, ne s'effacent pas ; deux créations de la même carte, une seule réussit.
 func TestConcurrentItemWrites(t *testing.T) {
+	t.Parallel()
 	path := migratedPath(t)
 	stores := []*Store{open(t, path), open(t, path)}
 	ctx := context.Background()

@@ -14,6 +14,7 @@ const noteFieldsVersion = 19
 // La migration rattrape les renvois faits depuis la page : la note d'une carte égale à celle de son
 // dernier geste sendback devient la note de Gabriel, datée du geste. Un geste purgé ne rattrape rien.
 func TestMigrateBackfillsSendbackNotes(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	sentAt, laterAt := itemAt, itemAt.Add(time.Hour)
 	writeOldBase(t, path, noteFieldsVersion-1, func(tx board.Tx) error {

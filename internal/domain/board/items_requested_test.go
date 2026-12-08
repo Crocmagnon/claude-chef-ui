@@ -10,6 +10,7 @@ import (
 )
 
 func TestAddItemRequestedBornReady(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	const mention = "demandée dans le chat le 6/12 par Gabriel"
@@ -30,6 +31,7 @@ func TestAddItemRequestedBornReady(t *testing.T) {
 }
 
 func TestAddItemRequestedIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	const mention = "demandée dans le chat le 6/12"
@@ -63,6 +65,7 @@ func TestAddItemRequestedIsRefused(t *testing.T) {
 
 // « Reprendre » renvoie la carte à valider ; la mention de la demande reste.
 func TestRequestedSurvivesReprendre(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	if err := f.s.AddItem(ctx, chef, board.Item{ID: "p-a", Project: "p", Title: "T", Requested: "demandée dans le chat"}); err != nil {

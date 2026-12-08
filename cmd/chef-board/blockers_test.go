@@ -10,6 +10,7 @@ import (
 )
 
 func TestBlockerCommands(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("project", "set", "p", "--title", "P")
 	b.ok("item", "add", "p-a", "--project", "p", "--title", "Carte A", "--as", "chef")
@@ -57,6 +58,7 @@ func TestBlockerCommands(t *testing.T) {
 }
 
 func TestWaitBoardBlockersThenDone(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("project", "set", "p", "--title", "P")
 	b.ok("item", "add", "p-a", "--project", "p", "--title", "Carte A", "--as", "chef")

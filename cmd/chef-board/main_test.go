@@ -100,6 +100,7 @@ func openPoint(id, as string, more ...string) []string {
 }
 
 func TestPointLifecycle(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.stdin = "ligne 1\n« ligne 2 » https://example.org/x\n"
 	b.ok("point", "open", "w-sujet", "--as", "w", "--kind", "question", "--title", "Un titre",
@@ -125,12 +126,14 @@ func TestPointLifecycle(t *testing.T) {
 }
 
 func TestPointOpenExistingSuggestsAnotherTopic(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok(openPoint("w-sujet", "w")...)
 	b.fails("choisis un autre sujet", openPoint("w-sujet", "w")...)
 }
 
 func TestPointOpenForOtherSession(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok(openPoint("w-a", "chef", "--session", "w")...)
 	if p := b.get("points", "w-a"); p["author"] != "chef" || p["session"] != "w" {
@@ -140,6 +143,7 @@ func TestPointOpenForOtherSession(t *testing.T) {
 }
 
 func TestRejectsBadValues(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok(openPoint("p", "w")...)
 	b.fails("demande", "point", "open", "q", "--as", "w", "--kind", "demande", "--title", "T", "--context", "C")
@@ -156,6 +160,7 @@ func TestRejectsBadValues(t *testing.T) {
 }
 
 func TestSessionSetMerges(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("session", "set", "w", "--state", "run", "--role", "reviewer")
 	b.now = t0.Add(time.Minute)
@@ -167,6 +172,7 @@ func TestSessionSetMerges(t *testing.T) {
 }
 
 func TestListDoneToday(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.now = time.Date(2026, 12, 5, 8, 0, 0, 0, time.FixedZone("CET", 3600))
 	b.ok("done", "add", "a", "--title", "À 00 h 30 Paris", "--at", "2026-12-04T23:30:00Z")
@@ -185,6 +191,7 @@ func TestListDoneToday(t *testing.T) {
 }
 
 func TestProjectLifecycle(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.fails("titre requis", "project", "set", "vue-web", "--phase", "Phase 2")
 	b.ok("project", "set", "vue-web", "--title", "Vue web", "--repo", "claude-chef-ui", "--phase", "Phase 2")
@@ -219,6 +226,7 @@ func TestProjectLifecycle(t *testing.T) {
 }
 
 func TestImportProjectsWithStepsAndNextReportedNotImported(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	out := b.ok("import", writeExport(t, `{"projects": [{"id": "p", "data": {"title": "T", "next": "x",
 		"steps": [{"id": "e1", "title": "A", "done": true}]}}]}`))
@@ -231,6 +239,7 @@ func TestImportProjectsWithStepsAndNextReportedNotImported(t *testing.T) {
 }
 
 func TestAtRefusesTheFuture(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t) // maintenant : 2026-12-04T09:00:00Z, 10 h à Paris
 	// L'heure de Paris suffixée Z : une heure dans le futur.
 	b.fails("date dans le futur", "friction", "add", "f1", "--as", "a", "--text", "T", "--at", "2026-12-04T10:00:00Z")
@@ -245,6 +254,7 @@ func TestAtRefusesTheFuture(t *testing.T) {
 }
 
 func TestFrictionLifecycle(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.fails("--as manquante", "friction", "add", "f1", "--text", "T")
 	b.fails("--text manquante", "friction", "add", "f1", "--as", "atelier")
@@ -296,6 +306,7 @@ const frictionsFile = `# Frictions
 `
 
 func TestFrictionImport(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	// Le reste du tableau peut être rempli.
 	b.ok("note", "set", "n", "--title", "Déjà là")
@@ -326,6 +337,7 @@ func TestFrictionImport(t *testing.T) {
 }
 
 func TestFrictionImportFromStdin(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.stdin = frictionsFile
 	b.ok("friction", "import", "-", "--as", "gabriel")
@@ -335,6 +347,7 @@ func TestFrictionImportFromStdin(t *testing.T) {
 }
 
 func TestFrictionImportToleratesBOMAndTrailingSpaces(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("friction", "import", writeExport(t, "\uFEFF# Frictions\n- 2026-12-01 : espaces en fin  \n"), "--as", "chef")
 	l := b.list("frictions")
@@ -344,6 +357,7 @@ func TestFrictionImportToleratesBOMAndTrailingSpaces(t *testing.T) {
 }
 
 func TestFrictionImportRefusesBadLineWritingNothing(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.fails("--as manquante", "friction", "import", writeExport(t, frictionsFile))
 	for name, tc := range map[string]struct{ file, want string }{
@@ -363,6 +377,7 @@ func TestFrictionImportRefusesBadLineWritingNothing(t *testing.T) {
 }
 
 func TestDbFlagAndEnv(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	fromEnv := dbPath(t, "env.db")
 	b.env["CHEF_BOARD_DB"] = fromEnv
@@ -393,6 +408,7 @@ var fieldNames = []string{
 }
 
 func TestChefSessionLimit(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("project", "set", "pj", "--title", "Projet")
 	for i, w := range []string{"w1", "w2", "w3", "w4"} {
@@ -412,6 +428,7 @@ func TestChefSessionLimit(t *testing.T) {
 }
 
 func TestChefPause(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	// Seul Gabriel, depuis la page, rend une carte prête : l'import la pose.
 	b.ok("project", "set", "pj", "--title", "Projet")
@@ -438,6 +455,7 @@ func TestChefPause(t *testing.T) {
 }
 
 func TestImportChefPause(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.fails("pauseAt", "import", writeExport(t, `{"meta": [{"id": "chef", "data": {"pause": "start"}}]}`))
 	b.ok("import", writeExport(t, `{"meta": [{"id": "chef", "data": {"pause": "start", "pauseAt": "2026-12-04T08:00:00Z"}}]}`))
@@ -447,6 +465,7 @@ func TestImportChefPause(t *testing.T) {
 }
 
 func TestJSONFieldNames(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok(openPoint("p", "w", "--where", "ici", "--session-id", "0123abcd")...)
 	b.ok("point", "priority", "p", "1")
@@ -487,6 +506,7 @@ func writeExport(t *testing.T, s string) string {
 }
 
 func TestImportIsAllOrNothing(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	f := writeExport(t, `{
 		"notes": [{"id": "bonne", "data": {"title": "Valide"}}],
@@ -513,12 +533,14 @@ func TestImportIsAllOrNothing(t *testing.T) {
 }
 
 func TestImportRefusesNonEmptyBase(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("note", "set", "n", "--title", "Déjà là")
 	b.fails("pas vide", "import", writeExport(t, `{"notes": [{"id": "m", "data": {"title": "T"}}]}`))
 }
 
 func TestUnknownGlobalFlagInFrench(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.db = ""
 	r := b.run("-base", "x", "list", "points")
@@ -535,6 +557,7 @@ func dbPath(t *testing.T, name string) string {
 }
 
 func TestWaitRepliesRemoved(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	// Contexte déjà fini : tant que la commande existe, elle s'arrête aussitôt au lieu d'attendre.
 	ctx, cancel := context.WithCancel(t.Context())

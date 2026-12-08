@@ -12,6 +12,7 @@ import (
 )
 
 func TestTokensCommand(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	p := filepath.Join(home, ".claude", "projects", "-p", "s1.jsonl")
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {

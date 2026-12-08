@@ -9,6 +9,7 @@ import (
 )
 
 func TestBlockers(t *testing.T) {
+	t.Parallel()
 	const (
 		aID  = "aaaaaaa1"
 		rvID = "ccccccc3"
@@ -146,6 +147,7 @@ func TestBlockers(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			snap := Snapshot{Sessions: tc.lines, Points: tc.points, Chef: ChefMeta{Pause: tc.pause}}
 			if tc.item.ID != "" {
 				snap.Items = []Item{tc.item}
@@ -169,6 +171,7 @@ func TestBlockers(t *testing.T) {
 }
 
 func TestBlockersOrder(t *testing.T) {
+	t.Parallel()
 	snap := Snapshot{
 		Items: []Item{
 			{ID: "a", State: ItemReview, Assignee: "x", AssigneeID: "aaaaaaa9", PRs: []string{pr1, pr2}},
@@ -191,6 +194,7 @@ func TestBlockersOrder(t *testing.T) {
 }
 
 func TestBlockerDueAt(t *testing.T) {
+	t.Parallel()
 	at := func(s int) time.Time { return time.Date(2026, 12, 8, 10, 0, s, 0, time.UTC) }
 	open := Blocker{ID: 1, Rule: BlockerUnattended, Subject: "c", StartedAt: at(0)}
 	idle := ChefMeta{ChefIdleSince: at(10)}
@@ -214,6 +218,7 @@ func TestBlockerDueAt(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			got, ok := tc.b.DueAt(tc.c)
 			if ok != !tc.want.IsZero() || !got.Equal(tc.want) {
 				t.Errorf("DueAt = %v, %v ; veut %v", got, ok, tc.want)
@@ -223,6 +228,7 @@ func TestBlockerDueAt(t *testing.T) {
 }
 
 func TestDueBlockers(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	s := Snapshot{Blockers: []Blocker{
 		{ID: 2, Rule: BlockerUnattended, Subject: "b", StartedAt: t0.Add(25 * time.Second)},

@@ -39,6 +39,7 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 const subFirstLine = `{"type":"user","timestamp":"2026-12-04T09:30:00.123Z","message":{"role":"user","content":"go"}}` + "\n"
 
 func TestRunningSubagents(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeSubagent(t, dir, "a1", `{"agentType":"Explore","description":"Cherche les tests","toolUseId":"x"}`,
 		subFirstLine+`{"type":"assistant","timestamp":"2026-12-04T09:31:00Z"}`+"\n", time.Minute)
@@ -54,6 +55,7 @@ func TestRunningSubagents(t *testing.T) {
 }
 
 func TestRunningSubagentsStartedAtFallsBackToMeta(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeSubagent(t, dir, "a1", `{"agentType":"Explore","description":"d"}`, "", time.Minute)
 	meta := filepath.Join(dir, "proj-a", string(testID), "subagents", "agent-a1.meta.json")
@@ -72,6 +74,7 @@ func TestRunningSubagentsStartedAtFallsBackToMeta(t *testing.T) {
 }
 
 func TestRunningSubagentsSkipsFinished(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeSubagent(t, dir, "a1", `{"agentType":"Explore","description":"d","finished":true}`, subFirstLine, time.Minute)
 	writeSubagent(t, dir, "a2", `{"agentType":"Explore","description":"d","stoppedByUser":true}`, subFirstLine, time.Minute)
@@ -86,6 +89,7 @@ func TestRunningSubagentsSkipsFinished(t *testing.T) {
 }
 
 func TestRunningSubagentsSkipsStale(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeSubagent(t, dir, "a1", `{"agentType":"Explore","description":"d"}`, subFirstLine, 16*time.Minute)
 	writeSubagent(t, dir, "a2", `{"agentType":"Explore","description":"sans jsonl"}`, subFirstLine, time.Minute)
@@ -127,6 +131,7 @@ func TestRunningSubagentsUnknownFormat(t *testing.T) {
 }
 
 func TestRunningSubagentsNoDir(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "proj-a", string(testID)+".jsonl"), subFirstLine)
 
@@ -179,6 +184,7 @@ func TestRunningSubagentsUnreadableProjectDir(t *testing.T) {
 
 // À la relance, Claude Code ajoute revivedAt et remet stoppedByUser à false.
 func TestRunningSubagentsRevived(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeSubagent(t, dir, "a1", `{"agentType":"Explore","description":"d","stoppedByUser":false,"revivedAt":1764840000000}`, subFirstLine, time.Minute)
 

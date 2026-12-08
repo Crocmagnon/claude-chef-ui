@@ -555,6 +555,7 @@ func TestTerminalBasicSessionSkipsTheLock(t *testing.T) {
 }
 
 func TestTerminalRouteAbsentWithoutConfig(t *testing.T) {
+	t.Parallel()
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: usage.ErrNoUsage}, Backlog: 300})
 	rec := get(t, h, "/api/sessions/"+termSessionID+"/terminal", nil)
 	if rec.Code != http.StatusNotFound {
@@ -563,6 +564,7 @@ func TestTerminalRouteAbsentWithoutConfig(t *testing.T) {
 }
 
 func TestTerminalWithoutGateRefusesEveryOpening(t *testing.T) {
+	t.Parallel()
 	// Sans porte d'authentification, aucune session de page n'a été validée : refus.
 	script := filepath.Join(t.TempDir(), "claude")
 	_ = os.WriteFile(script, []byte(fakeAttach), 0o755)

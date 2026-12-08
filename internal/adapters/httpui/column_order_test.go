@@ -13,6 +13,7 @@ import (
 // L'ordre d'une colonne s'écrit deux fois, en Go (list items du chef) et en JS (la page) : ce jeu
 // d'essai, lu aussi par page_test.mjs, les tient ensemble.
 func TestColumnOrderSharedWithPage(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("page/testdata/column-order.json")
 	if err != nil {
 		t.Fatal(err)

@@ -10,6 +10,7 @@ import (
 )
 
 func TestAddRefusesFutureDate(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, add := range map[string]func(*board.Service, time.Time) error{
 		"fait": func(s *board.Service, at time.Time) error {
@@ -20,6 +21,7 @@ func TestAddRefusesFutureDate(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			s, _, _ := newService(t)
 			if err := add(s, t0.Add(3*time.Minute)); !errors.Is(err, board.ErrFuture) {
 				t.Errorf("trois minutes dans le futur : got %v, want ErrFuture", err)

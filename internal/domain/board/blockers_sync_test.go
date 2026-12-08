@@ -42,6 +42,7 @@ func blockersOf(t *testing.T, m *memStore) []board.Blocker {
 }
 
 func TestSyncBlockersOpens(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	ch := syncAt(t, s, c, 5, found(hold("c")))
 	bs := blockersOf(t, m)
@@ -54,6 +55,7 @@ func TestSyncBlockersOpens(t *testing.T) {
 }
 
 func TestSyncBlockersClosesAfter30s(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	syncAt(t, s, c, 0, found(hold("c")))
 	syncAt(t, s, c, 10, board.BlockerSync{})
@@ -72,6 +74,7 @@ func TestSyncBlockersClosesAfter30s(t *testing.T) {
 }
 
 func TestSyncBlockersSeenAgainWithin30s(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	syncAt(t, s, c, 0, found(hold("c")))
 	syncAt(t, s, c, 10, board.BlockerSync{})
@@ -83,6 +86,7 @@ func TestSyncBlockersSeenAgainWithin30s(t *testing.T) {
 }
 
 func TestSyncBlockersSituationChangeKeepsStart(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	syncAt(t, s, c, 0, found(hold("c")))
 	stopped := hold("c")
@@ -99,6 +103,7 @@ func TestSyncBlockersSituationChangeKeepsStart(t *testing.T) {
 }
 
 func TestSyncBlockersSituationChangeAfterHandled(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	syncAt(t, s, c, 0, found(hold("c")))
 	m.d.blockers[0].NotifiedAt = t0.Add(secs(5))
@@ -116,6 +121,7 @@ func unjudgedRule(r board.BlockerRule) board.BlockerSync {
 }
 
 func TestSyncBlockersUnjudged(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	syncAt(t, s, c, 0, found(hold("c")))
 	syncAt(t, s, c, 10, unjudgedRule(board.BlockerUnattended))
@@ -141,6 +147,7 @@ func TestSyncBlockersUnjudged(t *testing.T) {
 }
 
 func TestSyncBlockersUnjudgedThenSeen(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	syncAt(t, s, c, 0, found(hold("c")))
 	syncAt(t, s, c, 10, unjudgedRule(board.BlockerUnattended))
@@ -151,6 +158,7 @@ func TestSyncBlockersUnjudgedThenSeen(t *testing.T) {
 }
 
 func TestSyncBlockersUnjudgedAfterUnseen(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	syncAt(t, s, c, 0, found(hold("c")))
 	syncAt(t, s, c, 10, board.BlockerSync{})
@@ -172,6 +180,7 @@ func TestSyncBlockersUnjudgedAfterUnseen(t *testing.T) {
 }
 
 func TestSyncBlockersUnjudgedItem(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	prs := board.Finding{Rule: board.BlockerPRsClosed, Subject: "c", Item: "c", Situation: "PR fermée sans fusion"}
 	syncAt(t, s, c, 0, found(prs, hold("c")))
@@ -188,6 +197,7 @@ func TestSyncBlockersUnjudgedItem(t *testing.T) {
 }
 
 func TestSyncBlockersCardLeavesProgress(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	const pr1, pr2 = "https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2"
 	snap := board.Snapshot{Items: []board.Item{{ID: "c", Project: "p", State: board.ItemReview, Assignee: "w", AssigneeID: "aaaaaaa1", PRs: []string{pr1, pr2}}}}
@@ -216,6 +226,7 @@ func TestSyncBlockersCardLeavesProgress(t *testing.T) {
 }
 
 func TestSyncBlockersIdempotent(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	in := found(hold("c"))
 	in.Chef = &board.ChefRest{IdleSince: t0}
@@ -230,6 +241,7 @@ func TestSyncBlockersIdempotent(t *testing.T) {
 }
 
 func TestSyncBlockersAfterRestart(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	m.d.blockers = []board.Blocker{{ID: 1, Rule: board.BlockerUnattended, Subject: "c", Item: "c", Situation: board.SituationHold, StartedAt: t0}}
 	m.d.lastBlk = 1
@@ -248,6 +260,7 @@ func TestSyncBlockersAfterRestart(t *testing.T) {
 }
 
 func TestSyncBlockersChefRest(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	rest := board.BlockerSync{Chef: &board.ChefRest{IdleSince: t0.Add(secs(3))}}
 	syncAt(t, s, c, 5, rest)
@@ -274,6 +287,7 @@ func TestSyncBlockersChefRest(t *testing.T) {
 }
 
 func TestSyncBlockersBeat(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	checked := board.BlockerSync{Checked: true, Delay: secs(45)}
 	syncAt(t, s, c, 0, checked)
@@ -295,6 +309,7 @@ func TestSyncBlockersBeat(t *testing.T) {
 }
 
 func TestSyncBlockersDelayChange(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	syncAt(t, s, c, 0, board.BlockerSync{Checked: true, Delay: secs(45)})
 	syncAt(t, s, c, 10, board.BlockerSync{Checked: true, Delay: secs(10)})
@@ -308,6 +323,7 @@ func TestSyncBlockersDelayChange(t *testing.T) {
 }
 
 func TestSyncBlockersClearsHandling(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	syncAt(t, s, c, 0, found(hold("c")))
 	m.d.blockers[0].NotifiedAt = t0.Add(secs(1))
@@ -333,6 +349,7 @@ func markFixture(t *testing.T) (*board.Service, *memStore, *clock) {
 }
 
 func TestMarkBlockersHandled(t *testing.T) {
+	t.Parallel()
 	s, m, _ := markFixture(t)
 	n, err := s.MarkBlockersHandled(context.Background(), "chef", []board.BlockerID{1, 2, 3}, false)
 	if err != nil || n != 1 {
@@ -348,6 +365,7 @@ func TestMarkBlockersHandled(t *testing.T) {
 }
 
 func TestMarkBlockersHandledDuplicateIDs(t *testing.T) {
+	t.Parallel()
 	s, _, _ := markFixture(t)
 	n, err := s.MarkBlockersHandled(context.Background(), "chef", []board.BlockerID{1, 1}, false)
 	if err != nil || n != 1 {
@@ -356,6 +374,7 @@ func TestMarkBlockersHandledDuplicateIDs(t *testing.T) {
 }
 
 func TestMarkBlockersHandledListed(t *testing.T) {
+	t.Parallel()
 	s, m, _ := markFixture(t)
 	n, err := s.MarkBlockersHandled(context.Background(), "chef", []board.BlockerID{2}, true)
 	if err != nil || n != 1 {
@@ -367,6 +386,7 @@ func TestMarkBlockersHandledListed(t *testing.T) {
 }
 
 func TestMarkBlockersHandledUnknown(t *testing.T) {
+	t.Parallel()
 	s, m, _ := markFixture(t)
 	_, err := s.MarkBlockersHandled(context.Background(), "chef", []board.BlockerID{1, 99}, false)
 	if !errors.Is(err, board.ErrNotFound) {
@@ -378,6 +398,7 @@ func TestMarkBlockersHandledUnknown(t *testing.T) {
 }
 
 func TestMarkBlockersHandledRefusals(t *testing.T) {
+	t.Parallel()
 	s, _, _ := markFixture(t)
 	if _, err := s.MarkBlockersHandled(context.Background(), "w", []board.BlockerID{1}, false); !errors.Is(err, board.ErrForbidden) {
 		t.Errorf("--as w : %v", err)
@@ -388,6 +409,7 @@ func TestMarkBlockersHandledRefusals(t *testing.T) {
 }
 
 func TestNoteBlocker(t *testing.T) {
+	t.Parallel()
 	s, m, c := markFixture(t)
 	ctx := context.Background()
 	if err := s.NoteBlocker(ctx, "chef", 2, "je m'en occupe"); err != nil {
@@ -420,6 +442,7 @@ func TestNoteBlocker(t *testing.T) {
 }
 
 func TestSyncBlockersItemChangeKeepsEpisode(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	f := hold("c")
 	f.Item = "old"
@@ -433,6 +456,7 @@ func TestSyncBlockersItemChangeKeepsEpisode(t *testing.T) {
 }
 
 func TestSyncBlockersBeatAfterClockGoesBack(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	checked := board.BlockerSync{Checked: true, Delay: secs(45)}
 	syncAt(t, s, c, 100, checked)

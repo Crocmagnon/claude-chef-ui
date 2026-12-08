@@ -25,6 +25,7 @@ func ids(l []map[string]any) []string {
 }
 
 func TestItemLifecycle(t *testing.T) {
+	t.Parallel()
 	b := itemBoard(t)
 	if out := b.ok("item", "add", "p-a", "--project", "p", "--title", "Une fonctionnalité", "--as", "worker"); out != "item p-a : ajoutée à valider\n" {
 		t.Errorf("confirmation : %q", out)
@@ -69,6 +70,7 @@ func TestItemLifecycle(t *testing.T) {
 }
 
 func TestItemMoveAssignRankAndPRs(t *testing.T) {
+	t.Parallel()
 	b := itemBoard(t)
 	// L'import est le seul chemin qui crée une carte prête.
 	b.ok("import", writeExport(t, `{"items": [
@@ -129,6 +131,7 @@ func TestItemMoveAssignRankAndPRs(t *testing.T) {
 }
 
 func TestListItemsFilters(t *testing.T) {
+	t.Parallel()
 	b := itemBoard(t)
 	b.ok("project", "set", "q", "--title", "Autre")
 	b.ok("item", "add", "p-a", "--project", "p", "--title", "A", "--as", "chef")
@@ -154,6 +157,7 @@ func TestListItemsFilters(t *testing.T) {
 }
 
 func TestListProjectsProgressCountsItems(t *testing.T) {
+	t.Parallel()
 	b := itemBoard(t)
 	b.ok("item", "add", "p-a", "--project", "p", "--title", "A", "--as", "chef")
 	b.ok("item", "add", "p-b", "--project", "p", "--title", "B", "--as", "chef")
@@ -167,6 +171,7 @@ func TestListProjectsProgressCountsItems(t *testing.T) {
 }
 
 func TestImportItemsIntoABaseWithProjects(t *testing.T) {
+	t.Parallel()
 	b := itemBoard(t)
 	b.ok("item", "add", "p-old", "--project", "p", "--title", "Déjà là", "--as", "chef")
 	out := b.ok("import", writeExport(t, `{"items": [
@@ -203,6 +208,7 @@ func TestImportItemsIntoABaseWithProjects(t *testing.T) {
 }
 
 func TestItemWaitingAndDue(t *testing.T) {
+	t.Parallel()
 	b := itemBoard(t)
 	b.ok("item", "add", "p-a", "--project", "p", "--title", "A", "--as", "chef",
 		"--waiting", "la réception de la X4 Pro", "--due", "2026-12-07")

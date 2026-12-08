@@ -6,6 +6,7 @@ import (
 )
 
 func TestRedact(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		`curl -H "Authorization: Bearer abc.def"`:           `curl -H "Authorization: [masqué]"`,
 		`export GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxx`:      `export GITHUB_TOKEN=[masqué]`,
@@ -64,6 +65,7 @@ func TestRedact(t *testing.T) {
 // Chaque forme doit cacher « S3cr3t », même quand le contexte (guillemets du shell, JSON, heredoc,
 // concaténation) coupe la valeur en morceaux.
 func TestRedactHidesSecret(t *testing.T) {
+	t.Parallel()
 	cases := []string{
 		`curl -H "Authorization: Basic S3cr3t" https://x`,
 		`http example.org Authorization:"Basic S3cr3t"`,

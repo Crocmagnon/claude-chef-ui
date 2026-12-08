@@ -149,6 +149,7 @@ func assertEvents(t *testing.T, got, want []sessions.Event) {
 var at0 = time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
 
 func TestParseSendMessageIsPeerOut(t *testing.T) {
+	t.Parallel()
 	line := `{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
 		`{"type":"tool_use","id":"t1","name":"SendMessage","input":{"to":"relecteur","message":"Peux-tu relire la PR ?\nMerci.","summary":"relecture"}}]}}`
 	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
@@ -157,6 +158,7 @@ func TestParseSendMessageIsPeerOut(t *testing.T) {
 }
 
 func TestParseSendMessageWithoutMessageIsTool(t *testing.T) {
+	t.Parallel()
 	line := `{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
 		`{"type":"tool_use","id":"t1","name":"SendMessage","input":{"to":"chef","message":""}}]}}`
 	assertEvents(t, parseLine([]byte(line), 99), []sessions.Event{
@@ -167,6 +169,7 @@ func TestParseSendMessageWithoutMessageIsTool(t *testing.T) {
 }
 
 func TestParseMixedToolsAndSendMessage(t *testing.T) {
+	t.Parallel()
 	line := `{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
 		`{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls","description":"Liste"}},` +
 		`{"type":"tool_use","id":"t2","name":"SendMessage","input":{"to":"a1b2c3","message":"fini"}},` +
@@ -179,6 +182,7 @@ func TestParseMixedToolsAndSendMessage(t *testing.T) {
 }
 
 func TestParseTextThenToolOrder(t *testing.T) {
+	t.Parallel()
 	line := `{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
 		`{"type":"text","text":"je lance"},` +
 		`{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"make"}},` +
@@ -193,6 +197,7 @@ func TestParseTextThenToolOrder(t *testing.T) {
 }
 
 func TestParsePeerInUserLine(t *testing.T) {
+	t.Parallel()
 	// Sans origin.body : le texte est cherché dans la balise, qui suit une phrase d'introduction.
 	line := `{"type":"user","timestamp":"2026-01-02T10:00:00Z","isMeta":true,` +
 		`"origin":{"kind":"peer","from":"uds:/tmp/exemple.sock","name":"chef"},` +
@@ -210,6 +215,7 @@ func TestParsePeerInUserLine(t *testing.T) {
 }
 
 func TestParsePeerInQueuedAttachment(t *testing.T) {
+	t.Parallel()
 	line := `{"type":"attachment","timestamp":"2026-01-02T10:00:00Z","attachment":{"type":"queued_command",` +
 		`"prompt":"<cross-session-message from=\"x\">\nla PR est prête\n</cross-session-message>","commandMode":"prompt",` +
 		`"origin":{"kind":"peer","from":"uds:/tmp/w.sock","name":"worker-1","body":"la PR est prête"}}}`
@@ -219,6 +225,7 @@ func TestParsePeerInQueuedAttachment(t *testing.T) {
 }
 
 func TestParsePeerInHandback(t *testing.T) {
+	t.Parallel()
 	line := `{"type":"user","timestamp":"2026-01-02T10:00:00Z","isMeta":true,` +
 		`"origin":{"kind":"peer","from":"agent-0001","name":"relecture","body":"Rapport : rien à signaler.","handback":true},` +
 		`"message":{"role":"user","content":"Un sous-agent a terminé :\n<agent-message from=\"agent-0001\">\nRapport : rien à signaler.\n</agent-message>"}}`
@@ -235,6 +242,7 @@ func TestParsePeerInHandback(t *testing.T) {
 }
 
 func TestParseOtherMetaHidden(t *testing.T) {
+	t.Parallel()
 	for _, line := range []string{
 		`{"type":"user","timestamp":"2026-01-02T10:00:00Z","isMeta":true,"message":{"role":"user","content":"note interne"}}`,
 		`{"type":"user","timestamp":"2026-01-02T10:00:00Z","isMeta":true,"origin":{"kind":"human"},"message":{"role":"user","content":"rappel"}}`,

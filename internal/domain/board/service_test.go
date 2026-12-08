@@ -271,6 +271,7 @@ func question(id string) board.Point {
 }
 
 func TestOpenPointRefusesExisting(t *testing.T) {
+	t.Parallel()
 	s, _, _ := newService(t)
 	ctx := context.Background()
 	if err := s.OpenPoint(ctx, "worker-a", question("worker-a-port")); err != nil {
@@ -283,6 +284,7 @@ func TestOpenPointRefusesExisting(t *testing.T) {
 }
 
 func TestOpenPointDefaultWhere(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	p := question("worker-a-port")
@@ -308,6 +310,7 @@ func TestOpenPointDefaultWhere(t *testing.T) {
 }
 
 func TestOpenPointValidatesPriorityAndSessionID(t *testing.T) {
+	t.Parallel()
 	s, _, _ := newService(t)
 	ctx := context.Background()
 	for _, p := range []board.Point{
@@ -328,6 +331,7 @@ func TestOpenPointValidatesPriorityAndSessionID(t *testing.T) {
 }
 
 func TestOpenPointForOtherSessionOnlyChef(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	p := question("worker-b-port")
@@ -344,6 +348,7 @@ func TestOpenPointForOtherSessionOnlyChef(t *testing.T) {
 }
 
 func TestClosePointOnlyAuthorOrChef(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	ctx := context.Background()
 	for _, id := range []string{"p1", "p2"} {
@@ -372,6 +377,7 @@ func TestClosePointOnlyAuthorOrChef(t *testing.T) {
 }
 
 func TestClosePointTwiceRefused(t *testing.T) {
+	t.Parallel()
 	s, _, _ := newService(t)
 	ctx := context.Background()
 	if err := s.OpenPoint(ctx, "worker-a", question("p1")); err != nil {
@@ -386,6 +392,7 @@ func TestClosePointTwiceRefused(t *testing.T) {
 }
 
 func TestEditPointRefusesClosed(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	if err := s.OpenPoint(ctx, "worker-a", question("p1")); err != nil {
@@ -410,6 +417,7 @@ func TestEditPointRefusesClosed(t *testing.T) {
 }
 
 func TestSetSessionUpdatedAtOnlyOnStateChange(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	ctx := context.Background()
 	run, label := board.SessionState("run"), "Phase 1"
@@ -442,6 +450,7 @@ func TestSetSessionUpdatedAtOnlyOnStateChange(t *testing.T) {
 }
 
 func TestSetChefWordSetsWordAt(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	ctx := context.Background()
 	word := "Bonne nuit"
@@ -461,6 +470,7 @@ func TestSetChefWordSetsWordAt(t *testing.T) {
 }
 
 func TestSetChefEmptyWordClears(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	word, empty := "Bonne nuit", ""
@@ -476,6 +486,7 @@ func TestSetChefEmptyWordClears(t *testing.T) {
 }
 
 func TestSetPauseStampsPauseAt(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	ctx := context.Background()
 	start, full, none := board.PauseStart, board.PauseFull, board.PauseNone
@@ -501,6 +512,7 @@ func TestSetPauseStampsPauseAt(t *testing.T) {
 }
 
 func TestSetPauseSameLevelKeepsPauseAt(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	ctx := context.Background()
 	start := board.PauseStart
@@ -517,6 +529,7 @@ func TestSetPauseSameLevelKeepsPauseAt(t *testing.T) {
 }
 
 func TestSetPauseRejectsUnknown(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	start, stop := board.PauseStart, board.PauseLevel("stop")
@@ -533,6 +546,7 @@ func TestSetPauseRejectsUnknown(t *testing.T) {
 }
 
 func TestSetPauseOnEmptyBase(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	if err := s.SetPause(context.Background(), board.Gabriel, board.PauseStart); err != nil {
 		t.Fatal(err)
@@ -543,6 +557,7 @@ func TestSetPauseOnEmptyBase(t *testing.T) {
 }
 
 func TestImportWithoutPause(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	snap := board.Snapshot{Notes: []board.Note{{ID: "n", Title: "T"}}, Chef: board.ChefMeta{Word: "Bonjour", WordAt: t0}}
 	if err := s.Import(context.Background(), snap); err != nil {
@@ -554,6 +569,7 @@ func TestImportWithoutPause(t *testing.T) {
 }
 
 func TestImportPauseWithoutPauseAt(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	snap := board.Snapshot{Notes: []board.Note{{ID: "n", Title: "T"}}, Chef: board.ChefMeta{Pause: board.PauseStart}}
 	if err := s.Import(context.Background(), snap); !errors.Is(err, board.ErrInvalid) {
@@ -565,6 +581,7 @@ func TestImportPauseWithoutPauseAt(t *testing.T) {
 }
 
 func TestImportRefusesNonEmpty(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	snap := board.Snapshot{
@@ -587,6 +604,7 @@ func TestImportRefusesNonEmpty(t *testing.T) {
 }
 
 func TestImportValidatesEntries(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	for name, snap := range map[string]board.Snapshot{
@@ -616,6 +634,7 @@ func TestImportValidatesEntries(t *testing.T) {
 }
 
 func TestSetSessionAndChefValidateSessionID(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	bad := sessions.ShortID("PAS-HEXA")
@@ -631,6 +650,7 @@ func TestSetSessionAndChefValidateSessionID(t *testing.T) {
 }
 
 func TestSetProjectCreatesThenMerges(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	ctx := context.Background()
 	phase := board.Line("Phase 2")
@@ -660,6 +680,7 @@ func TestSetProjectCreatesThenMerges(t *testing.T) {
 }
 
 func TestAddProject(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	ctx := context.Background()
 	if err := s.AddProject(ctx, board.Gabriel, board.Project{ID: "liseuses", Title: "Liseuses", Repo: "Crocmagnon/reader-hub"}); err != nil {
@@ -694,6 +715,7 @@ func TestAddProject(t *testing.T) {
 }
 
 func TestSetProjectRefusesMultilineLines(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	title, bad := board.Title("T"), board.Line("a\rb")
@@ -706,6 +728,7 @@ func TestSetProjectRefusesMultilineLines(t *testing.T) {
 }
 
 func TestImportProjectsAndEmpty(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	p := board.Project{ID: "p", Title: "Vue web", Phase: "Phase 2", UpdatedAt: t0}

@@ -16,6 +16,7 @@ import (
 )
 
 func TestListenRefusesOpenDir(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -27,6 +28,7 @@ func TestListenRefusesOpenDir(t *testing.T) {
 }
 
 func TestListenReplacesStaleSocket(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -55,6 +57,7 @@ func TestListenReplacesStaleSocket(t *testing.T) {
 }
 
 func TestListenKeepsNonSocket(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -158,6 +161,7 @@ func TestPurgeEverySilentWhenBaseMissing(t *testing.T) {
 }
 
 func TestWaitTerminals(t *testing.T) {
+	t.Parallel()
 	var wg sync.WaitGroup
 	waitTerminals(&wg, time.Second) // aucun terminal : rend tout de suite
 

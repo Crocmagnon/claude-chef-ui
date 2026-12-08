@@ -62,6 +62,7 @@ func gestureBoard(t *testing.T) *fixture {
 }
 
 func TestGestureCommands(t *testing.T) {
+	t.Parallel()
 	b := gestureBoard(t)
 	all := b.list("gestures")
 	if len(all) != 4 {
@@ -113,6 +114,7 @@ func TestGestureCommands(t *testing.T) {
 }
 
 func TestGetChefShowsHandling(t *testing.T) {
+	t.Parallel()
 	b := gestureBoard(t)
 	b.now = b.now.Add(time.Minute)
 	svc := b.asPage(nil)
@@ -142,6 +144,7 @@ func TestGetChefShowsHandling(t *testing.T) {
 }
 
 func TestListItemsStateUsesColumnOrder(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("project", "set", "a", "--title", "A")
 	b.ok("project", "set", "b", "--title", "B")
@@ -206,6 +209,7 @@ func decodeBoardWake(t *testing.T, r result) boardWake {
 // Une bascule de pause faite pendant que le chef traite la précédente le réveille, de bout en bout
 // sur une vraie base.
 func TestWaitBoardWakesOnPauseFlipDuringHandling(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("project", "set", "p", "--title", "P") // crée la base
 	ctx, cancel := context.WithCancel(t.Context())
