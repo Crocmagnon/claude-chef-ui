@@ -214,7 +214,7 @@ type blockerJSON struct {
 const gestureWindow = time.Hour
 
 // blockerWindow : un épisode fermé depuis plus longtemps ne sert plus à dire « réglé à ».
-const blockerWindow = time.Hour
+const blockerWindow = 2 * time.Minute
 
 // boardJSON : les collections sont toujours des listes, vides plutôt qu'absentes.
 type boardJSON struct {
