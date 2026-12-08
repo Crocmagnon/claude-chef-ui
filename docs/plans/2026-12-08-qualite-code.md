@@ -22,13 +22,17 @@ répète pas ses mesures ni ses constats. Les renvois « étude § n » pointent
   `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0 …`.
 - Un défaut trouvé en chemin se corrige dans un commit séparé, après son test de reproduction vu
   en échec.
+- `CHANGELOG.md` n'a pas de section « Unreleased » : il commence à v0.15.0. La première PR qui y
+  écrit la crée en tête.
 - Ordre : **1 → 2 → 3 → 9**, puis 4 à 8. Les phases 1 à 3 passent d'abord (le bug, puis la
   vitesse : chaque phase suivante se teste plus vite). La phase 9 vient juste après la 3 (décision
-  du chef). Elle supprime `cli/import.go`, `SeedHandover` et l'usage de `TriggerSeed`, que
-  touchent sinon les phases 5 (fuseau de Paris `import.go:32`, lint), 7 (`Author`, `Session` et
-  `Holder` analysés dans `import.go`) et 8 (`CurrentHandover`, filtre `TriggerSeed` de
-  `httpui/chef.go:106`). Les phases 4 à 8 sont ensuite indépendantes entre elles, sauf la 5 b, qui
-  précède `refactor/main-run` (phase 6).
+  du chef). Elle supprime du code que les phases suivantes toucheraient sinon :
+  - phase 5 : le fuseau de Paris de `import.go:32`, et le lint d'`import.go` ;
+  - phase 7 : `Author`, `Session` et `Holder`, analysés dans `import.go` ;
+  - phase 8 : `SeedHandover`, à côté des relèves que `CurrentHandover` regroupe.
+
+  `TriggerSeed` reste (voir la phase 9). Les phases 4 à 8 sont ensuite indépendantes entre elles,
+  sauf la 5 b, qui précède `refactor/main-run` (phase 6).
 
 ## Décisions
 
@@ -78,7 +82,8 @@ La session ui-bugs touche aussi `ptyterm.go` (la variable `allowedEnv`, en tête
     puis garder l'attente de `killAfter` et le SIGKILL ;
   - ne l'envoyer que si le processus n'est pas déjà fini : `select` sur `p.done` avant l'envoi.
     Un processus déjà attendu peut avoir libéré son numéro de groupe, que le noyau pourrait
-    recycler ;
+    recycler. Le `select` réduit cette fenêtre sans l'éliminer : le processus peut finir entre
+    le test et l'envoi. Le reste de `Close` vise déjà ce même groupe pour le SIGKILL ;
   - corriger le commentaire, qui promet aujourd'hui un SIGHUP que la fermeture du fd n'envoie pas
     quand une lecture est en cours.
 - [ ] Observabilité : journaliser à `Warn` quand le SIGKILL est nécessaire (`claude attach` tué
@@ -197,16 +202,30 @@ Branche `chore/retrait-socket`. C'est une PR à part, car le changement est visi
 deux façons de servir de `run`. L'unité systemd de Gabriel (source chezmoi et unité active) ne
 passe pas `-socket` : rien à changer côté déploiement.
 
-- [ ] Test d'abord : `-socket` est refusé comme un drapeau inconnu (le démarrage échoue avec
-  le message d'usage).
-- [ ] `cmd/claude-chef-ui/main.go` : retirer le drapeau, la branche `if *socket != ""` de `run`,
-  `listen` (création du socket Unix), `withoutWrites`, et le paramètre `socket` de
-  `resolveListen`, `checkTerminal` et `parseOIDC`, avec leurs cas de test.
-- [ ] httpui : le commentaire de `Deps.Protect` (« nil : le serveur sur socket Unix, les
-  tests ») ne dit plus que « les tests ». Garder le mode sans protection seulement s'il sert
-  encore aux tests. Sinon, `Protect` devient obligatoire et `New` le refuse nil.
-- [ ] `README.md` et `docs/install.md` : retirer les mentions de `-socket`, et du proxy qui va
-  avec.
+Le lanceur du serveur du travail (`dot_local/bin/executable_claude-chef-ui-serve` dans la source
+chezmoi) passe lui aussi `-listen`, pas `-socket`.
+
+- [ ] Test d'abord : `-socket` est refusé comme un drapeau inconnu. `run` (`main.go:46`) lit
+  `flag.CommandLine` en `ExitOnError` sur `os.Args`, et aucun test ne l'appelle. Le test relance
+  donc le binaire de test en sous-processus : un `TestMain` qui, si une variable d'environnement
+  le demande, appelle `main()` au lieu des tests. On vérifie le code de sortie 2 et le message
+  `flag provided but not defined: -socket`. C'est le seul test de ce genre : le découpage de
+  `run` (phase 6) permettra de tester la configuration sans sous-processus.
+- [ ] `cmd/claude-chef-ui/main.go` : retirer
+  - le drapeau ;
+  - la branche `if *socket != ""` de `run` ;
+  - `listen`, qui crée le socket Unix ;
+  - `withoutWrites`, et son test `TestWithoutWritesCutsCardsAndPointReplies` (`deps_test.go`) ;
+  - le paramètre `socket` de `resolveListen`, `checkTerminal` et `parseOIDC`, avec leurs cas de
+    test ;
+  - les mentions de `-socket` dans l'aide de `-terminal` (`main.go:66`) et dans les commentaires
+    `main.go:242,307,323`.
+- [ ] httpui : `Protect` nil reste, car 31 appels de test s'en servent (par exemple
+  `chef_test.go:198`). Le commentaire de `Deps.Protect` (`server.go:116`) devient « nil : tests
+  seulement ».
+- [ ] `docs/install.md` : retirer les mentions de `-socket` (l. 434, 444, 526) et la section
+  historique « Forme Caddy v0.5.2 » (l. 407-419), qui part avec lui. `README.md` : l. 24, 33,
+  69.
 - [ ] `CHANGELOG.md` : « Retiré : l'option `-socket`, dépréciée (utiliser `-listen`). »
 
 ## Phase 6 : découper les fonctions trop complexes
@@ -229,8 +248,12 @@ ne baisse pas. Découpages détaillés dans l'étude, § 3.
   (une fonction testée, qui rend une struct) du câblage et du service. Faire passer l'échec d'un
   listener (`main.go:214`) par le chemin d'arrêt normal. Une seule résolution du dossier XDG, qui
   prend `getenv`. Après la phase 5 b, `run` n'a plus qu'une façon de servir.
-- [ ] Activer `gocognit` avec un seuil de 40 une fois ces découpages faits. Restent au-dessus,
-  avec un `//nolint:gocognit` motivé ou un découpage de plus si la relecture le demande :
+- [ ] Activer `gocognit` avec un seuil de 40 une fois ces découpages faits, en excluant les
+  fichiers `_test.go` (`linters.exclusions.rules`, `path: _test\.go`). Un test en table qui
+  essaie chaque transition pour chaque acteur est long par nature
+  (`TestMoveItemEveryTransitionForEveryActor` à 62, `TestMoveItemAssignee` à 43,
+  `items_test.go:101,268`). Restent au-dessus dans le code de production, avec un
+  `//nolint:gocognit` motivé ou un découpage de plus si la relecture le demande :
   - `board.Service.SyncBlockers` (50) : son découpage suit le passage de la boucle des blocages
     dans le domaine (phase 8, `refactor/blockers-runner`), qui en change la forme ;
   - `transcripts.Store.Follow` (44) : une boucle de suivi de fichier (rotation, troncature,
@@ -272,7 +295,8 @@ Les constats moyens, une PR chacun :
   lecture, pas encore reproduit). S'il ne se reproduit pas, le dire, et ne déplacer que la règle.
 - [ ] `refactor/releve-courante` : `Service.CurrentHandover(now)` remplace les deux versions de
   « quelle relève montrer » (`cli/handover.go:33-35`, `httpui/chef.go:103-106`), en gardant leur
-  différence voulue (le bandeau d'une heure de la page).
+  différence voulue (le bandeau d'une heure de la page). Elle garde aussi l'exclusion des lignes
+  `seed`, qui ne sont pas des relèves à annoncer (test `httpui/chef_test.go:178`, à garder vert).
 - [ ] `refactor/visibilite` : les prédicats de visibilité de la page (`ShownAt(now)`) et
   `Item.DueReached(today)` passent dans le domaine. httpui et la CLI ne font plus que sérialiser.
 - [ ] `refactor/retention` : `board.Service.Purge(ctx)` décide, `Purge(before)` sur le port
@@ -286,8 +310,14 @@ Les constats moyens, une PR chacun :
 
 Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre global).
 
-- [ ] Retirer `import` (`cli/import.go`, `importExport`), `friction import` et
-  `chef handover seed` (`SeedHandover`), ainsi que leurs tests.
+- [ ] Retirer, avec leurs tests :
+  - CLI : `cli/import.go` en entier ; dans `parse.go`, les specs `import` (l. 280),
+    `friction import` (l. 201) et `chef handover seed` (l. 260), le champ `File` (l. 30) et le cas
+    `"import"` (l. 310) ; dans `run.go`, les branches des l. 37 et 50, `importExport`,
+    `printReport` et `ImportReport` (l. 703) ;
+  - domaine : `board.Service.Import` (`service.go:562`), `ImportFrictions` (`service.go:443`),
+    `checkImportedItem` et `checkImportedNote` (`items.go:689-726`), `SeedHandover`
+    (`handover.go:218`).
 - [ ] Les lignes `trigger='seed'` déjà en base restent. Une base qui a servi à la bascule en a
   une : une relève `done`, écrite une fois par `SeedHandover`. Le déclencheur n'est pas validé à
   la lecture (`HandoverTrigger` est une chaîne, `board/handover.go:30-38`). La ligne se relit donc
@@ -298,15 +328,18 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
     reprise n'est pas une relève à annoncer.
   - Pas de migration qui supprimerait ces lignes : ce serait effacer une donnée de Gabriel pour
     rien.
-  - Test : une base qui contient une ligne `seed` s'ouvre. La page n'annonce aucune relève
-    courante. `chef handover status` la rend comme dernière relève, et son texte reste la
-    passation lue (`LatestHandoverText`). Une nouvelle relève se demande normalement.
+  - Test : une base qui contient une ligne `seed` (`done`) s'ouvre. La page n'annonce aucune
+    relève courante. `chef handover status` dit « aucune relève ouverte » : il ne rend que la
+    relève ouverte ou la dernière échouée. `get handover` rend la ligne `seed` comme dernière
+    passation reprise (`getHandover`, `LastDoneHandover`). Une nouvelle relève se demande
+    normalement.
 - [ ] `docs/install.md` : le cas B (page artifact, base vide), la sauvegarde
   `frictions.md.avant-import` et l'étape d'import des frictions du cas 2 sont remplacés par un
   renvoi. Pour migrer depuis l'ancien artifact ou un `frictions.md`, on installe d'abord la
   dernière version qui sait importer (v0.15.0, à vérifier au moment du retrait et à citer avec
   sa commande `go install …@v0.15.0`), on importe, puis on met à jour. L'étape 6 du cas 1 ne
-  renvoie plus à l'import. `README.md` : retirer les trois commandes.
+  renvoie plus à l'import. `README.md` : retirer `import` (l. 108-110, 151) et `friction import`
+  (l. 127). Il ne mentionne pas `chef handover seed`.
 - [ ] `CHANGELOG.md` : « Retiré : `chef-board import`, `friction import` et
   `chef handover seed`, qui ne servaient qu'à la bascule depuis l'ancien artifact (dernière
   version qui les a : v0.15.0). »
