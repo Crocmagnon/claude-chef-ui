@@ -170,7 +170,10 @@ relecteurs sont `Assignee` et `Reviewers` ; une vue inconnue est `Joined.Known =
   `j.Known`, que `AssigneeID != ""`, et que `Assignee(it)` est absente ou `Ended()`. « travaillée
   par » pour chaque entrée de `All()` dont la ligne cite la carte, n'est pas `done`, n'est pas de
   rôle `reviewer`, n'est pas l'assignée (même exclusion que les relecteurs) et n'est pas
-  `Ended()` ; dans l'ordre de `All()`.
+  `Ended()` ; **triées par nom de ligne**, l'ordre d'aujourd'hui (le tableau rend ses lignes par
+  nom, `sqlitestore/schema.go`, `order: "name"`). Pas l'ordre de `All()` : il suit le tri des
+  sessions, et une session qui passe de `busy` à `idle` changerait l'ordre des phrases, donc le
+  corps de l'événement `contradictions`, qui serait republié sans changement réel.
 
 - [ ] **Étape 1 : écrire les tests de l'état (`join_test.go`)**
 
@@ -253,6 +256,11 @@ forge)` ; tous les cas existants restent verts sans changer leurs attendus. Ajou
 {name: "assignée interactive sans ligne, par début d'UUID", item: card(ItemBuild),
 	agents: []sessions.Session{{ID: "aaaaaaa1-2222-4222-8222-222222222222", Status: "idle", State: "working"}}},
 ```
+
+Et `TestContradictionsWorkedByOrder` : deux lignes `b-autre` et `a-autre` (dans cet ordre dans
+le tableau) qui citent la carte, sur deux sessions vivantes ; avec `b-autre` `busy` et `a-autre`
+`idle`, puis l'inverse, le texte des contradictions vaut les deux fois `travaillée par a-autre`
+puis `travaillée par b-autre`.
 
 Les tests `TestContradictionsAsksForgeOnlyForCardsInProgress` et `TestContradictionsWithoutForge`
 passent `Joined{}`. Run : `go test ./internal/domain/board/ -run TestContradictions` → échec de
