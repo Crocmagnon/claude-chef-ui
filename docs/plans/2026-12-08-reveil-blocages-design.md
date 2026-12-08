@@ -227,8 +227,9 @@ Une boucle du serveur, à part de celle des contradictions *(choix de la session
       un tour (un `isMeta` seul après un `turn_duration` : 980 fois suivi d'un assistant, 2 fois de
       rien) ; ignorer `isMeta` rendrait donc le chef au repos au début de vrais tours. Un tel `user`,
       quand il suit la dernière fin de tour sans assistant après lui, tient le chef au travail
-      **30 s au plus** ; au-delà, la fin de tour prime et l'heure de repos reste la sienne
-      *(choix de la session)*. Un vrai tour écrit son premier `assistant` en quelques secondes ;
+      **30 s au plus** ; au-delà, la fin de tour prime, mais le repos ne compte que depuis la fin
+      de ces 30 s (`userAt` + 30 s) *(choix de la session ; retouché : décision de Gabriel, option A du point
+      `reveil-build-restpending`)*. Un vrai tour écrit son premier `assistant` en quelques secondes ;
       un `user` resté seul ne retarde le réveil que de 30 s.
   - **L'heure du passage au repos** est celle du dernier `user` ou `assistant` du tour (le
     `turn_duration` qui suit ne la change pas).

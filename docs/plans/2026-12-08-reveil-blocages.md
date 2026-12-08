@@ -695,8 +695,8 @@ user                             → userAt := e0.timestamp ; remonter les user 
     turn_duration                → « user en suspens », repos depuis (*) de e1
 (*) l'heure de repos d'une marque turn_duration : le timestamp de la première entrée qui compte,
     autre qu'un turn_duration, avant elle ; aucune dans la queue lue → le timestamp de la marque.
-Rest(now) : « user en suspens » → au travail si now - userAt < 30 s, sinon repos depuis l'heure
-            de repos trouvée.
+Rest(now) : « user en suspens » → au travail si now - userAt < 30 s, sinon repos depuis
+            userAt + 30 s (décision de Gabriel : le repos ne compte qu'après le temps de travail tenu).
 ```
 
 **Lecture du fichier :**
@@ -731,7 +731,7 @@ minimales (`type`, `timestamp`, `message`…) et appelle `New(dir, …).Rest(ctx
 - `TestRestLocalCommandIgnored` : fin de tour à T, `turn_duration`, puis un `user` contenant
   `<local-command-stdout>` → `Since: T`.
 - `TestRestPendingUser` : fin de tour à T, `turn_duration`, `user isMeta` à U → `now = U+10s` :
-  `Idle` faux ; `now = U+31s` : `{Idle: true, Since: T}`.
+  `Idle` faux ; `now = U+31s` : `{Idle: true, Since: U+30s}`.
 - `TestRestPartialLastLine` : fin de tour à T, puis `{"type":"assistant","timestamp":…` sans fin de
   ligne → `Since: T`.
 - `TestRestLongLine` : un `assistant end_turn` de 1,5 Mio à T → `Since: T`.

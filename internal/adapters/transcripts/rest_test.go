@@ -128,7 +128,7 @@ func TestRestPendingUser(t *testing.T) {
 	u := 5 * time.Minute
 	dir, _ := writeTranscript(t, "p", asst(0, "end_turn"), turnDur(time.Second), userMsg(u, "x", "isMeta"))
 	wantRest(t, restOf(t, dir, restT0.Add(u+10*time.Second)), sessions.Rest{})
-	wantRest(t, restOf(t, dir, restT0.Add(u+31*time.Second)), sessions.Rest{Idle: true, Since: restT0})
+	wantRest(t, restOf(t, dir, restT0.Add(u+31*time.Second)), sessions.Rest{Idle: true, Since: restT0.Add(u + 30*time.Second)})
 }
 
 func TestRestPendingUserWithoutEarlierEntry(t *testing.T) {
@@ -232,5 +232,74 @@ func TestRestFindsMovedFile(t *testing.T) {
 	r, err := st.Rest(context.Background(), restID, restT0)
 	if err != nil || r.Idle {
 		t.Errorf("Rest = %+v, %v ; veut au travail", r, err)
+	}
+}
+
+func TestRestConsecutiveTurnDurations(t *testing.T) {
+	dir, _ := writeTranscript(t, "p", asst(0, "end_turn"), turnDur(time.Second), turnDur(2*time.Second), turnDur(3*time.Second))
+	wantRest(t, restOf(t, dir, restT0.Add(time.Hour)), sessions.Rest{Idle: true, Since: restT0})
+}
+
+func TestRestCommandUserEntriesIgnored(t *testing.T) {
+	for name, text := range map[string]string{
+		"command-name":         "<command-name>/model</command-name>",
+		"local-command-caveat": "<local-command-caveat>Caveat: ...</local-command-caveat>",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := writeTranscript(t, "p", asst(0, "end_turn"), turnDur(time.Second), userMsg(time.Minute, text))
+			wantRest(t, restOf(t, dir, restT0.Add(time.Hour)), sessions.Rest{Idle: true, Since: restT0})
+		})
+	}
+}
+
+func TestRestCompleteLastLineWithoutNewlineIgnored(t *testing.T) {
+	last := strings.TrimSuffix(asst(time.Minute, "tool_use"), "\n")
+	dir, _ := writeTranscript(t, "p", asst(0, "end_turn"), last)
+	wantRest(t, restOf(t, dir, restT0.Add(time.Hour)), sessions.Rest{Idle: true, Since: restT0})
+}
+
+// rewriteKeepingMtime remplace le contenu de path en gardant l'heure de modification.
+func rewriteKeepingMtime(t *testing.T, path, content string) {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRestCacheKeyIsSizeAndMtime(t *testing.T) {
+	ctx := context.Background()
+	start := asst(0, "end_turn")
+	dir, path := writeTranscript(t, "p", start)
+	st := New(dir, 0, 0)
+	if r, err := st.Rest(ctx, restID, restT0); err != nil || !r.Idle {
+		t.Fatalf("premier appel : %+v %v", r, err)
+	}
+	// Même heure de modification, taille différente : le fichier est relu.
+	rewriteKeepingMtime(t, path, start+asst(time.Second, "tool_use"))
+	if r, _ := st.Rest(ctx, restID, restT0); r.Idle {
+		t.Errorf("taille changée seule : le fichier n'a pas été relu : %+v", r)
+	}
+	// Même taille, heure de modification différente : le fichier est relu.
+	pad := strings.Repeat(" ", len("tool_use")-len("end_turn"))
+	same := strings.Replace(start+asst(time.Second, "tool_use"), `"tool_use"`, `"end_turn"`+pad, 1)
+	info, _ := os.Stat(path)
+	if int64(len(same)) != info.Size() {
+		t.Fatalf("le test veut la même taille : %d et %d", len(same), info.Size())
+	}
+	if err := os.WriteFile(path, []byte(same), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, info.ModTime().Add(time.Hour), info.ModTime().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := st.Rest(ctx, restID, restT0); !r.Idle {
+		t.Errorf("heure de modification changée seule : le fichier n'a pas été relu : %+v", r)
 	}
 }
