@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"modernc.org/sqlite"
@@ -664,27 +663,9 @@ func (x txn) AnyUnforwardedReplyUpTo(at time.Time) (bool, error) {
 	return found, err
 }
 
-func (x txn) AnyFriction() (bool, error) {
-	var found bool
-	err := x.tx.QueryRowContext(x.ctx, `SELECT EXISTS (SELECT 1 FROM frictions)`).Scan(&found)
-	return found, err
-}
-
 func (x txn) Chef() (board.ChefMeta, error) {
 	c, _, err := get(x.ctx, x.tx, chefT, chefKey)
 	return c, err
-}
-
-func (x txn) Empty() (bool, error) {
-	counts := make([]string, len(tableNames))
-	for i, name := range tableNames {
-		counts[i] = "(SELECT COUNT(*) FROM " + name + ")"
-	}
-	var n int
-	if err := x.tx.QueryRowContext(x.ctx, "SELECT "+strings.Join(counts, " + ")).Scan(&n); err != nil {
-		return false, err
-	}
-	return n == 0, nil
 }
 
 // Les dates sont stockées en UTC, à largeur fixe (nanosecondes toujours écrites) : l'ordre du

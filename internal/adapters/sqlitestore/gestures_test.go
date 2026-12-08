@@ -209,17 +209,3 @@ func TestGestureIDsNotReusedAfterPurge(t *testing.T) {
 		return nil
 	})
 }
-
-func TestEmptyCountsGestures(t *testing.T) {
-	t.Parallel()
-	s := open(t, migratedPath(t))
-	update(t, s, func(tx board.Tx) error {
-		if _, err := tx.AddGesture(board.Gesture{At: time.Now(), Kind: board.GesturePause, PauseTo: board.PauseFull}); err != nil {
-			return err
-		}
-		if empty, err := tx.Empty(); err != nil || empty {
-			t.Errorf("un seul geste : empty=%v, %v", empty, err)
-		}
-		return nil
-	})
-}

@@ -3,22 +3,19 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
 
 // Le chef et la session assignée renvoient une carte à tester sur un retour de Gabriel ; la carte
-// dit qui a posé la note, et l'import relit ce que l'export écrit.
+// dit qui a posé la note.
 func TestItemSendbackByChefOrAssignee(t *testing.T) {
 	t.Parallel()
 	b := itemBoard(t)
-	b.ok("import", writeExport(t, `{"items": [
-		{"id": "p-1", "data": {"project": "p", "title": "Un", "state": "trial", "assignee": "worker"}},
-		{"id": "p-2", "data": {"project": "p", "title": "Deux", "state": "trial", "assignee": "worker"}},
-		{"id": "p-3", "data": {"project": "p", "title": "Trois", "state": "build", "assignee": "worker", "note": "n",
-			"noteBy": "gabriel", "noteAt": "2026-12-04T08:00:00Z", "noteSendback": true, "stateAt": "2026-12-04T08:00:00Z"}}
-	]}`))
-	if r := b.get("items", "p-3"); r["noteBy"] != "gabriel" || r["noteAt"] != "2026-12-04T08:00:00Z" || r["noteSendback"] != true {
-		t.Errorf("note importée : %v", r)
-	}
+	b.putItems(
+		board.Item{ID: "p-1", Project: "p", Title: "Un", State: board.ItemTrial, Assignee: "worker"},
+		board.Item{ID: "p-2", Project: "p", Title: "Deux", State: board.ItemTrial, Assignee: "worker"},
+	)
 	b.fails("--note", "item", "move", "p-1", "build", "--as", "chef")
 	b.now = t0.Add(time.Hour)
 	b.ok("item", "move", "p-1", "build", "--as", "chef", "--note", "le bouton déborde, voir capture")

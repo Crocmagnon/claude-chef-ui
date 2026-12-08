@@ -119,28 +119,6 @@ func TestMigrationKeepsExistingRows(t *testing.T) {
 	}
 }
 
-func TestEmptyCountsHandovers(t *testing.T) {
-	t.Parallel()
-	svc, s := newHandoverService(t)
-	ctx := context.Background()
-	empty := func() bool {
-		var e bool
-		if err := s.Update(ctx, func(tx board.Tx) (err error) { e, err = tx.Empty(); return }); err != nil {
-			t.Fatal(err)
-		}
-		return e
-	}
-	if !empty() {
-		t.Fatal("base neuve non vide")
-	}
-	if _, err := svc.StartLaunch(ctx, board.Gabriel, board.TriggerLaunch); err != nil {
-		t.Fatal(err)
-	}
-	if empty() {
-		t.Fatal("une relève ne compte pas dans Empty")
-	}
-}
-
 func addHandover(t *testing.T, s *Store, h board.Handover) board.HandoverID {
 	t.Helper()
 	var id board.HandoverID

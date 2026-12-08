@@ -157,7 +157,6 @@ func (x *memTx) Friction(id board.ID) (board.Friction, bool, error) {
 }
 func (x *memTx) PutFriction(v board.Friction) error         { x.d.frictions[v.ID] = v; return nil }
 func (x *memTx) DeleteFriction(id board.ID) (bool, error)   { return del(x.d.frictions, id) }
-func (x *memTx) AnyFriction() (bool, error)                 { return len(x.d.frictions) > 0, nil }
 func (x *memTx) Item(id board.ID) (board.Item, bool, error) { return get(x.d.items, id) }
 func (x *memTx) PutItem(v board.Item) error                 { x.d.items[v.ID] = v; return nil }
 func (x *memTx) DeleteItem(id board.ID) (bool, error)       { return del(x.d.items, id) }
@@ -172,10 +171,6 @@ func (x *memTx) Chef() (board.ChefMeta, error) {
 		return board.ChefMeta{}, nil
 	}
 	return *x.d.chef, nil
-}
-func (x *memTx) Empty() (bool, error) {
-	return len(x.d.points)+len(x.d.sessions)+len(x.d.resources)+len(x.d.notes)+len(x.d.done)+
-		len(x.d.rules)+len(x.d.projects)+len(x.d.frictions)+len(x.d.items)+len(x.d.gestures)+len(x.d.handovers)+len(x.d.blockers) == 0 && x.d.chef == nil, nil
 }
 func (x *memTx) AddGesture(g board.Gesture) (board.GestureID, error) {
 	x.d.lastGest++
@@ -556,83 +551,6 @@ func TestSetPauseOnEmptyBase(t *testing.T) {
 	}
 }
 
-func TestImportWithoutPause(t *testing.T) {
-	t.Parallel()
-	s, m, _ := newService(t)
-	snap := board.Snapshot{Notes: []board.Note{{ID: "n", Title: "T"}}, Chef: board.ChefMeta{Word: "Bonjour", WordAt: t0}}
-	if err := s.Import(context.Background(), snap); err != nil {
-		t.Fatal(err)
-	}
-	if got := *m.d.chef; got.Pause != board.PauseNone || !got.PauseAt.IsZero() {
-		t.Fatalf("chef = %+v", got)
-	}
-}
-
-func TestImportPauseWithoutPauseAt(t *testing.T) {
-	t.Parallel()
-	s, m, _ := newService(t)
-	snap := board.Snapshot{Notes: []board.Note{{ID: "n", Title: "T"}}, Chef: board.ChefMeta{Pause: board.PauseStart}}
-	if err := s.Import(context.Background(), snap); !errors.Is(err, board.ErrInvalid) {
-		t.Fatalf("err = %v, want ErrInvalid", err)
-	}
-	if len(m.d.notes) != 0 || m.d.chef != nil {
-		t.Fatalf("écrit malgré le refus : %+v", m.d)
-	}
-}
-
-func TestImportRefusesNonEmpty(t *testing.T) {
-	t.Parallel()
-	s, m, _ := newService(t)
-	ctx := context.Background()
-	snap := board.Snapshot{
-		Points: []board.Point{{ID: "p1", Kind: "question", Title: "Q", Open: true, CreatedAt: t0}},
-		Notes:  []board.Note{{ID: "n1", Title: "Note"}},
-	}
-	if err := s.Import(ctx, snap); err != nil {
-		t.Fatal(err)
-	}
-	if len(m.d.points) != 1 || len(m.d.notes) != 1 {
-		t.Fatalf("import incomplet : %+v", m.d)
-	}
-	err := s.Import(ctx, board.Snapshot{Notes: []board.Note{{ID: "n2", Title: "Autre"}}})
-	if !errors.Is(err, board.ErrNotEmpty) {
-		t.Fatalf("got %v, want ErrNotEmpty", err)
-	}
-	if _, ok := m.d.notes["n2"]; ok {
-		t.Error("n2 écrite malgré le refus")
-	}
-}
-
-func TestImportValidatesEntries(t *testing.T) {
-	t.Parallel()
-	s, m, _ := newService(t)
-	ctx := context.Background()
-	for name, snap := range map[string]board.Snapshot{
-		"id avec /":         {Notes: []board.Note{{ID: "a/b", Title: "T"}}},
-		"titre multiligne":  {Points: []board.Point{{ID: "p", Kind: "question", Title: "a\nb"}}},
-		"kind de point":     {Points: []board.Point{{ID: "p", Kind: "demande", Title: "T"}}},
-		"priorité":          {Points: []board.Point{{ID: "p", Kind: "pr", Title: "T", Priority: 4}}},
-		"state":             {Sessions: []board.SessionLine{{Name: "w", State: "busy"}}},
-		"sessionId":         {Sessions: []board.SessionLine{{Name: "w", SessionID: "PAS-HEXA"}}},
-		"id de ressource":   {Resources: []board.Resource{{ID: ""}}},
-		"titre de fait":     {Done: []board.DoneItem{{ID: "d", At: t0}}},
-		"fait sans date":    {Done: []board.DoneItem{{ID: "d", Title: "T"}}},
-		"titre de consigne": {Rules: []board.Rule{{ID: "r", Title: "a\rb"}}},
-		"chefSessionId":     {Chef: board.ChefMeta{ChefSessionID: "PAS-HEXA"}},
-		"pause":             {Chef: board.ChefMeta{Pause: "stop"}},
-		"titre de projet":   {Projects: []board.Project{{ID: "pr"}}},
-		"phase de projet":   {Projects: []board.Project{{ID: "pr", Title: "T", Phase: "a\nb"}}},
-	} {
-		snap.Notes = append(snap.Notes, board.Note{ID: "valide", Title: "Valide"})
-		if err := s.Import(ctx, snap); err == nil {
-			t.Errorf("%s : import accepté", name)
-		}
-		if len(m.d.notes) != 0 {
-			t.Fatalf("%s : écrit malgré le refus", name)
-		}
-	}
-}
-
 func TestSetSessionAndChefValidateSessionID(t *testing.T) {
 	t.Parallel()
 	s, m, _ := newService(t)
@@ -724,22 +642,5 @@ func TestSetProjectRefusesMultilineLines(t *testing.T) {
 	}
 	if len(m.d.projects) != 0 {
 		t.Errorf("écrit malgré le refus : %+v", m.d.projects)
-	}
-}
-
-func TestImportProjectsAndEmpty(t *testing.T) {
-	t.Parallel()
-	s, m, _ := newService(t)
-	ctx := context.Background()
-	p := board.Project{ID: "p", Title: "Vue web", Phase: "Phase 2", UpdatedAt: t0}
-	if err := s.Import(ctx, board.Snapshot{Projects: []board.Project{p}}); err != nil {
-		t.Fatal(err)
-	}
-	if got := m.d.projects["p"]; !reflect.DeepEqual(got, p) {
-		t.Fatalf("projet importé : %+v", got)
-	}
-	err := s.Import(ctx, board.Snapshot{Notes: []board.Note{{ID: "n", Title: "T"}}})
-	if !errors.Is(err, board.ErrNotEmpty) {
-		t.Fatalf("base avec un seul projet : got %v, want ErrNotEmpty", err)
 	}
 }

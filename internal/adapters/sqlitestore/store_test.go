@@ -698,15 +698,12 @@ func TestMigrateV6RefusesWhileNextRemains(t *testing.T) {
 	}
 }
 
-func TestEmptyCountsProjects(t *testing.T) {
+func TestPutAndDeleteProject(t *testing.T) {
 	t.Parallel()
 	s := open(t, migratedPath(t))
 	err := s.Update(context.Background(), func(tx board.Tx) error {
 		if err := tx.PutProject(board.Project{ID: "p", Title: "Seul"}); err != nil {
 			return err
-		}
-		if empty, err := tx.Empty(); err != nil || empty {
-			return fmt.Errorf("un seul projet : empty=%v, %w", empty, err)
 		}
 		if found, err := tx.DeleteProject("p"); err != nil || !found {
 			return fmt.Errorf("suppression : found=%v, %w", found, err)
@@ -730,30 +727,12 @@ func putAllFrictions(tx board.Tx, fs []board.Friction) error {
 	return nil
 }
 
-func TestEmptyAndAnyFrictionCountFrictions(t *testing.T) {
+func TestPutGetAndDeleteFriction(t *testing.T) {
 	t.Parallel()
 	s := open(t, migratedPath(t))
 	err := s.Update(context.Background(), func(tx board.Tx) error {
-		if found, err := tx.AnyFriction(); err != nil || found {
-			return fmt.Errorf("base neuve : any=%v, %w", found, err)
-		}
-		if err := tx.PutNote(board.Note{ID: "n", Title: "Autre collection"}); err != nil {
-			return err
-		}
-		if found, err := tx.AnyFriction(); err != nil || found {
-			return fmt.Errorf("une note seule : any=%v, %w", found, err)
-		}
-		if _, err := tx.DeleteNote("n"); err != nil {
-			return err
-		}
 		if err := tx.PutFriction(board.Friction{ID: "f", At: time.Now(), Author: "a", Text: "Seule"}); err != nil {
 			return err
-		}
-		if empty, err := tx.Empty(); err != nil || empty {
-			return fmt.Errorf("une seule friction : empty=%v, %w", empty, err)
-		}
-		if found, err := tx.AnyFriction(); err != nil || !found {
-			return fmt.Errorf("une friction : any=%v, %w", found, err)
 		}
 		if f, found, err := tx.Friction("f"); err != nil || !found || f.Text != "Seule" {
 			return fmt.Errorf("lecture : %+v, found=%v, %w", f, found, err)
@@ -775,17 +754,11 @@ func TestTxGetAndDelete(t *testing.T) {
 		if _, found, err := tx.Note("n1"); err != nil || found {
 			return fmt.Errorf("note absente : found=%v, %w", found, err)
 		}
-		if empty, err := tx.Empty(); err != nil || !empty {
-			return fmt.Errorf("base neuve : empty=%v, %w", empty, err)
-		}
 		if err := tx.PutNote(board.Note{ID: "n1", Title: "Note"}); err != nil {
 			return err
 		}
 		if n, found, err := tx.Note("n1"); err != nil || !found || n.Title != "Note" {
 			return fmt.Errorf("note relue : %+v, found=%v, %w", n, found, err)
-		}
-		if empty, err := tx.Empty(); err != nil || empty {
-			return fmt.Errorf("une note : empty=%v, %w", empty, err)
 		}
 		if found, err := tx.DeleteNote("n1"); err != nil || !found {
 			return fmt.Errorf("suppression : found=%v, %w", found, err)

@@ -1,5 +1,5 @@
 // Package cli porte la ligne de commande chef-board : lecture des arguments, appel du domaine,
-// sorties texte et JSON, import de l'export de l'ancienne page artifact.
+// sorties texte et JSON.
 package cli
 
 import (
@@ -17,7 +17,7 @@ import (
 // validées par le domaine.
 type Command struct {
 	// Object : point, session, resource, note, done, rule, project, friction, item, chef,
-	// list, get ou import. Verb a deux mots pour les PR d'une carte : "pr add".
+	// list ou get. Verb a deux mots pour les PR d'une carte : "pr add".
 	Object, Verb string
 	ID           string
 	// State, URL et Rank : les arguments de item move (l'état), item pr add (l'URL) et item rank.
@@ -27,9 +27,7 @@ type Command struct {
 	Collection string
 	// Priority de point priority.
 	Priority int
-	// File d'import et de friction import ; "-" : l'entrée standard.
-	File string
-	As   string
+	As       string
 	// Values garde les options à valeur données, par nom sans "--" : une option donnée vide
 	// ("--word ''") y est, une option absente n'y est pas.
 	Values map[string]string
@@ -68,7 +66,7 @@ var stdinTexts = []string{"title", "context", "where", "outcome", "label", "now"
 
 // argNames : le nom des arguments sans option dans les messages.
 var argNames = map[string]string{"collection": "collection", "priority": "priorité",
-	"file": "fichier", "state": "état", "url": "URL", "rank": "rang"}
+	"state": "état", "url": "URL", "rank": "rang"}
 
 // minWaitInterval : sous cette durée, la sonde de la base ne ferait que la charger.
 const minWaitInterval = 100 * time.Millisecond
@@ -83,7 +81,11 @@ const stepsRemoved = "project step est retiré : les cartes du backlog remplacen
 // waitRepliesRemoved est le message de wait replies, que wait board remplace.
 const waitRepliesRemoved = "wait replies est retirée : wait board la remplace (réponses de Gabriel et gestes de la page)"
 
-// laterRemoved est le message de later, list later, get later et d'un import qui en porte.
+// importRemoved est le message d'import, friction import et chef handover seed.
+const importRemoved = "import, friction import et chef handover seed sont retirés : ils ne servaient qu'à la bascule " +
+	"depuis l'ancien artifact ; pour importer, installe v0.15.0, importe, puis remets à jour (docs/install.md)"
+
+// laterRemoved est le message de later, list later et get later.
 const laterRemoved = "« Plus tard » est retiré : ses entrées sont des cartes du backlog " +
 	"(chef-board item add|set <id> --waiting … --due AAAA-MM-JJ, chef-board list items --due)"
 
@@ -198,12 +200,6 @@ var specs = map[string]spec{
 		required: []string{"as", "text"},
 	},
 	"friction rm": {usage: "friction rm <id>", args: []string{"id"}},
-	"friction import": {
-		usage:    "friction import <FRICTIONS.md | -> --as <auteur> (une seule fois, - : l'entrée standard)",
-		args:     []string{"file"},
-		values:   []string{"as"},
-		required: []string{"as"},
-	},
 	"item add": {
 		usage:    "item add <id> --project <projet> --title … [--text …] [--waiting …] [--due AAAA-MM-JJ] [--state validate] [--requested \"<date et circonstance>\"] --as <session> (naît à valider, en haut de la colonne ; --requested, réservé à --as chef, pour une tâche que Gabriel a demandée explicitement dans le chat : la carte naît prête, la mention reste sur la carte et sur la page ; jamais à l'initiative du chef)",
 		args:     []string{"id"},
@@ -257,11 +253,6 @@ var specs = map[string]spec{
 		values:   []string{"text", "as"},
 		required: []string{"text", "as"},
 	},
-	"chef handover seed": {
-		usage:    "chef handover seed --text … --as chef (reprend une seule fois l'ancienne passation dans la base)",
-		values:   []string{"text", "as"},
-		required: []string{"text", "as"},
-	},
 	"chef handover status": {
 		usage: "chef handover status [--json] (la relève ouverte, ou la dernière si elle a échoué)",
 		bools: []string{"json"},
@@ -277,7 +268,6 @@ var specs = map[string]spec{
 		args:  []string{"collection", "id"},
 		bools: []string{"json"},
 	},
-	"import": {usage: "import <export.json | -> (- : l'entrée standard)", args: []string{"file"}},
 }
 
 // Usage liste les commandes.
@@ -303,11 +293,14 @@ func Parse(args []string) (Command, error) {
 	if args[0] == "later" || (len(args) > 1 && (args[0] == "list" || args[0] == "get") && args[1] == "later") {
 		return Command{}, errors.New(laterRemoved)
 	}
+	if args[0] == "import" {
+		return Command{}, errors.New(importRemoved)
+	}
 	c := Command{Object: args[0], Values: map[string]string{}}
 	key, rest := c.Object, args[1:]
-	// Seules list, get et import sont des commandes d'un mot : "point open" donné en un seul
+	// Seules list et get sont des commandes d'un mot : "point open" donné en un seul
 	// argument ne doit pas trouver sa clé.
-	if !slices.Contains([]string{"list", "get", "import"}, key) {
+	if !slices.Contains([]string{"list", "get"}, key) {
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
 			return Command{}, fmt.Errorf("commande inconnue ou incomplète : %q\n%s", c.Object, Usage())
 		}
@@ -318,6 +311,9 @@ func Parse(args []string) (Command, error) {
 	}
 	if key == "project step" {
 		return Command{}, errors.New(stepsRemoved)
+	}
+	if key == "friction import" {
+		return Command{}, errors.New(importRemoved)
 	}
 	if key == "item pr" {
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
@@ -330,6 +326,9 @@ func Parse(args []string) (Command, error) {
 			return Command{}, fmt.Errorf("commande incomplète : %q\n%s", key, Usage())
 		}
 		c.Verb, key, rest = c.Verb+" "+rest[0], key+" "+rest[0], rest[1:]
+	}
+	if key == "chef handover seed" {
+		return Command{}, errors.New(importRemoved)
 	}
 	sp, ok := specs[key]
 	if !ok {
@@ -496,8 +495,6 @@ func Parse(args []string) (Command, error) {
 				return fail("priorité invalide : %q (de 1 à 3)", v)
 			}
 			c.Priority = n
-		case "file":
-			c.File = v
 		case "state":
 			c.State = v
 		case "url":

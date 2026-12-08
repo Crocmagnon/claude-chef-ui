@@ -19,11 +19,8 @@ var (
 	ErrNotFound     = errors.New("introuvable")
 	ErrNotAuthor    = errors.New("réservé à l'auteur du point ou au chef")
 	ErrClosed       = errors.New("point déjà fermé")
-	ErrNotEmpty     = errors.New("la base n'est pas vide : l'import ne se fait que sur une base neuve")
 	ErrSchemaTooNew = errors.New("base plus récente que ce binaire")
 	ErrFuture       = errors.New("date dans le futur : vérifie l'heure avec `date -u` (UTC, pas l'heure de Paris suffixée Z)")
-
-	ErrFrictionsNotEmpty = errors.New("des frictions sont déjà dans la base : l'import ne se fait qu'une fois")
 
 	ErrHasItems   = errors.New("projet qui a encore des cartes")
 	ErrTransition = errors.New("transition impossible")

@@ -275,29 +275,3 @@ func TestRemoveItemRefusedWhileOpenPointCarriesIt(t *testing.T) {
 		t.Errorf("le point fermé garde la carte retirée : %+v", got)
 	}
 }
-
-func TestImportPointRepliesChecked(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	at := t0.Add(-time.Hour)
-	good := board.Point{ID: "g", Kind: "question", Title: "Q", Replies: []board.Reply{
-		{At: at, Text: "a", ForwardedAt: at}, {At: at, Text: "b"}}}
-	s, m, _ := newService(t)
-	if err := s.Import(ctx, board.Snapshot{Points: []board.Point{good}}); err != nil {
-		t.Fatal(err)
-	}
-	if got := m.d.points["g"]; len(got.Replies) != 2 || !got.Replies[0].ForwardedAt.Equal(at) {
-		t.Errorf("import : %+v", got)
-	}
-	for name, replies := range map[string][]board.Reply{
-		"texte vide":              {{At: at, Text: " "}},
-		"At nul":                  {{Text: "a"}},
-		"transmise après une non": {{At: at, Text: "a"}, {At: at, Text: "b", ForwardedAt: at}},
-	} {
-		s2, _, _ := newService(t)
-		bad := board.Point{ID: "b", Kind: "question", Title: "Q", Replies: replies}
-		if err := s2.Import(ctx, board.Snapshot{Points: []board.Point{bad}}); !errors.Is(err, board.ErrInvalid) {
-			t.Errorf("%s : %v", name, err)
-		}
-	}
-}

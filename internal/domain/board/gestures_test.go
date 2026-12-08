@@ -689,19 +689,6 @@ func mustSnapshot(t *testing.T, f itemFixture) board.Snapshot {
 	return snap
 }
 
-func TestImportRefusedWhenGesturesExist(t *testing.T) {
-	t.Parallel()
-	f := gestureFixture(t, 1)
-	f.m.d.items = map[board.ID]board.Item{}
-	f.m.d.projects = map[board.ID]board.Project{}
-	f.m.d.sessions = map[board.ID]board.SessionLine{}
-	f.m.d.chef = nil
-	err := f.s.Import(context.Background(), board.Snapshot{Notes: []board.Note{{ID: "n", Title: "T"}}})
-	if !errors.Is(err, board.ErrNotEmpty) {
-		t.Fatalf("err = %v, want ErrNotEmpty", err)
-	}
-}
-
 func TestGesturesDoneKeepsHandlingWhileBlockerUnhandled(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

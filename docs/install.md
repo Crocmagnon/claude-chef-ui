@@ -138,7 +138,7 @@ mise : `mise exec go@1.27 -- sh detect.sh …`). Ce que dit sa sortie :
 |---|---|
 | Ni `chef-board`, ni base, ni `BOARD.md` | cas 1 (machine neuve) |
 | `BOARD.md` ANCIEN, pas de base | cas 2, **A** (c'est celui du serveur du travail) |
-| `BOARD.md` ARTIFACT (`## Page`), base vide | cas 2, **B** |
+| `BOARD.md` ARTIFACT (`## Page`), base vide | cas 2, **B** (import par la v0.15.0, [étape 7](#7-ancienne-page-artifact-ou-fichier-de-frictions)) |
 | Base présente, schéma inférieur à celui du binaire | cas 2, **C** |
 | `BOARD.md` NOUVEAU et schéma à jour | rien à migrer : aller à [Vérifier](#vérifier) |
 
@@ -206,8 +206,7 @@ chezmoi installe tout.
    le chef fusionner une PR « recopiée dans `rules` » ne valent que si la consigne y est : saisis
    celles que tu veux garder avec `chef-board rule set <id> --title … --text … --given "<date et
    circonstance>"`, ou dicte-les au chef. Relis celles de l'autre machine avec
-   `chef-board list rules --json` ; l'import d'un export n'existe que sur base vide, au format de
-   l'ancienne page artifact : ne recopie pas une base à la main.
+   `chef-board list rules --json`.
 7. **Ouvrir la vue** et passer [Vérifier](#vérifier).
 
 ## Cas 2 : machine qui a déjà un chef (le serveur du travail)
@@ -226,15 +225,12 @@ apostrophes : ne les passe pas par `bash -c '…'`). Les blocs du cas 1 et de «
 fish comme sous bash ou zsh.
 
 Principe : le chef sait migrer seul un ancien `BOARD.md` (étape 3 de son démarrage). Ce qu'il ne
-sait pas faire : installer les binaires, poser l'agent à jour, importer le fichier de frictions.
-L'ordre compte, car **le chef ne migre que sur une base vide** :
+sait pas faire : installer les binaires, poser l'agent à jour. L'ordre compte, car **le chef ne
+migre que sur une base vide** :
 
 1. sauvegardes ; 2. binaires ; 3. agent à jour (dotfiles) ; 4. accès à la vue ;
-5. démarrage du chef, qui migre `BOARD.md` ; 6. contrôle ; 7. **ensuite** les frictions.
-
-Importer les frictions avant l'étape 5 rend la base « non vide » : le chef ne migrerait pas
-`BOARD.md` : la condition « base vide » est la sienne (étape 3 de `~/.claude/agents/chef.md`, non
-rejouée), pas celle du code. Que `chef-board import` refuse une base non vide, lui, est vérifié.
+5. démarrage du chef, qui migre `BOARD.md` ; 6. contrôle ; 7. un export de l'ancienne page
+artifact ou un fichier de frictions, s'il y en a, s'importe par la v0.15.0.
 
 ### 1. Sauvegardes (tous cas)
 
@@ -243,14 +239,8 @@ vont **hors du dépôt**, pour qu'un `git add -A` ne les embarque pas :
 
 ```bash
 BOARD_DIR="$HOME/board"                  # à remplacer par le dossier du board
-FRICTIONS="$BOARD_DIR/frictions.md"       # à remplacer par le fichier que detect.sh a trouvé ; "" s'il n'y en a pas
 cp -a "$BOARD_DIR/BOARD.md" ~/BOARD.md.avant-migration
-[ -n "$FRICTIONS" ] && cp -a "$FRICTIONS" ~/frictions.md.avant-import
 ```
-
-Le fichier s'appelle `FRICTIONS.md` ou `frictions.md` selon la machine (sur le serveur du travail :
-`frictions.md`) ; `FRICTIONS` garde le nom réel pour l'import (étape 7), qui se saute si `FRICTIONS`
-est vide.
 
 Le chef commite aussi `BOARD.md` tel quel avant de le toucher. Si une base existe déjà (cas C),
 arrête le serveur (`systemctl --user stop claude-chef-ui` ou ton lanceur), puis copie
@@ -334,12 +324,8 @@ identifiants lisibles (une migration reprise réutilise les mêmes) :
 Quand chaque section est vérifiée dans la base, il réduit `BOARD.md` à `## Vue` et `## Passation`
 et commite.
 
-*Cas B (page artifact, base vide)* : le chef exporte la page avec les outils `claude-artifacts`
-(`db_list` paginé, limite 1000, tous les `nextCursor`) dans un fichier JSON hors dépôt, puis
-`chef-board import <fichier>`. S'il liste des entrées invalides, rien n'est écrit : corrige le
-fichier (l'id d'une ligne de session est son `name`) et recommence. Compare le compte par
-collection à l'export, puis supprime l'export. Il faut les outils `claude-artifacts`
-(`ToolSearch` les trouve) : sinon il s'arrête et te le dit.
+*Cas B (page artifact, base vide)* : l'import de la page n'existe plus que dans la v0.15.0, voir
+l'[étape 7](#7-ancienne-page-artifact-ou-fichier-de-frictions).
 
 *Cas C (base d'une version plus ancienne)* : après la sauvegarde et l'installation des binaires,
 le premier appel de `chef-board` migre (v0.3.0 : schéma 1 ; v0.4.0 : 3 ; v0.5.0 : 4 ; v0.5.2 : 5 ; v0.5.3 : 6 ; v0.6.0 : 6 ; v0.7.0 : 9 ; v0.8.0 : 15 ; la table des relèves du chef : schéma 20).
@@ -364,40 +350,19 @@ chef-board get chef
 Compare avec `BOARD.md.avant-migration`, section par section. Le chef donne aussi un `title` aux
 entrées de `notes` et `rules` qui n'en ont pas.
 
-### 7. Frictions
+### 7. Ancienne page artifact ou fichier de frictions
 
-Une fois la migration contrôlée, **avant de lancer un worker** : le chef et les workers notent des
-frictions dès qu'ils démarrent, et `friction import` refuse dès que la collection n'est pas vide.
+`chef-board import`, `friction import` et `chef handover seed` sont retirés : la v0.15.0 est la
+dernière version qui les a. Pour verser un export de l'ancienne page artifact (cas B) ou un fichier
+de frictions (`FRICTIONS.md` ou `frictions.md`, que `detect.sh` signale) :
 
-```bash
-chef-board list frictions          # doit être vide
-chef-board friction import "$FRICTIONS" --as chef
-chef-board list frictions | head
-```
-
-Chaque ligne doit être `- AAAA-MM-JJ : texte` ou `- AAAA-MM-JJ (précision) : texte` (titres `#`
-et lignes vides ignorés). Une autre ligne fait **tout refuser**, avec son numéro : corrige-la et
-recommence. L'import n'a lieu qu'une fois.
-
-**Si une friction a déjà été notée** (`list frictions` n'est pas vide), l'import est refusé. Mets
-les frictions déjà notées de côté, importe, puis remets-les avec leur date (testé sur une base de
-test) :
-
-```bash
-chef-board list frictions --json > ~/frictions-deja-notees.json
-jq -r '.[].id' ~/frictions-deja-notees.json | while read -r id; do chef-board friction rm "$id"; done
-chef-board friction import "$FRICTIONS" --as chef
-jq -c '.[]' ~/frictions-deja-notees.json | while read -r f; do
-  chef-board friction add "$(jq -r .id <<<"$f")" --as "$(jq -r .author <<<"$f")" \
-    --text "$(jq -r .text <<<"$f")" --at "$(jq -r .at <<<"$f")"
-done
-chef-board list frictions
-```
-
-Gabriel pense les avoir déjà importées sur le desktop perso : c'est le cas (plus de 50 frictions
-dans sa base, 05/12) ; celles du serveur sont un autre fichier, à importer ici. Puis retire le
-fichier du dépôt du board (`git rm` s'il est suivi, sinon `rm`, puis commit) ; sa copie de
-l'étape 1 reste jusqu'à ce que tu aies relu la page.
+1. installe la v0.15.0 à l'étape 2 (`v=v0.15.0`), **avant** toute version plus récente : celle-ci
+   peut migrer la base au-delà de ce que la v0.15.0 sait lire, et la v0.15.0 refuse alors la base
+   (« base plus récente que ce binaire ») ;
+2. suis la procédure de cette version : le cas B et l'étape 7 de
+   [son `docs/install.md`](https://github.com/Crocmagnon/claude-chef-ui/blob/v0.15.0/docs/install.md#7-frictions) ;
+3. installe ensuite la version courante (étape 2, ou [Mettre à jour](#mettre-à-jour)) : elle migre
+   la base.
 
 ## Serveur et accès
 
@@ -595,8 +560,7 @@ hook ne repasse qu'ensuite.
 ## Ce qui n'a pas été vérifié
 
 Essayé en lecture seule sur le desktop perso (Arch, `work` faux) : le script de détection,
-`chef-board import` et `friction import` sur une base de test (refus de l'import quand la base
-n'est pas vide ; refus du second import de frictions ; dossier de base exigé en `0700`), le rendu
+`chef-board` sur une base de test (dossier de base exigé en `0700`), le rendu
 des templates chezmoi pour `work` (le script du chef est vide) et pour le perso, l'état des
 unités, le `401` sans mot de passe.
 
@@ -605,6 +569,3 @@ board, accès au port NATé), l'installation complète d'une machine vierge, la 
 (lue dans le README et le CHANGELOG de `v0.5.4`, jamais lancée par moi), la génération d'un hash par
 `htpasswd` ou `caddy hash-password`, le comportement d'un hook Herdr sans binaire herdr, et l'import réel d'un
 `BOARD.md` ancien (la procédure du chef est celle de `~/.claude/agents/chef.md`, non rejouée).
-
-Constat hors de la portée de cette doc : le démarrage du chef décrit l'import de la page artifact
-et la migration de `BOARD.md`, mais pas l'import de `FRICTIONS.md`, d'où l'étape 7.

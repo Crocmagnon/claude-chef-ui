@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
@@ -438,38 +437,6 @@ func (s *Service) RemoveFriction(ctx context.Context, id ID) error {
 	return s.remove(ctx, "friction", id, Tx.DeleteFriction)
 }
 
-// ImportFrictions verse fs, datées, dans une collection de frictions vide, en une transaction,
-// tout ou rien. Le reste du tableau peut être rempli.
-func (s *Service) ImportFrictions(ctx context.Context, fs []Friction) error {
-	now := s.nowUTC()
-	fs = slices.Clone(fs)
-	var errs []error
-	seen := map[ID]bool{}
-	for i := range fs {
-		f := &fs[i]
-		f.At, f.CreatedAt, f.UpdatedAt = f.At.UTC(), now, now
-		err := checkFriction(*f)
-		if seen[f.ID] {
-			err = errors.Join(err, errors.New("identifiant en double"))
-		}
-		seen[f.ID] = true
-		if err != nil {
-			errs = append(errs, fmt.Errorf("friction %q : %w", f.ID, err))
-		}
-	}
-	if err := errors.Join(errs...); err != nil {
-		return fmt.Errorf("import refusé, rien n'est écrit : %w", err)
-	}
-	return s.store.Update(ctx, func(tx Tx) error {
-		if found, err := tx.AnyFriction(); err != nil {
-			return err
-		} else if found {
-			return ErrFrictionsNotEmpty
-		}
-		return putAll(fs, tx.PutFriction)
-	})
-}
-
 // SetPause pose le niveau de pause au nom de as. Depuis la page (Gabriel), un niveau qui change
 // s'écrit aussi au journal des gestes, et toute écriture pose PageWriteAt. À niveau identique,
 // UpdatedAt ne bouge pas.
@@ -546,120 +513,6 @@ func (s *Service) SetChef(ctx context.Context, p ChefPatch) error {
 
 func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 	return s.store.Read(ctx)
-}
-
-// onlyItems : snap n'a que des cartes, au moins une. Un tel import se verse dans une base qui a
-// déjà ses projets et ses lignes de session, et refuse seulement un id de carte qui existe.
-func (s Snapshot) onlyItems() bool {
-	return len(s.Items) > 0 && len(s.Points)+len(s.Sessions)+len(s.Resources)+len(s.Notes)+
-		len(s.Done)+len(s.Rules)+len(s.Projects)+len(s.Frictions)+len(s.Gestures) == 0 && s.Chef == (ChefMeta{})
-}
-
-// Import verse snap dans une base vide, en une transaction, tout ou rien ; un import de cartes
-// seules se verse dans une base qui a des projets (voir onlyItems). L'appelant, qui le lit d'un
-// export, nomme chaque entrée invalide ; Import revalide pour ne jamais écrire une ligne qu'une
-// commande refuserait. Seul l'import crée une carte dans un autre état que « à valider ».
-func (s *Service) Import(ctx context.Context, snap Snapshot) error {
-	if err := s.validateSnapshot(snap); err != nil {
-		return fmt.Errorf("import refusé, rien n'est écrit : %w", validate(err))
-	}
-	return s.store.Update(ctx, func(tx Tx) error {
-		if !snap.onlyItems() {
-			empty, err := tx.Empty()
-			if err != nil {
-				return err
-			}
-			if !empty {
-				return ErrNotEmpty
-			}
-		}
-		return errors.Join(
-			putAll(snap.Points, tx.PutPoint),
-			putAll(snap.Sessions, tx.PutSession),
-			putAll(snap.Resources, tx.PutResource),
-			putAll(snap.Notes, tx.PutNote),
-			putAll(snap.Done, tx.PutDone),
-			putAll(snap.Rules, tx.PutRule),
-			putAll(snap.Projects, tx.PutProject),
-			putAll(snap.Frictions, tx.PutFriction),
-			s.importItems(tx, snap.Items), // après les projets et les lignes de session qu'il consulte
-			putChef(snap.Chef, tx),
-		)
-	})
-}
-
-func (s *Service) validateSnapshot(snap Snapshot) error {
-	var errs []error
-	now := s.nowUTC()
-	entry := func(what string, id ID, err error) {
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s %q : %w", what, id, err))
-		}
-	}
-	for _, p := range snap.Points {
-		entry("point", p.ID, validate(checkID(string(p.ID)), checkKind(p.Kind), checkTitle(p.Title),
-			checkOptionalPriority(p.Priority), checkShortID(p.SessionID), checkOptionalID(p.Item), checkReplies(p.Replies)))
-	}
-	for _, l := range snap.Sessions {
-		var state error
-		if l.State != "" {
-			_, state = ParseSessionState(string(l.State))
-		}
-		_, role := ParseRole(string(l.Role))
-		entry("session", l.Name, validate(checkID(string(l.Name)), state, checkShortID(l.SessionID), role))
-	}
-	for _, r := range snap.Resources {
-		entry("ressource", r.ID, checkID(string(r.ID)))
-	}
-	for _, n := range snap.Notes {
-		entry("note", n.ID, validate(checkID(string(n.ID)), checkTitle(n.Title)))
-	}
-	for _, d := range snap.Done {
-		var at error
-		if d.At.IsZero() {
-			// Sans date, la ligne ne serait jamais « faite aujourd'hui » ni purgée.
-			at = errors.New("at absent")
-		}
-		entry("fait", d.ID, validate(checkID(string(d.ID)), checkTitle(d.Title), at))
-	}
-	for _, r := range snap.Rules {
-		entry("consigne", r.ID, validate(checkID(string(r.ID)), checkTitle(r.Title)))
-	}
-	for _, p := range snap.Projects {
-		entry("projet", p.ID, checkProject(p))
-	}
-	for _, f := range snap.Frictions {
-		entry("friction", f.ID, checkFriction(f))
-	}
-	for _, it := range snap.Items {
-		entry("carte", it.ID, s.checkImportedItem(it, now))
-	}
-	var pauseAt error
-	if snap.Chef.Pause != PauseNone && snap.Chef.PauseAt.IsZero() {
-		pauseAt = errors.New("pauseAt absent : la pause ne dit pas depuis quand")
-	}
-	var limit error
-	if snap.Chef.SessionLimit != 0 {
-		limit = checkSessionLimit(snap.Chef.SessionLimit)
-	}
-	entry("meta", Chef, errors.Join(checkShortID(snap.Chef.ChefSessionID), checkPause(snap.Chef.Pause), pauseAt, limit))
-	return errors.Join(errs...)
-}
-
-func putAll[V any](vs []V, put func(V) error) error {
-	for _, v := range vs {
-		if err := put(v); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func putChef(c ChefMeta, tx Tx) error {
-	if c == (ChefMeta{}) {
-		return nil
-	}
-	return tx.PutChef(c)
 }
 
 func (s *Service) remove(ctx context.Context, what string, id ID, del func(Tx, ID) (bool, error)) error {

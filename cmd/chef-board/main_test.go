@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
 
 var t0 = time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
@@ -225,19 +227,6 @@ func TestProjectLifecycle(t *testing.T) {
 	b.fails("introuvable", "project", "rm", "vue-web")
 }
 
-func TestImportProjectsWithStepsAndNextReportedNotImported(t *testing.T) {
-	t.Parallel()
-	b := newBoard(t)
-	out := b.ok("import", writeExport(t, `{"projects": [{"id": "p", "data": {"title": "T", "next": "x",
-		"steps": [{"id": "e1", "title": "A", "done": true}]}}]}`))
-	if !strings.Contains(out, "projects/p") {
-		t.Errorf("rapport sans projects/p : %q", out)
-	}
-	if l := b.list("projects"); len(l) != 0 {
-		t.Errorf("projet importé : %v", l)
-	}
-}
-
 func TestAtRefusesTheFuture(t *testing.T) {
 	t.Parallel()
 	b := newBoard(t) // maintenant : 2026-12-04T09:00:00Z, 10 h à Paris
@@ -296,86 +285,6 @@ func TestFrictionLifecycle(t *testing.T) {
 	b.fails("introuvable", "friction", "rm", "f1")
 }
 
-// frictionsFile est un FRICTIONS.md inventé, dans la forme du vrai.
-const frictionsFile = `# Frictions
-
-- 2026-11-30 : la première, avec https://exemple.org/x
-- 2026-12-01 : une le lendemain
-- 2026-12-01 (soir) : une autre le même jour : avec deux-points
-- 2026-12-01 (23 h 45) : la dernière du jour
-`
-
-func TestFrictionImport(t *testing.T) {
-	t.Parallel()
-	b := newBoard(t)
-	// Le reste du tableau peut être rempli.
-	b.ok("note", "set", "n", "--title", "Déjà là")
-	if out := b.ok("friction", "import", writeExport(t, frictionsFile), "--as", "gabriel"); out != "frictions importées : 4\n" {
-		t.Errorf("message : %q", out)
-	}
-	l := b.list("frictions")
-	var got []string
-	for _, f := range l {
-		if f["author"] != "gabriel" {
-			t.Errorf("auteur : %v", f)
-		}
-		got = append(got, f["id"].(string)+" "+f["at"].(string)+" "+f["text"].(string))
-	}
-	want := []string{
-		"fm-2026-12-01-03 2026-12-01T11:00:00Z (23 h 45) la dernière du jour",
-		"fm-2026-12-01-02 2026-12-01T11:00:00Z (soir) une autre le même jour : avec deux-points",
-		"fm-2026-12-01-01 2026-12-01T11:00:00Z une le lendemain",
-		"fm-2026-11-30-01 2026-11-30T11:00:00Z la première, avec https://exemple.org/x",
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("frictions importées :\n%q\nattendu\n%q", got, want)
-	}
-	b.fails("déjà dans la base", "friction", "import", writeExport(t, frictionsFile), "--as", "gabriel")
-	if l := b.list("frictions"); len(l) != 4 {
-		t.Errorf("second import : %d frictions", len(l))
-	}
-}
-
-func TestFrictionImportFromStdin(t *testing.T) {
-	t.Parallel()
-	b := newBoard(t)
-	b.stdin = frictionsFile
-	b.ok("friction", "import", "-", "--as", "gabriel")
-	if l := b.list("frictions"); len(l) != 4 {
-		t.Errorf("import de l'entrée standard : %d frictions", len(l))
-	}
-}
-
-func TestFrictionImportToleratesBOMAndTrailingSpaces(t *testing.T) {
-	t.Parallel()
-	b := newBoard(t)
-	b.ok("friction", "import", writeExport(t, "\uFEFF# Frictions\n- 2026-12-01 : espaces en fin  \n"), "--as", "chef")
-	l := b.list("frictions")
-	if len(l) != 1 || l[0]["text"] != "espaces en fin" {
-		t.Errorf("frictions : %v", l)
-	}
-}
-
-func TestFrictionImportRefusesBadLineWritingNothing(t *testing.T) {
-	t.Parallel()
-	b := newBoard(t)
-	b.fails("--as manquante", "friction", "import", writeExport(t, frictionsFile))
-	for name, tc := range map[string]struct{ file, want string }{
-		"ligne libre":     {frictionsFile + "texte sans tiret\n", "ligne 7"},
-		"date impossible": {"# Frictions\n- 2026-12-01 : bonne\n- 2026-02-30 : mauvaise\n", "ligne 3"},
-		"texte vide":      {"- 2026-12-01 : bonne\n- 2026-12-02 : \n", "ligne 2"},
-		"sans espace":     {"- 2026-12-01: collé\n", "ligne 1"},
-	} {
-		r := b.run("friction", "import", writeExport(t, tc.file), "--as", "gabriel")
-		if r.code != 1 || !strings.Contains(r.errOut, tc.want) || !strings.Contains(r.errOut, "rien n'est écrit") {
-			t.Errorf("%s : code %d, stderr %q, attendu %q", name, r.code, r.errOut, tc.want)
-		}
-	}
-	if l := b.list("frictions"); len(l) != 0 {
-		t.Errorf("écrit malgré l'erreur : %v", l)
-	}
-}
-
 func TestDbFlagAndEnv(t *testing.T) {
 	t.Parallel()
 	b := newBoard(t)
@@ -414,9 +323,7 @@ func TestChefSessionLimit(t *testing.T) {
 	for i, w := range []string{"w1", "w2", "w3", "w4"} {
 		b.ok("session", "set", w, "--session-id", fmt.Sprintf("0123abc%d", i))
 	}
-	b.ok("import", writeExport(t, `{
-		"items": [{"id": "pj-c", "data": {"project": "pj", "text": "T", "state": "ready", "rank": 1,
-			"createdAt": "2026-12-04T08:00:00Z", "stateAt": "2026-12-04T08:00:00Z"}}]}`))
+	b.putItems(board.Item{ID: "pj-c", Project: "pj", Title: "T", State: board.ItemReady})
 	b.fails("limite de 3 sessions atteinte", "item", "move", "pj-c", "build", "--assignee", "w4", "--as", "chef")
 	b.fails("--session-limit", "chef", "set", "--session-limit", "x")
 	b.fails("hors de 1 à 20", "chef", "set", "--session-limit", "21")
@@ -430,12 +337,10 @@ func TestChefSessionLimit(t *testing.T) {
 func TestChefPause(t *testing.T) {
 	t.Parallel()
 	b := newBoard(t)
-	// Seul Gabriel, depuis la page, rend une carte prête : l'import la pose.
+	// Seul Gabriel, depuis la page, rend une carte prête : le test la pose dans la base.
 	b.ok("project", "set", "pj", "--title", "Projet")
 	b.ok("session", "set", "w", "--session-id", "0123abcd")
-	b.ok("import", writeExport(t, `{
-		"items": [{"id": "pj-c", "data": {"project": "pj", "text": "T", "state": "ready", "rank": 1,
-			"createdAt": "2026-12-04T08:00:00Z", "stateAt": "2026-12-04T08:00:00Z"}}]}`))
+	b.putItems(board.Item{ID: "pj-c", Project: "pj", Title: "T", State: board.ItemReady})
 	b.ok("chef", "set", "--pause", "full")
 	c := b.get("chef", "")
 	if c["pause"] != "full" || c["pauseAt"] != "2026-12-04T09:00:00Z" {
@@ -452,16 +357,6 @@ func TestChefPause(t *testing.T) {
 		t.Errorf("pauseAt après --resume : %v", c)
 	}
 	b.ok("item", "move", "pj-c", "build", "--assignee", "w", "--as", "chef")
-}
-
-func TestImportChefPause(t *testing.T) {
-	t.Parallel()
-	b := newBoard(t)
-	b.fails("pauseAt", "import", writeExport(t, `{"meta": [{"id": "chef", "data": {"pause": "start"}}]}`))
-	b.ok("import", writeExport(t, `{"meta": [{"id": "chef", "data": {"pause": "start", "pauseAt": "2026-12-04T08:00:00Z"}}]}`))
-	if c := b.get("chef", ""); c["pause"] != "start" || c["pauseAt"] != "2026-12-04T08:00:00Z" {
-		t.Errorf("chef importé : %v", c)
-	}
 }
 
 func TestJSONFieldNames(t *testing.T) {
@@ -494,49 +389,6 @@ func TestJSONFieldNames(t *testing.T) {
 	if d := b.get("done", "d"); d["at"] != "2026-12-03T11:00:00Z" {
 		t.Errorf("done --at AAAA-MM-JJ : midi de Paris attendu, lu %v", d["at"])
 	}
-}
-
-func writeExport(t *testing.T, s string) string {
-	t.Helper()
-	f := filepath.Join(t.TempDir(), "export.json")
-	if err := os.WriteFile(f, []byte(s), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return f
-}
-
-func TestImportIsAllOrNothing(t *testing.T) {
-	t.Parallel()
-	b := newBoard(t)
-	f := writeExport(t, `{
-		"notes": [{"id": "bonne", "data": {"title": "Valide"}}],
-		"points": [{"id": "mauvaise", "data": {"kind": "demande", "title": "T"}}]
-	}`)
-	r := b.run("import", f)
-	if r.code != 1 || !strings.Contains(r.errOut, "points/mauvaise") {
-		t.Errorf("import : code %d, stderr %q", r.code, r.errOut)
-	}
-	if l := b.list("notes"); len(l) != 0 {
-		t.Errorf("notes importées malgré l'erreur : %v", l)
-	}
-
-	f = writeExport(t, `{"notes": [{"id": "bonne", "data": {"text": "Titre tiré\nsuite", "foo": 1}}]}`)
-	out := b.ok("import", f)
-	for _, want := range []string{"notes : 1 dans l'export, 1 dans la base", "notes/bonne.foo", "notes/bonne.title"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("rapport sans %q : %q", want, out)
-		}
-	}
-	if n := b.get("notes", "bonne"); n["title"] != "Titre tiré" {
-		t.Errorf("note : %v", n)
-	}
-}
-
-func TestImportRefusesNonEmptyBase(t *testing.T) {
-	t.Parallel()
-	b := newBoard(t)
-	b.ok("note", "set", "n", "--title", "Déjà là")
-	b.fails("pas vide", "import", writeExport(t, `{"notes": [{"id": "m", "data": {"title": "T"}}]}`))
 }
 
 func TestUnknownGlobalFlagInFrench(t *testing.T) {
