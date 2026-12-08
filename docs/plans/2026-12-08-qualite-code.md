@@ -197,9 +197,10 @@ Branche `chore/lint`.
   `default-signifies-exhaustive: true`), `forcetypeassert`, `bodyclose`, `unconvert`, `unparam`,
   `usestdlibvars` et `tparallel` (s'il n'est pas déjà activé en phase 3). (Décision prise ici,
   révisable : `bodyclose`, `forcetypeassert` et `unparam` ne lisent pas les `_test.go`, comme
-  `gocognit`. Leurs 47 constats dans les tests (17 `bodyclose`, 22 `forcetypeassert`, 8 `unparam`) sont du bruit : les 17 `bodyclose` sont des
-  helpers qui ferment par `t.Cleanup` et des `websocket.Dial`, dont la doc dit de ne pas fermer
-  le corps. Les 15 `usestdlibvars` des tests sont corrigés.)
+  `gocognit`. Leurs 47 constats dans les tests (17 `bodyclose`, 22 `forcetypeassert`, 8
+  `unparam`) sont du bruit : les 17 `bodyclose` sont des helpers qui ferment par `t.Cleanup` et
+  des `websocket.Dial`, dont la doc dit de ne pas fermer le corps. Les 15 `usestdlibvars` des
+  tests sont corrigés.)
 - [x] Corriger chaque constat (étude § 3) : `%w` à `auth.go:105` et `items.go:68`, un `default`
   explicite ou les cas manquants sur les `switch` d'énumération, des assertions vérifiées dans
   `transcripts/tools.go`. Celles de `cli/run.go` partent avec le découpage de `cli.list`
@@ -216,9 +217,10 @@ Branche `chore/lint`.
 - [x] Petits nettoyages (étude § 3 et § 4) : retirer `board.Option`, `WithHandoverCooldown` et le
   variadique de `board.New`, ainsi que `fakeScript`. Ajouter `checkNotDropped` (3 copies),
   `itemTitles` (4 copies), un seul chargement du fuseau de Paris dans `cli`, une seule constante
-  `failedLookback`. (`itemTitles` est venu avec #248, phase 4. `failedLookback` devient `board.FailedHandoverLookback`, partagé par le runner
-  et httpui ; `tokens` lit le fuseau par `paris()`, qui panique au lieu de replier sur UTC, sans
-  risque : seul `chef-board` l'appelle, et il embarque `time/tzdata`.)
+  `failedLookback`. (`itemTitles` est venu avec #248, phase 4. `failedLookback` devient
+  `board.FailedHandoverLookback`, partagé par le runner et httpui ; `tokens` lit le fuseau par
+  `paris()`, qui panique au lieu de replier sur UTC, sans risque : seul `chef-board` l'appelle, et
+  il embarque `time/tzdata`.)
 - [x] Les messages des commandes retirées de `cli/parse.go` : fixer leur date de retrait dans ce
   plan (proposé : un mois après la fusion de cette phase) et la noter en `TODO` à côté.
   (**Retrait le 09/01/2027** : `byItems`, `stepsRemoved`, `waitRepliesRemoved`, `laterRemoved`
@@ -384,29 +386,23 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 08/12/2026, 22 h 30, tenu par la session `refactor` (id c5610220, contexte plein : passation).
+État au 08/12/2026, 22 h 30, tenu par la session `refactor` (id c5610220, contexte plein :
+passation).
 
 - **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248) ; #249
   (CI de main) et #252 (kwrited : `creack/pty` ouvrait parfois `/dev/pts/0`, remplacé par
   `TIOCGPTPEER` dans `ptyterm`).
-- **Fusionné aussi** : #254, phase 5 (lint élargi et constats, petits nettoyages).
-- **En relecture** (relecteur lancé par le chef, fusion par le chef) :
-  - #255, phase 5 b, branche `chore/retrait-socket`, carte `chef-retrait-socket` (en `review`) :
-    retouches de la relecture faites (tête a1b320b), recheck en cours.
-  - Cette passation est dans sa propre PR de docs : #255 et elle touchent toutes deux ce plan,
-    la seconde fusionnée demandera peut-être un rebase (garder les deux côtés).
+- **Fusionné aussi** : #254, phase 5 (lint élargi et constats, petits nettoyages), et #255,
+  phase 5 b (`-socket` retiré, carte `chef-retrait-socket`).
 - **Cartes** : `chef-refactor-code` en `build`, `--more-prs true` (à remettre après chaque
   `item pr add`, qui le lève) ; elle ne passe en `review` qu'avec la PR de la phase 8.
-  `chef-retrait-socket` : sa seule PR est #255.
 - **Points** : aucun ouvert.
-- **Suite** : phase 6 (découper les fonctions trop complexes), une fois #255 fusionnée (elle
-  précède `refactor/main-run`), puis 7 et 8, une PR par phase. `cli.list` : retirer les
-  `//nolint:forcetypeassert` posés par la phase 5 (`cli/run.go`, `TODO` qui renvoie ici).
-  Nit de la relecture de #254 à reprendre en phase 6 : `httpui/auth.go:112` formate `%w` avec
-  `err == nil` (hash « x ») et affiche « %!w(<nil>) » : un message à part quand `err` est nil,
-  avec son test.
-  Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) n'a pas été essayé dans un
-  vrai terminal de la page : il attend un déploiement.
+- **Suite** : phase 6 (découper les fonctions trop complexes), puis 7 et 8, une PR par phase.
+  `cli.list` : retirer les `//nolint:forcetypeassert` posés par la phase 5 (`cli/run.go`, `TODO` qui
+  renvoie ici). Nit de la relecture de #254 à reprendre en phase 6 : `httpui/auth.go:112` formate
+  `%w` avec `err == nil` (hash « x ») et affiche « %!w(<nil>) » : un message à part quand `err` est
+  nil, avec son test. Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) n'a pas été
+  essayé dans un vrai terminal de la page : il attend un déploiement.
 - **Décisions prises sans Gabriel, révisables** (dites dans l'état de la carte) : logger global
   gardé ; `gosec` et `contextcheck` non activés ; `bodyclose`, `forcetypeassert`, `unparam` ne
   lisent pas les `_test.go` ; `creack/pty` remplacé par `golang.org/x/sys/unix` ; paquet
