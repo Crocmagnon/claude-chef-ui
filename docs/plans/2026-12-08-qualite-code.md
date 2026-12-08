@@ -197,9 +197,10 @@ Branche `chore/lint`.
   `default-signifies-exhaustive: true`), `forcetypeassert`, `bodyclose`, `unconvert`, `unparam`,
   `usestdlibvars` et `tparallel` (s'il n'est pas déjà activé en phase 3). (Décision prise ici,
   révisable : `bodyclose`, `forcetypeassert` et `unparam` ne lisent pas les `_test.go`, comme
-  `gocognit`. Leurs 52 constats dans les tests sont du bruit : les 17 `bodyclose` sont des
-  helpers qui ferment par `t.Cleanup` et des `websocket.Dial`, dont la doc dit de ne pas fermer
-  le corps. Les 15 `usestdlibvars` des tests sont corrigés.)
+  `gocognit`. Leurs 47 constats dans les tests (17 `bodyclose`, 22 `forcetypeassert`, 8
+  `unparam`) sont du bruit : les 17 `bodyclose` sont des helpers qui ferment par `t.Cleanup` et
+  des `websocket.Dial`, dont la doc dit de ne pas fermer le corps. Les 15 `usestdlibvars` des
+  tests sont corrigés.)
 - [x] Corriger chaque constat (étude § 3) : `%w` à `auth.go:105` et `items.go:68`, un `default`
   explicite ou les cas manquants sur les `switch` d'énumération, des assertions vérifiées dans
   `transcripts/tools.go`. Celles de `cli/run.go` partent avec le découpage de `cli.list`
@@ -216,9 +217,10 @@ Branche `chore/lint`.
 - [x] Petits nettoyages (étude § 3 et § 4) : retirer `board.Option`, `WithHandoverCooldown` et le
   variadique de `board.New`, ainsi que `fakeScript`. Ajouter `checkNotDropped` (3 copies),
   `itemTitles` (4 copies), un seul chargement du fuseau de Paris dans `cli`, une seule constante
-  `failedLookback`. (`itemTitles` est venu avec #248, phase 4. `failedLookback` devient `board.FailedHandoverLookback`, partagé par le runner
-  et httpui ; `tokens` lit le fuseau par `paris()`, qui panique au lieu de replier sur UTC, sans
-  risque : seul `chef-board` l'appelle, et il embarque `time/tzdata`.)
+  `failedLookback`. (`itemTitles` est venu avec #248, phase 4. `failedLookback` devient
+  `board.FailedHandoverLookback`, partagé par le runner et httpui ; `tokens` lit le fuseau par
+  `paris()`, qui panique au lieu de replier sur UTC, sans risque : seul `chef-board` l'appelle, et
+  il embarque `time/tzdata`.)
 - [x] Les messages des commandes retirées de `cli/parse.go` : fixer leur date de retrait dans ce
   plan (proposé : un mois après la fusion de cette phase) et la noter en `TODO` à côté.
   (**Retrait le 09/01/2027** : `byItems`, `stepsRemoved`, `waitRepliesRemoved`, `laterRemoved`
@@ -384,26 +386,36 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 08/12/2026, 21 h 50, tenu par la session `refactor` (relève de 88d5b5be).
+État au 08/12/2026, 22 h 30, tenu par la session `refactor` (id c5610220, contexte plein :
+passation).
 
-- **Fait** : le plan (#240). Phases 1 (#244), 2 (#245), 3 (#246) et 9 (#247) fusionnées ; #249
-  (CI de main) et #252 (kwrited, bug de production) fusionnées. Phase 4 : PR #248, toutes les
-  cases cochées, en relecture.
-- **Cartes** (tenues par la session `refactor`) : `chef-refactor-code` (en `build`) et
-  `chef-retrait-socket` (en `design`, phase 5 b).
+- **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248) ; #249
+  (CI de main) et #252 (kwrited : `creack/pty` ouvrait parfois `/dev/pts/0`, remplacé par
+  `TIOCGPTPEER` dans `ptyterm`).
+- **Fusionné aussi** : #254, phase 5 (lint élargi et constats, petits nettoyages), et #255,
+  phase 5 b (`-socket` retiré, carte `chef-retrait-socket`).
+- **Cartes** : `chef-refactor-code` en `build`, `--more-prs true` (à remettre après chaque
+  `item pr add`, qui le lève) ; elle ne passe en `review` qu'avec la PR de la phase 8.
 - **Points** : aucun ouvert.
-- **Suite** : phases 5 à 8 dans l'ordre (5 b avant `refactor/main-run`), une PR par phase,
-  chacune relue et fusionnée par le chef. Ne rien déployer sans le dire au chef. Corrections du
-  plan à faire dans la PR de leur phase : phase 5, « 31 appels de test sans Protect » devient une
-  cinquantaine ; phase 5 b, finir par un `grep -n socket` de `main.go`.
+- **Suite** : phase 6 (découper les fonctions trop complexes), puis 7 et 8, une PR par phase.
+  `cli.list` : retirer les `//nolint:forcetypeassert` posés par la phase 5 (`cli/run.go`, `TODO` qui
+  renvoie ici). Nit de la relecture de #254 à reprendre en phase 6 : `httpui/auth.go:112` formate
+  `%w` avec `err == nil` (hash « x ») et affiche « %!w(<nil>) » : un message à part quand `err` est
+  nil, avec son test. Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) n'a pas été
+  essayé dans un vrai terminal de la page : il attend un déploiement.
+- **Décisions prises sans Gabriel, révisables** (dites dans l'état de la carte) : logger global
+  gardé ; `gosec` et `contextcheck` non activés ; `bodyclose`, `forcetypeassert`, `unparam` ne
+  lisent pas les `_test.go` ; `creack/pty` remplacé par `golang.org/x/sys/unix` ; paquet
+  `boardtest` (suite de contrat `board.Tx`) malgré « pas de `testutil` », jugé justifié par la
+  relecture ; messages des anciennes commandes à retirer le 09/01/2027.
 - **Test instable connu** : `TestWaitBoardWakesOnPauseFlipDuringHandling` a échoué une fois en CI
   (réveil 94 ms après la dernière écriture, 300 ms de calme attendus). Cause non trouvée :
   0 échec sur 100 passes en local sous charge. Hypothèse : le test mesure en temps monotone, le
   domaine compare des heures murales, et un saut d'horloge de la VM de CI suffirait.
 - **Ne pas refaire** : les mesures et les audits de l'étude, déjà recoupés par les relecteurs.
   Mesurer de nouveau seulement avant et après chaque phase, sous
-  `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0`.
-- **Outils** : pour retrouver un faux `claude` hors de son pty, relever toutes les 10 ms
+  `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0`. Suite complète : ~9,7 s.
+- **Outils** : pour trouver un faux `claude` hors de son pty, relever toutes les 10 ms
   `readlink /proc/<pid>/fd/1` des `pgrep -f '^/bin/bash /.*/claude attach 11111111$'` pendant
   les suites. Mesure des tests : `go test -race -json` puis tri des `Elapsed`, `-cpuprofile`,
   `-coverpkg=./...`. Au rebase sur une PR qui touche les mêmes tests, repartir de la version de
