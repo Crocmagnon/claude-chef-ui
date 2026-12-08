@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -12,6 +13,8 @@ import (
 // handoverCommand : chef handover ready | status (la relève ouverte, ou la dernière si elle a échoué).
 func handoverCommand(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
 	switch c.Verb {
+	case "handover due":
+		return errors.New("handover due se lance par cmd/chef-board : elle lit claude agents et le transcript du chef")
 	case "handover ready":
 		id, err := svc.ReadyHandover(ctx, c.As, c.Values["text"])
 		if err != nil {

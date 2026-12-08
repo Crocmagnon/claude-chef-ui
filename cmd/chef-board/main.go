@@ -68,6 +68,9 @@ func execute(db string, args []string, getenv func(string) string, now func() ti
 		return fmt.Errorf("base %s : %w", path, err)
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
+	if c.Object == "chef" && c.Verb == "handover due" {
+		return handoverDue(context.Background(), c, board.New(store, now), getenv, stdout)
+	}
 	return cli.Execute(context.Background(), c, board.New(store, now), stdin, stdout)
 }
 
