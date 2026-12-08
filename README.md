@@ -29,8 +29,8 @@ CLAUDE_CHEF_UI_HASH='$2a$14$…' ./claude-chef-ui -listen 192.168.1.5:8743
   démarrage ; la supprimer et redémarrer coupe toutes les sessions). Authelia injoignable n'empêche
   pas de démarrer : la découverte est retentée au plus une fois par minute.
 - `-terminal` (désactivé par défaut) : ouvre le terminal d'une session (`claude attach`, session
-  vivante d'arrière-plan) par un WebSocket, `GET /api/sessions/<id>/terminal`. Une session `oidc` n'y accède qu'avec une authentification Authelia de moins de
-  `-terminal-auth-max-age` (défaut 12 h) et un `amr` contenant `mfa` ; le terminal ouvert est
+  vivante d'arrière-plan) par un WebSocket, `GET /api/sessions/<id>/terminal`. Une session `oidc`
+  n'y accède qu'avec une authentification Authelia de moins de `-terminal-auth-max-age` (défaut 12 h) et un `amr` contenant `mfa` ; le terminal ouvert est
   coupé à l'expiration. `-terminal-max` (défaut 4) borne les terminaux ouverts. Le lien de secours
   par mot de passe (`/auth/basic`, depuis la machine) n'est pas soumis au verrou.
 - Lien de secours **`/auth/basic`** (`https://localhost:8743/auth/basic`) : avec OIDC, le mot de

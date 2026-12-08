@@ -450,13 +450,9 @@ arrière. Les dotfiles des desktops perso sont sur cette forme (dotfiles#31).
    barrière et la limite d'essais est globale, pas par adresse.
 5. Mets l'adresse (`https://sdev.g4b.ovh:21761`) dans `## Vue` de `BOARD.md`.
 
-*Avec `v0.5.2` ou avant*, tu n'as que la forme Caddy, et **installe plutôt la forme sans
-Caddy (`v0.5.4` ou plus récent) que d'improviser** : le montage Caddy n'est pas livré pour le
-serveur. Il faudrait au minimum : Caddy lui-même, `caddy.env` créé à la main (voir ci-dessus),
-le chemin du binaire de `ExecStart` corrigé (`/usr/bin/caddy` n'existe pas si Caddy vient de mise),
-le `bind` et l'adresse de site du Caddyfile changés pour l'hôte ou l'IP du port NATé (sans l'hôte
-de la requête dans l'adresse de site, Caddy répond un 200 vide, et `tls internal` n'émet de
-certificat que pour les noms de l'adresse de site). Ce montage n'a pas été essayé au travail.
+*Avec `v0.5.2` ou avant* (forme Caddy), **installe la forme sans Caddy** (`v0.5.4` ou plus
+récent) : le montage Caddy n'a jamais été livré pour le serveur, et `-socket`, dont il dépendait,
+est retiré.
 
 #### Connexion par Authelia (OIDC)
 
