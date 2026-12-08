@@ -126,7 +126,7 @@ tâche 2 d'`etat-session-serveur` y garde.
 | `~/.local/share/chezmoi/dot_claude/agents/chef.md` | 7, 8 | réveil et passe du chef |
 | `CHANGELOG.md` | 2, 3, 5, 6, 8 | entrées |
 
----
+## Tâches
 
 ### Tâche 1 : les règles, fonction pure du domaine
 
