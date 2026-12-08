@@ -369,7 +369,9 @@ Puis la ligne du chef, écrite seulement si un champ change : `in.Chef` non nil 
 `!=` sur la structure (après un passage par SQLite, une heure revient en UTC à une autre précision :
 `==` la croirait changée et réécrirait la ligne à chaque vérification, ce qui relance `Watch`) ; de
 même pour toute heure d'un épisode que la synchronisation compare ; `in.Checked` et `now - BlockersCheckedAt >= BlockerBeat` →
-`BlockersCheckedAt = now`, `BlockersDelay = in.Delay`. Enfin `clearHandlingIfDone` si un épisode
+`BlockersCheckedAt = now` ; `BlockersDelay = in.Delay` **dès qu'il diffère**, sans attendre le
+battement (un serveur relancé avec un autre `-blockers-delay` l'applique à sa première
+vérification). Enfin `clearHandlingIfDone` si un épisode
 s'est fermé. Rend les épisodes ouverts et fermés (le serveur les journalise, tâche 5).
 
 **Marquage :**
@@ -455,6 +457,8 @@ Avec l'horloge des tests du service (`newService`), chaque test avance l'horloge
   n'écrit rien ; `Chef: nil` ne touche rien ; `PageWriteAt` et `UpdatedAt` restent nuls.
 - `TestSyncBlockersBeat` : `Checked` à 0 s → `BlockersCheckedAt` = 0 s, `BlockersDelay` posé ; à
   30 s → inchangé ; à 61 s → 61 s ; `Checked` faux à 200 s → inchangé.
+- `TestSyncBlockersDelayChange` : battement posé à 0 s avec `Delay` 45 s ; à 10 s, `Delay` 10 s →
+  `BlockersDelay` = 10 s tout de suite, `BlockersCheckedAt` reste 0 s.
 - `TestSyncBlockersClearsHandling` : un traitement en cours (`HandlingAt`) dont le seul reste est
   un épisode rendu non traité ; l'épisode se ferme → `HandlingAt` effacé.
 
