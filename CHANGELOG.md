@@ -3,6 +3,7 @@
 ## Non publié
 
 - La ligne « réglé à 9 h 40 : … » d'un blocage fermé après avoir été rendu au chef ne reste plus une heure sur sa carte, mais deux minutes.
+- Un point ouvert sans `--session-id` ni où répondre (un accord de session lancée hors dépôt, par exemple) montre tout de même « claude attach <id> », Copier et « Ouvrir le terminal » : la page prend l'id de la ligne de sa session au tableau.
 
 ## v0.15.0 - 2026-12-08
 
