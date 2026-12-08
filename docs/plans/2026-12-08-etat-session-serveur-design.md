@@ -53,8 +53,8 @@ page joint les deux à chaque rendu (`renderList`).
   domaine. La page, les contradictions et les blocages le lisent.
 - **Rien ne change à l'écran** : mêmes états, mêmes cartes, même rangement, mêmes pastilles. Une
   ligne réécrite se voit presque aussi vite qu'aujourd'hui : après un appel au serveur, et une
-  seconde de plus au pire pendant une rafale d'écritures (§ 4). Seuls deux cas rares changent
-  (§ 4, « Ce qui change à l'écran »).
+  seconde de plus au pire pendant une rafale d'écritures (§ 4). Les écarts, tous rares, sont
+  listés au § 4, « Ce qui change à l'écran ».
 - **La construction des blocages part de là** : leur tâche 1 n'a plus de copie Go ni de table de
   cas commune à écrire.
 
@@ -65,9 +65,11 @@ page joint les deux à chaque rendu (`renderList`).
   pour cela le `status` brut du processus.
 - **Pousser les sessions dans le flux du tableau** (voie B, écartée) : la relecture toutes les 3 s
   reste.
-- **Ce que la page lit directement dans la vue brute pour d'autres usages** : le bandeau de pause
-  (`pauseBanner`, qui lit `status` et `waitingFor`), le bouton du terminal, les sous-agents, le
-  chef de la relève (`liveChef`, par `-chef-name`). Aucun d'eux ne calcule l'état d'une session.
+- **Ce que la page lit directement dans la vue brute pour d'autres usages** : le bouton du
+  terminal, les sous-agents, le chef de la relève (`liveChef`, par `-chef-name`), et, dans le
+  bandeau de pause, `status` et `waitingFor` de chaque session. Aucun d'eux ne calcule l'état
+  d'une session. En revanche, l'équipe du bandeau de pause (`pauseTeam`) et les compteurs
+  (`renderFigs`) partent du rattachement : ils lisent désormais les entrées reçues du serveur (§ 4).
 - **Les libellés** (« t'attend », « travaille »…) : ils restent dans la page, qui reçoit la clé de
   l'état. C'est de la présentation.
 
@@ -127,9 +129,10 @@ ordre. Les contradictions, qui ne triaient pas, suivent désormais le même ordr
 
 - les lignes se rattachent d'abord par id exact (id court ou UUID) ; puis, pour celles qui restent
   et dont l'id fait 8 caractères, par début d'UUID parmi les sessions **sans** id court ; puis par
-  nom, pour les lignes sans id et pour celles dont l'id ne correspond à rien quand la session du
-  même nom n'a pas d'id court, sur une session vivante d'abord ; jamais sur une session qui a un id
-  court ;
+  nom, sur une session vivante d'abord. Une ligne **sans id** se rattache par nom à n'importe
+  quelle session, même une qui a un id court. Une ligne **avec un id** qui ne correspond à rien ne
+  se rattache par nom qu'à une session sans id court, jamais à une session qui en a un
+  *(correction de la revérification de la PR : `byName` dans `app.js`)* ;
 - une entrée de session va dans les vivantes si sa session tourne et que son état n'est ni
   « finie » ni « arrêtée », sinon dans les terminées ; une ligne sans session va dans les
   terminées si son état est « finie » ou « arrêtée », sinon dans les vivantes ;
@@ -261,12 +264,19 @@ aujourd'hui.
   une lecture de plus par seconde, le serveur fait au pire un appel par seconde au lieu d'un toutes
   les 3 s par onglet. Le plan rechronomètre un appel en Go ; s'il dépasse 100 ms, les sous-agents
   sortent de cette réponse.
-- **Ce qui change à l'écran, dans deux cas** *(relecture de la PR)* : avant la première réponse
-  (quelques dizaines de millisecondes) et quand `/api/sessions` échoue tout entier (tableau
-  illisible) sans réponse antérieure, la colonne des sessions reste vide et les cartes du kanban
-  n'ont ni puce d'assignée ni pastille de relecteur. Aujourd'hui, les lignes du tableau s'y
-  montrent seules. Un `claude agents` en panne, lui, ne vide rien : le serveur répond quand même
-  (ci-dessus).
+- **Ce qui change à l'écran** *(relecture et revérification de la PR)* :
+  - avant la première réponse (quelques dizaines de millisecondes) et quand `/api/sessions` échoue
+    tout entier (tableau illisible) sans réponse antérieure, la colonne des sessions reste vide et
+    les cartes du kanban n'ont ni puce d'assignée ni pastille de relecteur. Aujourd'hui, les
+    lignes du tableau s'y montrent seules. Un `claude agents` en panne, lui, ne vide rien : le
+    serveur répond quand même (ci-dessus) ;
+  - le délai d'une ligne réécrite (ci-dessus) vaut pour tout ce qui part du rattachement : cartes
+    de session, compteurs, pastilles, et l'équipe du bandeau de pause (« en pause »), qui suit avec
+    le même retard ;
+  - une carte dont l'assignée est une session interactive sans ligne rattachée, retrouvée par
+    début d'UUID, gagne la puce de son assignée (§ 1) ;
+  - « travaillée par » disparaît pour une ligne sans id rattachée par nom à une session arrêtée
+    (§ 2).
 - **Un onglet ouvert pendant le déploiement** reçoit le nouveau JSON avec l'ancien `app.js`. Il
   affiche « Liste indisponible : réponse inattendue » jusqu'à ce qu'on le recharge.
 - La clé de redessin du kanban et celle de la liste lisent les mêmes champs qu'aujourd'hui,
@@ -315,6 +325,20 @@ Chaque tâche est livrable seule, dans cet ordre :
 ## Laissé au plan et à la construction
 
 - Les noms des types et des fonctions, et la forme exacte du JSON de `/api/sessions`.
+- Points relevés par la revérification de la PR, à trancher par le plan :
+  - **une ligne `reviewer` rattachée à la session du chef** donnerait « travaillée par chef »,
+    alors qu'elle est ignorée aujourd'hui (`contradictions.go`, une ligne de rôle `reviewer` n'est
+    jamais une contradiction) : la garder ignorée, avec un test, ou assumer l'écart ;
+  - **« un relecteur n'est pas l'assignée »** : préciser si l'exclusion compare le nom et
+    l'`assigneeId` de la ligne (comme `reviewersOf` aujourd'hui) ou suit la règle « porter » du
+    § 1 (début d'UUID compris) ;
+  - **les chiffres** : 35 ms et 36 ms désignent la même mesure de `claude agents` ; les
+    3 500 dossiers sont une borne haute (seules les sessions vivantes sont parcourues, environ 750
+    dossiers aujourd'hui avec 3 sessions vivantes) ; le plafond d'une lecture par seconde vaut
+    par onglet, et le plan dit si la relecture toutes les 3 s passe sous ce même plafond ; une
+    heure dans chaque réponse changerait à chaque requête, et non toutes les 2 s ;
+  - **entre l'événement et la réponse**, une ligne supprimée ou renommée reste désignée par une
+    entrée, et une ligne neuve n'en a pas encore : la page doit tolérer les deux.
 - Comment la page désigne une ligne (par son nom, unique dans le tableau, ou autrement).
 - La façon de ne garder qu'une seule lecture de `/api/sessions` à la fois.
 
