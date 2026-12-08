@@ -35,6 +35,7 @@ func agent(short string, state, status string) sessions.Session {
 }
 
 func TestContradictions(t *testing.T) {
+	t.Parallel()
 	working := agent("aaaaaaa1", "working", "busy")
 	reviewer := agent("ccccccc3", "working", "busy")
 	card := func(st ItemState, prs ...string) Item {
@@ -180,6 +181,7 @@ func TestContradictions(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			snap := Snapshot{Items: []Item{tt.item}, Sessions: tt.lines}
 			j := Join(snap, SessionView{Known: !tt.unknown, Sessions: tt.agents}, "chef")
 			got := Contradictions(context.Background(), snap, j, &fakeForge{states: tt.prs})
@@ -201,6 +203,7 @@ func TestContradictions(t *testing.T) {
 }
 
 func TestContradictionsAsksForgeOnlyForCardsInProgress(t *testing.T) {
+	t.Parallel()
 	snap := Snapshot{Items: []Item{
 		{ID: "a", State: ItemBuild, PRs: []string{pr1}},
 		{ID: "b", State: ItemTrial, PRs: []string{pr2}},
@@ -216,6 +219,7 @@ func TestContradictionsAsksForgeOnlyForCardsInProgress(t *testing.T) {
 }
 
 func TestContradictionsWithoutForge(t *testing.T) {
+	t.Parallel()
 	snap := Snapshot{Items: []Item{{ID: "a", State: ItemBuild, PRs: []string{pr1}}}}
 	if got := Contradictions(context.Background(), snap, Joined{}, nil); len(got) != 0 {
 		t.Errorf("contradictions = %v, want aucune", got)
@@ -223,6 +227,7 @@ func TestContradictionsWithoutForge(t *testing.T) {
 }
 
 func TestContradictionsWorkedByOrder(t *testing.T) {
+	t.Parallel()
 	item := Item{ID: "c", State: ItemBuild, Assignee: "w", AssigneeID: "aaaaaaa1"}
 	// Le tableau réel rend ses lignes par nom ; ici dans l'ordre inverse : le domaine trie lui-même.
 	lines := []SessionLine{

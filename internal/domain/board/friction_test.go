@@ -10,6 +10,7 @@ import (
 )
 
 func TestAddFrictionDatesAndRemoves(t *testing.T) {
+	t.Parallel()
 	s, m, c := newService(t)
 	ctx := context.Background()
 	if err := s.AddFriction(ctx, board.Friction{ID: "f1", Author: "atelier", Text: "Le hook relance tout"}); err != nil {
@@ -39,6 +40,7 @@ func TestAddFrictionDatesAndRemoves(t *testing.T) {
 }
 
 func TestAddFrictionValidates(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	for name, f := range map[string]board.Friction{
@@ -58,6 +60,7 @@ func TestAddFrictionValidates(t *testing.T) {
 }
 
 func TestImportFrictionsOnlyIntoEmptyCollection(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	day := time.Date(2026, 12, 2, 11, 0, 0, 0, time.UTC)
@@ -84,6 +87,7 @@ func TestImportFrictionsOnlyIntoEmptyCollection(t *testing.T) {
 }
 
 func TestImportFrictionsIsAllOrNothing(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	day := time.Date(2026, 12, 2, 11, 0, 0, 0, time.UTC)
@@ -102,6 +106,7 @@ func TestImportFrictionsIsAllOrNothing(t *testing.T) {
 }
 
 func TestImportSnapshotCarriesFrictions(t *testing.T) {
+	t.Parallel()
 	s, m, _ := newService(t)
 	ctx := context.Background()
 	f := board.Friction{ID: "f", At: t0, Author: "g", Text: "T", CreatedAt: t0, UpdatedAt: t0}

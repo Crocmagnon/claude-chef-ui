@@ -10,6 +10,7 @@ import (
 )
 
 func TestTokenSource(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	proj := filepath.Join(dir, "-home-x")
 	// msg_1 est écrite sur deux lignes (un bloc chacune) : le compte de sortie partiel de la
@@ -62,6 +63,7 @@ func TestTokenSource(t *testing.T) {
 }
 
 func TestTokenSourceSkipsOldFilesAndMissingDir(t *testing.T) {
+	t.Parallel()
 	if got, _, err := NewTokenSource(filepath.Join(t.TempDir(), "absent")).Sessions(context.Background(), time.Time{}); err != nil || got != nil {
 		t.Errorf("dossier absent : %v, %v", got, err)
 	}
@@ -79,16 +81,16 @@ func TestTokenSourceSkipsOldFilesAndMissingDir(t *testing.T) {
 }
 
 func TestTokenSourceSkipsUnreadableFileAndClampsNegatives(t *testing.T) {
-	old := maxLine
-	maxLine = 1 << 20
-	t.Cleanup(func() { maxLine = old })
+	t.Parallel()
 	dir := t.TempDir()
+	src := NewTokenSource(dir)
+	src.maxLine = 1 << 20
 	proj := filepath.Join(dir, "p")
 	writeFile(t, filepath.Join(proj, "good.jsonl"),
 		`{"type":"assistant","timestamp":"2026-12-05T10:00:00Z","message":{"id":"m1","model":"claude-opus-5-5","usage":{"input_tokens":-5,"output_tokens":-1000000,"cache_read_input_tokens":7}}}
 `)
 	// Ligne plus longue que ce que le lecteur accepte : le fichier est sauté en entier.
-	writeFile(t, filepath.Join(proj, "huge.jsonl"), `{"type":"assistant","x":"`+strings.Repeat("a", maxLine+10)+`"}`+"\n")
+	writeFile(t, filepath.Join(proj, "huge.jsonl"), `{"type":"assistant","x":"`+strings.Repeat("a", src.maxLine+10)+`"}`+"\n")
 	// Fichier devenu illisible entre la liste du dossier et l'ouverture.
 	locked := filepath.Join(proj, "locked.jsonl")
 	writeFile(t, locked, "{}\n")
@@ -96,7 +98,7 @@ func TestTokenSourceSkipsUnreadableFileAndClampsNegatives(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, skipped, err := NewTokenSource(dir).Sessions(context.Background(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	got, skipped, err := src.Sessions(context.Background(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}

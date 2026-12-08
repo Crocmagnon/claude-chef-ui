@@ -62,6 +62,7 @@ func gestureBoard(t *testing.T) *fixture {
 }
 
 func TestGestureCommands(t *testing.T) {
+	t.Parallel()
 	b := gestureBoard(t)
 	all := b.list("gestures")
 	if len(all) != 4 {
@@ -113,6 +114,7 @@ func TestGestureCommands(t *testing.T) {
 }
 
 func TestGetChefShowsHandling(t *testing.T) {
+	t.Parallel()
 	b := gestureBoard(t)
 	b.now = b.now.Add(time.Minute)
 	svc := b.asPage(nil)
@@ -142,6 +144,7 @@ func TestGetChefShowsHandling(t *testing.T) {
 }
 
 func TestListItemsStateUsesColumnOrder(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("project", "set", "a", "--title", "A")
 	b.ok("project", "set", "b", "--title", "B")
@@ -177,7 +180,7 @@ func TestListItemsStateUsesColumnOrder(t *testing.T) {
 // runReal lance chef-board avec l'horloge réelle.
 func (b *fixture) runReal(args ...string) result {
 	var out, errOut bytes.Buffer
-	code := run(append([]string{"-db", b.db}, args...), func(k string) string { return b.env[k] }, time.Now,
+	code := run(append([]string{"-db", b.db}, args...), func(k string) string { return b.env[k] }, time.Now, b.waitContext,
 		strings.NewReader(""), &out, &errOut)
 	return result{code, out.String(), errOut.String()}
 }
@@ -206,12 +209,12 @@ func decodeBoardWake(t *testing.T, r result) boardWake {
 // Une bascule de pause faite pendant que le chef traite la précédente le réveille, de bout en bout
 // sur une vraie base.
 func TestWaitBoardWakesOnPauseFlipDuringHandling(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("project", "set", "p", "--title", "P") // crée la base
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	defer func(old func() (context.Context, context.CancelFunc)) { waitContext = old }(waitContext)
-	waitContext = func() (context.Context, context.CancelFunc) { return ctx, func() {} }
+	b.waitCtx = ctx
 	page := b.asPage(time.Now)
 
 	if err := page.SetPause(ctx, board.Gabriel, board.PauseFull); err != nil {

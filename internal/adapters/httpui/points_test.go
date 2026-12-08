@@ -31,6 +31,7 @@ func pointsHandler(t *testing.T, p PointWriter) http.Handler {
 }
 
 func TestPointReplyWritesText(t *testing.T) {
+	t.Parallel()
 	p := &fakePoints{}
 	rec := post(t, pointsHandler(t, p), "/api/board/points/w-q/reply", `{"text":"oui\nsur 8080"}`, nil)
 	if rec.Code != http.StatusNoContent {
@@ -42,6 +43,7 @@ func TestPointReplyWritesText(t *testing.T) {
 }
 
 func TestPointReplyDomainErrors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		err  error
 		code int
@@ -55,6 +57,7 @@ func TestPointReplyDomainErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.err.Error(), func(t *testing.T) {
+			t.Parallel()
 			rec := post(t, pointsHandler(t, &fakePoints{err: tt.err}), "/api/board/points/w-q/reply", `{"text":"x"}`, nil)
 			if rec.Code != tt.code || !strings.Contains(rec.Body.String(), tt.err.Error()) {
 				t.Errorf("statut %d (%s), want %d et le message du domaine", rec.Code, rec.Body, tt.code)
@@ -64,6 +67,7 @@ func TestPointReplyDomainErrors(t *testing.T) {
 }
 
 func TestPointReplyBodyRules(t *testing.T) {
+	t.Parallel()
 	h := pointsHandler(t, &fakePoints{})
 	for name, tt := range map[string]struct {
 		body   string
@@ -82,6 +86,7 @@ func TestPointReplyBodyRules(t *testing.T) {
 }
 
 func TestPointReplyRouteAbsentWithoutWriter(t *testing.T) {
+	t.Parallel()
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
 	if rec := post(t, h, "/api/board/points/w-q/reply", `{"text":"x"}`, nil); rec.Code != http.StatusNotFound {
 		t.Errorf("statut %d, want 404", rec.Code)

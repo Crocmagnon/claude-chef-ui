@@ -12,6 +12,7 @@ import (
 )
 
 func TestSessionLimitWriteCallsDomain(t *testing.T) {
+	t.Parallel()
 	items := &fakeItems{}
 	rec := post(t, itemsHandler(t, items), "/api/board/session-limit", `{"limit":4}`, nil)
 	if rec.Code != http.StatusNoContent {
@@ -23,8 +24,10 @@ func TestSessionLimitWriteCallsDomain(t *testing.T) {
 }
 
 func TestSessionLimitWriteRequiresLimit(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{`{}`, `{"limit":null}`, `{"limit":"4"}`} {
 		t.Run(body, func(t *testing.T) {
+			t.Parallel()
 			items := &fakeItems{}
 			rec := post(t, itemsHandler(t, items), "/api/board/session-limit", body, nil)
 			if rec.Code != http.StatusBadRequest {
@@ -38,6 +41,7 @@ func TestSessionLimitWriteRequiresLimit(t *testing.T) {
 }
 
 func TestSessionLimitWriteDomainError(t *testing.T) {
+	t.Parallel()
 	err := fmt.Errorf("limite de sessions 21 hors de 1 à 20 : %w", board.ErrInvalid)
 	items := &fakeItems{errs: []error{err}}
 	rec := post(t, itemsHandler(t, items), "/api/board/session-limit", `{"limit":21}`, nil)
@@ -49,6 +53,7 @@ func TestSessionLimitWriteDomainError(t *testing.T) {
 // Le tableau sert la limite effective et les sessions qu'elle compte : la page ne refait pas le
 // calcul du domaine.
 func TestBoardJSONSessionLimit(t *testing.T) {
+	t.Parallel()
 	snap := board.Snapshot{
 		Chef: board.ChefMeta{SessionLimit: 4},
 		Sessions: []board.SessionLine{

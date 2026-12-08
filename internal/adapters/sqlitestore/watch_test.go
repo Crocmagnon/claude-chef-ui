@@ -47,7 +47,8 @@ func runWatch(t *testing.T, watch func(ctx context.Context) error) {
 }
 
 func TestWatchSeesOtherConnection(t *testing.T) {
-	path := tempPath(t)
+	t.Parallel()
+	path := migratedPath(t)
 	watched, other := open(t, path), open(t, path)
 	ch, changed := signals()
 	runWatch(t, func(ctx context.Context) error { return watched.Watch(ctx, testInterval, changed) })

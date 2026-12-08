@@ -106,6 +106,7 @@ func appendTo(t *testing.T, path, s string) {
 }
 
 func TestFollowBacklogTruncates(t *testing.T) {
+	t.Parallel()
 	content := userLines(1000)
 	dir, _ := setup(t, content)
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
@@ -125,6 +126,7 @@ func TestFollowBacklogTruncates(t *testing.T) {
 }
 
 func TestFollowResumeCapsBacklog(t *testing.T) {
+	t.Parallel()
 	content := userLines(1000)
 	dir, _ := setup(t, content)
 	f := startFollow(t, dir, sessions.FollowOptions{From: offsetAfter(content, 10), Backlog: 300}, nil)
@@ -139,6 +141,7 @@ func TestFollowResumeCapsBacklog(t *testing.T) {
 }
 
 func TestFollowResumesFromOffset(t *testing.T) {
+	t.Parallel()
 	content := userLines(20)
 	dir, _ := setup(t, content)
 	f := startFollow(t, dir, sessions.FollowOptions{From: offsetAfter(content, 10), Backlog: 300}, nil)
@@ -156,6 +159,7 @@ func TestFollowResumesFromOffset(t *testing.T) {
 }
 
 func TestFollowOffsetPastEndResets(t *testing.T) {
+	t.Parallel()
 	content := userLines(3)
 	dir, _ := setup(t, content)
 	f := startFollow(t, dir, sessions.FollowOptions{From: int64(len(content)) + 100, Backlog: 300}, nil)
@@ -171,6 +175,7 @@ func TestFollowOffsetPastEndResets(t *testing.T) {
 }
 
 func TestFollowEmitsAppendedLines(t *testing.T) {
+	t.Parallel()
 	dir, path := setup(t, userLines(2))
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
 	f.drain(t, 2)
@@ -182,6 +187,7 @@ func TestFollowEmitsAppendedLines(t *testing.T) {
 }
 
 func TestFollowWaitsForCompleteLine(t *testing.T) {
+	t.Parallel()
 	dir, path := setup(t, "")
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
 
@@ -199,6 +205,7 @@ func TestFollowWaitsForCompleteLine(t *testing.T) {
 }
 
 func TestFollowMissing(t *testing.T) {
+	t.Parallel()
 	f := startFollow(t, t.TempDir(), sessions.FollowOptions{Backlog: 300}, nil)
 	select {
 	case err := <-f.done:
@@ -212,6 +219,7 @@ func TestFollowMissing(t *testing.T) {
 }
 
 func TestFollowStopsOnCancel(t *testing.T) {
+	t.Parallel()
 	dir, _ := setup(t, userLines(1))
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, nil)
 	f.drain(t, 1)
@@ -228,6 +236,7 @@ func TestFollowStopsOnCancel(t *testing.T) {
 }
 
 func TestFollowStopsOnEmitError(t *testing.T) {
+	t.Parallel()
 	dir, _ := setup(t, userLines(3))
 	boom := errors.New("boom")
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 300}, boom)
@@ -242,6 +251,7 @@ func TestFollowStopsOnEmitError(t *testing.T) {
 }
 
 func TestFollowHugeLine(t *testing.T) {
+	t.Parallel()
 	text := strings.Repeat("x", 1_500_000)
 	line := fmt.Sprintf(`{"type":"user","timestamp":"2026-01-02T10:00:00Z","message":{"role":"user","content":%q}}`+"\n", text)
 	dir, _ := setup(t, line)
@@ -254,6 +264,7 @@ func TestFollowHugeLine(t *testing.T) {
 }
 
 func TestFollowCancelledDuringBacklog(t *testing.T) {
+	t.Parallel()
 	dir, _ := setup(t, userLines(1000))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -268,6 +279,7 @@ func TestFollowCancelledDuringBacklog(t *testing.T) {
 }
 
 func TestFollowNonPositivePollFallsBack(t *testing.T) {
+	t.Parallel()
 	dir, path := setup(t, "")
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -293,6 +305,7 @@ func TestFollowNonPositivePollFallsBack(t *testing.T) {
 }
 
 func TestFollowTruncatedFileResets(t *testing.T) {
+	t.Parallel()
 	dir, path := setup(t, userLines(3))
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 10}, nil)
 	f.drain(t, 3)
@@ -311,6 +324,7 @@ func TestFollowTruncatedFileResets(t *testing.T) {
 }
 
 func TestFollowTruncatedWithPartialLineResets(t *testing.T) {
+	t.Parallel()
 	dir, path := setup(t, userLines(2)+`{"type":"user","message":{"cont`)
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 10}, nil)
 	f.drain(t, 2)
@@ -325,6 +339,7 @@ func TestFollowTruncatedWithPartialLineResets(t *testing.T) {
 }
 
 func TestFollowRotationReopenErrorIsTransient(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("root ignore les permissions")
 	}
@@ -357,6 +372,7 @@ func TestFollowRotationReopenErrorIsTransient(t *testing.T) {
 }
 
 func TestFollowReplacedFileResets(t *testing.T) {
+	t.Parallel()
 	dir, path := setup(t, userLines(2))
 	f := startFollow(t, dir, sessions.FollowOptions{Backlog: 10}, nil)
 	f.drain(t, 2)
@@ -376,6 +392,7 @@ func TestFollowReplacedFileResets(t *testing.T) {
 }
 
 func TestFollowResumeAfterMultiEventLine(t *testing.T) {
+	t.Parallel()
 	multi := `{"type":"assistant","timestamp":"2026-01-02T10:00:00Z","message":{"content":[` +
 		`{"type":"text","text":"je lance"},` +
 		`{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"make"}},` +

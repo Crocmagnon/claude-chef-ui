@@ -12,6 +12,7 @@ import (
 )
 
 func TestActiveSessions(t *testing.T) {
+	t.Parallel()
 	run, done := board.SessionState("run"), board.SessionState("done")
 	lines := []board.SessionLine{
 		{Name: "a", State: run, Role: "worker"},
@@ -41,6 +42,7 @@ func TestActiveSessions(t *testing.T) {
 }
 
 func TestChefLimitDefault(t *testing.T) {
+	t.Parallel()
 	if got := (board.ChefMeta{}).Limit(); got != 3 {
 		t.Errorf("Limit() sans valeur = %d, want 3", got)
 	}
@@ -60,8 +62,10 @@ func fourSessions(t *testing.T) itemFixture {
 }
 
 func TestMoveItemRefusedOverSessionLimit(t *testing.T) {
+	t.Parallel()
 	for _, to := range []board.ItemState{design, build} {
 		t.Run(string(to), func(t *testing.T) {
+			t.Parallel()
 			f := fourSessions(t)
 			f.put("c", ready)
 			err := f.s.MoveItem(context.Background(), "c", to, chef, board.MoveOpts{Assignee: "worker-d"})
@@ -77,6 +81,7 @@ func TestMoveItemRefusedOverSessionLimit(t *testing.T) {
 }
 
 func TestMoveItemAtSessionLimitAllowed(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", ready)
 	if err := f.s.MoveItem(context.Background(), "c", build, chef, board.MoveOpts{Assignee: assignee}); err != nil {
@@ -85,6 +90,7 @@ func TestMoveItemAtSessionLimitAllowed(t *testing.T) {
 }
 
 func TestMoveItemToBusySessionIgnoresLimit(t *testing.T) {
+	t.Parallel()
 	f := fourSessions(t)
 	f.put("b1", build) // portée par worker-a
 	f.put("c", ready)
@@ -94,6 +100,7 @@ func TestMoveItemToBusySessionIgnoresLimit(t *testing.T) {
 }
 
 func TestMoveItemRaisedLimitAllows(t *testing.T) {
+	t.Parallel()
 	f := fourSessions(t)
 	ctx := context.Background()
 	if err := f.s.SetSessionLimit(ctx, gabriel, 4); err != nil {
@@ -106,6 +113,7 @@ func TestMoveItemRaisedLimitAllows(t *testing.T) {
 }
 
 func TestMoveItemSendbackIgnoresLimit(t *testing.T) {
+	t.Parallel()
 	f := fourSessions(t)
 	f.put("t", trial)
 	if err := f.s.MoveItem(context.Background(), "t", build, gabriel, board.MoveOpts{Note: new("ça casse")}); err != nil {
@@ -114,6 +122,7 @@ func TestMoveItemSendbackIgnoresLimit(t *testing.T) {
 }
 
 func TestSetSessionLimitBounds(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	for _, n := range []int{0, -1, 21} {
@@ -132,6 +141,7 @@ func TestSetSessionLimitBounds(t *testing.T) {
 }
 
 func TestSetSessionLimitJournalsRaiseFromPage(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	limits := func() int {
@@ -168,6 +178,7 @@ func TestSetSessionLimitJournalsRaiseFromPage(t *testing.T) {
 }
 
 func TestSetChefSessionLimit(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	if err := f.s.SetChef(ctx, board.ChefPatch{SessionLimit: new(7)}); err != nil {
@@ -182,6 +193,7 @@ func TestSetChefSessionLimit(t *testing.T) {
 }
 
 func TestImportRefusesSessionLimitOutOfBounds(t *testing.T) {
+	t.Parallel()
 	s, _, _ := newService(t)
 	err := s.Import(context.Background(), board.Snapshot{Chef: board.ChefMeta{SessionLimit: 21, UpdatedAt: t0}})
 	if !errors.Is(err, board.ErrInvalid) || !strings.Contains(err.Error(), "limite") {

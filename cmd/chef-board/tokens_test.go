@@ -12,6 +12,7 @@ import (
 )
 
 func TestTokensCommand(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	p := filepath.Join(home, ".claude", "projects", "-p", "s1.jsonl")
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -30,7 +31,7 @@ func TestTokensCommand(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if code := run([]string{"tokens", "--json"}, getenv, now, nil, &out, os.Stderr); code != 0 {
+	if code := run([]string{"tokens", "--json"}, getenv, now, signalContext, nil, &out, os.Stderr); code != 0 {
 		t.Fatalf("code %d", code)
 	}
 	var rep struct {
@@ -48,7 +49,7 @@ func TestTokensCommand(t *testing.T) {
 	}
 
 	out.Reset()
-	if code := run([]string{"tokens"}, getenv, now, nil, &out, os.Stderr); code != 0 {
+	if code := run([]string{"tokens"}, getenv, now, signalContext, nil, &out, os.Stderr); code != 0 {
 		t.Fatalf("code %d", code)
 	}
 	for _, want := range []string{"Par rôle", "relecteur", "#12", "$20.00"} {
@@ -58,7 +59,7 @@ func TestTokensCommand(t *testing.T) {
 	}
 
 	var errOut bytes.Buffer
-	if code := run([]string{"tokens", "--days", "0"}, getenv, now, nil, &out, &errOut); code == 0 || !strings.Contains(errOut.String(), "usage") {
+	if code := run([]string{"tokens", "--days", "0"}, getenv, now, signalContext, nil, &out, &errOut); code == 0 || !strings.Contains(errOut.String(), "usage") {
 		t.Errorf("--days 0 doit échouer avec l'usage : %d %q", code, errOut.String())
 	}
 }

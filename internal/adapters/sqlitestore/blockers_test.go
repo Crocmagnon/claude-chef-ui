@@ -10,7 +10,8 @@ import (
 )
 
 func TestBlockerRoundTrip(t *testing.T) {
-	s := open(t, tempPath(t))
+	t.Parallel()
+	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	at := time.Date(2026, 12, 8, 9, 31, 0, 5, time.UTC)
 	full := board.Blocker{
@@ -61,9 +62,10 @@ func TestBlockerRoundTrip(t *testing.T) {
 }
 
 func TestBlockerPurge(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	days := func(n int) time.Time { return now.AddDate(0, 0, -n) }
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	update(t, s, func(tx board.Tx) error {
 		for _, b := range []board.Blocker{
 			{Rule: board.BlockerUnattended, Subject: "a", Situation: "s", StartedAt: days(40), EndedAt: days(31)},
@@ -103,6 +105,7 @@ func TestBlockerPurge(t *testing.T) {
 // Une base de la version précédente migre : la ligne du chef garde ses champs, les nouveaux sont
 // nuls, la table des épisodes est vide.
 func TestMigrationAddsBlockersKeepsChef(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	chef := v1Snapshot(t).Chef
 	chef.Pause, chef.PauseAt = board.PauseFull, time.Date(2026, 12, 5, 22, 10, 0, 7, time.UTC)
@@ -153,12 +156,13 @@ func (s *countingStore) Update(ctx context.Context, fn func(board.Tx) error) err
 // état ne doit rien écrire (elle réveillerait Watch à chaque vérification). memTx ne fait pas ce
 // voyage.
 func TestSyncBlockersIdempotentOnSQLite(t *testing.T) {
+	t.Parallel()
 	paris, err := time.LoadLocation("Europe/Paris")
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 12, 8, 10, 0, 0, 123456789, paris)
-	store := &countingStore{Store: open(t, tempPath(t))}
+	store := &countingStore{Store: open(t, migratedPath(t))}
 	svc := board.New(store, func() time.Time { return now })
 	in := board.BlockerSync{
 		Check:   board.BlockerCheck{Found: []board.Finding{{Rule: board.BlockerUnattended, Subject: "c", Item: "c", Situation: board.SituationHold}}},

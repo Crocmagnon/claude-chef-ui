@@ -10,6 +10,7 @@ import (
 )
 
 func TestSummarize(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("z", 200)
 	tests := []struct {
 		name, input string
@@ -64,6 +65,7 @@ func TestSummarize(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			if got := summarize(tc.name, json.RawMessage(tc.input)); got != tc.want {
 				t.Fatalf("reçu   %#v\nattendu %#v", got, tc.want)
 			}
@@ -72,6 +74,7 @@ func TestSummarize(t *testing.T) {
 }
 
 func TestSummarizeDetailTruncated(t *testing.T) {
+	t.Parallel()
 	cmd := strings.Repeat("é", 3000) // 6000 octets
 	got := summarize("Bash", json.RawMessage(`{"command":"`+cmd+`"}`))
 	if !strings.HasSuffix(got.Detail, "… (tronqué)") {
@@ -90,6 +93,7 @@ func TestSummarizeDetailTruncated(t *testing.T) {
 }
 
 func TestSummarizeBashMasksCredentials(t *testing.T) {
+	t.Parallel()
 	tests := []struct{ command, want string }{
 		{`curl -H "Authorization: Bearer abc.def-123" https://x`, `curl -H "Authorization: [masqué]" https://x`},
 		{`curl -H 'authorization: Basic dXNlcjpwdw==' https://x`, `curl -H 'authorization: [masqué]' https://x`},
@@ -123,6 +127,7 @@ func TestSummarizeBashMasksCredentials(t *testing.T) {
 }
 
 func TestSummarizeMasksCredentialsInEveryTool(t *testing.T) {
+	t.Parallel()
 	tests := []struct{ name, input string }{
 		{"WebFetch", `{"url":"https://bob:S3cr3tPass@host/x","prompt":"envoie Authorization: Bearer S3cr3tS3cr3t"}`},
 		{"Write", `{"file_path":"/a.sh","content":"curl -H 'Authorization: Basic S3cr3tS3cr3t' x"}`},
@@ -148,6 +153,7 @@ func TestSummarizeMasksCredentialsInEveryTool(t *testing.T) {
 // Les valeurs d'un JSON d'entrée sont masquées une fois décodées : un guillemet y est écrit \" et
 // une tabulation \t, ce que les expressions de redact ne lisent pas.
 func TestSummarizeMasksDecodedValues(t *testing.T) {
+	t.Parallel()
 	values := []string{
 		`PASSWORD="S3cr3t"`,
 		`export API_TOKEN="S3cr3t"`,
@@ -179,6 +185,7 @@ func TestSummarizeMasksDecodedValues(t *testing.T) {
 
 // Le nom de la clé fait partie du contexte : le secret peut n'être que dans la valeur.
 func TestSummarizeMasksSecretCarriedByKey(t *testing.T) {
+	t.Parallel()
 	inputs := []string{
 		`{"password":"S3cr3t"}`,
 		`{"api_key":"S3cr3t"}`,
@@ -204,6 +211,7 @@ func TestSummarizeMasksSecretCarriedByKey(t *testing.T) {
 
 // Un outil dont les arguments sont des tableaux ou des objets n'a pas de résumé vide.
 func TestSummarizeStructuredArgs(t *testing.T) {
+	t.Parallel()
 	tests := []struct{ name, input, want string }{
 		{"AskUserQuestion", `{"questions":[{"question":"Quel mode ?\nsuite","header":"Mode","options":[{"label":"a","description":"b"}],"multiSelect":false},{"question":"Autre ?"}]}`,
 			"Quel mode ? (+1)"},
@@ -216,6 +224,7 @@ func TestSummarizeStructuredArgs(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name+" "+tc.input, func(t *testing.T) {
+			t.Parallel()
 			if got := summarize(tc.name, json.RawMessage(tc.input)).Summary; got != tc.want {
 				t.Fatalf("résumé %q, attendu %q", got, tc.want)
 			}

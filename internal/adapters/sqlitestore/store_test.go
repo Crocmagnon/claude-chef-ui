@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -64,6 +65,7 @@ func setVersion(t *testing.T, path string, v int) {
 }
 
 func TestOpenCreatesPrivateFiles(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s := open(t, path)
 	putNote(t, s, "n1")
@@ -86,6 +88,7 @@ func TestOpenCreatesPrivateFiles(t *testing.T) {
 }
 
 func TestOpenRefusesOpenDir(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "ouvert")
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -100,6 +103,7 @@ func TestOpenRefusesOpenDir(t *testing.T) {
 }
 
 func TestOpenRefusesOpenFiles(t *testing.T) {
+	t.Parallel()
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		path := tempPath(t)
 		// Le Store reste ouvert : -wal et -shm existent.
@@ -115,6 +119,7 @@ func TestOpenRefusesOpenFiles(t *testing.T) {
 }
 
 func TestOpenRefusesNewerSchema(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	setVersion(t, path, 99)
 	_, err := Open(path)
@@ -130,8 +135,12 @@ func TestOpenRefusesNewerSchema(t *testing.T) {
 // Le passage en WAL d'une base neuve est la course à couvrir : plusieurs Open simultanés sur
 // plusieurs bases neuves la rendent presque certaine.
 func TestConcurrentOpenMigratesOnce(t *testing.T) {
-	for range 10 {
-		testConcurrentOpen(t, tempPath(t))
+	t.Parallel()
+	for i := range 10 {
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
+			t.Parallel()
+			testConcurrentOpen(t, tempPath(t))
+		})
 	}
 }
 
@@ -163,6 +172,7 @@ func testConcurrentOpen(t *testing.T, path string) {
 }
 
 func TestOpenExistingRefusesOlderAndNewer(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	_, err := OpenExisting(path)
 	if !errors.Is(err, fs.ErrNotExist) {
@@ -265,6 +275,7 @@ func putV1Chef(tx board.Tx, c board.ChefMeta) error {
 // Une base v9 migre en 10 : la ligne chef garde mot, rappels et id, sans pause ; la pause, une
 // fois posée, se relit avec sa date.
 func TestMigrationAddsPauseKeepsChef(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	chef := v1Snapshot(t).Chef
 	writeOldBase(t, path, 9, func(tx board.Tx) error { return putV1Chef(tx, chef) })
@@ -297,6 +308,7 @@ func TestMigrationAddsPauseKeepsChef(t *testing.T) {
 
 // Une base v14 migre en 15 : le battement du chef est vide, puis se relit à la nanoseconde.
 func TestMigrationAddsListeningAt(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	chef := v1Snapshot(t).Chef
 	writeOldBase(t, path, 14, func(tx board.Tx) error { return putV1Chef(tx, chef) })
@@ -327,6 +339,7 @@ func TestMigrationAddsListeningAt(t *testing.T) {
 }
 
 func TestRoundTripAllCollections(t *testing.T) {
+	t.Parallel()
 	want := v1Snapshot(t)
 	want.Projects = []board.Project{
 		{ID: "vue-web", Title: "Vue web", Repo: "claude-chef-ui", Phase: "Phase 2",
@@ -340,7 +353,7 @@ func TestRoundTripAllCollections(t *testing.T) {
 			CreatedAt: day, UpdatedAt: day.Add(time.Nanosecond)},
 		{ID: "fm-2026-12-02-02", At: day, Author: "gabriel", Text: "Même jour"},
 	}
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	err := s.Update(context.Background(), func(tx board.Tx) error {
 		return errors.Join(putV1(tx, want), tx.PutProject(want.Projects[0]), tx.PutProject(want.Projects[1]),
 			putAllFrictions(tx, frictions))
@@ -459,6 +472,7 @@ func openMigrated(t *testing.T, path string, want board.Snapshot) *Store {
 
 // Une base v1 remplie migre à l'ouverture sans rien perdre, et gagne la table des projets.
 func TestMigrateV1KeepsRows(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	want := v1Snapshot(t)
 	writeOldBase(t, path, 1, func(tx board.Tx) error { return putV1(tx, want) })
@@ -483,6 +497,7 @@ func putV2Project(tx board.Tx, id, title, done, left string, updatedAt time.Time
 // Une base v2 remplie passe à la version de ce binaire sans rien perdre, et gagne la table des
 // frictions.
 func TestMigrateV2ToV3KeepsRows(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	want := v1Snapshot(t)
 	updated := time.Date(2026, 12, 4, 21, 0, 0, 0, time.UTC)
@@ -502,6 +517,7 @@ func TestMigrateV2ToV3KeepsRows(t *testing.T) {
 // Une base v4 remplie passe à la version de ce binaire sans rien perdre : les lignes de session
 // gagnent un rôle vide, qui s'écrit ensuite.
 func TestMigrateV4ToV5AddsEmptyRole(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	want := v1Snapshot(t)
 	writeOldBase(t, path, 4, func(tx board.Tx) error { return putV1(tx, want) })
@@ -527,6 +543,7 @@ const (
 // La migration 4 change les textes « fait » et « reste » de chaque projet en étapes, faites puis
 // à faire, sans perdre de libellé. Jouée seule : la migration 7 refuse une base qui a des étapes.
 func TestMigrateV3ToV4MakesSteps(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	updated := time.Date(2026, 12, 4, 21, 30, 9, 0, time.UTC)
 	writeOldBase(t, path, 3, func(tx board.Tx) error {
@@ -617,6 +634,7 @@ func projectsHaveNext(t *testing.T, s *Store) bool {
 
 // Sans étape, la migration 7 supprime project_steps et la colonne next, et garde les projets.
 func TestMigrateV6DropsStepsAndNext(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeV6Base(t, path, 0, "")
 	want := board.Snapshot{Projects: []board.Project{{ID: "p", Title: "Projet", Repo: "repo", Phase: "Phase",
@@ -629,6 +647,7 @@ func TestMigrateV6DropsStepsAndNext(t *testing.T) {
 
 // Une seule étape suffit à refuser la migration 7 : la base reste telle quelle, en version 6.
 func TestMigrateV6RefusesWhileStepsRemain(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeV6Base(t, path, 1, "Ensuite")
 	_, err := Open(path)
@@ -659,6 +678,7 @@ func TestMigrateV6RefusesWhileStepsRemain(t *testing.T) {
 
 // Un next non vide, même sans étape, refuse aussi la migration 7 : il serait perdu.
 func TestMigrateV6RefusesWhileNextRemains(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeV6Base(t, path, 0, "suite")
 	_, err := Open(path)
@@ -679,7 +699,8 @@ func TestMigrateV6RefusesWhileNextRemains(t *testing.T) {
 }
 
 func TestEmptyCountsProjects(t *testing.T) {
-	s := open(t, tempPath(t))
+	t.Parallel()
+	s := open(t, migratedPath(t))
 	err := s.Update(context.Background(), func(tx board.Tx) error {
 		if err := tx.PutProject(board.Project{ID: "p", Title: "Seul"}); err != nil {
 			return err
@@ -710,7 +731,8 @@ func putAllFrictions(tx board.Tx, fs []board.Friction) error {
 }
 
 func TestEmptyAndAnyFrictionCountFrictions(t *testing.T) {
-	s := open(t, tempPath(t))
+	t.Parallel()
+	s := open(t, migratedPath(t))
 	err := s.Update(context.Background(), func(tx board.Tx) error {
 		if found, err := tx.AnyFriction(); err != nil || found {
 			return fmt.Errorf("base neuve : any=%v, %w", found, err)
@@ -747,7 +769,8 @@ func TestEmptyAndAnyFrictionCountFrictions(t *testing.T) {
 }
 
 func TestTxGetAndDelete(t *testing.T) {
-	s := open(t, tempPath(t))
+	t.Parallel()
+	s := open(t, migratedPath(t))
 	err := s.Update(context.Background(), func(tx board.Tx) error {
 		if _, found, err := tx.Note("n1"); err != nil || found {
 			return fmt.Errorf("note absente : found=%v, %w", found, err)
@@ -778,7 +801,8 @@ func TestTxGetAndDelete(t *testing.T) {
 }
 
 func TestUpdateRollsBackOnError(t *testing.T) {
-	s := open(t, tempPath(t))
+	t.Parallel()
+	s := open(t, migratedPath(t))
 	boom := errors.New("boom")
 	err := s.Update(context.Background(), func(tx board.Tx) error {
 		if err := tx.PutNote(board.Note{ID: "n1", Title: "Note"}); err != nil {
@@ -799,7 +823,8 @@ func TestUpdateRollsBackOnError(t *testing.T) {
 }
 
 func TestConcurrentMergesKeepBothFields(t *testing.T) {
-	path := tempPath(t)
+	t.Parallel()
+	path := migratedPath(t)
 	stores := []*Store{open(t, path), open(t, path)}
 	ctx := context.Background()
 	var wg sync.WaitGroup
@@ -862,9 +887,10 @@ func TestConcurrentMergesKeepBothFields(t *testing.T) {
 }
 
 func TestPurge(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	days := func(n int) time.Time { return now.AddDate(0, 0, -n) }
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	err := s.Update(ctx, func(tx board.Tx) error {
 		return errors.Join(
@@ -926,7 +952,8 @@ func TestPurge(t *testing.T) {
 // Seul board.db est supprimé, pendant qu'une connexion (le serveur) le tient : -wal et -shm
 // restent, avec des écritures pas encore reportées dans la base.
 func TestRemovedBaseWithStaleWAL(t *testing.T) {
-	path := tempPath(t)
+	t.Parallel()
+	path := migratedPath(t)
 	old := open(t, path)
 	putNote(t, old, "ancienne")
 	if err := os.Remove(path); err != nil {
@@ -937,7 +964,8 @@ func TestRemovedBaseWithStaleWAL(t *testing.T) {
 
 // Même cas sans connexion : -wal et -shm d'une base supprimée restent seuls (arrêt brutal).
 func TestRemovedBaseWithOrphanWAL(t *testing.T) {
-	path := tempPath(t)
+	t.Parallel()
+	path := migratedPath(t)
 	old := open(t, path)
 	putNote(t, old, "ancienne")
 	saved := map[string][]byte{}
@@ -1029,6 +1057,7 @@ func writeV8Base(t *testing.T, path string, n int) {
 
 // Vide, la table later disparaît à la migration 9.
 func TestMigrateV8DropsEmptyLater(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeV8Base(t, path, 0)
 	s := openMigrated(t, path, board.Snapshot{})
@@ -1040,6 +1069,7 @@ func TestMigrateV8DropsEmptyLater(t *testing.T) {
 // Une seule entrée « Plus tard » refuse la migration 9 : la base reste en version 8, entrée
 // comprise, et l'erreur renvoie au script de bascule.
 func TestMigrateV8RefusesWhileLaterRemains(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeV8Base(t, path, 1)
 	_, err := Open(path)
@@ -1069,6 +1099,7 @@ func TestMigrateV8RefusesWhileLaterRemains(t *testing.T) {
 // Une base plus ancienne passe la migration 8 puis bute sur la garde 9 : la transaction entière
 // est annulée, la base reste dans sa version.
 func TestMigrateV7RefusesWhileLaterRemains(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	writeOldBase(t, path, 7, func(tx board.Tx) error {
 		_, err := tx.(txn).tx.Exec(`INSERT INTO later (id, kind, title, text, "when", due, project, created_at, updated_at)

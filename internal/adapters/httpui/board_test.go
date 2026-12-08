@@ -51,6 +51,7 @@ func boardHandler(t *testing.T, b BoardSource) http.Handler {
 }
 
 func TestBoardJSON(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 12, 4, 9, 0, 0, 0, time.FixedZone("Paris", 3600))
 	snap := board.Snapshot{
 		Points: []board.Point{
@@ -146,6 +147,7 @@ func TestBoardJSON(t *testing.T) {
 }
 
 func TestBoardJSONEmptyCollections(t *testing.T) {
+	t.Parallel()
 	rec := get(t, boardHandler(t, &fakeBoard{}), "/api/board", nil)
 	var got map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
@@ -164,6 +166,7 @@ func TestBoardJSONEmptyCollections(t *testing.T) {
 
 // La page ne code pas la durée du calme : elle la lit du serveur, qui la tient de `wait board`.
 func TestBoardJSONWakeQuiet(t *testing.T) {
+	t.Parallel()
 	rec := get(t, boardHandler(t, &fakeBoard{}), "/api/board", nil)
 	var got map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
@@ -175,6 +178,7 @@ func TestBoardJSONWakeQuiet(t *testing.T) {
 }
 
 func TestBoardJSONPause(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 4, 9, 0, 0, 0, time.FixedZone("Paris", 3600))
 	snap := board.Snapshot{Chef: board.ChefMeta{Pause: board.PauseFull, PauseAt: at}}
 	rec := get(t, boardHandler(t, &fakeBoard{snap: snap}), "/api/board", nil)
@@ -189,6 +193,7 @@ func TestBoardJSONPause(t *testing.T) {
 }
 
 func TestBoardJSONListeningAt(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 6, 10, 30, 0, 0, time.FixedZone("Paris", 3600))
 	snap := board.Snapshot{Chef: board.ChefMeta{ListeningAt: at}}
 	rec := get(t, boardHandler(t, &fakeBoard{snap: snap}), "/api/board", nil)
@@ -203,6 +208,7 @@ func TestBoardJSONListeningAt(t *testing.T) {
 }
 
 func TestBoardJSONGestures(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	handled := func(ago time.Duration) time.Time { return now.Add(-ago) }
 	snap := board.Snapshot{
@@ -249,6 +255,7 @@ func TestBoardJSONGestures(t *testing.T) {
 // Un renvoi retenu est traité dès sa retenue, mais la page doit le dire « retenu » jusqu'au
 // gesture release : il ne sort pas du JSON avec la fenêtre d'une heure.
 func TestBoardJSONKeepsHeldGestures(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
 	snap := board.Snapshot{Gestures: []board.Gesture{
 		{ID: 1, At: now.Add(-3 * time.Hour), Kind: board.GestureSendback, Item: "a", Note: "refais", HandledAt: now.Add(-2 * time.Hour), Held: true},
@@ -261,6 +268,7 @@ func TestBoardJSONKeepsHeldGestures(t *testing.T) {
 }
 
 func TestBoardJSONGesturePauseFrom(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	snap := board.Snapshot{Gestures: []board.Gesture{{ID: 1, At: now, Kind: board.GesturePause, PauseFrom: board.PauseStart, PauseTo: board.PauseNone}}}
 	raw, _ := json.Marshal(toBoardJSON(snap, now))
@@ -274,6 +282,7 @@ func TestBoardJSONGesturePauseFrom(t *testing.T) {
 }
 
 func TestBoardError(t *testing.T) {
+	t.Parallel()
 	rec := get(t, boardHandler(t, &fakeBoard{err: errors.New("base absente : lance chef-board")}), "/api/board", nil)
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("code %d, attendu 502", rec.Code)
@@ -288,6 +297,7 @@ func TestBoardError(t *testing.T) {
 }
 
 func TestBroadcasterKeepsLatest(t *testing.T) {
+	t.Parallel()
 	b := newBroadcaster()
 	ch, unsubscribe := b.subscribe()
 	defer unsubscribe()
@@ -316,6 +326,7 @@ func TestBroadcasterKeepsLatest(t *testing.T) {
 }
 
 func TestBoardStreamSendsInitialAndChanges(t *testing.T) {
+	t.Parallel()
 	src := &fakeBoard{
 		snap:     board.Snapshot{Notes: []board.Note{{ID: "n1", Title: "Première"}}},
 		watching: make(chan func(), 1),
@@ -385,6 +396,7 @@ func TestBoardStreamSendsInitialAndChanges(t *testing.T) {
 }
 
 func TestBoardRoutesAbsentWithoutSource(t *testing.T) {
+	t.Parallel()
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
 	for _, target := range []string{"/api/board", "/api/board/stream"} {
 		if rec := get(t, h, target, nil); rec.Code != http.StatusNotFound {
@@ -394,6 +406,7 @@ func TestBoardRoutesAbsentWithoutSource(t *testing.T) {
 }
 
 func TestFontsServed(t *testing.T) {
+	t.Parallel()
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
 	for target, ct := range map[string]string{
 		"/fonts/inter.woff2":                "font/woff2",
@@ -421,6 +434,7 @@ func TestFontsServed(t *testing.T) {
 }
 
 func TestBoardJSONBlockers(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	at := func(ago time.Duration) time.Time { return now.Add(-ago) }
 	snap := board.Snapshot{

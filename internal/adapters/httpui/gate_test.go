@@ -208,6 +208,7 @@ func wantRefusedWithLogin(t *testing.T, w *httptest.ResponseRecorder, code int) 
 }
 
 func TestSessionCookieAttributes(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{})
 	cookie, _ := f.login(t)
 	if cookie.Name != "__Host-chef_session-8743" || !cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode ||
@@ -221,6 +222,7 @@ func TestSessionCookieAttributes(t *testing.T) {
 }
 
 func TestSessionAcceptedWithKeyInHeaderAndInQuery(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{})
 	cookie, key := f.login(t)
 	if w := f.do("/api/sessions", withCookie(cookie), withKey(key)); w.Code != 200 || w.Body.String() != "ok" {
@@ -302,6 +304,7 @@ func TestSessionRefusals(t *testing.T) {
 }
 
 func TestSessionOIDCUserInListIsAccepted(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{users: []string{"autre", "gaugendre"}})
 	cookie, key := f.sealed(func(c *sessionClaims) { c.Method, c.User, c.Sub, c.PW = "oidc", "gaugendre", "uuid-1", "" })
 	if w := f.do("/api/sessions", withCookie(cookie), withKey(key)); w.Code != 200 {
@@ -310,6 +313,7 @@ func TestSessionOIDCUserInListIsAccepted(t *testing.T) {
 }
 
 func TestSessionBasicRefusedAfterPasswordChange(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{})
 	cookie, key := f.login(t)
 	other, err := bcrypt.GenerateFromPassword([]byte("autre-mot-de-passe"), bcrypt.MinCost)
@@ -366,6 +370,7 @@ func TestSessionRenewedAfter24HoursCappedAt90Days(t *testing.T) {
 }
 
 func TestGatePublicShellAndProtectedAPI(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{})
 	for _, p := range []string{"/", "/app.js", "/return.js", "/favicon.svg?n=3", "/fonts/inter.woff2", "/fonts/LICENSE.txt",
 		"/vendor/xterm-5.5.0.js", "/vendor/xterm-addon-fit-0.10.0.js", "/vendor/xterm-5.5.0.css", "/vendor/xterm-LICENSE.txt"} {
@@ -385,6 +390,7 @@ func TestGatePublicShellAndProtectedAPI(t *testing.T) {
 }
 
 func TestGateWrongBasicCountsOnceAndBlocksWith429(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{maxFailures: 3})
 	sse := "/api/sessions/" + validID + "/transcript"
 	wantRefusedWithLogin(t, f.do(sse, withBasic("gabriel", "mauvais")), 401)
@@ -405,6 +411,7 @@ func TestGateWrongBasicCountsOnceAndBlocksWith429(t *testing.T) {
 }
 
 func TestGateValidSessionBeatsStaleBasic(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{maxFailures: 1})
 	cookie, key := f.login(t)
 	for range 3 {
@@ -429,8 +436,10 @@ func TestGateBasicStillAcceptedInSessionMode(t *testing.T) {
 }
 
 func TestGateForeignOriginRefusedBeforeAuthentication(t *testing.T) {
+	t.Parallel()
 	for name, noSession := range map[string]bool{"mode session": false, "sans mode session": true} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newGateFixture(t, gateOpts{noSession: noSession})
 			w := f.do("/api/sessions", withHeader("Origin", "https://autre.example"))
 			if w.Code != 403 || w.Header().Get("WWW-Authenticate") != "" {
@@ -444,6 +453,7 @@ func TestGateForeignOriginRefusedBeforeAuthentication(t *testing.T) {
 }
 
 func TestGateWithoutSessionModeBehavesLikeBasicOnly(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{noSession: true})
 	for _, p := range []string{"/", "/api/sessions"} {
 		w := f.do(p)
@@ -464,6 +474,7 @@ func TestGateWithoutSessionModeBehavesLikeBasicOnly(t *testing.T) {
 }
 
 func TestAuthBasicRoute(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{})
 	w := f.do("/auth/basic")
 	if w.Code != 401 || !strings.HasPrefix(w.Header().Get("WWW-Authenticate"), "Basic") {
@@ -493,6 +504,7 @@ func TestAuthBasicRoute(t *testing.T) {
 }
 
 func TestAuthBasicRouteIsGetOnly(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{})
 	for _, method := range []string{"HEAD", "POST"} {
 		w := f.do("/auth/basic", withBasic("gabriel", testPassword), func(r *http.Request) { r.Method = method })
@@ -503,6 +515,7 @@ func TestAuthBasicRouteIsGetOnly(t *testing.T) {
 }
 
 func TestAuthBasicRouteReturnsFreshKeyEachTime(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{})
 	_, a := f.login(t)
 	_, b := f.login(t)
@@ -512,6 +525,7 @@ func TestAuthBasicRouteReturnsFreshKeyEachTime(t *testing.T) {
 }
 
 func TestNextIsSanitised(t *testing.T) {
+	t.Parallel()
 	hostile := map[string]string{
 		"//x":                "//x",
 		"/\\x":               "/\\x",
@@ -546,6 +560,7 @@ func TestNextIsSanitised(t *testing.T) {
 }
 
 func TestReturnPageEscapesNext(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{})
 	next := `/</script><script>alert(1)</script>"'&`
 	w := f.do("/auth/basic?next="+url.QueryEscape(next), withBasic("gabriel", testPassword))
@@ -680,6 +695,7 @@ func TestBasicAcceptedOnlyLocallyInSessionMode(t *testing.T) {
 }
 
 func TestNonLocalBasicGets401NotTooManyDuringBlock(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{maxFailures: 1})
 	wantRefusedWithLogin(t, f.do("/api/sessions", withBasic("gabriel", "faux")), 401)
 	wantRefusedWithLogin(t, f.do("/api/sessions", withBasic("gabriel", "faux-2")), 429)
@@ -742,6 +758,7 @@ func TestBasicSessionCookieOnlyLocal(t *testing.T) {
 }
 
 func TestOIDCSessionWorksFromAnywhere(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{users: []string{"gaugendre"}})
 	cookie, key := f.sealed(func(c *sessionClaims) { c.Method, c.User, c.PW = "oidc", "gaugendre", "" })
 	for name, mods := range notLocal {
@@ -752,6 +769,7 @@ func TestOIDCSessionWorksFromAnywhere(t *testing.T) {
 }
 
 func TestBasicStillAcceptedFromTailnetWithoutSessionMode(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{noSession: true})
 	w := f.do("/api/sessions", withHost("desktop-gab.taila7a600.ts.net"), withAddr("127.0.0.1:41000"),
 		withHeader("Tailscale-User-Login", "gabriel@example.com"), withHeader("X-Forwarded-For", "100.64.0.1"),
@@ -762,6 +780,7 @@ func TestBasicStillAcceptedFromTailnetWithoutSessionMode(t *testing.T) {
 }
 
 func TestSessionCookieNameFollowsPort(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{})
 	on := func(host string) func(*http.Request) { return withHost(host) }
 	c1, k1 := f.login(t, on("localhost:8743"))
@@ -791,6 +810,7 @@ func TestSessionCookieNameFollowsPort(t *testing.T) {
 }
 
 func TestInvalidHostPortIs400WithoutCookie(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{})
 	for _, host := range []string{"x:abc", "x:a;b=c", "x:0", "x:70000", "x:", "x:+80", "x:080", "x:00", "x:65536", "localhost:", "127.0.0.1:", "[::1]:", "localhost:abc", "localhost:-1", "localhost:0x50", "x:1:2", "sdev.g4b.ovh:21761:9", "::1", "[::1]:8743:1", "[::1"} {
 		for _, p := range []string{"/", "/api/sessions", "/auth/basic"} {
@@ -832,6 +852,7 @@ func noInlineCode(t *testing.T, name, body string) {
 }
 
 func TestPagesRunNoInlineCode(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{})
 	noInlineCode(t, "index.html", string(page))
 	w := f.do("/auth/basic?next=%2F", withBasic("gabriel", testPassword))
@@ -843,6 +864,7 @@ func TestPagesRunNoInlineCode(t *testing.T) {
 
 // Sans OIDC, la basic auth locale est une authentification fraîche pour les actions sensibles.
 func TestGateWithoutSessionModeLocalBasicIsFreshAuth(t *testing.T) {
+	t.Parallel()
 	f := newGateFixture(t, gateOpts{noSession: true})
 	var got termAuth
 	var seen bool

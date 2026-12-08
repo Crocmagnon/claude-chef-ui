@@ -51,6 +51,7 @@ func hasNote(id board.ID) func(board.Snapshot, error) bool {
 }
 
 func TestLazyAppearsLater(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	l, ch := newLazy(t, path)
 	_, err := l.Read(context.Background())
@@ -68,6 +69,7 @@ func TestLazyAppearsLater(t *testing.T) {
 // `chef-board wait board` en dépend pour continuer d'attendre ; une base plus récente reste
 // ErrSchemaTooNew, fatale pour lui.
 func TestLazyReadUnavailableWhileMissing(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	l := NewLazy(path, time.Hour)
 	t.Cleanup(func() { _ = l.Close() })
@@ -87,7 +89,8 @@ func TestLazyReadUnavailableWhileMissing(t *testing.T) {
 // la lecture en SQLITE_BUSY : c'est une indisponibilité passagère, pas une panne, sans quoi
 // `chef-board wait board` sortirait en erreur au lieu de continuer d'attendre.
 func TestLazyReadBusyIsUnavailable(t *testing.T) {
-	path := tempPath(t)
+	t.Parallel()
+	path := migratedPath(t)
 	putNote(t, open(t, path), "n1")
 	l := NewLazy(path, time.Hour)
 	t.Cleanup(func() { _ = l.Close() })
@@ -114,7 +117,8 @@ func TestLazyReadBusyIsUnavailable(t *testing.T) {
 }
 
 func TestLazySeesDeletion(t *testing.T) {
-	path := tempPath(t)
+	t.Parallel()
+	path := migratedPath(t)
 	cli := open(t, path)
 	putNote(t, cli, "avant")
 	if err := cli.Close(); err != nil {
@@ -140,6 +144,7 @@ func TestLazySeesDeletion(t *testing.T) {
 }
 
 func TestLazyRetriesOlderSchema(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	// Un fichier vide est une base en version 0 : celle que la CLI vient de créer sans l'avoir
 	// encore migrée.
@@ -179,6 +184,7 @@ func TestLazyReportsBaseWithStepsPending(t *testing.T) {
 }
 
 func TestLazySeesMigrationInPlace(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	putNote(t, open(t, path), "n1")
 	l, ch := newLazy(t, path)
@@ -194,7 +200,7 @@ func TestLazySeesMigrationInPlace(t *testing.T) {
 // Le ticker et la fin du contexte peuvent être prêts ensemble : la sonde ne doit pas rouvrir une
 // base que l'arrêt va fermer.
 func TestLazyTickDoesNotReopenAfterCancel(t *testing.T) {
-	path := tempPath(t)
+	path := migratedPath(t)
 	open(t, path)
 	l := NewLazy(path, testInterval)
 	t.Cleanup(func() { _ = l.Close() })
@@ -222,6 +228,7 @@ func lazyPutNote(l *Lazy, id string) error {
 }
 
 func TestLazyUpdateWithoutBase(t *testing.T) {
+	t.Parallel()
 	l := NewLazy(tempPath(t), testInterval)
 	t.Cleanup(func() { _ = l.Close() })
 	err := lazyPutNote(l, "n1")
@@ -233,7 +240,8 @@ func TestLazyUpdateWithoutBase(t *testing.T) {
 // Une écriture de la page qui suit le remplacement de la base, avant que la sonde l'ait vu, va
 // dans la nouvelle base, pas dans le fichier supprimé.
 func TestLazyUpdateAfterReplacement(t *testing.T) {
-	path := tempPath(t)
+	t.Parallel()
+	path := migratedPath(t)
 	cli := open(t, path)
 	putNote(t, cli, "avant")
 	if err := cli.Close(); err != nil {
@@ -264,7 +272,8 @@ func TestLazyUpdateAfterReplacement(t *testing.T) {
 
 // La page et la CLI écrivent en même temps : aucune écriture ne se perd.
 func TestLazyUpdateDuringCLIWrites(t *testing.T) {
-	path := tempPath(t)
+	t.Parallel()
+	path := migratedPath(t)
 	cli := open(t, path)
 	l := NewLazy(path, testInterval)
 	t.Cleanup(func() { _ = l.Close() })
@@ -297,6 +306,7 @@ func TestLazyUpdateDuringCLIWrites(t *testing.T) {
 // Une CLI plus récente migre en place (même inode) : une écriture de la page qui précède la sonde
 // est refusée, au lieu d'effacer les colonnes qu'elle ne connaît pas.
 func TestLazyUpdateAfterMigrationInPlace(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	putNote(t, open(t, path), "n1")
 	l := NewLazy(path, time.Hour)

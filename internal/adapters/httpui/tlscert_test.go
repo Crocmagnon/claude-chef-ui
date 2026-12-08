@@ -12,6 +12,7 @@ import (
 )
 
 func TestCertCreatedReusedAndRenewed(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "tls")
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return now }
@@ -68,6 +69,7 @@ func TestCertCreatedReusedAndRenewed(t *testing.T) {
 }
 
 func TestCertRegeneratedWhenUnreadable(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "tls")
 	names := CertNames([]string{"127.0.0.1:8743"}, "")
 	if _, err := NewCertStore(dir, names, nil); err != nil {
@@ -89,6 +91,7 @@ func TestCertRegeneratedWhenUnreadable(t *testing.T) {
 }
 
 func TestCertNames(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		listen string
 		want   []string
@@ -117,6 +120,7 @@ func assertMode(t *testing.T, path string, want os.FileMode) {
 }
 
 func TestCertReuseTightensPermissions(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "tls")
 	names := CertNames([]string{"127.0.0.1:8743"}, "")
 	first, err := NewCertStore(dir, names, nil)
@@ -143,6 +147,7 @@ func TestCertReuseTightensPermissions(t *testing.T) {
 }
 
 func TestCertNamesExtra(t *testing.T) {
+	t.Parallel()
 	got := CertNames([]string{"0.0.0.0:21761"}, "h", "sdev.g4b.ovh", "5.196.197.1")
 	want := []string{"localhost", "127.0.0.1", "::1", "h", "sdev.g4b.ovh", "5.196.197.1"}
 	if !slices.Equal(got, want) {
@@ -161,6 +166,7 @@ func TestCertNamesExtra(t *testing.T) {
 }
 
 func TestValidCertName(t *testing.T) {
+	t.Parallel()
 	for _, ok := range []string{"sdev.g4b.ovh", "SDEV.g4b.ovh", "localhost", "5.196.197.1", "::1", "desktop-gab", "a_b.fr"} {
 		if err := ValidCertName(ok); err != nil {
 			t.Errorf("%q refusé : %v", ok, err)
@@ -176,6 +182,7 @@ func TestValidCertName(t *testing.T) {
 }
 
 func TestCertRebuiltWhenExtraNameAddedOrRemovedButNotWhenRepeated(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "tls")
 	serial := func(names []string) string {
 		t.Helper()
@@ -203,6 +210,7 @@ func TestCertRebuiltWhenExtraNameAddedOrRemovedButNotWhenRepeated(t *testing.T) 
 }
 
 func TestCertNamesFromEveryListenAddress(t *testing.T) {
+	t.Parallel()
 	got := CertNames([]string{"10.0.0.5:21761", "127.0.0.1:21761", "0.0.0.0:9", "192.168.1.5:21761"}, "h")
 	want := []string{"localhost", "127.0.0.1", "::1", "h", "10.0.0.5", "192.168.1.5"}
 	if !slices.Equal(got, want) {

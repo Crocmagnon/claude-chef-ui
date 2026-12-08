@@ -117,6 +117,7 @@ func post(t *testing.T, h http.Handler, target, body string, header map[string]s
 }
 
 func TestItemWritesAsGabriel(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, target, body string
 		want               []string
@@ -140,6 +141,7 @@ func TestItemWritesAsGabriel(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			items := &fakeItems{}
 			rec := post(t, itemsHandler(t, items), tt.target, tt.body, nil)
 			if rec.Code != http.StatusNoContent {
@@ -154,6 +156,7 @@ func TestItemWritesAsGabriel(t *testing.T) {
 
 // Deux idées au même titre : la seconde prend le premier suffixe libre.
 func TestNewIdeaIDTakenGetsSuffix(t *testing.T) {
+	t.Parallel()
 	items := &fakeItems{errs: []error{board.ErrExists, board.ErrExists}}
 	rec := post(t, itemsHandler(t, items), "/api/board/items", `{"project":"web","title":"Idée"}`, nil)
 	if rec.Code != http.StatusNoContent {
@@ -166,6 +169,7 @@ func TestNewIdeaIDTakenGetsSuffix(t *testing.T) {
 }
 
 func TestNewIdeaWithoutLettersStillGetsAnID(t *testing.T) {
+	t.Parallel()
 	items := &fakeItems{}
 	rec := post(t, itemsHandler(t, items), "/api/board/items", `{"project":"web","title":"???"}`, nil)
 	if rec.Code != http.StatusNoContent {
@@ -177,6 +181,7 @@ func TestNewIdeaWithoutLettersStillGetsAnID(t *testing.T) {
 }
 
 func TestSlug(t *testing.T) {
+	t.Parallel()
 	for title, want := range map[string]string{
 		"Élan vers l'été":              "elan-vers-l-ete",
 		"Straße":                       "strasse",
@@ -214,6 +219,7 @@ func TestNewIdeaLogsItsID(t *testing.T) {
 }
 
 func TestItemWriteRefused(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, body string
 		header     map[string]string
@@ -230,6 +236,7 @@ func TestItemWriteRefused(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			items := &fakeItems{}
 			rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/move", tt.body, tt.header)
 			if rec.Code != tt.code {
@@ -245,8 +252,10 @@ func TestItemWriteRefused(t *testing.T) {
 // Modifier envoie toujours le titre et le texte : un champ absent effacerait ou garderait sans que
 // la page l'ait voulu.
 func TestItemEditNeedsTitleAndText(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{`{"title":"T"}`, `{"text":"x"}`, `{}`, `{"title":"T","text":"x","waiting":"w"}`, `{"title":"  \t","text":"x"}`} {
 		t.Run(body, func(t *testing.T) {
+			t.Parallel()
 			items := &fakeItems{}
 			rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/edit", body, nil)
 			if rec.Code != http.StatusBadRequest {
@@ -260,8 +269,10 @@ func TestItemEditNeedsTitleAndText(t *testing.T) {
 }
 
 func TestItemReadNeedsReadableNewAt(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{`{}`, `{"newAt":""}`, `{"newAt":"hier"}`, `{"newAt":"2026-12-05"}`, `{"newAt":"2026-12-05T20:07:03Z","x":1}`} {
 		t.Run(body, func(t *testing.T) {
+			t.Parallel()
 			items := &fakeItems{}
 			rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/read", body, nil)
 			if rec.Code != http.StatusBadRequest {
@@ -276,6 +287,7 @@ func TestItemReadNeedsReadableNewAt(t *testing.T) {
 
 // Une carte écartée refuse le « lu » : le refus du domaine devient un 409.
 func TestItemReadDroppedCardIs409(t *testing.T) {
+	t.Parallel()
 	items := &fakeItems{errs: []error{fmt.Errorf("carte web-a : écartée : %w", board.ErrTransition)}}
 	rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/read", `{"newAt":"2026-12-05T20:07:03Z"}`, nil)
 	if rec.Code != http.StatusConflict {
@@ -285,6 +297,7 @@ func TestItemReadDroppedCardIs409(t *testing.T) {
 
 // Un texte trop long est dit en clair, avec la limite.
 func TestItemWriteTooLargeSaysTheLimit(t *testing.T) {
+	t.Parallel()
 	rec := post(t, itemsHandler(t, &fakeItems{}), "/api/board/items/web-a/edit",
 		`{"title":"T","text":"`+strings.Repeat("a", maxWriteBody)+`"}`, nil)
 	if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "16 Kio") {
@@ -293,6 +306,7 @@ func TestItemWriteTooLargeSaysTheLimit(t *testing.T) {
 }
 
 func TestItemWriteJSONWithCharsetAccepted(t *testing.T) {
+	t.Parallel()
 	items := &fakeItems{}
 	rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/rank", `{"rank":1}`, map[string]string{"Content-Type": "application/json; charset=utf-8"})
 	if rec.Code != http.StatusNoContent {
@@ -301,6 +315,7 @@ func TestItemWriteJSONWithCharsetAccepted(t *testing.T) {
 }
 
 func TestItemWriteDomainErrors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		err  error
 		code int
@@ -314,6 +329,7 @@ func TestItemWriteDomainErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.err.Error(), func(t *testing.T) {
+			t.Parallel()
 			items := &fakeItems{errs: []error{tt.err}}
 			rec := post(t, itemsHandler(t, items), "/api/board/items/web-a/move", `{"to":"done"}`, nil)
 			if rec.Code != tt.code {
@@ -327,6 +343,7 @@ func TestItemWriteDomainErrors(t *testing.T) {
 }
 
 func TestItemRoutesAbsentWithoutWriter(t *testing.T) {
+	t.Parallel()
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
 	if rec := post(t, h, "/api/board/items/web-a/move", `{"to":"ready"}`, nil); rec.Code != http.StatusNotFound {
 		t.Errorf("statut %d, want 404", rec.Code)
@@ -338,6 +355,7 @@ func TestItemRoutesAbsentWithoutWriter(t *testing.T) {
 
 // Un projet existant n'est pas écrasé : le domaine refuse, la page le dit.
 func TestNewProjectTakenIsConflict(t *testing.T) {
+	t.Parallel()
 	items := &fakeItems{errs: []error{fmt.Errorf("projet p : %w", board.ErrExists)}}
 	rec := post(t, itemsHandler(t, items), "/api/board/projects", `{"id":"p","title":"P"}`, nil)
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "existe déjà") {
@@ -347,6 +365,7 @@ func TestNewProjectTakenIsConflict(t *testing.T) {
 
 // Une écriture de la page part tout de suite vers les pages ouvertes, sans attendre la sonde.
 func TestItemWriteRefreshesStream(t *testing.T) {
+	t.Parallel()
 	src := &fakeBoard{snap: board.Snapshot{Notes: []board.Note{{ID: "n1", Title: "Avant"}}}}
 	items := &fakeItems{after: func() { src.set(board.Snapshot{Notes: []board.Note{{ID: "n1", Title: "Après"}}}, nil) }}
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Items: items, Backlog: 300})
@@ -411,6 +430,7 @@ func TestItemWriteRefreshesStream(t *testing.T) {
 }
 
 func TestPauseWriteCallsDomain(t *testing.T) {
+	t.Parallel()
 	items := &fakeItems{}
 	rec := post(t, itemsHandler(t, items), "/api/board/pause", `{"pause":"full"}`, nil)
 	if rec.Code != http.StatusNoContent {
@@ -422,6 +442,7 @@ func TestPauseWriteCallsDomain(t *testing.T) {
 }
 
 func TestPauseWriteDomainError(t *testing.T) {
+	t.Parallel()
 	err := fmt.Errorf("pause : niveau inconnu : %w", board.ErrInvalid)
 	items := &fakeItems{errs: []error{err}}
 	rec := post(t, itemsHandler(t, items), "/api/board/pause", `{"pause":"x"}`, nil)
@@ -434,6 +455,7 @@ func TestPauseWriteDomainError(t *testing.T) {
 }
 
 func TestPauseRouteAbsentWithoutWriter(t *testing.T) {
+	t.Parallel()
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
 	if rec := post(t, h, "/api/board/pause", `{"pause":"full"}`, nil); rec.Code != http.StatusNotFound {
 		t.Errorf("statut %d, want 404", rec.Code)
@@ -441,8 +463,10 @@ func TestPauseRouteAbsentWithoutWriter(t *testing.T) {
 }
 
 func TestPauseWriteRequiresLevel(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{`{}`, `{"pause":null}`} {
 		t.Run(body, func(t *testing.T) {
+			t.Parallel()
 			items := &fakeItems{}
 			rec := post(t, itemsHandler(t, items), "/api/board/pause", body, nil)
 			if rec.Code != http.StatusBadRequest {

@@ -36,6 +36,7 @@ func gestureFixture(t *testing.T, n int) itemFixture {
 }
 
 func TestMoveItemJournalsValidate(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", validate)
 	f.c.tick()
@@ -55,6 +56,7 @@ func TestMoveItemJournalsValidate(t *testing.T) {
 }
 
 func TestMoveItemValidateWithWaitingNotJournaled(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", validate, func(it *board.Item) { it.Waiting = "la PR de c" })
 	f.c.tick()
@@ -70,6 +72,7 @@ func TestMoveItemValidateWithWaitingNotJournaled(t *testing.T) {
 }
 
 func TestMoveItemJournalsSendback(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", trial)
 	f.c.tick()
@@ -84,6 +87,7 @@ func TestMoveItemJournalsSendback(t *testing.T) {
 }
 
 func TestMoveItemRefusedWritesNothing(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", trial)
 	err := f.s.MoveItem(context.Background(), "c", build, gabriel, board.MoveOpts{})
@@ -96,6 +100,7 @@ func TestMoveItemRefusedWritesNothing(t *testing.T) {
 }
 
 func TestSetPauseJournalsChange(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	for _, p := range []board.PauseLevel{board.PauseFull, board.PauseFull, board.PauseStart} {
@@ -117,6 +122,7 @@ func TestSetPauseJournalsChange(t *testing.T) {
 }
 
 func TestSetPauseRejectsUnknownLevelWithoutJournal(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	if err := f.s.SetPause(context.Background(), gabriel, "stop"); !errors.Is(err, board.ErrInvalid) {
 		t.Fatalf("err = %v, want ErrInvalid", err)
@@ -127,9 +133,11 @@ func TestSetPauseRejectsUnknownLevelWithoutJournal(t *testing.T) {
 }
 
 func TestCLIWritesDoNotJournal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, as := range []string{chef, assignee} {
 		t.Run(as, func(t *testing.T) {
+			t.Parallel()
 			f := newItems(t)
 			f.put("r", ready)
 			f.put("rv", review)
@@ -170,6 +178,7 @@ func TestCLIWritesDoNotJournal(t *testing.T) {
 }
 
 func TestPageWritesStampPageWriteAt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.put("a", validate)
@@ -221,6 +230,7 @@ func TestPageWritesStampPageWriteAt(t *testing.T) {
 }
 
 func TestPageWriteRefusedDoesNotStamp(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	if err := f.s.ReplyPoint(ctx, "absent", gabriel, "oui"); !errors.Is(err, board.ErrNotFound) {
@@ -235,6 +245,7 @@ func TestPageWriteRefusedDoesNotStamp(t *testing.T) {
 }
 
 func TestOtherActorOnPagePortsHasNoEffect(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	if err := f.s.AddProject(ctx, chef, board.Project{ID: "np", Title: "Neuf"}); err != nil {
@@ -252,6 +263,7 @@ func TestOtherActorOnPagePortsHasNoEffect(t *testing.T) {
 }
 
 func TestSetPauseUpdatedAt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	if err := f.s.SetPause(ctx, gabriel, board.PauseStart); err != nil {
@@ -282,6 +294,7 @@ func TestSetPauseUpdatedAt(t *testing.T) {
 }
 
 func TestGesturesDoneMarksUpto(t *testing.T) {
+	t.Parallel()
 	f := gestureFixture(t, 3)
 	ctx := context.Background()
 	f.c.tick()
@@ -303,6 +316,7 @@ func TestGesturesDoneMarksUpto(t *testing.T) {
 }
 
 func TestGesturesDoneKeepsHandledGestures(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	f.put("s", trial)
@@ -344,6 +358,7 @@ func TestGesturesDoneKeepsHandledGestures(t *testing.T) {
 }
 
 func TestGesturesDoneRefusals(t *testing.T) {
+	t.Parallel()
 	f := gestureFixture(t, 2)
 	ctx := context.Background()
 	if _, err := f.s.MarkGesturesHandled(ctx, "w", 1); !errors.Is(err, board.ErrForbidden) {
@@ -364,6 +379,7 @@ func TestGesturesDoneRefusals(t *testing.T) {
 }
 
 func TestHoldAndReleaseGesture(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	f.put("s", trial)
@@ -413,6 +429,7 @@ func TestHoldAndReleaseGesture(t *testing.T) {
 }
 
 func TestPendingWake(t *testing.T) {
+	t.Parallel()
 	quiet := time.Minute
 	gesture := board.Gesture{ID: 1, At: t0, Kind: board.GestureValidate, Item: "c"}
 	reply := func(id string, at time.Time) board.Point {
@@ -455,6 +472,7 @@ func TestPendingWake(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			w, due, ok := board.PendingWake(tc.snap, tc.now, quiet)
 			if ok != tc.ok || !due.Equal(tc.due) {
 				t.Fatalf("ok = %v, due = %v ; want %v, %v", ok, due, tc.ok, tc.due)
@@ -475,6 +493,7 @@ func wakeAt(t *testing.T, f itemFixture, at time.Time) (board.Wake, time.Time, b
 }
 
 func TestPendingWakeAnyPageWritePushesBack(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.put("a", validate)
@@ -500,6 +519,7 @@ func TestPendingWakeAnyPageWritePushesBack(t *testing.T) {
 }
 
 func TestPendingWakePauseFlipDuringHandling(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	f.c.now = t0
@@ -547,6 +567,7 @@ func TestPendingWakePauseFlipDuringHandling(t *testing.T) {
 }
 
 func TestMarkHandlingAndBegin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	if err := f.s.SetChef(ctx, board.ChefPatch{Word: new("mot")}); err != nil {
@@ -595,6 +616,7 @@ func TestMarkHandlingAndBegin(t *testing.T) {
 }
 
 func TestGesturesDoneClearsHandlingWhenNothingLeft(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := gestureFixture(t, 2)
 	if err := f.s.MarkHandling(ctx, board.Wake{GesturesUpto: 2}); err != nil {
@@ -622,6 +644,7 @@ func TestGesturesDoneClearsHandlingWhenNothingLeft(t *testing.T) {
 }
 
 func TestForwardedClearsHandlingIgnoringLaterReply(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, _ := pointFixture(t)
 	if err := f.s.ReplyPoint(ctx, "q", gabriel, "première"); err != nil {
@@ -667,6 +690,7 @@ func mustSnapshot(t *testing.T, f itemFixture) board.Snapshot {
 }
 
 func TestImportRefusedWhenGesturesExist(t *testing.T) {
+	t.Parallel()
 	f := gestureFixture(t, 1)
 	f.m.d.items = map[board.ID]board.Item{}
 	f.m.d.projects = map[board.ID]board.Project{}
@@ -679,6 +703,7 @@ func TestImportRefusedWhenGesturesExist(t *testing.T) {
 }
 
 func TestGesturesDoneKeepsHandlingWhileBlockerUnhandled(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := gestureFixture(t, 2)
 	f.m.d.blockers = []board.Blocker{{ID: 1, Rule: board.BlockerUnattended, Subject: "c1", Item: "c1",
@@ -709,6 +734,7 @@ func dueBlocker(id board.BlockerID, start time.Time) board.Blocker {
 }
 
 func TestPendingWakeBlockers(t *testing.T) {
+	t.Parallel()
 	snap := board.Snapshot{Blockers: []board.Blocker{dueBlocker(1, t0)}}
 	w, due, ok := board.PendingWake(snap, t0.Add(time.Minute), 15*time.Second)
 	if !ok || len(w.Blockers) != 1 || !due.IsZero() {
@@ -717,6 +743,7 @@ func TestPendingWakeBlockers(t *testing.T) {
 }
 
 func TestPendingWakeBlockersDuringQuiet(t *testing.T) {
+	t.Parallel()
 	now := t0.Add(time.Minute)
 	snap := board.Snapshot{
 		Blockers: []board.Blocker{dueBlocker(1, t0)},
@@ -730,6 +757,7 @@ func TestPendingWakeBlockersDuringQuiet(t *testing.T) {
 }
 
 func TestPendingWakeBlockersWithCalmGestures(t *testing.T) {
+	t.Parallel()
 	now := t0.Add(time.Minute)
 	snap := board.Snapshot{
 		Blockers: []board.Blocker{dueBlocker(1, t0)},
@@ -743,6 +771,7 @@ func TestPendingWakeBlockersWithCalmGestures(t *testing.T) {
 }
 
 func TestPendingWakeNextBlocker(t *testing.T) {
+	t.Parallel()
 	snap := board.Snapshot{Blockers: []board.Blocker{dueBlocker(1, t0.Add(30*time.Second))}}
 	_, due, ok := board.PendingWake(snap, t0.Add(45*time.Second), 15*time.Second)
 	if ok || !due.Equal(t0.Add(75*time.Second)) {
@@ -751,6 +780,7 @@ func TestPendingWakeNextBlocker(t *testing.T) {
 }
 
 func TestPendingWakeEarliestOfQuietEndAndNextBlocker(t *testing.T) {
+	t.Parallel()
 	now := t0.Add(time.Minute)
 	snap := board.Snapshot{
 		Blockers: []board.Blocker{dueBlocker(1, now.Add(-30*time.Second))},
@@ -769,6 +799,7 @@ func TestPendingWakeEarliestOfQuietEndAndNextBlocker(t *testing.T) {
 }
 
 func TestMarkHandlingNotifiesBlockers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	first := t0.Add(-time.Minute)
@@ -791,6 +822,7 @@ func TestMarkHandlingNotifiesBlockers(t *testing.T) {
 }
 
 func TestBoardListeningBlockers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newItems(t)
 	if err := f.s.BeginBoardWait(ctx); err != nil {

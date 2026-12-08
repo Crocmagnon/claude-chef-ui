@@ -23,7 +23,9 @@ type boardStore struct {
 	readErr   error
 	putErr    error // rendu par PutChef quand failPut est vrai
 	failPut   bool
+	putFailed chan struct{} // reçoit, sans bloquer, à chaque PutChef refusé ; nil : rien
 	beats     int
+	reads     int
 }
 
 type boardTx struct {
@@ -59,6 +61,10 @@ func (t boardTx) PutBlocker(b board.Blocker) error {
 
 func (t boardTx) PutChef(c board.ChefMeta) error {
 	if t.s.failPut {
+		select {
+		case t.s.putFailed <- struct{}{}:
+		default:
+		}
 		return t.s.putErr
 	}
 	t.s.snap.Chef = c
@@ -69,6 +75,7 @@ func (t boardTx) PutChef(c board.ChefMeta) error {
 func (s *boardStore) Read(context.Context) (board.Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.reads++
 	return s.snap, s.readErr
 }
 
@@ -88,6 +95,12 @@ func (s *boardStore) chef() board.ChefMeta {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.snap.Chef
+}
+
+func (s *boardStore) nreads() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reads
 }
 
 func (s *boardStore) nbeats() int {
@@ -320,12 +333,16 @@ func TestWaitBoardSurvivesBeatFailure(t *testing.T) {
 
 func TestWaitBoardRetriesStartWhenBaseWasDown(t *testing.T) {
 	at := time.Now().UTC().Add(-time.Hour)
-	store := &boardStore{failPut: true, putErr: board.ErrUnavailable,
+	store := &boardStore{failPut: true, putErr: board.ErrUnavailable, putFailed: make(chan struct{}, 1),
 		snap: board.Snapshot{Chef: board.ChefMeta{HandlingAt: at, HandlingUpto: 1, HandlingRepliesUpto: at}}}
 	before := time.Now()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := startBoard(ctx, store, blockingWatch, 5*time.Millisecond, time.Minute)
-	time.Sleep(30 * time.Millisecond)
+	select {
+	case <-store.putFailed: // le départ a échoué : c'est un battement qui doit le rattraper
+	case <-time.After(5 * time.Second):
+		t.Fatal("le départ n'a jamais été essayé")
+	}
 	store.mu.Lock()
 	store.failPut = false
 	store.mu.Unlock()
@@ -380,7 +397,7 @@ func TestWaitBoardStopsOnCancel(t *testing.T) {
 	store := &boardStore{}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := startBoard(ctx, store, blockingWatch, time.Hour, time.Minute)
-	time.Sleep(20 * time.Millisecond)
+	eventually(t, "boucle d'attente entrée", func() bool { return store.nreads() > 0 })
 	cancel()
 	r := awaitBoard(t, done, time.Second)
 	if !errors.Is(r.err, context.Canceled) || r.out != "" {

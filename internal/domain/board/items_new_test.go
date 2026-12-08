@@ -9,6 +9,7 @@ import (
 )
 
 func TestAddItemByChefOrSessionIsNew(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	// Une création au milieu d'une seconde compte à la seconde, comme l'état et l'attente.
@@ -33,6 +34,7 @@ func TestAddItemByChefOrSessionIsNew(t *testing.T) {
 }
 
 func TestAddItemByGabrielIsNotNew(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	f.c.now = t0.Add(1500 * time.Millisecond)
@@ -50,6 +52,7 @@ func TestAddItemByGabrielIsNotNew(t *testing.T) {
 }
 
 func TestEmptyCreatedByIsNotNew(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	if got := f.put("c", validate); got.IsNew() || !got.NewAt().IsZero() {
 		t.Errorf("carte sans auteur : nouvelle %v, NewAt %v", got.IsNew(), got.NewAt())
@@ -57,6 +60,7 @@ func TestEmptyCreatedByIsNotNew(t *testing.T) {
 }
 
 func TestMarkItemReadClearsCreationNew(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	f.c.now = t0.Add(1500 * time.Millisecond)
@@ -73,6 +77,7 @@ func TestMarkItemReadClearsCreationNew(t *testing.T) {
 }
 
 func TestGabrielMoveMarksRead(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	if err := f.s.AddItem(ctx, chef, board.Item{ID: "p-a", Project: "p", Title: "T"}); err != nil {
@@ -96,6 +101,7 @@ func TestGabrielMoveMarksRead(t *testing.T) {
 }
 
 func TestChefMoveKeepsNew(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	if err := f.s.AddItem(ctx, chef, board.Item{ID: "p-a", Project: "p", Title: "T", Requested: "demandée dans le chat"}); err != nil {

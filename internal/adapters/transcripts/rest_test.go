@@ -76,17 +76,20 @@ func wantRest(t *testing.T, got sessions.Rest, want sessions.Rest) {
 }
 
 func TestRestEndTurn(t *testing.T) {
+	t.Parallel()
 	dir, _ := writeTranscript(t, "p", userMsg(0, "salut"), asst(time.Second, "end_turn"))
 	wantRest(t, restOf(t, dir, restT0.Add(time.Minute)), sessions.Rest{Idle: true, Since: restT0.Add(time.Second)})
 }
 
 func TestRestTurnDurationGoesBack(t *testing.T) {
+	t.Parallel()
 	dir, _ := writeTranscript(t, "p", asst(0, "end_turn"), turnDur(1800*time.Millisecond),
 		noTS("last-prompt"), noTS("custom-title"), noTS("attachment"))
 	wantRest(t, restOf(t, dir, restT0.Add(time.Minute)), sessions.Rest{Idle: true, Since: restT0})
 }
 
 func TestRestToolUse(t *testing.T) {
+	t.Parallel()
 	dir, _ := writeTranscript(t, "p", asst(0, "end_turn"), asst(time.Second, "tool_use"))
 	wantRest(t, restOf(t, dir, restT0.Add(time.Hour)), sessions.Rest{})
 }
@@ -96,16 +99,19 @@ func toolResult(d time.Duration, text string) string {
 }
 
 func TestRestToolResult(t *testing.T) {
+	t.Parallel()
 	dir, _ := writeTranscript(t, "p", asst(0, "tool_use"), toolResult(time.Second, "ok"))
 	wantRest(t, restOf(t, dir, restT0.Add(time.Hour)), sessions.Rest{})
 }
 
 func TestRestToolResultQuotingLocalCommand(t *testing.T) {
+	t.Parallel()
 	dir, _ := writeTranscript(t, "p", asst(0, "tool_use"), toolResult(time.Second, "<command-name>x</command-name>"))
 	wantRest(t, restOf(t, dir, restT0.Add(time.Hour)), sessions.Rest{})
 }
 
 func TestRestApiError(t *testing.T) {
+	t.Parallel()
 	line := jl(map[string]any{"type": "assistant", "timestamp": ts(5 * time.Second), "isApiErrorMessage": true,
 		"message": map[string]any{"stop_reason": "stop_sequence", "content": []any{}}})
 	dir, _ := writeTranscript(t, "p", asst(0, "tool_use"), line)
@@ -113,18 +119,21 @@ func TestRestApiError(t *testing.T) {
 }
 
 func TestRestInterrupted(t *testing.T) {
+	t.Parallel()
 	dir, _ := writeTranscript(t, "p", asst(0, "tool_use"),
 		userMsg(3*time.Second, []any{map[string]any{"type": "text", "text": "[Request interrupted by user for tool use]"}}))
 	wantRest(t, restOf(t, dir, restT0.Add(time.Hour)), sessions.Rest{Idle: true, Since: restT0.Add(3 * time.Second)})
 }
 
 func TestRestLocalCommandIgnored(t *testing.T) {
+	t.Parallel()
 	dir, _ := writeTranscript(t, "p", asst(0, "end_turn"), turnDur(time.Second),
 		userMsg(time.Minute, "<local-command-stdout>ok</local-command-stdout>"))
 	wantRest(t, restOf(t, dir, restT0.Add(time.Hour)), sessions.Rest{Idle: true, Since: restT0})
 }
 
 func TestRestPendingUser(t *testing.T) {
+	t.Parallel()
 	u := 5 * time.Minute
 	dir, _ := writeTranscript(t, "p", asst(0, "end_turn"), turnDur(time.Second), userMsg(u, "x", "isMeta"))
 	wantRest(t, restOf(t, dir, restT0.Add(u+10*time.Second)), sessions.Rest{})
@@ -132,17 +141,20 @@ func TestRestPendingUser(t *testing.T) {
 }
 
 func TestRestPendingUserWithoutEarlierEntry(t *testing.T) {
+	t.Parallel()
 	dir, _ := writeTranscript(t, "p", userMsg(0, "x"))
 	wantRest(t, restOf(t, dir, restT0.Add(time.Hour)), sessions.Rest{})
 }
 
 func TestRestPartialLastLine(t *testing.T) {
+	t.Parallel()
 	dir, _ := writeTranscript(t, "p", asst(0, "end_turn"),
 		`{"type":"assistant","timestamp":"`+ts(time.Minute)+`","message":{"stop_reason":"tool_use"`)
 	wantRest(t, restOf(t, dir, restT0.Add(time.Hour)), sessions.Rest{Idle: true, Since: restT0})
 }
 
 func TestRestLongLine(t *testing.T) {
+	t.Parallel()
 	big := jl(map[string]any{"type": "assistant", "timestamp": ts(0),
 		"message": map[string]any{"stop_reason": "end_turn",
 			"content": []any{map[string]any{"type": "text", "text": strings.Repeat("x", 1_500_000)}}}})
@@ -151,6 +163,7 @@ func TestRestLongLine(t *testing.T) {
 }
 
 func TestRestBeyondCap(t *testing.T) {
+	t.Parallel()
 	filler := strings.Repeat(jl(map[string]any{"type": "attachment", "timestamp": ts(0)}), 9<<20/len(jl(map[string]any{"type": "attachment", "timestamp": ts(0)})))
 	dir, path := writeTranscript(t, "p", asst(0, "end_turn"), filler)
 	mod := restT0.Add(-time.Hour)
@@ -161,6 +174,7 @@ func TestRestBeyondCap(t *testing.T) {
 }
 
 func TestRestNoCountingEntry(t *testing.T) {
+	t.Parallel()
 	dir, path := writeTranscript(t, "p", noTS("mode"), noTS("mode"))
 	mod := restT0.Add(-time.Hour)
 	if err := os.Chtimes(path, mod, mod); err != nil {
@@ -170,6 +184,7 @@ func TestRestNoCountingEntry(t *testing.T) {
 }
 
 func TestRestNoTranscript(t *testing.T) {
+	t.Parallel()
 	_, err := New(t.TempDir(), 0, 0).Rest(context.Background(), restID, restT0)
 	if !errors.Is(err, sessions.ErrNoTranscript) {
 		t.Errorf("err = %v, veut ErrNoTranscript", err)
@@ -177,6 +192,7 @@ func TestRestNoTranscript(t *testing.T) {
 }
 
 func TestRestUsesCacheWhenUnchanged(t *testing.T) {
+	t.Parallel()
 	dir, path := writeTranscript(t, "p", asst(0, "end_turn"))
 	st := New(dir, 0, 0)
 	r1, err := st.Rest(context.Background(), restID, restT0)
@@ -214,6 +230,7 @@ func TestRestUsesCacheWhenUnchanged(t *testing.T) {
 }
 
 func TestRestFindsMovedFile(t *testing.T) {
+	t.Parallel()
 	dir, path := writeTranscript(t, "a", asst(0, "end_turn"))
 	st := New(dir, 0, 0)
 	if _, err := st.Rest(context.Background(), restID, restT0); err != nil {
@@ -236,16 +253,19 @@ func TestRestFindsMovedFile(t *testing.T) {
 }
 
 func TestRestConsecutiveTurnDurations(t *testing.T) {
+	t.Parallel()
 	dir, _ := writeTranscript(t, "p", asst(0, "end_turn"), turnDur(time.Second), turnDur(2*time.Second), turnDur(3*time.Second))
 	wantRest(t, restOf(t, dir, restT0.Add(time.Hour)), sessions.Rest{Idle: true, Since: restT0})
 }
 
 func TestRestCommandUserEntriesIgnored(t *testing.T) {
+	t.Parallel()
 	for name, text := range map[string]string{
 		"command-name":         "<command-name>/model</command-name>",
 		"local-command-caveat": "<local-command-caveat>Caveat: ...</local-command-caveat>",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			dir, _ := writeTranscript(t, "p", asst(0, "end_turn"), turnDur(time.Second), userMsg(time.Minute, text))
 			wantRest(t, restOf(t, dir, restT0.Add(time.Hour)), sessions.Rest{Idle: true, Since: restT0})
 		})
@@ -253,6 +273,7 @@ func TestRestCommandUserEntriesIgnored(t *testing.T) {
 }
 
 func TestRestCompleteLastLineWithoutNewlineIgnored(t *testing.T) {
+	t.Parallel()
 	last := strings.TrimSuffix(asst(time.Minute, "tool_use"), "\n")
 	dir, _ := writeTranscript(t, "p", asst(0, "end_turn"), last)
 	wantRest(t, restOf(t, dir, restT0.Add(time.Hour)), sessions.Rest{Idle: true, Since: restT0})
@@ -274,6 +295,7 @@ func rewriteKeepingMtime(t *testing.T, path, content string) {
 }
 
 func TestRestCacheKeyIsSizeAndMtime(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	start := asst(0, "end_turn")
 	dir, path := writeTranscript(t, "p", start)

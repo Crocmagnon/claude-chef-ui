@@ -54,7 +54,10 @@ func connect(path string, mustExist bool) (*Store, error) {
 // Open ouvre la base pour la CLI : crée le dossier (0700) et le fichier (0600) au besoin, puis
 // migre. Les fichiers -wal et -shm prennent les droits du fichier principal. Un dossier ou un
 // fichier existant plus ouvert est refusé.
-func Open(path string) (*Store, error) {
+func Open(path string) (*Store, error) { return openWithClock(path, time.Now) }
+
+// openWithClock : now date la copie faite avant une migration.
+func openWithClock(path string, now func() time.Time) (*Store, error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -79,7 +82,7 @@ func Open(path string) (*Store, error) {
 	// la même durée. Une base déjà en WAL n'y passe pas.
 	deadline := time.Now().Add(busyTimeout)
 	for {
-		s, err := connectAndMigrate(path)
+		s, err := connectAndMigrate(path, now)
 		if err == nil || !isBusy(err) || time.Now().After(deadline) {
 			return s, err
 		}
@@ -93,12 +96,12 @@ const (
 	openRetryDelay = 20 * time.Millisecond
 )
 
-func connectAndMigrate(path string) (*Store, error) {
+func connectAndMigrate(path string, now func() time.Time) (*Store, error) {
 	s, err := connect(path, false)
 	if err != nil {
 		return nil, err
 	}
-	if err := backupBeforeMigration(context.Background(), s.db, path); err != nil {
+	if err := backupBeforeMigration(context.Background(), s.db, path, now); err != nil {
 		_ = s.Close()
 		return nil, err
 	}
@@ -113,7 +116,7 @@ func connectAndMigrate(path string) (*Store, error) {
 // migration va l'écrire : une migration ne se défait pas. Une base neuve ou à jour n'est pas
 // copiée ; une base trop récente est laissée à migrate, qui la refuse. Sans copie, pas de
 // migration. VACUUM INTO donne une copie cohérente même si le serveur lit la base.
-func backupBeforeMigration(ctx context.Context, db *sql.DB, path string) error {
+func backupBeforeMigration(ctx context.Context, db *sql.DB, path string, now func() time.Time) error {
 	v, err := readVersion(ctx, db)
 	if err != nil {
 		return err
@@ -127,7 +130,7 @@ func backupBeforeMigration(ctx context.Context, db *sql.DB, path string) error {
 	if backupCoversBase(fmt.Sprintf("%s.avant-mig%d-*", path, v+1), path) {
 		return nil
 	}
-	dst := fmt.Sprintf("%s.avant-mig%d-%s", path, v+1, time.Now().Format("20060102-150405"))
+	dst := fmt.Sprintf("%s.avant-mig%d-%s", path, v+1, now().Format("20060102-150405"))
 	// VACUUM INTO exige un fichier absent ou vide : on le crée en 0600 d'abord. Une copie déjà
 	// là à la seconde près vient d'un autre appel simultané.
 	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)

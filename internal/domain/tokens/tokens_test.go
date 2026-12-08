@@ -7,6 +7,7 @@ import (
 )
 
 func TestSessionRole(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, role string
 		pr         int
@@ -27,6 +28,7 @@ func TestSessionRole(t *testing.T) {
 }
 
 func TestSubagentRole(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		desc, role string
 		pr         int
@@ -46,6 +48,7 @@ func TestSubagentRole(t *testing.T) {
 }
 
 func TestPrice(t *testing.T) {
+	t.Parallel()
 	near := func(got, want float64) bool { return math.Abs(got-want) < 1e-9 }
 	// Opus 5.5 : 1M d'entrée à 4, 1M de sortie à 20, 1M d'écriture 5 min à 5, 1M d'écriture 1 h à 8, 1M de lecture à 0,20.
 	u := Usage{Input: 1e6, Output: 1e6, CacheWrite5m: 1e6, CacheWrite1h: 1e6, CacheRead: 1e6}
@@ -74,6 +77,7 @@ func TestPrice(t *testing.T) {
 }
 
 func TestBuild(t *testing.T) {
+	t.Parallel()
 	since := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
 	in, old := since.Add(time.Hour), since.Add(-time.Hour)
 	req := func(model string, at time.Time, out int64) Request {

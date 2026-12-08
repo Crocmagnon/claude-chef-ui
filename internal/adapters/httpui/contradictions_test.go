@@ -136,6 +136,7 @@ func contraStreamStoppable(t *testing.T, h http.Handler) (next contraEvents, sto
 // Une PR fusionnée puis rouverte fait apparaître puis disparaître « fusionnée, à passer À tester »
 // sans qu'aucun changement du tableau ne l'annonce : le flux le pousse, et seulement alors.
 func TestContradictionsPushedWhenForgeChanges(t *testing.T) {
+	t.Parallel()
 	forge := &liveForge{state: board.PROpen}
 	h := New(t.Context(), Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
 		Board: contradictionsBoard(), Forge: forge, Backlog: 300, ContradictionsEvery: 10 * time.Millisecond})
@@ -163,6 +164,7 @@ func TestContradictionsPushedWhenForgeChanges(t *testing.T) {
 // Quand la dernière contradiction disparaît, l'abonné reçoit un envoi vide : sans lui, la page
 // garderait la mention.
 func TestContradictionsPushedWhenLastOneClears(t *testing.T) {
+	t.Parallel()
 	forge := &liveForge{state: board.PRMerged}
 	src := &fakeBoard{snap: board.Snapshot{Items: []board.Item{
 		{ID: "fusionnee", State: board.ItemReview, Assignee: "v", AssigneeID: "bbbbbbb2", PRs: []string{prURL}},
@@ -181,6 +183,7 @@ func TestContradictionsPushedWhenLastOneClears(t *testing.T) {
 
 // Un changement du tableau (une session assignée à la carte) recalcule sans attendre le rythme.
 func TestContradictionsRecomputedOnBoardChange(t *testing.T) {
+	t.Parallel()
 	src := &fakeBoard{snap: board.Snapshot{Items: []board.Item{{ID: "carte", State: board.ItemReady}}}, watching: make(chan func(), 1)}
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300, ContradictionsEvery: time.Hour})
 	next := contraStream(t, h)
@@ -202,6 +205,7 @@ func TestContradictionsRecomputedOnBoardChange(t *testing.T) {
 
 // Rien en cours : la forge n'est jamais lue, quel que soit le nombre de passages.
 func TestContradictionsWatcherSkipsForgeWhenNothingInProgress(t *testing.T) {
+	t.Parallel()
 	forge := &liveForge{state: board.PRMerged}
 	src := &fakeBoard{snap: board.Snapshot{Items: []board.Item{{ID: "prete", State: board.ItemReady, PRs: []string{prURL}}}}}
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Forge: forge, Backlog: 300, ContradictionsEvery: 5 * time.Millisecond})
@@ -282,6 +286,7 @@ func TestContradictionsWatcherLogsSameFailureOnce(t *testing.T) {
 
 // Sans abonné, le serveur ne lit ni les sessions ni la forge ; le premier abonné les fait lire.
 func TestContradictionsWatcherIdleWithoutSubscriber(t *testing.T) {
+	t.Parallel()
 	forge := &liveForge{state: board.PRMerged}
 	h := New(t.Context(), Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
 		Board: contradictionsBoard(), Forge: forge, Backlog: 300, ContradictionsEvery: 5 * time.Millisecond})
@@ -298,6 +303,7 @@ func TestContradictionsWatcherIdleWithoutSubscriber(t *testing.T) {
 // Un abonné qui arrive quand l'état est devenu vide, après un état non vide publié à un autre,
 // reçoit l'état vide : sans lui, sa page garderait une mention périmée.
 func TestContradictionsNewSubscriberGetsEmptyAfterNonEmpty(t *testing.T) {
+	t.Parallel()
 	forge := &liveForge{state: board.PRMerged}
 	h := New(t.Context(), Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
 		Board: contradictionsBoard(), Forge: forge, Backlog: 300, ContradictionsEvery: 10 * time.Millisecond})

@@ -11,6 +11,7 @@ import (
 )
 
 func TestSetItemStatusWritesWholeStatus(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", build)
 	f.c.tick()
@@ -27,6 +28,7 @@ func TestSetItemStatusWritesWholeStatus(t *testing.T) {
 }
 
 func TestSetItemStatusRefusesTooLong(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", build)
 	ctx := context.Background()
@@ -49,6 +51,7 @@ func TestSetItemStatusRefusesTooLong(t *testing.T) {
 }
 
 func TestSetItemStatusEmptyClears(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", build)
 	ctx := context.Background()
@@ -65,6 +68,7 @@ func TestSetItemStatusEmptyClears(t *testing.T) {
 }
 
 func TestSetItemStatusRefusesGabrielAndDropped(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", build)
 	f.put("d", dropped)
@@ -81,6 +85,7 @@ func TestSetItemStatusRefusesGabrielAndDropped(t *testing.T) {
 }
 
 func TestMarkItemReadKeepsNewerStatusNew(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", build)
 	ctx := context.Background()
@@ -108,6 +113,7 @@ func TestMarkItemReadKeepsNewerStatusNew(t *testing.T) {
 }
 
 func TestStatusAtIsWholeSeconds(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", build)
 	ctx := context.Background()
@@ -132,6 +138,7 @@ func TestStatusAtIsWholeSeconds(t *testing.T) {
 }
 
 func TestMarkItemReadRefusesDropped(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", dropped, func(it *board.Item) { it.Status, it.StatusAt = "x", t0 })
 	err := f.s.MarkItemRead(context.Background(), "c", board.Gabriel, t0)
@@ -144,6 +151,7 @@ func TestMarkItemReadRefusesDropped(t *testing.T) {
 }
 
 func TestMarkItemReadIgnoresFutureAndOlder(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	t1, t2 := t0.Add(time.Minute), t0.Add(2*time.Minute)
 	f.put("c", build, func(it *board.Item) { it.Status, it.StatusAt, it.StatusBy, it.ReadAt = "x", t1, assignee, t1 })
@@ -160,6 +168,7 @@ func TestMarkItemReadIgnoresFutureAndOlder(t *testing.T) {
 }
 
 func TestImportItemsKeepsStatusAndChecksLengths(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	ctx := context.Background()
 	f.c.tick()
@@ -178,6 +187,7 @@ func TestImportItemsKeepsStatusAndChecksLengths(t *testing.T) {
 
 // Le cas du point de vigilance : « Lu » sur s1 alors que s2 vient d'être écrit, s1 n'ayant jamais été lu.
 func TestMarkItemReadOnStaleStatusNeverReadKeepsCardNew(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", build)
 	ctx := context.Background()
@@ -199,6 +209,7 @@ func TestMarkItemReadOnStaleStatusNeverReadKeepsCardNew(t *testing.T) {
 }
 
 func TestMarkItemReadAfterClearIsHarmless(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", build, func(it *board.Item) { it.Status, it.StatusAt, it.StatusBy = "x", t0, assignee })
 	ctx := context.Background()
@@ -211,6 +222,7 @@ func TestMarkItemReadAfterClearIsHarmless(t *testing.T) {
 }
 
 func TestMarkItemReadErrorIsReadable(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", build, func(it *board.Item) { it.Status, it.StatusAt, it.StatusBy = "x", t0, assignee })
 	err := f.s.MarkItemRead(context.Background(), "c", board.Gabriel, t0.Add(time.Hour))
@@ -220,6 +232,7 @@ func TestMarkItemReadErrorIsReadable(t *testing.T) {
 }
 
 func TestSetItemWaitingChangeMakesCardNew(t *testing.T) {
+	t.Parallel()
 	f := newItems(t)
 	f.put("c", build)
 	ctx := context.Background()
@@ -254,6 +267,7 @@ func TestSetItemWaitingChangeMakesCardNew(t *testing.T) {
 }
 
 func TestNewAtIsLatestOfStatusAndWaiting(t *testing.T) {
+	t.Parallel()
 	t1, t2 := t0.Add(time.Minute), t0.Add(2*time.Minute)
 	for name, tt := range map[string]struct {
 		it   board.Item

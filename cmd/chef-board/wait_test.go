@@ -45,6 +45,7 @@ func (b *fixture) reply(id, text string) {
 }
 
 func TestWaitBoardRepliesThenForwarded(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("project", "set", "p", "--title", "P")
 	b.ok("item", "add", "p-a", "--project", "p", "--title", "T", "--as", "chef")
@@ -98,8 +99,7 @@ func TestWaitBoardRepliesThenForwarded(t *testing.T) {
 
 	// Plus rien à transmettre : la commande attend de nouveau.
 	ctx, cancel := context.WithCancel(t.Context())
-	defer func(old func() (context.Context, context.CancelFunc)) { waitContext = old }(waitContext)
-	waitContext = func() (context.Context, context.CancelFunc) { return ctx, cancel }
+	b.waitCtx = ctx
 	done = runAsync(b, "wait", "board", "--quiet", "100ms", "--interval", "100ms")
 	select {
 	case r := <-done:
@@ -111,10 +111,10 @@ func TestWaitBoardRepliesThenForwarded(t *testing.T) {
 }
 
 func TestWaitBoardWithoutBaseStopsOnCancelAndCreatesNothing(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	ctx, cancel := context.WithCancel(t.Context())
-	defer func(old func() (context.Context, context.CancelFunc)) { waitContext = old }(waitContext)
-	waitContext = func() (context.Context, context.CancelFunc) { return ctx, cancel }
+	b.waitCtx = ctx
 	done := runAsync(b, "wait", "board", "--quiet", "100ms", "--interval", "100ms")
 	select {
 	case r := <-done:
@@ -132,6 +132,7 @@ func TestWaitBoardWithoutBaseStopsOnCancelAndCreatesNothing(t *testing.T) {
 }
 
 func TestPointOpenItemMustExistAndItemRmWaits(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t)
 	b.ok("project", "set", "p", "--title", "P")
 	b.ok("item", "add", "p-a", "--project", "p", "--title", "T", "--as", "chef")

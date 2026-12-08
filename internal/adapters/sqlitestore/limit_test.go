@@ -11,6 +11,7 @@ import (
 
 // La base d'avant la limite de sessions migre : la limite vaut 0 (le défaut), puis se relit posée.
 func TestMigrationAddsSessionLimit(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	chef := v1Snapshot(t).Chef
 	writeOldBase(t, path, 17, func(tx board.Tx) error { return putV1Chef(tx, chef) }) // 17 : avant session_limit
@@ -38,7 +39,8 @@ func TestMigrationAddsSessionLimit(t *testing.T) {
 
 // Sessions et Items rendent dans la transaction ce que Read rend : toutes les lignes, PR comprises.
 func TestTxSessionsAndItems(t *testing.T) {
-	s := open(t, tempPath(t))
+	t.Parallel()
+	s := open(t, migratedPath(t))
 	at := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
 	update(t, s, func(tx board.Tx) error {
 		for _, p := range []board.ID{"p", "q"} {

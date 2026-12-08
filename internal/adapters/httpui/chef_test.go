@@ -71,6 +71,7 @@ func chefSession(id, kind, status string) sessions.Session {
 }
 
 func TestLaunchRequiresFreshAuth(t *testing.T) {
+	t.Parallel()
 	ctl := &fakeControl{}
 	now := time.Now().Truncate(time.Second)
 	w := post(t, chefHandler(t, ctl, nil, oidcAuth(now, 13*time.Hour)), "/api/chef/launch", `{}`, nil)
@@ -80,6 +81,7 @@ func TestLaunchRequiresFreshAuth(t *testing.T) {
 }
 
 func TestLaunchAuthAtZeroReauth(t *testing.T) {
+	t.Parallel()
 	ctl := &fakeControl{}
 	a := termAuth{method: "oidc", user: "gabriel", now: time.Now}
 	w := post(t, chefHandler(t, ctl, nil, a), "/api/chef/launch", `{}`, nil)
@@ -89,6 +91,7 @@ func TestLaunchAuthAtZeroReauth(t *testing.T) {
 }
 
 func TestLaunchCreatesHandover(t *testing.T) {
+	t.Parallel()
 	ctl := &fakeControl{}
 	// Un autre nom, un chef arrêté : ne bloquent pas.
 	list := []sessions.Session{{ShortID: "aa", Name: "autre", Kind: "background", Status: "busy"}, chefSession("bb", "background", "")}
@@ -99,11 +102,13 @@ func TestLaunchCreatesHandover(t *testing.T) {
 }
 
 func TestLaunchRefusedWhenChefLive(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ name, kind, want string }{
 		{"en arrière-plan", "background", "un chef vit déjà (bb)"},
 		{"interactif", "interactive", "un chef tourne dans un terminal"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			ctl := &fakeControl{}
 			w := post(t, chefHandler(t, ctl, []sessions.Session{chefSession("bb", c.kind, "idle")}, localBasic()), "/api/chef/launch", `{}`, nil)
 			if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), c.want) || len(ctl.starts) != 0 {
@@ -114,6 +119,7 @@ func TestLaunchRefusedWhenChefLive(t *testing.T) {
 }
 
 func TestLaunchAllowedWhenLiveChefIsLateStartOfFailedHandover(t *testing.T) {
+	t.Parallel()
 	ctl := &fakeControl{failed: []board.Handover{{ID: 3, State: board.HandoverFailed, NewID: "bb"}}}
 	w := post(t, chefHandler(t, ctl, []sessions.Session{chefSession("bb", "background", "idle")}, localBasic()), "/api/chef/launch", `{}`, nil)
 	if w.Code != http.StatusNoContent || len(ctl.starts) != 1 {
@@ -122,6 +128,7 @@ func TestLaunchAllowedWhenLiveChefIsLateStartOfFailedHandover(t *testing.T) {
 }
 
 func TestLaunchRefusedWhileLaunching(t *testing.T) {
+	t.Parallel()
 	// Le domaine refuse une relève en stopping/launching (ErrConflict) : 409, pas 500.
 	ctl := &fakeControl{startEr: board.ErrConflict}
 	w := post(t, chefHandler(t, ctl, nil, localBasic()), "/api/chef/launch", `{}`, nil)
@@ -131,6 +138,7 @@ func TestLaunchRefusedWhileLaunching(t *testing.T) {
 }
 
 func TestLaunchNotRoutedWithoutChefConfig(t *testing.T) {
+	t.Parallel()
 	w := post(t, itemsHandler(t, &fakeItems{}), "/api/chef/launch", `{}`, nil)
 	if w.Code != http.StatusNotFound && w.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("%d", w.Code)
@@ -151,6 +159,7 @@ func snapshotOf(t *testing.T, ctl *fakeControl) boardJSON {
 }
 
 func TestSnapshotHasHandover(t *testing.T) {
+	t.Parallel()
 	at := time.Now().Add(-time.Minute).UTC().Truncate(time.Second)
 	ctl := &fakeControl{
 		open: &board.Handover{ID: 7, Trigger: board.TriggerLaunch, State: board.HandoverLaunching, OldID: "aa", UpdatedAt: at, CreatedAt: at},
@@ -165,6 +174,7 @@ func TestSnapshotHasHandover(t *testing.T) {
 }
 
 func TestSnapshotHandoverClosedRules(t *testing.T) {
+	t.Parallel()
 	recent := time.Now().Add(-10 * time.Minute)
 	old := time.Now().Add(-3 * time.Hour)
 	for _, c := range []struct {
@@ -178,6 +188,7 @@ func TestSnapshotHandoverClosedRules(t *testing.T) {
 		{"reprise unique", &board.Handover{ID: 1, Trigger: board.TriggerSeed, State: board.HandoverDone, UpdatedAt: recent}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			out := snapshotOf(t, &fakeControl{last: c.last})
 			if out.Handover == nil || (out.Handover.Current != nil) != c.want {
 				t.Fatalf("%+v", out.Handover)
@@ -187,6 +198,7 @@ func TestSnapshotHandoverClosedRules(t *testing.T) {
 }
 
 func TestSnapshotWithoutChefConfigHasNoHandover(t *testing.T) {
+	t.Parallel()
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
 	if w := get(t, h, "/api/board", nil); strings.Contains(w.Body.String(), `"handover"`) {
 		t.Fatal(w.Body.String())
@@ -194,6 +206,7 @@ func TestSnapshotWithoutChefConfigHasNoHandover(t *testing.T) {
 }
 
 func TestLaunchWithoutDatableAuthRefusedWithoutReauth(t *testing.T) {
+	t.Parallel()
 	ctl := &fakeControl{}
 	// Sans Protect, comme sans OIDC pour une requête distante : aucune authentification datée.
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Items: &fakeItems{}, Backlog: 300,
@@ -205,6 +218,7 @@ func TestLaunchWithoutDatableAuthRefusedWithoutReauth(t *testing.T) {
 }
 
 func TestHandoverRouteFreshAuth(t *testing.T) {
+	t.Parallel()
 	ctl := &fakeControl{}
 	now := time.Now().Truncate(time.Second)
 	if w := post(t, chefHandler(t, ctl, nil, oidcAuth(now, 13*time.Hour)), "/api/chef/handover", `{}`, nil); w.Code != http.StatusForbidden || len(ctl.requests) != 0 {
@@ -217,6 +231,7 @@ func TestHandoverRouteFreshAuth(t *testing.T) {
 }
 
 func TestHandoverRouteConflict(t *testing.T) {
+	t.Parallel()
 	ctl := &fakeControl{reqErr: board.ErrConflict}
 	if w := post(t, chefHandler(t, ctl, nil, localBasic()), "/api/chef/handover", `{}`, nil); w.Code != http.StatusConflict {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
@@ -224,6 +239,7 @@ func TestHandoverRouteConflict(t *testing.T) {
 }
 
 func TestRestartRouteFreshAuth(t *testing.T) {
+	t.Parallel()
 	ctl := &fakeControl{}
 	now := time.Now().Truncate(time.Second)
 	w := post(t, chefHandler(t, ctl, nil, oidcAuth(now, 13*time.Hour)), "/api/chef/restart", `{}`, nil)
@@ -233,6 +249,7 @@ func TestRestartRouteFreshAuth(t *testing.T) {
 }
 
 func TestRestartRouteCooldown(t *testing.T) {
+	t.Parallel()
 	ctl := &fakeControl{}
 	w := post(t, chefHandler(t, ctl, nil, localBasic()), "/api/chef/restart", `{}`, nil)
 	if w.Code != http.StatusNoContent || len(ctl.starts) != 1 || ctl.starts[0] != board.TriggerRestart {

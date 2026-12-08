@@ -91,6 +91,7 @@ func get(t *testing.T, h http.Handler, target string, header map[string]string) 
 }
 
 func TestSessionsJSON(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 	l := &fakeLister{sessions: []sessions.Session{
 		{ID: "11111111-1111-1111-1111-111111111111", ShortID: "aaaaaaaa", Name: "finie", Cwd: "/home/u/a", Kind: "background", State: "done", StartedAt: t0.Add(time.Hour)},
@@ -276,6 +277,7 @@ func TestSessionsSubagentsClientGoneDoesNotHideNextError(t *testing.T) {
 }
 
 func TestForeignOriginRefused(t *testing.T) {
+	t.Parallel()
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
 	for origin, want := range map[string]int{
 		"https://evil.example":                http.StatusForbidden,
@@ -297,6 +299,7 @@ func TestForeignOriginRefused(t *testing.T) {
 }
 
 func TestOriginComparisonIsASCIIOnly(t *testing.T) {
+	t.Parallel()
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
 	for origin, want := range map[string]int{
 		"https://Kobo.lan:8743": http.StatusOK,
@@ -314,6 +317,7 @@ func TestOriginComparisonIsASCIIOnly(t *testing.T) {
 }
 
 func TestSecurityHeaders(t *testing.T) {
+	t.Parallel()
 	want := map[string]string{
 		"Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'",
 		"X-Frame-Options":         "DENY",
@@ -361,6 +365,7 @@ func sseBlocks(body string) []string {
 }
 
 func TestTranscriptSSE(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 	tr := &fakeTranscripts{events: []sessions.Event{
 		{Kind: "truncated", Skipped: 12},
@@ -391,6 +396,7 @@ func TestTranscriptSSE(t *testing.T) {
 }
 
 func TestTranscriptEventJSON(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 	tr := &fakeTranscripts{events: []sessions.Event{
 		{Kind: "tool", At: at, Tools: []sessions.ToolCall{
@@ -418,6 +424,7 @@ func TestTranscriptEventJSON(t *testing.T) {
 }
 
 func TestTranscriptHeadersBeforeEvents(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{block: true}, Backlog: 300}))
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
@@ -440,6 +447,7 @@ func TestTranscriptHeadersBeforeEvents(t *testing.T) {
 }
 
 func TestTranscriptOpensWithComment(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	srv := httptest.NewServer(New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{release: release}, Backlog: 300}))
 	defer srv.Close()
@@ -470,6 +478,7 @@ func TestTranscriptOpensWithComment(t *testing.T) {
 }
 
 func TestTranscriptResumeParams(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		query, lastEventID string
 		want               int64
@@ -508,6 +517,7 @@ func TestTranscriptResumeParams(t *testing.T) {
 }
 
 func TestTranscriptBadID(t *testing.T) {
+	t.Parallel()
 	tr := &fakeTranscripts{}
 	for _, target := range []string{"/api/sessions/..%2F..%2Fx/transcript", "/api/sessions/nope/transcript"} {
 		if rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: tr, Backlog: 300}), target, nil); rec.Code != http.StatusBadRequest {
@@ -520,6 +530,7 @@ func TestTranscriptBadID(t *testing.T) {
 }
 
 func TestTranscriptMissing(t *testing.T) {
+	t.Parallel()
 	rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{err: sessions.ErrNoTranscript}, Backlog: 300}), "/api/sessions/"+validID+"/transcript", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d", rec.Code)
@@ -531,6 +542,7 @@ func TestTranscriptMissing(t *testing.T) {
 }
 
 func TestPageHasNoUnsafeSinks(t *testing.T) {
+	t.Parallel()
 	rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300}), "/", nil)
 	if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
 		t.Errorf("Content-Type %q", ct)
@@ -560,6 +572,7 @@ type fakeUsage struct {
 func (f *fakeUsage) Read(context.Context) (usage.Snapshot, error) { return f.snap, f.err }
 
 func TestUsageNoContent(t *testing.T) {
+	t.Parallel()
 	rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: usage.ErrNoUsage}, Backlog: 300}), "/api/usage", nil)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("code %d", rec.Code)
@@ -573,6 +586,7 @@ func TestUsageNoContent(t *testing.T) {
 }
 
 func TestUsageJSON(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 	u := &fakeUsage{snap: usage.Snapshot{
 		FiveHour:  &usage.Window{UsedPercent: 42.5, ResetsAt: t0.Add(2 * time.Hour)},
@@ -611,6 +625,7 @@ func TestUsageReadError(t *testing.T) {
 }
 
 func TestFavicon(t *testing.T) {
+	t.Parallel()
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
 	rec := get(t, h, "/favicon.svg", nil)
 	if rec.Code != http.StatusOK {
@@ -628,6 +643,7 @@ func TestFavicon(t *testing.T) {
 }
 
 func TestFaviconPointsBadge(t *testing.T) {
+	t.Parallel()
 	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
 	plain := get(t, h, "/favicon.svg", nil).Body.String()
 	for _, tc := range []struct{ query, label string }{
