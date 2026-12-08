@@ -14,12 +14,6 @@ import (
 
 const bgLine = "backgrounded · ab12cd34 · chef\n  claude agents   list sessions\n"
 
-// fakeScript écrit un script shell exécutable et rend son chemin.
-func fakeScript(t *testing.T, body string) string {
-	t.Helper()
-	return fakeClaude(t, body)
-}
-
 // launcher écrit un faux `claude` : `agents` rend agentsJSON, le reste enregistre ses arguments, son
 // dossier et son environnement dans out, puis exécute body.
 func launcher(t *testing.T, agentsJSON, body string) (*Launcher, string) {
@@ -117,7 +111,7 @@ func TestLaunchScopePrefix(t *testing.T) {
 	l, out := launcher(t, `[]`, `printf 'backgrounded · ab12cd34 · chef\n'`)
 	l.Scope = true
 	l.Now = func() time.Time { return time.Unix(1796643000, 0) }
-	l.SystemdRun = fakeScript(t, `echo "$@" > "$OUT/sd-args"; while [ "$1" != -- ]; do shift; done; shift; exec "$@"`)
+	l.SystemdRun = fakeClaude(t, `echo "$@" > "$OUT/sd-args"; while [ "$1" != -- ]; do shift; done; shift; exec "$@"`)
 	if id, err := l.Launch(context.Background()); err != nil || id != "ab12cd34" {
 		t.Fatalf("id %q, err %v", id, err)
 	}

@@ -59,7 +59,7 @@ func fullHandler(t *testing.T) func(func(http.Handler) http.Handler) http.Handle
 
 func secureGet(t *testing.T, srv *httptest.Server, path string, auth bool, mod func(*http.Request)) *http.Response {
 	t.Helper()
-	req, err := http.NewRequest("GET", srv.URL+path, nil)
+	req, err := http.NewRequest(http.MethodGet, srv.URL+path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,11 +81,11 @@ func TestSecureServesPageOnlyWithPasswordOverHTTP2(t *testing.T) {
 	t.Parallel()
 	srv := secureServer(t, fullHandler(t), true)
 	resp := secureGet(t, srv, "/", false, nil)
-	if resp.StatusCode != 401 || resp.ProtoMajor != 2 {
+	if resp.StatusCode != http.StatusUnauthorized || resp.ProtoMajor != 2 {
 		t.Fatalf("sans mot de passe : %d en HTTP/%d", resp.StatusCode, resp.ProtoMajor)
 	}
 	resp = secureGet(t, srv, "/", true, nil)
-	if resp.StatusCode != 200 || resp.ProtoMajor != 2 {
+	if resp.StatusCode != http.StatusOK || resp.ProtoMajor != 2 {
 		t.Fatalf("avec mot de passe : %d en HTTP/%d", resp.StatusCode, resp.ProtoMajor)
 	}
 	if resp.Header.Get("Content-Security-Policy") == "" || resp.Header.Get("X-Frame-Options") != "DENY" {
@@ -101,18 +101,18 @@ func TestSecureTailscaleHostAndOrigin(t *testing.T) {
 		r.Host = host
 		r.Header.Set("Origin", "https://"+host)
 	})
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("hôte ts.net et même origine : %d", resp.StatusCode)
 	}
 	resp = secureGet(t, srv, "/api/sessions", false, func(r *http.Request) {
 		r.Host = host
 		r.Header.Set("Origin", "https://autre.example")
 	})
-	if resp.StatusCode != 403 {
+	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("autre origine : %d, 403 attendu", resp.StatusCode)
 	}
 	resp = secureGet(t, srv, "/api/sessions", false, func(r *http.Request) { r.Host = host })
-	if resp.StatusCode != 401 {
+	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("hôte ts.net sans mot de passe : %d", resp.StatusCode)
 	}
 }
@@ -121,11 +121,11 @@ func TestSecureSSEThroughAuth(t *testing.T) {
 	t.Parallel()
 	srv := secureServer(t, fullHandler(t), true)
 	path := "/api/sessions/" + validID + "/transcript"
-	if resp := secureGet(t, srv, path, false, nil); resp.StatusCode != 401 {
+	if resp := secureGet(t, srv, path, false, nil); resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("flux sans mot de passe : %d", resp.StatusCode)
 	}
 	resp := secureGet(t, srv, path, true, nil)
-	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
+	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
 		t.Fatalf("flux : %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 	line, err := bufio.NewReader(resp.Body).ReadString('\n')

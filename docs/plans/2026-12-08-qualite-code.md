@@ -193,14 +193,18 @@ Branche `test/trous`.
 
 Branche `chore/lint`.
 
-- [ ] Activer dans `.golangci.yml` : `errorlint`, `exhaustive` (avec
+- [x] Activer dans `.golangci.yml` : `errorlint`, `exhaustive` (avec
   `default-signifies-exhaustive: true`), `forcetypeassert`, `bodyclose`, `unconvert`, `unparam`,
-  `usestdlibvars` et `tparallel` (s'il n'est pas déjà activé en phase 3).
-- [ ] Corriger chaque constat (étude § 3) : `%w` à `auth.go:105` et `items.go:68`, un `default`
+  `usestdlibvars` et `tparallel` (s'il n'est pas déjà activé en phase 3). (Décision prise ici,
+  révisable : `bodyclose`, `forcetypeassert` et `unparam` ne lisent pas les `_test.go`, comme
+  `gocognit`. Leurs 52 constats dans les tests sont du bruit : les 17 `bodyclose` sont des
+  helpers qui ferment par `t.Cleanup` et des `websocket.Dial`, dont la doc dit de ne pas fermer
+  le corps. Les 15 `usestdlibvars` des tests sont corrigés.)
+- [x] Corriger chaque constat (étude § 3) : `%w` à `auth.go:105` et `items.go:68`, un `default`
   explicite ou les cas manquants sur les `switch` d'énumération, des assertions vérifiées dans
   `transcripts/tools.go`. Celles de `cli/run.go` partent avec le découpage de `cli.list`
   (phase 6) : en attendant, un `//nolint` avec renvoi.
-- [ ] `contextcheck` : **pas activé.** Sur ses 7 constats, 6 sont voulus :
+- [x] `contextcheck` : **pas activé.** Sur ses 7 constats, 6 sont voulus :
   - `httpui/oidc.go:171,243` : la découverte d'Authelia est mise en cache et partagée entre les
     requêtes ; une requête annulée ne doit pas faire échouer la découverte des autres ;
   - `httpui/terminal.go:132,299,309,395` : le terminal survit à la requête HTTP détournée par le
@@ -208,13 +212,17 @@ Branche `chore/lint`.
 
   Le septième, `sqlitestore/lazy.go:184`, se corrige en phase 8 avec le contexte passé à `Open`.
   Six `//nolint` pour un seul vrai constat : le linter coûte plus qu'il ne rapporte.
-- [ ] `gosec` : pas activé. Ses 25 constats sont des faux positifs connus.
-- [ ] Petits nettoyages (étude § 3 et § 4) : retirer `board.Option`, `WithHandoverCooldown` et le
+- [x] `gosec` : pas activé. Ses 25 constats sont des faux positifs connus.
+- [x] Petits nettoyages (étude § 3 et § 4) : retirer `board.Option`, `WithHandoverCooldown` et le
   variadique de `board.New`, ainsi que `fakeScript`. Ajouter `checkNotDropped` (3 copies),
   `itemTitles` (4 copies), un seul chargement du fuseau de Paris dans `cli`, une seule constante
-  `failedLookback`.
-- [ ] Les messages des commandes retirées de `cli/parse.go` : fixer leur date de retrait dans ce
+  `failedLookback`. (`itemTitles` est venu avec #248, phase 4. `failedLookback` devient `board.FailedHandoverLookback`, partagé par le runner
+  et httpui ; `tokens` lit le fuseau par `paris()`, qui panique au lieu de replier sur UTC, sans
+  risque : seul `chef-board` l'appelle, et il embarque `time/tzdata`.)
+- [x] Les messages des commandes retirées de `cli/parse.go` : fixer leur date de retrait dans ce
   plan (proposé : un mois après la fusion de cette phase) et la noter en `TODO` à côté.
+  (**Retrait le 09/01/2027** : `byItems`, `stepsRemoved`, `waitRepliesRemoved`, `laterRemoved`
+  et les options `removed` des specs. `importRemoved` reste : il dit comment importer.)
 
 ### Phase 5 b : retirer `-socket` (carte `chef-retrait-socket`, confiée par Gabriel le 08/12)
 

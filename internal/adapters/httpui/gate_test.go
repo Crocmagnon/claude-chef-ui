@@ -93,7 +93,7 @@ func (f *gateFixture) now() time.Time { return *f.clock.Load() }
 // do envoie une requête depuis le bouclage vers localhost, comme un navigateur local ; mods
 // l'altère.
 func (f *gateFixture) do(target string, mods ...func(*http.Request)) *httptest.ResponseRecorder {
-	r := httptest.NewRequest("GET", target, nil)
+	r := httptest.NewRequest(http.MethodGet, target, nil)
 	r.RemoteAddr, r.Host = "127.0.0.1:50000", "localhost:8743"
 	for _, m := range mods {
 		m(r)
@@ -381,7 +381,7 @@ func TestGatePublicShellAndProtectedAPI(t *testing.T) {
 	for _, p := range []string{"/api/sessions", "/api/usage", "/api/board", "/api/board/stream", "/api/sessions/" + validID + "/transcript"} {
 		wantRefusedWithLogin(t, f.do(p), 401)
 	}
-	r := httptest.NewRequest("POST", "/", nil)
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
 	w := httptest.NewRecorder()
 	f.chain.ServeHTTP(w, r)
 	if w.Code != 401 {
@@ -872,7 +872,7 @@ func TestGateWithoutSessionModeLocalBasicIsFreshAuth(t *testing.T) {
 	h := guard(f.gate.Protect(probe))
 	req := func(local bool) {
 		got, seen = termAuth{}, false
-		r := httptest.NewRequest("GET", "/api/sessions", nil)
+		r := httptest.NewRequest(http.MethodGet, "/api/sessions", nil)
 		r.RemoteAddr, r.Host = "127.0.0.1:50000", "localhost:8743"
 		if !local {
 			r.Header.Set("Tailscale-User-Login", "x@example.com")

@@ -103,7 +103,7 @@ func TestServeListenersAnswersOnEveryAddress(t *testing.T) {
 			t.Fatalf("%s : %v", ln.Addr(), err)
 		}
 		_ = resp.Body.Close()
-		if resp.StatusCode != 200 {
+		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s : %d", ln.Addr(), resp.StatusCode)
 		}
 	}

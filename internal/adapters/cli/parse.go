@@ -71,6 +71,11 @@ var argNames = map[string]string{"collection": "collection", "priority": "priori
 // minWaitInterval : sous cette durée, la sonde de la base ne ferait que la charger.
 const minWaitInterval = 100 * time.Millisecond
 
+// TODO: retirer le 09/01/2027 byItems, stepsRemoved, waitRepliesRemoved, laterRemoved et les
+// options retirées des specs (removed) : ces messages ont guidé les agents pendant la transition,
+// un mois après la phase 5 du plan qualité ils ne servent plus. importRemoved reste : il dit
+// comment importer depuis l'ancien artifact.
+
 // byItems remplace l'avancement, les textes « fait » et « reste » et le « next » d'un projet.
 const byItems = "les cartes du backlog les remplacent : chef-board item add|move|set… (fait/total se calcule sur les cartes)"
 

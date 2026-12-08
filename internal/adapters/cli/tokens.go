@@ -7,7 +7,6 @@ import (
 	"maps"
 	"slices"
 	"text/tabwriter"
-	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/tokens"
 )
@@ -23,13 +22,9 @@ func WriteTokens(w io.Writer, rep tokens.Report, asJSON bool, top int) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(rep)
 	}
-	paris, err := time.LoadLocation("Europe/Paris")
-	if err != nil {
-		paris = time.UTC
-	}
 	p := &printer{w: w}
 	p.printf("Tokens depuis le %s (Europe/Paris). « $ » : tokens pondérés par les prix publics, pas une facture.\n",
-		rep.Since.In(paris).Format("02/01/2006 15:04"))
+		rep.Since.In(paris()).Format("02/01/2006 15:04"))
 	p.printf("Total : %s\n\n", totalText(rep.Total))
 
 	p.printf("Par rôle\n")

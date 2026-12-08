@@ -242,7 +242,11 @@ func maskValue(dec *json.Decoder, out *bytes.Buffer, key string) bool {
 				if err != nil {
 					return false
 				}
-				childKey = k.(string)
+				s, ok := k.(string)
+				if !ok {
+					return false
+				}
+				childKey = s
 				writeJSONString(out, childKey)
 				out.WriteByte(':')
 			}

@@ -12,17 +12,12 @@ import (
 // Service porte les règles d'écriture du tableau : il valide, pose les dates et fusionne les
 // correctifs, chaque commande dans une seule transaction.
 type Service struct {
-	store    Store
-	now      func() time.Time
-	cooldown time.Duration
+	store Store
+	now   func() time.Time
 }
 
-func New(store Store, now func() time.Time, opts ...Option) *Service {
-	s := &Service{store: store, now: now, cooldown: DefaultHandoverCooldown}
-	for _, o := range opts {
-		o(s)
-	}
-	return s
+func New(store Store, now func() time.Time) *Service {
+	return &Service{store: store, now: now}
 }
 
 // Les correctifs ne changent que leurs champs non nil.

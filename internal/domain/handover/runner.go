@@ -41,10 +41,7 @@ func (c Config) withDefaults() Config {
 	return c
 }
 
-const (
-	failedLookback = time.Hour
-	pollEvery      = 5 * time.Second
-)
+const pollEvery = 5 * time.Second
 
 // Runner fait avancer la relève ouverte.
 type Runner struct {
@@ -185,6 +182,7 @@ func (r *Runner) stepOld(ctx context.Context, h board.Handover, list []sessions.
 		default:
 			return r.c.Stop(ctx, old.ShortID)
 		}
+	case board.HandoverLaunching, board.HandoverDone, board.HandoverFailed: // stepLaunching, ou relève close
 	}
 	return nil
 }
@@ -226,7 +224,7 @@ func (r *Runner) stepLaunching(ctx context.Context, h board.Handover, list []ses
 // le lancement.
 func (r *Runner) prepareAndLaunch(ctx context.Context, h board.Handover, list []sessions.Session) error {
 	now := r.now()
-	failed, err := r.b.FailedHandoversSince(ctx, now.Add(-failedLookback))
+	failed, err := r.b.FailedHandoversSince(ctx, now.Add(-board.FailedHandoverLookback))
 	if err != nil {
 		return err
 	}

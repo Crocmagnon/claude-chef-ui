@@ -116,7 +116,7 @@ func Join(s Snapshot, view SessionView, chefName string) Joined {
 	for _, li := range unmatched {
 		l := s.Sessions[li]
 		byName := func(a sessions.Session) bool {
-			return string(a.Name) == string(l.Name) && (l.SessionID == "" || a.ShortID == "")
+			return a.Name == string(l.Name) && (l.SessionID == "" || a.ShortID == "")
 		}
 		i := take(func(a sessions.Session) bool { return a.Live() && byName(a) })
 		if i < 0 {
