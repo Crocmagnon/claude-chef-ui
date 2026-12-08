@@ -52,13 +52,7 @@ type Contradiction struct {
 func Contradictions(ctx context.Context, s Snapshot, j Joined, forge Forge) map[ID][]Contradiction {
 	prs := map[string]PRState{}
 	if forge != nil {
-		var urls []string
-		for _, it := range s.Items {
-			if needsAssignee(it.State) {
-				urls = append(urls, it.PRs...)
-			}
-		}
-		if len(urls) > 0 {
+		if urls := PRsInProgress(s); len(urls) > 0 {
 			prs = forge.PRStates(ctx, urls)
 		}
 	}
