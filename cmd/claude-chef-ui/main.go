@@ -72,6 +72,7 @@ func run() error {
 	flag.StringVar(&ho.name, "chef-name", "chef", "nom de la session du chef")
 	flag.StringVar(&ho.agent, "chef-agent", "chef", "agent (claude --agent) du chef lancé")
 	flag.BoolVar(&ho.scope, "handover-scope", true, "lance le chef dans son scope systemd, pour qu'il survive au redémarrage du service")
+	blockersDelay := flag.Duration("blockers-delay", board.BlockerDelay, "délai avant qu'un blocage réveille le chef, pour les essais")
 	flag.Parse()
 	if err := checkTerminal(*terminalOn, *socket, *oidcIssuer != "", *terminalAuthMaxAge, *terminalMax); err != nil {
 		return err
@@ -86,6 +87,9 @@ func run() error {
 	}
 	if *maxFailures < 1 {
 		return errors.New("-max-auth-failures doit valoir au moins 1")
+	}
+	if *blockersDelay <= 0 {
+		return errors.New("-blockers-delay doit être une durée positive")
 	}
 	claude, err := exec.LookPath("claude")
 	if err != nil {
@@ -114,22 +118,25 @@ func run() error {
 	}
 	files := transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond, 15*time.Minute)
 	deps := httpui.Deps{
-		Lister:      claudecli.New(claude, 2*time.Second, 10*time.Second),
-		Transcripts: files,
-		Subagents:   files,
-		Usage:       usagefile.New(usagePath(home)),
-		Board:       boardDB,
-		Items:       boardSvc,
-		Points:      boardSvc,
-		Backlog:     300,
-		AuthMaxAge:  *terminalAuthMaxAge,
-		ChefName:    ho.name,
+		Lister:        claudecli.New(claude, 2*time.Second, 10*time.Second),
+		Transcripts:   files,
+		Subagents:     files,
+		Usage:         usagefile.New(usagePath(home)),
+		Board:         boardDB,
+		Items:         boardSvc,
+		Points:        boardSvc,
+		Backlog:       300,
+		AuthMaxAge:    *terminalAuthMaxAge,
+		ChefName:      ho.name,
+		Blockers:      boardSvc,
+		Rest:          files,
+		BlockersDelay: *blockersDelay,
 	}
 	if ho.dir != "" {
 		deps.Chef = &httpui.ChefConfig{Name: ho.name, Lister: claudecli.New(claude, 0, 10*time.Second), Control: boardSvc}
 	}
 	if gh, err := exec.LookPath("gh"); err == nil {
-		deps.Forge = forge.NewGitHub(gh, 2*time.Minute, 10*time.Second)
+		deps.Forge = forge.NewGitHub(gh, 45*time.Second, 10*time.Second)
 	} else {
 		slog.Info("gh introuvable : état des PR inconnu, pas de contradiction tirée des PR", "err", err)
 	}
