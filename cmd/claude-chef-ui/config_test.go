@@ -213,7 +213,7 @@ func TestParseConfigDefaults(t *testing.T) {
 	}
 	want := config{
 		addrs: []string{defaultListen}, maxFailures: 10, terminalAuthMaxAge: httpui.DefaultTerminalAuthMaxAge,
-		terminalMax: 4, blockersDelay: board.BlockerDelay, hash: []byte("$2a$10$abc"),
+		terminalMax: 4, blockersDelay: board.BlockerDelay, hash: []byte("$2a$10$abc"), handoverDue: board.DefaultHandoverDue(),
 		handover: handoverOptions{env: defaultHandoverEnv, name: "chef", agent: "chef", scope: true},
 	}
 	if !reflect.DeepEqual(cfg, want) {
@@ -237,7 +237,7 @@ func TestParseConfigReadsEveryFlag(t *testing.T) {
 		addrs: []string{"127.0.0.1:1", "[::1]:2"}, tlsNames: []string{"x.lan"},
 		oidc: oidcOptions{issuer: "https://auth.lan", clientID: "ui", users: []string{"g", "h"}}, maxFailures: 3,
 		db: "/b.db", terminal: true, terminalAuthMaxAge: time.Hour, terminalMax: 2, blockersDelay: 5 * time.Second,
-		handover: handoverOptions{dir: "/board", env: "PATH", name: "c", agent: "a"}, hash: []byte("h"),
+		handover: handoverOptions{dir: "/board", env: "PATH", name: "c", agent: "a"}, hash: []byte("h"), handoverDue: board.DefaultHandoverDue(),
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("config %+v\nattendu  %+v", cfg, want)
@@ -258,6 +258,9 @@ func TestParseConfigRefuses(t *testing.T) {
 		{[]string{"-max-auth-failures", "0"}, withHash, "-max-auth-failures doit valoir au moins 1"},
 		{[]string{"-blockers-delay", "0s"}, withHash, "-blockers-delay doit être une durée positive"},
 		{nil, func(string) string { return "" }, hashEnv + " est vide"},
+		{nil, func(k string) string {
+			return map[string]string{hashEnv: "h", "CHEF_BOARD_HANDOVER_CONTEXT_CEILING": "100"}[k]
+		}, "plafond de contexte"},
 	} {
 		if _, err := parseConfig("claude-chef-ui", c.args, c.env, io.Discard); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v : erreur %v, attendu %q", c.args, err, c.want)
