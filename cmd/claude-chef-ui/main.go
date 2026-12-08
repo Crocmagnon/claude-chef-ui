@@ -28,6 +28,7 @@ import (
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/claudecli"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/forge"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/httpui"
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/pastedimages"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/ptyterm"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/sqlitestore"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/transcripts"
@@ -201,8 +202,12 @@ func run() error {
 		}
 		deps.Protect = gate.Protect
 		if *terminalOn {
-			deps.Terminal = &httpui.TerminalConfig{Spawner: ptyterm.New(claude, home), AuthMaxAge: *terminalAuthMaxAge, MaxOpen: *terminalMax, Running: &terminals}
-			slog.Info("terminal des sessions activé", "auth_max_age", *terminalAuthMaxAge, "max", *terminalMax)
+			imagesDir := pastedimages.DefaultDir()
+			deps.Terminal = &httpui.TerminalConfig{
+				Spawner: ptyterm.New(claude, home), Images: pastedimages.New(imagesDir),
+				AuthMaxAge: *terminalAuthMaxAge, MaxOpen: *terminalMax, Running: &terminals,
+			}
+			slog.Info("terminal des sessions activé", "auth_max_age", *terminalAuthMaxAge, "max", *terminalMax, "images_collees", imagesDir)
 		}
 		srv.Handler = httpui.AccessLog(httpui.New(boardCtx, deps))
 		srv.TLSConfig = &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12}

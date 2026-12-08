@@ -46,6 +46,8 @@ const (
 // TerminalConfig active le terminal des sessions. Les durées à zéro prennent leur valeur par défaut.
 type TerminalConfig struct {
 	Spawner terminal.Spawner
+	// Images nil : pas de collage d'image (404 sur POST /api/terminal/images).
+	Images terminal.ImageStore
 	// AuthMaxAge : âge maximal de l'authentification Authelia (auth_at) d'une session oidc.
 	AuthMaxAge time.Duration
 	// MaxOpen : terminaux ouverts en même temps sur tout le serveur.
