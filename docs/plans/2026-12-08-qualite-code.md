@@ -437,3 +437,8 @@ contexte plein : passation). Worktree : `.claude/worktrees/refactor`.
   trouvée, hypothèse : saut d'horloge murale de la VM de CI).
 - **Ne pas refaire** : les mesures et audits de l'étude ; les découpages fusionnés. Suite complète :
   ~7 à 15 s sous `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0`.
+- **Outils** : pour trouver un faux `claude` hors de son pty, relever toutes les 10 ms
+  `readlink /proc/<pid>/fd/1` des `pgrep -f '^/bin/bash /.*/claude attach 11111111$'` pendant
+  les suites. Mesure des tests : `go test -race -json` puis tri des `Elapsed`, `-cpuprofile`,
+  `-coverpkg=./...`. Au rebase sur une PR qui touche les mêmes tests, repartir de la version de
+  main du fichier et rejouer ses propres suppressions coûte moins que résoudre les conflits.
