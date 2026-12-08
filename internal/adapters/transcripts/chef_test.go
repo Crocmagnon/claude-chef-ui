@@ -38,10 +38,11 @@ func TestReadChef(t *testing.T) {
 		`{"type":"system","subtype":"compact_boundary","timestamp":"2026-12-08T10:10:00Z","compactMetadata":{"trigger":"manual","preTokens":0}}`,
 		`{"type":"system","subtype":"compact_boundary","timestamp":"2026-12-08T10:20:00Z","compactMetadata":{"trigger":"auto","preTokens":369049}}`,
 		`{"type":"user","timestamp":"2026-12-08T10:30:00Z","origin":{"kind":"human"},"message":{"content":"encore"}}`,
-		// Un sous-agent et un message synthétique ne sont pas la taille du contexte.
-		`{"type":"assistant","timestamp":"2026-12-08T10:40:00Z","isSidechain":true,"message":{"usage":{"input_tokens":1,"cache_read_input_tokens":999000}}}`,
+		// Un message synthétique, puis un sous-agent après la dernière requête principale, ne sont
+		// pas la taille du contexte.
 		`{"type":"assistant","timestamp":"2026-12-08T10:41:00Z","message":{"model":"<synthetic>","usage":{"input_tokens":0,"output_tokens":0}}}`,
 		`{"type":"assistant","timestamp":"2026-12-08T10:42:00Z","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":500,"cache_read_input_tokens":67000}}}`,
+		`{"type":"assistant","timestamp":"2026-12-08T10:42:30Z","isSidechain":true,"message":{"usage":{"input_tokens":1,"cache_read_input_tokens":999000}}}`,
 		// Dernière ligne tronquée, en cours d'écriture.
 		`{"type":"assistant","timestamp":"2026-12-08T10:43:00Z","message":{"usage":{"input_tok`,
 	))
