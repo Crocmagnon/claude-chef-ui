@@ -167,24 +167,6 @@ func TestMarkItemReadIgnoresFutureAndOlder(t *testing.T) {
 	}
 }
 
-func TestImportItemsKeepsStatusAndChecksLengths(t *testing.T) {
-	t.Parallel()
-	f := newItems(t)
-	ctx := context.Background()
-	f.c.tick()
-	ok := board.Item{ID: "i-a", Project: "p", Title: "T", State: validate, Status: "état", StatusAt: t0, StatusBy: "w", ReadAt: t0}
-	bad := board.Item{ID: "i-b", Project: "p", Title: "T", State: validate, Status: strings.Repeat("a", 1201), StatusAt: t0, StatusBy: "w"}
-	if err := f.s.Import(ctx, importSnap(bad)); !errors.Is(err, board.ErrInvalid) {
-		t.Errorf("état trop long à l'import : %v", err)
-	}
-	if err := f.s.Import(ctx, importSnap(ok)); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.item("i-a"); got.Status != "état" || !got.StatusAt.Equal(t0) || got.StatusBy != "w" || !got.ReadAt.Equal(t0) {
-		t.Errorf("import : %+v", got)
-	}
-}
-
 // Le cas du point de vigilance : « Lu » sur s1 alors que s2 vient d'être écrit, s1 n'ayant jamais été lu.
 func TestMarkItemReadOnStaleStatusNeverReadKeepsCardNew(t *testing.T) {
 	t.Parallel()

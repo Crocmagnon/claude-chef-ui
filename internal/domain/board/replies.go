@@ -146,26 +146,3 @@ func ptrOr[T any](p *T) T {
 	}
 	return *p
 }
-
-// checkReplies : texte non vide, date présente, transmises avant les non transmises.
-func checkReplies(rs []Reply) error {
-	var errs []error
-	seenPending := false
-	for i, r := range rs {
-		switch {
-		case strings.TrimSpace(r.Text) == "":
-			errs = append(errs, fmt.Errorf("réponse %d : texte vide", i))
-		case utf8.RuneCountInString(r.Text) > maxReplyRunes:
-			errs = append(errs, fmt.Errorf("réponse %d : plus de %d caractères", i, maxReplyRunes))
-		}
-		if r.At.IsZero() {
-			errs = append(errs, fmt.Errorf("réponse %d : at absent", i))
-		}
-		if r.ForwardedAt.IsZero() {
-			seenPending = true
-		} else if seenPending {
-			errs = append(errs, fmt.Errorf("réponse %d : transmise après une réponse non transmise", i))
-		}
-	}
-	return errors.Join(errs...)
-}

@@ -459,10 +459,6 @@ type table[V any] struct {
 	scan   func(scan func(...any) error) (V, error)
 }
 
-// tableNames : les tables du tableau, schema_version exclue.
-var tableNames = []string{"points", "sessions", "resources", "notes", "done", "rules", "projects",
-	"frictions", "items", "item_prs", "point_replies", "gestures", "blockers", "handovers", "chef"}
-
 var pointsT = table[board.Point]{
 	name: "points",
 	cols: []string{"id", "author", "session", "session_id", "kind", "title", "context", `"where"`,

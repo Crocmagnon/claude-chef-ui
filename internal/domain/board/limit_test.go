@@ -191,12 +191,3 @@ func TestSetChefSessionLimit(t *testing.T) {
 		t.Errorf("SetChef(0) = %v, want ErrInvalid", err)
 	}
 }
-
-func TestImportRefusesSessionLimitOutOfBounds(t *testing.T) {
-	t.Parallel()
-	s, _, _ := newService(t)
-	err := s.Import(context.Background(), board.Snapshot{Chef: board.ChefMeta{SessionLimit: 21, UpdatedAt: t0}})
-	if !errors.Is(err, board.ErrInvalid) || !strings.Contains(err.Error(), "limite") {
-		t.Fatalf("err = %v", err)
-	}
-}

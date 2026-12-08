@@ -51,8 +51,6 @@ type Tx interface {
 	Friction(ID) (Friction, bool, error)
 	PutFriction(Friction) error
 	DeleteFriction(ID) (bool, error)
-	// AnyFriction : la collection des frictions a au moins une ligne.
-	AnyFriction() (bool, error)
 
 	// Une carte se lit et s'écrit avec ses PR : PutItem remplace aussi ses PR, DeleteItem les
 	// retire. ItemsOf rend les cartes d'un projet par rang croissant, tous états confondus.
@@ -98,7 +96,4 @@ type Tx interface {
 	// Chef rend la valeur zéro tant que rien n'a été écrit.
 	Chef() (ChefMeta, error)
 	PutChef(ChefMeta) error
-
-	// Empty : aucune ligne dans aucune collection, meta du chef comprise.
-	Empty() (bool, error)
 }

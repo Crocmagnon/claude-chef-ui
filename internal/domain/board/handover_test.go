@@ -208,28 +208,27 @@ func TestStartLaunchTakesFreshestText(t *testing.T) {
 	}
 }
 
-func TestSeedAfterEmptyLaunch(t *testing.T) {
+// Une base d'avant le retrait de chef handover seed peut porter sa ligne seed (done) : elle reste
+// la dernière passation, n'ouvre aucune relève et n'empêche pas d'en demander une.
+func TestSeedRowFromOlderBase(t *testing.T) {
 	t.Parallel()
 	s, m, c := newService(t)
-	id, _ := s.StartLaunch(ctx, board.Gabriel, board.TriggerLaunch)
-	finish(t, s, id, c.now) // done au texte vide
-	sid, err := s.SeedHandover(ctx, board.Chef, "reprise")
+	at := c.now.Add(-time.Hour)
+	m.d.handovers = append(m.d.handovers, board.Handover{ID: 1, Trigger: board.TriggerSeed, State: board.HandoverDone,
+		Text: "ancienne passation", TextAt: at, CreatedAt: at, UpdatedAt: at})
+	open, last, err := s.HandoverView(ctx)
+	if err != nil || open != nil || last == nil || last.Trigger != board.TriggerSeed {
+		t.Fatalf("vue : ouverte %v, dernière %v, %v", open, last, err)
+	}
+	if done, err := s.LastDoneHandover(ctx); err != nil || done == nil || done.Text != "ancienne passation" {
+		t.Fatalf("dernière passation : %v, %v", done, err)
+	}
+	id, err := s.RequestHandover(ctx, board.Gabriel)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h := lastOf(m, sid); h.State != board.HandoverDone || h.Trigger != board.TriggerSeed || h.Text != "reprise" {
-		t.Fatalf("%+v", h)
-	}
-}
-
-func TestSeedRefusedAfterText(t *testing.T) {
-	t.Parallel()
-	s, _, _ := newService(t)
-	if _, err := s.ReadyHandover(ctx, board.Chef, "A"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.SeedHandover(ctx, board.Chef, "B"); !errors.Is(err, board.ErrConflict) {
-		t.Fatalf("got %v, want ErrConflict", err)
+	if h := lastOf(m, id); h.State != board.HandoverRequested || h.Trigger != board.TriggerPage {
+		t.Fatalf("relève demandée : %+v", h)
 	}
 }
 

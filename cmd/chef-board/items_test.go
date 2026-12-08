@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/sqlitestore"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
 
 // itemBoard : un projet p et la session worker, avec son id court.
@@ -14,6 +18,40 @@ func itemBoard(t *testing.T) *fixture {
 	b.ok("project", "set", "p", "--title", "Projet")
 	b.ok("session", "set", "worker", "--session-id", "0123abcd", "--role", "worker")
 	return b
+}
+
+// putItems écrit les cartes dans la base du test, dans l'état donné, ce que seule une suite de
+// gestes ferait sinon. Rang : l'ordre de l'appel ; dates : maintenant ; assigné : l'id court de
+// sa ligne de session.
+func (b *fixture) putItems(items ...board.Item) {
+	b.t.Helper()
+	st, err := sqlitestore.Open(b.db)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	err = st.Update(context.Background(), func(tx board.Tx) error {
+		for i, it := range items {
+			if it.Rank == 0 {
+				it.Rank = i + 1
+			}
+			it.CreatedAt, it.StateAt, it.UpdatedAt = b.now, b.now, b.now
+			if it.Assignee != "" {
+				l, _, err := tx.Session(board.ID(it.Assignee))
+				if err != nil {
+					return err
+				}
+				it.AssigneeID = l.SessionID
+			}
+			if err := tx.PutItem(it); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		b.t.Fatal(err)
+	}
 }
 
 func ids(l []map[string]any) []string {
@@ -72,15 +110,11 @@ func TestItemLifecycle(t *testing.T) {
 func TestItemMoveAssignRankAndPRs(t *testing.T) {
 	t.Parallel()
 	b := itemBoard(t)
-	// L'import est le seul chemin qui crée une carte prête.
-	b.ok("import", writeExport(t, `{"items": [
-		{"id": "p-1", "data": {"project": "p", "title": "Un", "state": "ready"}},
-		{"id": "p-2", "data": {"project": "p", "title": "Deux", "state": "ready"}},
-		{"id": "p-3", "data": {"project": "p", "title": "Trois", "state": "ready", "createdBy": "chef"}}
-	]}`))
-	if got := b.get("items", "p-3")["createdBy"]; got != "chef" {
-		t.Errorf("auteur importé : %v", got)
-	}
+	b.putItems(
+		board.Item{ID: "p-1", Project: "p", Title: "Un", State: board.ItemReady},
+		board.Item{ID: "p-2", Project: "p", Title: "Deux", State: board.ItemReady},
+		board.Item{ID: "p-3", Project: "p", Title: "Trois", State: board.ItemReady},
+	)
 	b.fails("--assignee", "item", "move", "p-1", "build", "--as", "chef")
 	b.fails("assigné fantome", "item", "move", "p-1", "build", "--as", "chef", "--assignee", "fantome")
 	b.now = t0.Add(time.Hour)
@@ -164,47 +198,10 @@ func TestListProjectsProgressCountsItems(t *testing.T) {
 	if out := b.ok("list", "projects"); !strings.Contains(out, "p · Projet · 0/2") {
 		t.Errorf("avant : %q", out)
 	}
-	b.ok("import", writeExport(t, `{"items": [{"id": "p-c", "data": {"project": "p", "title": "C", "state": "done"}}]}`))
+	b.putItems(board.Item{ID: "p-c", Project: "p", Title: "C", State: board.ItemDone})
 	if out := b.ok("list", "projects"); !strings.Contains(out, "p · Projet · 1/3") {
 		t.Errorf("après : %q", out)
 	}
-}
-
-func TestImportItemsIntoABaseWithProjects(t *testing.T) {
-	t.Parallel()
-	b := itemBoard(t)
-	b.ok("item", "add", "p-old", "--project", "p", "--title", "Déjà là", "--as", "chef")
-	out := b.ok("import", writeExport(t, `{"items": [
-		{"id": "p-done", "data": {"project": "p", "title": "Faite", "state": "done", "stateAt": "2026-12-04", "createdAt": "2026-12-01"}},
-		{"id": "p-build", "data": {"project": "p", "title": "En cours", "state": "build", "assignee": "worker",
-			"prs": ["https://github.com/o/r/pull/1"], "note": "n", "assigneeId": "ignoré"}}
-	]}`))
-	for _, want := range []string{"items : 2 dans l'export, 3 dans la base", "items/p-build.assigneeId"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("rapport sans %q : %q", want, out)
-		}
-	}
-	d := b.get("items", "p-done")
-	if d["state"] != "done" || d["stateAt"] != "2026-12-03T23:00:00Z" || d["createdAt"] != "2026-11-30T23:00:00Z" {
-		t.Errorf("faite : %v (StateAt du fichier gardé, minuit à Paris)", d)
-	}
-	if bu := b.get("items", "p-build"); bu["assigneeId"] != "0123abcd" || bu["state"] != "build" {
-		t.Errorf("en cours : %v", bu)
-	}
-	b.fails("existe déjà", "import", writeExport(t, `{"items": [{"id": "p-old", "data": {"project": "p", "title": "Doublon", "state": "ready"}}]}`))
-	r := b.run("import", writeExport(t, `{"items": [
-		{"id": "x1", "data": {"project": "p", "title": "Bonne", "state": "ready"}},
-		{"id": "x2", "data": {"project": "p", "title": "Mauvaise", "state": "fini", "rank": "un"}}
-	]}`))
-	if r.code != 1 || !strings.Contains(r.errOut, "items/x2") {
-		t.Errorf("import invalide : code %d, %q", r.code, r.errOut)
-	}
-	if got := ids(b.list("items")); slices.Contains(got, "x1") {
-		t.Errorf("x1 importée malgré l'erreur : %v", got)
-	}
-	// Des notes avec les cartes : l'import complet exige toujours une base neuve.
-	b.fails("pas vide", "import", writeExport(t, `{"notes": [{"id": "n", "data": {"title": "T"}}],
-		"items": [{"id": "x3", "data": {"project": "p", "title": "T", "state": "ready"}}]}`))
 }
 
 func TestItemWaitingAndDue(t *testing.T) {
@@ -222,21 +219,21 @@ func TestItemWaitingAndDue(t *testing.T) {
 		t.Errorf("vidés : %v", a)
 	}
 
-	b.ok("import", writeExport(t, `{"items": [
-		{"id": "p-w", "data": {"project": "p", "title": "Attend", "state": "ready", "waiting": "la X4 Pro"}},
-		{"id": "p-d", "data": {"project": "p", "title": "Datée", "state": "ready", "due": "2026-12-04"}},
-		{"id": "p-later", "data": {"project": "p", "title": "Plus loin", "state": "ready", "due": "2026-12-05"}},
-		{"id": "p-done", "data": {"project": "p", "title": "Faite", "state": "done", "due": "2026-12-01"}},
-		{"id": "p-x", "data": {"project": "p", "title": "Attend aussi", "state": "ready", "waiting": "un retour"}},
-		{"id": "p-plain", "data": {"project": "p", "title": "Ordinaire", "state": "ready"}}
-	]}`))
+	b.putItems(
+		board.Item{ID: "p-w", Project: "p", Title: "Attend", State: board.ItemReady, Waiting: "la X4 Pro"},
+		board.Item{ID: "p-d", Project: "p", Title: "Datée", State: board.ItemReady, Due: "2026-12-04"},
+		board.Item{ID: "p-later", Project: "p", Title: "Plus loin", State: board.ItemReady, Due: "2026-12-05"},
+		board.Item{ID: "p-done", Project: "p", Title: "Faite", State: board.ItemDone, Due: "2026-12-01"},
+		board.Item{ID: "p-x", Project: "p", Title: "Attend aussi", State: board.ItemReady, Waiting: "un retour"},
+		board.Item{ID: "p-plain", Project: "p", Title: "Ordinaire", State: board.ItemReady},
+	)
 	// L'ordre de la page : à lancer avant en attente, datées d'abord, puis le rang.
 	want := []string{"p-d", "p-later", "p-plain", "p-w", "p-x"}
 	if got := ids(b.list("items", "--state", "ready")); !slices.Equal(got, want) {
 		t.Errorf("ordre de Prêt : %v, want %v", got, want)
 	}
 	if w := b.get("items", "p-w"); w["waiting"] != "la X4 Pro" {
-		t.Errorf("importée : %v", w)
+		t.Errorf("carte en attente : %v", w)
 	}
 	b.fails("lève l'attente d'abord", "item", "move", "p-w", "build", "--as", "chef", "--assignee", "worker")
 	b.ok("item", "set", "p-w", "--waiting", "", "--as", "chef")

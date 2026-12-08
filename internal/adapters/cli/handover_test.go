@@ -99,14 +99,6 @@ func TestHandoverReadyStdin(t *testing.T) {
 	}
 }
 
-func TestHandoverSeed(t *testing.T) {
-	svc, st := newHandoverSvc()
-	got := runCLI(t, svc, "ancienne passation", "chef", "handover", "seed", "--text", "-", "--as", "chef")
-	if got != "passation reprise (relève 1)\n" || st.hs[0].Trigger != board.TriggerSeed {
-		t.Fatalf("%q %+v", got, st.hs)
-	}
-}
-
 func TestHandoverStatusNone(t *testing.T) {
 	svc, _ := newHandoverSvc()
 	if got := runCLI(t, svc, "", "chef", "handover", "status"); got != "aucune relève ouverte\n" {

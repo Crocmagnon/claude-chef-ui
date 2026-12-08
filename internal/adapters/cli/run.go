@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,8 +33,6 @@ func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader
 			return getHandover(ctx, c, svc, stdout)
 		}
 		return get(ctx, c, svc, stdout)
-	case "import":
-		return importExport(ctx, c.File, svc, stdin, stdout)
 	case "wait":
 		return errors.New("wait board se lance par cmd/chef-board : elle suit la base sans la créer ni la migrer et n'y écrit que ses battements")
 	case "gesture":
@@ -45,10 +42,6 @@ func Execute(ctx context.Context, c Command, svc *board.Service, stdin io.Reader
 	case "chef":
 		if strings.HasPrefix(c.Verb, "handover ") {
 			return handoverCommand(ctx, c, svc, stdout)
-		}
-	case "friction":
-		if c.Verb == "import" {
-			return importFrictions(ctx, c, svc, stdin, stdout)
 		}
 	}
 	if err := write(ctx, c, svc); err != nil {
@@ -655,79 +648,5 @@ func writeJSON(w io.Writer, v any) error {
 		return err
 	}
 	_, err := w.Write(b.Bytes())
-	return err
-}
-
-func importExport(ctx context.Context, file string, svc *board.Service, stdin io.Reader, w io.Writer) error {
-	r := stdin
-	if file != "-" {
-		f, err := os.Open(file)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = f.Close() }() // lu seulement
-		r = f
-	}
-	snap, rep, err := ReadExport(r)
-	if err != nil {
-		return err
-	}
-	if len(rep.Invalid) > 0 {
-		if err := printReport(w, rep, nil); err != nil {
-			return err
-		}
-		return fmt.Errorf("import annulé, rien n'est écrit : corrige dans l'export ces %d entrées, puis relance\n  %s",
-			len(rep.Invalid), strings.Join(rep.Invalid, "\n  "))
-	}
-	if err := svc.Import(ctx, snap); err != nil {
-		return err
-	}
-	// Les comptes relus de la base, à comparer à ceux de l'export.
-	written, err := svc.Snapshot(ctx)
-	if err != nil {
-		return fmt.Errorf("import écrit, mais relecture impossible : %w", err)
-	}
-	chef := 0
-	if written.Chef != (board.ChefMeta{}) {
-		chef = 1
-	}
-	return printReport(w, rep, map[string]int{
-		"points": len(written.Points), "sessions": len(written.Sessions), "resources": len(written.Resources),
-		"notes": len(written.Notes), "done": len(written.Done),
-		"rules": len(written.Rules), "projects": len(written.Projects), "items": len(written.Items), "meta": chef,
-	})
-}
-
-// printReport imprime le rapport ; inBase, s'il est donné, ajoute à chaque collection le compte
-// relu de la base.
-func printReport(w io.Writer, rep ImportReport, inBase map[string]int) error {
-	var b strings.Builder
-	b.WriteString("Entrées par collection :\n")
-	colls := make([]string, 0, len(rep.Counts))
-	for k := range rep.Counts {
-		colls = append(colls, k)
-	}
-	slices.Sort(colls)
-	for _, k := range colls {
-		fmt.Fprintf(&b, "  %s : %d dans l'export", k, rep.Counts[k])
-		if inBase != nil {
-			fmt.Fprintf(&b, ", %d dans la base", inBase[k])
-		}
-		b.WriteString("\n")
-	}
-	for _, l := range []struct {
-		title string
-		items []string
-	}{
-		{"Non versés (champs ou collections inconnus)", rep.Unknown},
-		{"Champs tirés d'un autre champ (titre depuis le texte, déployé dans la note)", rep.Derived},
-		{"Entrées invalides", rep.Invalid},
-	} {
-		fmt.Fprintf(&b, "%s : %d\n", l.title, len(l.items))
-		for _, it := range l.items {
-			b.WriteString("  " + it + "\n")
-		}
-	}
-	_, err := io.WriteString(w, b.String())
 	return err
 }

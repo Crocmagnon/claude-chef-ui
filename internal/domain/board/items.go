@@ -229,7 +229,7 @@ func nextRank(items []Item, state ItemState) int {
 
 // AddItem crée une carte « à valider », en haut de sa colonne, au nom de as : le chef, une session
 // ou Gabriel (depuis la page) proposent. Une carte que Gabriel a demandée dans le chat naît « prête »
-// quand le chef la crée avec la mention Requested ; seul l'import crée une carte dans un autre état.
+// quand le chef la crée avec la mention Requested.
 func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
 	it.Waiting = trimWaiting(it.Waiting)
 	it.Requested = Line(strings.TrimSpace(string(it.Requested)))
@@ -252,7 +252,7 @@ func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
 			return fmt.Errorf("carte %s : --requested fait naître la carte prête : sans --state, ou --state ready, pas %s : %w",
 				it.ID, it.State, ErrTransition)
 		}
-		return fmt.Errorf("carte %s : une carte naît à valider, pas en %s (seul l'import crée dans un autre état) : %w",
+		return fmt.Errorf("carte %s : une carte naît à valider, pas en %s : %w",
 			it.ID, it.State, ErrTransition)
 	}
 	if err := validate(checkID(as), checkItem(Item{ID: it.ID, Project: it.Project, Title: it.Title, State: it.State,
@@ -634,101 +634,4 @@ func (s *Service) RemoveItem(ctx context.Context, id ID, as string) error {
 		}
 		return err
 	})
-}
-
-// importItems verse les cartes de l'import dans tx : projet existant, identifiant libre, assigné
-// recopié de sa ligne de session, rang en fin de colonne quand il manque. Elles gardent leurs
-// dates ; seules celles qui manquent valent maintenant.
-func (s *Service) importItems(tx Tx, items []Item) error {
-	now := s.nowUTC()
-	for _, it := range items {
-		it.PRs = slices.Clone(it.PRs)
-		it.Waiting = trimWaiting(it.Waiting)
-		if _, err := mustGet(tx.Project, "projet", it.Project); err != nil {
-			return fmt.Errorf("carte %s : %w", it.ID, err)
-		}
-		if _, found, err := tx.Item(it.ID); err != nil {
-			return err
-		} else if found {
-			return fmt.Errorf("carte %s : %w", it.ID, ErrExists)
-		}
-		if it.Assignee != "" {
-			var err error
-			if it.Assignee, it.AssigneeID, err = assigneeLine(tx, it.Assignee); err != nil {
-				return fmt.Errorf("carte %s : %w", it.ID, err)
-			}
-		}
-		if it.CreatedAt.IsZero() {
-			it.CreatedAt = now
-		}
-		if it.StateAt.IsZero() {
-			it.StateAt = it.CreatedAt
-		}
-		if it.UpdatedAt.IsZero() {
-			it.UpdatedAt = now
-		}
-		for _, at := range []*time.Time{&it.CreatedAt, &it.StateAt, &it.UpdatedAt, &it.NoteAt} {
-			if at.After(now) { // dans la tolérance de checkImportedItem
-				*at = now
-			}
-		}
-		if it.Rank == 0 {
-			siblings, err := tx.ItemsOf(it.Project)
-			if err != nil {
-				return err
-			}
-			it.Rank = nextRank(siblings, it.State)
-		}
-		if err := tx.PutItem(it); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// checkImportedItem : checkItem, et ce que l'import ajoute (dates, assigné selon l'état).
-func (s *Service) checkImportedItem(it Item, now time.Time) error {
-	errs := []error{checkItem(Item{ID: it.ID, Project: it.Project, Title: it.Title, State: it.State,
-		Rank: it.Rank, Assignee: it.Assignee, PRs: it.PRs, Note: it.Note, Waiting: it.Waiting, Due: it.Due}),
-		checkStatus(it.Status), checkLine("demande", it.Requested)}
-	if it.Status != "" && (it.StatusAt.IsZero() || it.StatusBy == "") {
-		errs = append(errs, fmt.Errorf("carte %s : un état demande statusAt et statusBy", it.ID))
-	}
-	errs = append(errs, checkImportedNote(it))
-	switch {
-	case (needsAssignee(it.State) || it.State == ItemTrial) && it.Assignee == "":
-		// Un renvoi (trial → build) revient à l'assigné, et seul le chef peut en poser un.
-		errs = append(errs, fmt.Errorf("assigné requis en %s", it.State))
-	case (it.State == ItemValidate || it.State == ItemReady || it.State == ItemDone) && it.Assignee != "":
-		errs = append(errs, fmt.Errorf("pas d'assigné en %s", it.State))
-	}
-	if !it.CreatedAt.IsZero() {
-		at := it.CreatedAt
-		errs = append(errs, checkNotFuture("carte "+string(it.ID)+", createdAt", &at, now))
-	}
-	if !it.StateAt.IsZero() {
-		at := it.StateAt
-		errs = append(errs, checkNotFuture("carte "+string(it.ID)+", stateAt", &at, now))
-	}
-	if !it.UpdatedAt.IsZero() {
-		at := it.UpdatedAt
-		errs = append(errs, checkNotFuture("carte "+string(it.ID)+", updatedAt", &at, now))
-	}
-	if !it.NoteAt.IsZero() {
-		at := it.NoteAt
-		errs = append(errs, checkNotFuture("carte "+string(it.ID)+", noteAt", &at, now))
-	}
-	return validate(errs...)
-}
-
-// checkImportedNote : les champs de la note vont ensemble, avec une note, ou sont tous absents
-// (une carte d'avant ces champs).
-func checkImportedNote(it Item) error {
-	if it.NoteBy == "" && it.NoteAt.IsZero() && !it.NoteSendback {
-		return nil
-	}
-	if it.Note == "" || it.NoteBy == "" || it.NoteAt.IsZero() {
-		return fmt.Errorf("carte %s : noteBy, noteAt et noteSendback demandent une note, noteBy et noteAt", it.ID)
-	}
-	return checkID(it.NoteBy)
 }

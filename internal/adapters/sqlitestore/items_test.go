@@ -128,9 +128,6 @@ func TestPutItemReplacesPRsAndDeleteTakesThem(t *testing.T) {
 		if found, err := tx.DeleteItem(it.ID); err != nil || found {
 			return fmt.Errorf("deuxième suppression : found=%v, %w", found, err)
 		}
-		if empty, err := tx.Empty(); err != nil || !empty {
-			return fmt.Errorf("après suppression : empty=%v, %w", empty, err)
-		}
 		return tx.PutItem(board.Item{ID: it.ID, Project: "p", Title: "Recréée", State: board.ItemValidate})
 	})
 	if err != nil {
@@ -139,33 +136,6 @@ func TestPutItemReplacesPRsAndDeleteTakesThem(t *testing.T) {
 	snap, err := s.Read(ctx)
 	if err != nil || len(snap.Items) != 1 || snap.Items[0].PRs != nil {
 		t.Errorf("carte recréée : %+v, %v (les PR de l'ancienne ne reviennent pas)", snap.Items, err)
-	}
-}
-
-func TestEmptyCountsItemsAndPRs(t *testing.T) {
-	t.Parallel()
-	s := open(t, migratedPath(t))
-	err := s.Update(context.Background(), func(tx board.Tx) error {
-		if err := tx.PutItem(board.Item{ID: "i", Project: "p", Title: "Seule", State: board.ItemValidate}); err != nil {
-			return err
-		}
-		if empty, err := tx.Empty(); err != nil || empty {
-			return fmt.Errorf("une seule carte : empty=%v, %w", empty, err)
-		}
-		if _, err := tx.DeleteItem("i"); err != nil {
-			return err
-		}
-		// Une PR seule, comme en laisserait une base sans clés étrangères.
-		if _, err := tx.(txn).tx.Exec(`INSERT INTO item_prs (item_id, url, pos) VALUES ('i', 'https://x.test/1', 0)`); err != nil {
-			return err
-		}
-		if empty, err := tx.Empty(); err != nil || empty {
-			return fmt.Errorf("une seule PR : empty=%v, %w", empty, err)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 

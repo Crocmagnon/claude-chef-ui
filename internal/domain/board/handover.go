@@ -35,7 +35,10 @@ const (
 	TriggerPage    HandoverTrigger = "page"    // « Nouveau chef »
 	TriggerLaunch  HandoverTrigger = "launch"  // « Lancer un chef »
 	TriggerRestart HandoverTrigger = "restart" // « Arrêter et relancer »
-	TriggerSeed    HandoverTrigger = "seed"    // reprise unique de `## Passation`
+	// TriggerSeed n'est plus écrit (chef handover seed est retiré), mais une base qui a servi à la
+	// bascule depuis l'ancien artifact garde cette ligne : la reprise unique de `## Passation`,
+	// qui n'est pas une relève à annoncer.
+	TriggerSeed HandoverTrigger = "seed"
 )
 
 // Handover est une relève du chef. OldID est posé par le runner, jamais par le domaine. Stale : le
@@ -210,30 +213,6 @@ func (s *Service) StartLaunch(ctx context.Context, as string, trigger HandoverTr
 			h.State = HandoverStopping
 		}
 		id, err = tx.AddHandover(h)
-		return err
-	})
-	return id, err
-}
-
-// SeedHandover reprend une seule fois la passation écrite dans l'ancien `## Passation`.
-func (s *Service) SeedHandover(ctx context.Context, as, text string) (HandoverID, error) {
-	if as != Chef {
-		return 0, fmt.Errorf("relève : reprise réservée au chef, pas à %s : %w", as, ErrForbidden)
-	}
-	if strings.TrimSpace(text) == "" {
-		return 0, validate(fmt.Errorf("relève : passation vide"))
-	}
-	var id HandoverID
-	err := s.store.Update(ctx, func(tx Tx) error {
-		if _, _, ok, err := tx.LatestHandoverText(); err != nil || ok {
-			if err != nil {
-				return err
-			}
-			return fmt.Errorf("relève : une passation existe déjà dans la base : %w", ErrConflict)
-		}
-		now := s.nowUTC()
-		var err error
-		id, err = tx.AddHandover(Handover{Trigger: TriggerSeed, State: HandoverDone, Text: text, TextAt: now, CreatedAt: now, UpdatedAt: now})
 		return err
 	})
 	return id, err

@@ -132,10 +132,15 @@ func TestParseDbAfterCommand(t *testing.T) {
 	}
 }
 
-func TestParseImportMissingFileInFrench(t *testing.T) {
-	_, err := cli.Parse([]string{"import"})
-	if err == nil || !strings.Contains(err.Error(), "argument <fichier> manquant") {
-		t.Fatalf("erreur : %v", err)
+func TestParseImportCommandsRemoved(t *testing.T) {
+	for _, args := range [][]string{
+		{"import"}, {"import", "export.json"}, {"friction", "import", "FRICTIONS.md", "--as", "gabriel"},
+		{"chef", "handover", "seed", "--text", "t", "--as", "chef"},
+	} {
+		_, err := cli.Parse(args)
+		if err == nil || !strings.Contains(err.Error(), "retirés") || !strings.Contains(err.Error(), "v0.15.0") {
+			t.Errorf("%v : %v", args, err)
+		}
 	}
 }
 
