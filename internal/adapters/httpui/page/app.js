@@ -2718,7 +2718,7 @@ let boardKey = "";
 // Le battement du chef (chef.listeningAt) change toutes les 30 s : il n'entre pas dans la clé, qui
 // ne porte que l'état sourd ou à l'écoute (updateAges gère la bascule entre deux tableaux).
 // Le battement des gestes aussi, mais le passage d'écoute à sourd reste dans la clé.
-// Ceux de la vérification des blocages et de `wait board --blockers` aussi : seuls leurs seuils
+// Ceux de la vérification des blocages et de `wait board` aussi : seuls leurs seuils
 // (vérification périmée, blocages entendus) entrent dans la clé.
 const boardKeyOf = (b) => parisDay(new Date().toISOString()) + (deafAt(b.chef && b.chef.listeningAt) ? "sourd;" : "")
   + (hearsGestures(b.chef) ? "ecoute;" : "") + (blockersStale(b.chef) ? "bloque-perime;" : "") + (hearsBlockers(b.chef) ? "ecoute-blocages;" : "")
