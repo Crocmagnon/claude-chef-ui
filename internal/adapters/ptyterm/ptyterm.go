@@ -4,6 +4,7 @@ package ptyterm
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"strings"
@@ -17,7 +18,7 @@ import (
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/terminal"
 )
 
-// killAfter : délai entre le SIGHUP de la fermeture et le SIGKILL.
+// killAfter : délai entre le SIGHUP de Close et le SIGKILL.
 const killAfter = 2 * time.Second
 
 // allowedEnv : seules ces variables du serveur passent au processus, avec TERM et COLORTERM.
@@ -105,13 +106,24 @@ func (p *process) Wait() (int, error) {
 	return p.cmd.ProcessState.ExitCode(), nil
 }
 
+// Close envoie SIGHUP au groupe de processus, ferme le pseudo-terminal, puis tue le groupe s'il
+// vit encore après killAfter. Fermer le pty ne suffit pas à raccrocher : tant qu'un Read est en
+// cours, le fd reste ouvert et le noyau n'envoie pas de SIGHUP.
 func (p *process) Close() error {
 	p.closeOnce.Do(func() {
-		_ = p.pty.Close() // le pseudo-terminal fermé envoie SIGHUP au groupe de processus
+		pid := p.cmd.Process.Pid
+		select {
+		case <-p.done:
+			// Déjà attendu : son numéro de groupe a pu être recyclé, on ne signale rien.
+		default:
+			_ = syscall.Kill(-pid, syscall.SIGHUP)
+		}
+		_ = p.pty.Close()
 		select {
 		case <-p.done:
 		case <-time.After(p.killAfter):
-			_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
+			slog.Warn("claude attach tué après le délai de raccrochage", "pid", pid, "delai", p.killAfter)
+			_ = syscall.Kill(-pid, syscall.SIGKILL)
 			<-p.done
 		}
 	})

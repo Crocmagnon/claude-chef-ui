@@ -3,6 +3,7 @@ package ptyterm
 import (
 	"bytes"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -99,6 +100,45 @@ func TestCloseTerminatesAndReaps(t *testing.T) {
 	}
 }
 
+// La page lit le terminal en continu : Close arrive pendant un Read bloqué, et doit raccrocher
+// sans attendre le délai du SIGKILL.
+func TestCloseHangsUpDuringPendingRead(t *testing.T) {
+	s := New(fakeClaude(t, `echo ready; exec sleep 600`), t.TempDir())
+	s.killAfter = 5 * time.Second
+	p, err := s.Start("ab12cd34", size(t, 80, 24))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reading := make(chan struct{})
+	go func() {
+		var got bytes.Buffer
+		buf := make([]byte, 4096)
+		signaled := false
+		for {
+			if !signaled && strings.Contains(got.String(), "ready") {
+				signaled = true
+				close(reading)
+			}
+			n, err := p.Read(buf)
+			got.Write(buf[:n])
+			if err != nil {
+				return
+			}
+		}
+	}()
+	select {
+	case <-reading:
+	case <-time.After(5 * time.Second):
+		t.Fatal("« ready » jamais lu")
+	}
+	time.Sleep(100 * time.Millisecond) // laisse la goroutine entrer dans son Read
+	start := time.Now()
+	_ = p.Close()
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("fermeture en %v : le processus n'a pas raccroché avant le SIGKILL", d)
+	}
+}
+
 func TestCloseKillsWhatIgnoresHangup(t *testing.T) {
 	s := New(fakeClaude(t, `trap '' HUP; echo ready; while :; do sleep 1; done`), t.TempDir())
 	s.killAfter = 200 * time.Millisecond
@@ -107,6 +147,10 @@ func TestCloseKillsWhatIgnoresHangup(t *testing.T) {
 		t.Fatal(err)
 	}
 	readUntil(t, p, "ready")
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
 	start := time.Now()
 	_ = p.Close()
 	if d := time.Since(start); d > 3*time.Second {
@@ -114,6 +158,9 @@ func TestCloseKillsWhatIgnoresHangup(t *testing.T) {
 	}
 	if code, _ := p.Wait(); code != -1 {
 		t.Errorf("code %d, -1 attendu pour un SIGKILL", code)
+	}
+	if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), "delai=200ms") {
+		t.Errorf("SIGKILL non journalisé : %q", logs.String())
 	}
 }
 
