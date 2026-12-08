@@ -3,6 +3,7 @@ package httpui
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -124,6 +125,7 @@ type blockersEnv struct {
 	lister  *switchLister
 	rest    *restFake
 	changed func()
+	handler http.Handler
 }
 
 // startBlockers lance le serveur avec les faux ; BlockersEvery vaut une heure.
@@ -133,7 +135,7 @@ func startBlockers(t *testing.T, snap board.Snapshot, forge board.Forge) *blocke
 		rec: newSyncRecorder(), board: &fakeBoard{snap: snap, watching: make(chan func(), 1)},
 		lister: &switchLister{sessions: []sessions.Session{chefLive}}, rest: &restFake{rest: sessions.Rest{Idle: true, Since: chefStart.Add(time.Minute)}},
 	}
-	New(t.Context(), Deps{Lister: env.lister, Transcripts: &fakeTranscripts{}, Board: env.board, Backlog: 300,
+	env.handler = New(t.Context(), Deps{Lister: env.lister, Transcripts: &fakeTranscripts{}, Board: env.board, Backlog: 300,
 		Forge: forge, Blockers: env.rec, Rest: env.rest, BlockersEvery: time.Hour, BlockersDelay: 7 * time.Second})
 	select {
 	case env.changed = <-env.board.watching:
@@ -169,12 +171,11 @@ func TestBlockersOwnListerCall(t *testing.T) {
 		t.Fatalf("lister en marche : %+v", in)
 	}
 	// Une requête /api/sessions garde la vue réussie.
-	h := New(t.Context(), Deps{Lister: env.lister, Transcripts: &fakeTranscripts{}})
-	if rec := get(t, h, "/api/sessions", nil); rec.Code != 200 {
+	if rec := get(t, env.handler, "/api/sessions", nil); rec.Code != 200 {
 		t.Fatalf("/api/sessions : %d", rec.Code)
 	}
 	env.lister.down.Store(true)
-	if rec := get(t, h, "/api/sessions", nil); rec.Code != 200 {
+	if rec := get(t, env.handler, "/api/sessions", nil); rec.Code != 200 {
 		t.Fatalf("/api/sessions en panne : %d", rec.Code)
 	}
 	env.changed()
@@ -318,5 +319,49 @@ func TestBlockersBoardUnreadable(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if n := env.rec.count(); n != 0 {
 		t.Errorf("%d synchronisations avec un tableau illisible", n)
+	}
+}
+
+func TestBlockersLogsChefPhases(t *testing.T) {
+	logs := captureLogs(t)
+	env := startBlockers(t, board.Snapshot{}, nil)
+	env.rec.quiesce(t)
+	step := func() {
+		env.changed()
+		env.rec.next(t, time.Second)
+	}
+	env.rest.set(sessions.Rest{}, nil)
+	step()
+	env.rest.set(sessions.Rest{}, sessions.ErrNoTranscript)
+	step()
+	env.rest.set(sessions.Rest{}, nil)
+	step()
+	env.lister.mu.Lock()
+	env.lister.sessions = nil
+	env.lister.mu.Unlock()
+	step()
+	for range 100 {
+		if strings.Count(logs.String(), "état du chef") >= 4 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	var got []string
+	for _, l := range strings.Split(logs.String(), "\n") {
+		if strings.Contains(l, "état du chef") {
+			got = append(got, l[strings.Index(l, "avant="):])
+		}
+	}
+	want := []string{
+		`avant="au repos" maintenant="au travail"`, `avant="au travail" maintenant="au repos"`,
+		`avant="au repos" maintenant="au travail"`, `avant="au travail" maintenant=absent`,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("transitions = %q, veut %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("transition %d = %q, veut %q", i, got[i], want[i])
+		}
 	}
 }

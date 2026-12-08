@@ -22,8 +22,24 @@ type BlockerWriter interface {
 // blockersState : ce que la boucle retient d'une vérification à l'autre pour ne journaliser que les
 // changements. Seule la boucle y touche.
 type blockersState struct {
-	chefBusy *bool // nil : pas encore vu, ou aucun chef vivant
-	fallback bool  // le repos du chef se lit par repli (ou ne se lit pas)
+	chef     chefPhase // "" : pas encore vu
+	fallback bool      // le repos du chef se lit par repli (ou ne se lit pas)
+}
+
+type chefPhase string
+
+const (
+	chefAbsent chefPhase = "absent"
+	chefBusy   chefPhase = "au travail"
+	chefIdle   chefPhase = "au repos"
+)
+
+// note journalise le passage du chef d'une phase à l'autre ; la première vue ne journalise rien.
+func (st *blockersState) note(p chefPhase) {
+	if st.chef != "" && st.chef != p {
+		slog.Info("blocages : état du chef", "avant", st.chef, "maintenant", p)
+	}
+	st.chef = p
 }
 
 // kickBlockers demande une vérification sans attendre le rythme.
@@ -107,7 +123,7 @@ func (s *server) chefRest(ctx context.Context, j board.Joined, now time.Time) *b
 		return nil
 	}
 	if j.Chef == nil || j.Chef.Session == nil || !j.Chef.Session.Live() {
-		st.chefBusy = nil
+		st.note(chefAbsent)
 		return &board.ChefRest{}
 	}
 	sess := j.Chef.Session
@@ -116,6 +132,7 @@ func (s *server) chefRest(ctx context.Context, j board.Joined, now time.Time) *b
 			slog.Warn("blocages : repos du chef illisible, repli sur le démarrage de sa session", "raison", msg, "err", err)
 			st.fallback = true
 		}
+		st.note(chefIdle)
 		return &board.ChefRest{IdleSince: sess.StartedAt}
 	}
 	if s.rest == nil {
@@ -136,12 +153,12 @@ func (s *server) chefRest(ctx context.Context, j board.Joined, now time.Time) *b
 		slog.Info("blocages : repos du chef lu de nouveau dans son transcript")
 		st.fallback = false
 	}
-	busy := !r.Idle
-	if st.chefBusy != nil && *st.chefBusy != busy {
-		slog.Info("blocages : état du chef", "au travail", busy)
+	if r.Idle {
+		st.note(chefIdle)
+	} else {
+		st.note(chefBusy)
 	}
-	st.chefBusy = &busy
-	return &board.ChefRest{Busy: busy, IdleSince: r.Since}
+	return &board.ChefRest{Busy: !r.Idle, IdleSince: r.Since}
 }
 
 // blockersConfig : ce que New tire de Deps pour la vérification des blocages.

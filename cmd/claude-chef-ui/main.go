@@ -88,6 +88,9 @@ func run() error {
 	if *maxFailures < 1 {
 		return errors.New("-max-auth-failures doit valoir au moins 1")
 	}
+	if *blockersDelay <= 0 {
+		return errors.New("-blockers-delay doit être une durée positive")
+	}
 	claude, err := exec.LookPath("claude")
 	if err != nil {
 		return fmt.Errorf("claude introuvable dans PATH : %w", err)
