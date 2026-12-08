@@ -55,7 +55,7 @@ func newGateFixture(t *testing.T, o gateOpts) *gateFixture {
 	}
 	now := func() time.Time { return *f.clock.Load() }
 	var err error
-	f.auth, err = NewAuth(AuthConfig{User: "gabriel", Hash: o.hash, MaxFailures: o.maxFailures, Now: now})
+	f.auth, err = NewAuth(AuthConfig{User: "gabriel", Hash: o.hash, MaxFailures: o.maxFailures, Now: now, minCost: bcrypt.MinCost})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +312,7 @@ func TestSessionOIDCUserInListIsAccepted(t *testing.T) {
 func TestSessionBasicRefusedAfterPasswordChange(t *testing.T) {
 	f := newGateFixture(t, gateOpts{})
 	cookie, key := f.login(t)
-	other, err := bcrypt.GenerateFromPassword([]byte("autre-mot-de-passe"), minHashCost)
+	other, err := bcrypt.GenerateFromPassword([]byte("autre-mot-de-passe"), bcrypt.MinCost)
 	if err != nil {
 		t.Fatal(err)
 	}

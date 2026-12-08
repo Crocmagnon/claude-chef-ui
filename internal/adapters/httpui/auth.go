@@ -29,6 +29,9 @@ type AuthConfig struct {
 	Window time.Duration
 	// Now : horloge de la fenêtre. Défaut time.Now.
 	Now func() time.Time
+	// minCost : coût bcrypt minimal accepté. Zéro vaut minHashCost ; seuls les tests le baissent,
+	// pour que leurs hash se vérifient vite.
+	minCost int
 }
 
 // Auth vérifie la basic auth. Le hash bcrypt est coûteux (coût 14 : environ une seconde) : le
@@ -58,7 +61,11 @@ func NewAuth(c AuthConfig) (*Auth, error) {
 	if c.User == "" {
 		return nil, errors.New("utilisateur vide")
 	}
-	if err := checkHash(c.Hash); err != nil {
+	minCost := c.minCost
+	if minCost == 0 {
+		minCost = minHashCost
+	}
+	if err := checkHash(c.Hash, minCost); err != nil {
 		return nil, fmt.Errorf("hash bcrypt invalide : %w", err)
 	}
 	a := &Auth{
@@ -90,7 +97,7 @@ const minHashCost = 10
 
 // checkHash refuse un hash qui ne pourrait jamais correspondre ou qui est trop faible : un hash
 // tronqué ou au sel illisible laisserait démarrer un serveur où plus personne ne se connecte.
-func checkHash(hash []byte) error {
+func checkHash(hash []byte, minCost int) error {
 	if len(hash) != 60 {
 		return fmt.Errorf("%d caractères, 60 attendus", len(hash))
 	}
@@ -98,8 +105,8 @@ func checkHash(hash []byte) error {
 	if err != nil {
 		return err
 	}
-	if cost < minHashCost {
-		return fmt.Errorf("coût %d, au moins %d attendu", cost, minHashCost)
+	if cost < minCost {
+		return fmt.Errorf("coût %d, au moins %d attendu", cost, minCost)
 	}
 	if err := bcrypt.CompareHashAndPassword(hash, []byte("x")); !errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
 		return fmt.Errorf("hash inutilisable : %v", err)
