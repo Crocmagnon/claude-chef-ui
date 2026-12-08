@@ -216,6 +216,20 @@ Une boucle du serveur, à part de celle des contradictions *(choix de la session
       travail » pour toujours.
   - **Au travail** sinon : la dernière entrée qui compte est un `user` (un message reçu, un
     résultat d'outil) ou un `assistant` en `tool_use`.
+  - **Les `user` qui n'ouvrent pas de tour** *(retouche de la revérification du chef, mesurée
+    le 08/12 sur 150 transcripts)* : après un `turn_duration`, Claude Code écrit aussi des `user`
+    auxquels aucun assistant ne répond, et « au travail sinon » laisserait le chef au travail pour
+    toujours. Deux cas :
+    - **la sortie d'une commande locale** (`/context`, `/usage`, `/model` tapé dans la session du
+      chef) : un `user` qui contient `<local-command-stdout>`, `<local-command-caveat>` ou
+      `<command-name>` est ignoré, comme les entrées hors message ;
+    - **les autres** (`isMeta`, `<task-notification>`, message ordinaire) ouvrent presque toujours
+      un tour (un `isMeta` seul après un `turn_duration` : 980 fois suivi d'un assistant, 2 fois de
+      rien) ; ignorer `isMeta` rendrait donc le chef au repos au début de vrais tours. Un tel `user`,
+      quand il suit la dernière fin de tour sans assistant après lui, tient le chef au travail
+      **30 s au plus** ; au-delà, la fin de tour prime et l'heure de repos reste la sienne
+      *(choix de la session)*. Un vrai tour écrit son premier `assistant` en quelques secondes ;
+      un `user` resté seul ne retarde le réveil que de 30 s.
   - **L'heure du passage au repos** est celle du dernier `user` ou `assistant` du tour (le
     `turn_duration` qui suit ne la change pas).
   - **Un chef interrompu ou arrêté par une erreur est réveillable** *(choix de la session, sur la
@@ -564,6 +578,8 @@ Une semaine après la PR dotfiles :
     une fin de tour (troisième relecture de la PR) ;
   - un chef interrompu ou arrêté par une erreur (limite d'usage) est réveillable ; un chef qui
     attend une permission reste au travail (troisième relecture de la PR) ;
+  - la sortie d'une commande locale ignorée ; un autre `user` resté sans réponse après une fin de
+    tour ne tient le chef au travail que 30 s (revérification du chef) ;
   - le chef suivi selon la règle de la page, et l'heure de repos effacée quand il change
     (deuxième relecture de la PR) ;
   - un transcript du chef introuvable ou illisible le tient au repos depuis la dernière
