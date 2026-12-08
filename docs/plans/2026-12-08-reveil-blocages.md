@@ -365,7 +365,10 @@ func (s *Service) NoteBlocker(ctx context.Context, as string, id BlockerID, note
 | non trouvé, clé jugée | ouvert, `UnseenAt` posé, `!Unjudged`, `now - UnseenAt >= BlockerCloseAfter` | `EndedAt = now` |
 
 Puis la ligne du chef, écrite seulement si un champ change : `in.Chef` non nil et différent de
-(`ChefBusy`, `ChefIdleSince`) ; `in.Checked` et `now - BlockersCheckedAt >= BlockerBeat` →
+(`ChefBusy`, `ChefIdleSince`), les heures comparées par **`time.Time.Equal`**, jamais par `==` ni
+`!=` sur la structure (après un passage par SQLite, une heure revient en UTC à une autre précision :
+`==` la croirait changée et réécrirait la ligne à chaque vérification, ce qui relance `Watch`) ; de
+même pour toute heure d'un épisode que la synchronisation compare ; `in.Checked` et `now - BlockersCheckedAt >= BlockerBeat` →
 `BlockersCheckedAt = now`, `BlockersDelay = in.Delay`. Enfin `clearHandlingIfDone` si un épisode
 s'est fermé. Rend les épisodes ouverts et fermés (le serveur les journalise, tâche 5).
 
@@ -476,6 +479,11 @@ Run : `go test ./internal/domain/board/` → `ok`.
 
 - Aller-retour d'un `Blocker` complet (tous les champs, `Unjudged` vrai) et de `ChefMeta` avec les
   cinq champs nouveaux (`BlockersDelay` = 45 s).
+- `TestSyncBlockersIdempotentOnSQLite` : un `board.Service` sur une vraie base (`sqlitestore`),
+  dont le `Store` est enveloppé pour compter les écritures (une `Tx` qui embarque `board.Tx` et
+  compte `PutChef`, `PutBlocker`, `AddBlocker`) ; deux `SyncBlockers` de suite, même entrée, même
+  horloge, avec un `ChefRest{IdleSince: …}` en heure de Paris à la nanoseconde et un épisode ouvert →
+  le second n'écrit rien. `memTx` ne fait pas ce voyage par SQLite : ce test-ci le fait.
 - `OpenBlockers` exclut un épisode fermé ; `AddBlocker` rend des ID croissants, jamais réutilisés
   après une purge.
 - `Purge` : un épisode fermé il y a 31 jours disparaît, un fermé il y a 29 jours et un ouvert
