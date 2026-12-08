@@ -72,14 +72,41 @@ est réveillé quand l'une d'elles est fausse.
 
 | | Règle | Elle est fausse quand… | Ce que fait le chef |
 |---|---|---|---|
-| 1 | **Une carte en cours a quelqu'un qui agit** | une carte en conception, construction ou relecture n'a ni sa session assignée vivante avec sa ligne en `run`, ni un relecteur vivant (ligne de rôle `reviewer` dont l'`item` est la carte), ni un point ouvert rattaché à la carte ou ouvert par sa session assignée. Cas typiques : session arrêtée, session finie sans rapport, session en `hold` ou en `you` sans relecteur ni point | selon le cas : lancer la relecture qu'attend la session, relancer ou réassigner la session, rendre la carte à « Prête », ouvrir pour la session le point qui manque, ou juger que c'est normal (une session qui attend une ressource) |
+| 1 | **Une carte en cours a quelqu'un qui agit** | une carte en conception, construction ou relecture n'a ni sa session assignée au travail, ni un relecteur en cours, ni un point ouvert rattaché à la carte ou ouvert par sa session assignée (définitions ci-dessous). Cas typiques : session arrêtée, session au repos après un tour fini sans message, session en `hold` sans relecteur ni point, carte sans session assignée | selon le cas : lancer la relecture qu'attend la session, relancer ou réassigner la session, rendre la carte à « Prête », ouvrir pour la session le point qui manque, ou juger que c'est normal (une session qui attend une ressource) |
 | 2 | **Une carte en cours n'a pas toutes ses PR closes** | toutes ses PR non abandonnées sont fusionnées (carte en conception ou construction sans « d'autres PR à venir », ou en relecture), ou toutes sont fermées sans fusion (carte en relecture) : les contradictions `pr-merged`, `all-merged` et `all-closed` d'aujourd'hui | passer la carte « À tester », demander à la session s'il reste une PR, ou voir pourquoi la PR a été fermée |
-| 3 | **Une session bloquée a un point pour Gabriel** | une session qui a une ligne au tableau (pas le chef) attend une permission ou une saisie (`status` `waiting` dans `claude agents`) et aucun point ouvert ne la nomme (`session`) | ouvrir le point pour elle (cas déjà décrit dans `chef.md`, « Your cases ») |
+| 3 | **Une session bloquée a un point pour Gabriel** | une session qui a une ligne au tableau (pas le chef) est « bloquée » ou « t'attend » au sens de la page (permission demandée, saisie attendue, ligne en `you`) et aucun point ouvert ne la nomme (`session` ou `sessionId`) | ouvrir le point pour elle (cas déjà décrit dans `chef.md`, « Your cases ») |
 | 4 | **Un point ouvert a une priorité** | un point ouvert n'a pas de priorité : le chef ne l'a pas encore vu | vérifier sa forme, lui donner une priorité |
 
-« Vivante » et « arrêtée » ont le sens qu'ils ont déjà dans les contradictions (`sessionEnded`) et
-sur la page : une session finie (`done`) dont la ligne dit `you` ou `hold` est vivante ; finie avec
-une ligne en `run`, elle est arrêtée.
+**L'état d'une session** est celui que montre la page (`stateOf`, `app.js`) : arrêtée, finie,
+bloquée, t'attend, travaille, attend, au repos. Il combine `claude agents` (processus vivant,
+`state`, `status`, `waitingFor`) et la ligne du tableau *(retouche de la relecture de la PR : la
+première version reprenait `sessionEnded` des contradictions et le seul `status` `waiting`, qui
+divergent de la page : un worker au travail dont la ligne dit encore `hold` aurait été pris pour
+bloqué, et une session `blocked` sans `waitingFor` n'aurait pas compté)*.
+
+- **Au travail** (règle 1) : l'état « travaille », **et**, quand la vue connaît le processus, ce
+  processus est `busy`. Les états « bloquée » et « t'attend » relèvent de la règle 3, pas de la
+  règle 1 : un seul épisode par cause.
+- **Écart assumé avec la page** : une session vivante au repos (`state` `working`, `status`
+  `idle`, mesuré le 08/12 sur une session de fond entre deux tours) dont la ligne dit `run`, la
+  page la montre « travaille », car elle suit la ligne ; la règle 1 la tient pour **au repos, ligne
+  en `run`** : c'est la session qui a fini son tour sans message ni mise à jour de sa ligne.
+- **Relecteur en cours** : la définition des pastilles de session (`2026-12-08-pastilles-sessions-design.md`) :
+  ligne de rôle `reviewer` dont l'`item` est la carte, qui n'est pas l'assignée, ligne non `done`,
+  état ni « finie » ni « arrêtée » ; un relecteur en sous-agent (ligne sans `sessionId`) suit sa
+  ligne, en cours tant qu'elle n'est pas `done`. Une ligne `done` n'est plus un relecteur.
+- **Session assignée** : retrouvée comme sur la page, par son id court, sinon par le nom de la
+  ligne. Une carte en cours **sans session assignée** est un blocage (« sans session assignée ») :
+  un seul épisode, que le chef traite ou note, et non un réveil continu.
+
+**Un seul calcul de l'état d'une session** *(décision de la session, demandée par la relecture de la
+PR)* : la conception des pastilles refuse un second calcul en Go, qui finirait par diverger de la
+page ; or les règles se jugent dans le serveur. Le domaine reçoit donc une copie Go de `stateOf`,
+qui **remplace** `sessionEnded` dans les contradictions (deux calculs au lieu de trois
+aujourd'hui), et **une table de cas commune** (un fichier de cas lu à la fois par les tests Go et
+par `page_test.mjs`) garde les deux identiques : un changement de l'un sans l'autre fait échouer
+les tests. Que la page lise l'état calculé par le serveur, pour n'en garder qu'un, est une autre
+carte (`chef-etat-session-serveur`, à valider).
 
 **Précisions de la session après la relecture du constructeur** (à corriger si besoin) :
 
@@ -100,13 +127,15 @@ la relecture », n'envoie rien au chef. Aucun relecteur, aucun point : la règle
 chef est réveillé moins d'une minute après. Que la session s'arrête ensuite n'y change rien.
 
 **Faux blocages connus** *(choix de la session)* : une session qui attend une tâche de fond
-(`run_in_background`) peut apparaître finie avec une ligne en `run`, et une session en `hold` peut
-attendre légitimement une ressource ou une autre session. Le chef le juge et le note (« vu,
+(`run_in_background`) peut apparaître au repos avec une ligne en `run`, et une session en `hold` peut
+attendre légitimement une ressource ou une autre session. Les ressources du tableau n'ont pas de
+file d'attente (une note libre), rien ne permet donc de reconnaître une session qui attend une
+ressource *(réponse à la relecture de la PR, qui proposait de l'exempter)*. Le chef le juge et le note (« vu,
 normal ») ; rien ne le rappelle tant que la situation ne change pas (§ Épisodes). Si l'usage montre
 qu'un faux blocage revient souvent, la règle s'affine.
 
 **Une seule fonction du domaine** calcule les blocages, à côté de `Contradictions` et en
-partageant ses briques (`sessionEnded`, `findSession`, `prContradictions`) : elle prend l'instantané
+partageant ses briques (l'état d'une session, `findSession`, `prContradictions`) : elle prend l'instantané
 du tableau, la vue des sessions et l'état des PR, et rend la liste des règles fausses. Ajouter une
 règle, c'est ajouter un cas à cette fonction et ses tests.
 
@@ -264,9 +293,10 @@ ligne, au premier cas qui s'applique :
 | rendu, non traité | « <situation> : le chef s'en occupe » |
 | pas encore dû ou pas encore rendu | « <situation> depuis 9 h 31 : le chef sera prévenu » |
 
-Elle remplace, sur la carte, la contradiction de même sens (« session arrêtée », « PR fusionnée »)
-pour ne pas la dire deux fois ; les contradictions sans règle (« travaillée par », « relue par »)
-restent.
+Elle remplace, sur la carte, la contradiction de même sens (« session arrêtée », « PR fusionnée »,
+« fusionnée, à passer À tester », « PR fermée sans fusion ») pour ne pas la dire deux fois ;
+« travaillée par » reste. « Relue par » n'existe plus : les pastilles de session (#220, #221) la
+remplacent.
 
 Un épisode sans carte (règle 3 d'une session sans carte, règle 4 d'un point hors carte) se montre
 sur la ligne de la session ou dans le bloc « Hors carte », avec le même texte.
@@ -303,6 +333,9 @@ Chaque tâche est livrable seule, dans cet ordre :
 La page (tâche 3) se déploie avec `chef.md` ou après : avant, aucun épisode n'est jamais marqué
 traité et la page dirait « le chef sera prévenu » pour rien.
 
+**Les pastilles de session d'abord** : la construction part de `main` après la fusion de la PR des
+pastilles (#221), qui retire `ReviewedBy` de `contradictions.go`, le fichier que la tâche 1 touche.
+
 ## Mesure du succès
 
 Une semaine après la PR dotfiles :
@@ -338,6 +371,13 @@ Une semaine après la PR dotfiles :
   - pas de délai pour la règle 2, et le cache de la forge ramené à 45 s (relecture de la PR) ;
   - un point ouvert par la session assignée vaut un point rattaché à la carte (relecture du
     constructeur) ;
+  - l'état d'une session pris de la page (`stateOf`), en copie Go qui remplace `sessionEnded`,
+    gardée identique par une table de cas commune ; seul écart : au repos avec une ligne `run`,
+    c'est un blocage (relecture de la PR) ;
+  - le relecteur en cours défini comme les pastilles ; une carte en cours sans session assignée
+    est un blocage (relecture de la PR) ;
+  - pas d'exemption pour une session qui attend une ressource : le tableau ne le sait pas
+    (relecture de la PR) ;
   - la règle 1 suspendue pendant la pause complète (relecture du constructeur) ;
   - une carte en cours avec une attente reste soumise à la règle 1 (relecture du constructeur) ;
   - un épisode par règle, sujet et situation ; une situation qui change rouvre un épisode ;
