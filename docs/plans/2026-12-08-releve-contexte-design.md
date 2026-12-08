@@ -13,7 +13,7 @@ Ce que disent les transcripts des chefs des 07 et 08/12 (`~/.claude/projects/…
 
 | Chef | Départ (Paris) | 250k atteints | Compaction auto | Relève |
 |---|---|---|---|---|
-| `0ea02119` | 08/12 8h44 | 9h47 (+1 h) | 11h01, à 369k, retombé à 67k | 18h08 |
+| `0ea02119` | 08/12 8h44 | 9h47 (+1 h) | 11h01, à 369k ; première requête suivante à 67k | 18h08 |
 | `f4f7204c` | 08/12 18h08 | 20h35 (+2 h 30) | aucune : 347k à 21h20 | 21h20 |
 | `5bb29648` | 07/12 8h56 | 12h06 (+3 h 10) | aucune : relevé à 257k | 12h08 |
 | `425f1133` | 07/12 12h08 | 13h52 (+1 h 45) | aucune : relevé à 303k | 15h04 |
@@ -32,7 +32,7 @@ Ce que disent les transcripts des chefs des 07 et 08/12 (`~/.claude/projects/…
 - Avec un calme fixe de 30 min, la course est perdue quand Gabriel écrit souvent : `f4f7204c` a
   passé 250k à 20h35, Gabriel lui écrivait à moins de 25 min d'écart, il était à 347k à 21h20,
   à 20k de la compaction.
-- Après une compaction, le contexte retombe vers 70k : un déclencheur sur la seule taille se
+- Après une compaction, la requête suivante repart vers 70k (67k chez `0ea02119` ; le résumé seul fait 17k) : un déclencheur sur la seule taille se
   désarme pour des heures (6 h le 08/12).
 
 ## Décisions de Gabriel
@@ -233,7 +233,7 @@ humain).
 refuse (sortie 1, « le chef de la base n'est pas le chef vivant ») quand cet id n'est pas une
 session `chef` vivante. Vivante a le sens du tableau : la ligne de `claude agents --json --all`
 dont l'id commence par `chefSessionId`, nommée `chef`, et `Live()` (`internal/domain/sessions`,
-comme `joinSessions`). Pendant une relève, deux lignes `chef` coexistent : seule compte celle de
+comme `board.Join`, `internal/domain/board/join.go`). Pendant une relève, deux lignes `chef` coexistent : seule compte celle de
 `chefSessionId`. La commande ne sait pas qui l'appelle ; elle juge le chef de la base, quel que
 soit l'appelant. Sans ce garde-fou, un chef neuf qui n'a pas
 encore mis son id à jour lirait le transcript de l'ancien, à 340k : relève due sans calme, d'où
@@ -295,7 +295,7 @@ qu'une fois la commande livrée et déployée ; avant, le chef garde la règle d
 - Le nom et la forme exacte de la commande et de sa sortie.
 - La forme des réglages.
 - Le découpage en PR (commande, page, `chef.md`), dans cet ordre.
-- La lecture du transcript : entière ou avec un cache. Les transcripts des chefs mesurent 5 à
+- La lecture du transcript : entière ou avec un cache. Les transcripts des chefs mesurent 3 à
   8 Mo ; la taille est en queue, mais les compactions, et le dernier message humain quand il est
   ancien, demandent le fichier entier, que `Rest` ne lit pas (il ne lit que la queue). Lu à chaque
   fin de tour.
@@ -305,7 +305,7 @@ qu'une fois la commande livrée et déployée ; avant, le chef garde la règle d
 À vérifier à la lecture ; chacun se change sans toucher au reste :
 
 1. La fenêtre de calme dégressive plutôt que B (plafond franc) : Gabriel proposait l'une ou l'autre.
-2. Le plafond de calme nul à 340k (~25k sous la compaction observée).
+2. Le plafond de calme nul à 340k (~29k sous la compaction observée, 369k).
 3. Un calme exigé nul après une compaction automatique.
 4. Seules les compactions automatiques comptent, pas une `/compact` lancée à la main.
 5. La commande refuse de juger un chef qui n'est pas le `chef` vivant ; sur son erreur, le chef
