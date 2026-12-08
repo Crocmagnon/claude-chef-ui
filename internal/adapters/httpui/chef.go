@@ -45,33 +45,51 @@ const doneBannerFor = time.Hour
 // frais que le battement de la page (les minutes de calme).
 const dueTTL = 10 * time.Second
 
-// dueCache garde le dernier verdict calculé dueTTL, erreur comprise : un chef absent ou un transcript
-// illisible n'est pas relu à chaque lecture du tableau.
+// dueCache garde le dernier verdict, recalculé hors du chemin de lecture du tableau : `claude agents`
+// et la lecture du transcript peuvent durer, et une lecture du tableau ne les attend jamais. Tant
+// que le premier calcul n'a pas abouti, ou après un échec, il n'y a pas de verdict.
 type dueCache struct {
 	mu      sync.Mutex
-	at      time.Time
 	verdict *board.HandoverVerdict
-	failing bool
 }
 
-func (c *dueCache) get(ctx context.Context, f func(context.Context) (board.HandoverVerdict, error)) *board.HandoverVerdict {
+func (c *dueCache) get() *board.HandoverVerdict {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.at.IsZero() && time.Since(c.at) < dueTTL {
-		return c.verdict
-	}
-	v, err := f(ctx)
-	c.at = time.Now()
-	if err != nil {
-		// Journalisé au changement d'état seulement : la lecture revient toutes les dix secondes.
-		if !c.failing {
-			slog.Warn("relève due : verdict impossible, la page ne montre pas la taille du contexte", "erreur", err)
-		}
-		c.failing, c.verdict = true, nil
-		return nil
-	}
-	c.failing, c.verdict = false, &v
 	return c.verdict
+}
+
+func (c *dueCache) set(v *board.HandoverVerdict) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.verdict = v
+}
+
+// refresh recalcule le verdict toutes les dueTTL jusqu'à la fin de ctx (celui du serveur, pas celui
+// d'une requête). L'échec n'est journalisé qu'au changement d'état.
+func (c *dueCache) refresh(ctx context.Context, f func(context.Context) (board.HandoverVerdict, error)) {
+	failing := false
+	for {
+		v, err := f(ctx)
+		switch {
+		case ctx.Err() != nil:
+			return
+		case err != nil:
+			if !failing {
+				slog.Warn("relève due : verdict impossible, la page ne montre pas la taille du contexte", "erreur", err)
+			}
+			failing = true
+			c.set(nil)
+		default:
+			failing = false
+			c.set(&v)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(dueTTL):
+		}
+	}
 }
 
 // withHandover ajoute la relève à chaque lecture du tableau : ses lectures et le flux la portent.
@@ -100,7 +118,7 @@ func (w withHandover) Read(ctx context.Context) (board.Snapshot, error) {
 	}
 	snap.HandoverOn, snap.HandoverChef = true, w.name
 	if w.due != nil {
-		snap.HandoverDue, snap.HandoverDueConfig = w.verdict.get(ctx, w.due), w.cfg
+		snap.HandoverDue, snap.HandoverDueConfig = w.verdict.get(), w.cfg
 	}
 	snap.Handover = open
 	if open == nil {

@@ -5883,9 +5883,9 @@ test("chef : relève due par le contexte, retenue par le calme : ses chiffres", 
 });
 
 test("chef : relève due qui peut partir, par l'âge et par la compaction", () => {
-  assert.deepEqual(dueLines(dueOf({ due: true, canGo: true, reasons: ["age"], ageMinutes: 9 * 60 + 5 })), ["Relève due (âge 9 h 05) : peut partir"]);
+  assert.deepEqual(dueLines(dueOf({ due: true, canGo: true, reasons: ["age"], ageMinutes: 9 * 60 + 5 })), ["Relève due (âge 9 h 05, contexte 213k) : peut partir"]);
   assert.deepEqual(dueLines(dueOf({ due: true, canGo: true, reasons: ["compaction"], compactions: 2, contextTokens: 67000 })),
-    ["Relève due (compaction automatique) : peut partir"]);
+    ["Relève due (compaction automatique, contexte 67k) : peut partir"]);
 });
 
 test("chef : relève due retenue par la pause, une relève échouée ou ouverte", () => {

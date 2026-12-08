@@ -2402,6 +2402,7 @@ function dueText(d) {
   const ctx = d.contextTokens == null ? "Contexte inconnu" : "Contexte " + kTokens(d.contextTokens);
   if (!d.due) return ctx + ", relève à " + kTokens(d.contextThreshold) + " (calme nul à " + kTokens(d.contextCeiling) + ")";
   const why = d.reasons.map((r) => (r === "age" ? "âge " + hoursMinutes(d.ageMinutes) : r === "context" ? "contexte " + kTokens(d.contextTokens) : r === "compaction" ? "compaction automatique" : r));
+  if (!d.reasons.includes("context")) why.push(ctx.toLowerCase());
   if (d.canGo) return "Relève due (" + why.join(", ") + ") : peut partir";
   const held = d.blockedBy.map((b) => (b === "quiet" ? "calme " + d.quietMinutes + " min sur " + d.quietNeededMinutes + " exigées" : DUE_BLOCKS[b] || b));
   return "Relève due (" + why.join(", ") + ") : retenue, " + held.join(", ");

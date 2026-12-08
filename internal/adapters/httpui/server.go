@@ -150,7 +150,11 @@ type Deps struct {
 func New(ctx context.Context, d Deps) http.Handler {
 	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board, items: d.Items, points: d.Points, forge: d.Forge, chef: d.Chef, chefName: d.ChefName, authMaxAge: authMaxAge(d.AuthMaxAge, d.Terminal)}
 	if s.chef != nil && s.board != nil {
-		s.board = withHandover{BoardSource: s.board, ctrl: s.chef.Control, name: s.chef.Name, due: s.chef.Due, cfg: s.chef.DueConfig, verdict: &dueCache{}}
+		verdict := &dueCache{}
+		if s.chef.Due != nil {
+			go verdict.refresh(ctx, s.chef.Due)
+		}
+		s.board = withHandover{BoardSource: s.board, ctrl: s.chef.Control, name: s.chef.Name, due: s.chef.Due, cfg: s.chef.DueConfig, verdict: verdict}
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.page)
