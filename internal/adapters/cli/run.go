@@ -308,6 +308,12 @@ func (fs fields) lookup(name string) any {
 	return nil
 }
 
+// str rend la valeur du champ name, "" s'il manque ou n'est pas une chaîne.
+func (fs fields) str(name string) string {
+	s, _ := fs.lookup(name).(string)
+	return s
+}
+
 // entries rend les entrées de la collection, chacune avec son identifiant. Les cartes sont rangées
 // par projet puis colonne ; byColumn les range toutes comme la colonne de la page, tous projets mêlés.
 func entries(snap board.Snapshot, coll string, byColumn bool) []fields {
@@ -434,10 +440,8 @@ func chefFields(snap board.Snapshot) fields {
 }
 
 // dueReached : une carte ni faite ni écartée dont l'échéance est aujourd'hui ou passée.
-func dueReached(fs fields, today string) bool {
-	due, _ := fs.lookup("due").(string)
-	st := fs.lookup("state")
-	return due != "" && due <= today && st != string(board.ItemDone) && st != string(board.ItemDropped)
+func dueReached(it board.Item, today string) bool {
+	return it.Due != "" && string(it.Due) <= today && it.State != board.ItemDone && it.State != board.ItemDropped
 }
 
 // summary : les champs de la ligne de list en texte, par collection.
@@ -456,6 +460,16 @@ var summary = map[string][]string{
 	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId", "pause", "sessionLimit"},
 }
 
+// summaryText : les champs que la ligne de list écrit autrement que get.
+var summaryText = map[string]func(string) string{
+	"waiting": func(t string) string { return "en attente : " + t },
+	// La liste montre l'essentiel ; get items rend tout l'état.
+	"status": func(t string) string {
+		first, _, _ := strings.Cut(t, "\n")
+		return "état : " + first
+	},
+}
+
 func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
 	snap, err := svc.Snapshot(ctx)
 	if err != nil {
@@ -466,22 +480,8 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 			return err
 		}
 	}
-	all := entries(snap, c.Collection, c.Values["state"] != "" && c.Values["project"] == "")
-	today := svc.Now().In(paris()).Format(time.DateOnly)
-	all = slices.DeleteFunc(all, func(fs fields) bool {
-		return (c.Open && fs.lookup("open") != true) ||
-			(c.Today && fs.lookup("at").(time.Time).In(paris()).Format(time.DateOnly) != today) || //nolint:forcetypeassert // TODO: le découpage de cli.list (phase 6 du plan qualité) filtre sur les types du domaine et retire ces assertions.
-			(c.Values["project"] != "" && fs.lookup("project") != c.Values["project"]) ||
-			(c.Values["state"] != "" && fs.lookup("state") != c.Values["state"]) ||
-			(c.Due && !dueReached(fs, today)) ||
-			(c.Pending && !fs.lookup("handledAt").(time.Time).IsZero()) //nolint:forcetypeassert // TODO: le découpage de cli.list (phase 6 du plan qualité) filtre sur les types du domaine et retire ces assertions.
-	})
-	progressOf := map[string]string{}
-	for _, p := range snap.Projects {
-		if done, total := snap.Progress(p); total > 0 {
-			progressOf[string(p.ID)] = fmt.Sprintf("%d/%d", done, total)
-		}
-	}
+	shown := kept(snap, c, svc.Now().In(paris()).Format(time.DateOnly))
+	all := entries(shown, c.Collection, c.Values["state"] != "" && c.Values["project"] == "")
 	if c.JSON {
 		objs := make([]json.RawMessage, len(all))
 		for i, fs := range all {
@@ -489,36 +489,82 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 		}
 		return writeJSON(w, objs)
 	}
-	for _, fs := range all {
-		var parts []string
-		for _, name := range summary[c.Collection] {
-			v := fs.lookup(name)
-			if name == "progress" {
-				v = progressOf[fs.lookup("id").(string)] //nolint:forcetypeassert // TODO: le découpage de cli.list (phase 6 du plan qualité) filtre sur les types du domaine et retire ces assertions.
-			}
-			if name == "pause" && c.Collection == "gestures" {
-				v = ""
-				if from, to := fs.lookup("pauseFrom").(string), fs.lookup("pauseTo").(string); from != "" || to != "" { //nolint:forcetypeassert // TODO: le découpage de cli.list (phase 6 du plan qualité) filtre sur les types du domaine et retire ces assertions.
-					v = from + "→" + to
-				}
-			}
-			if !empty(name, v) {
-				t := text(name, v)
-				if name == "waiting" {
-					t = "en attente : " + t
-				}
-				if name == "status" { // la liste montre l'essentiel ; get items rend tout l'état
-					first, _, _ := strings.Cut(t, "\n")
-					t = "état : " + first
-				}
-				parts = append(parts, strings.ReplaceAll(t, "\n", " / "))
-			}
+	progressOf := map[string]string{}
+	for _, p := range snap.Projects {
+		if done, total := snap.Progress(p); total > 0 {
+			progressOf[string(p.ID)] = fmt.Sprintf("%d/%d", done, total)
 		}
-		if _, err := fmt.Fprintln(w, strings.Join(parts, " · ")); err != nil {
+	}
+	for _, fs := range all {
+		if _, err := fmt.Fprintln(w, summaryLine(c.Collection, fs, progressOf)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// kept rend la photo réduite à ce que retiennent les options de list (--open, --today, --project,
+// --state, --due, --pending), aujourd'hui étant today à Paris.
+func kept(snap board.Snapshot, c Command, today string) board.Snapshot {
+	if c.Open {
+		snap.Points = without(snap.Points, func(p board.Point) bool { return !p.Open })
+		snap.Blockers = without(snap.Blockers, func(b board.Blocker) bool { return !b.Open() })
+	}
+	if c.Today {
+		snap.Done = without(snap.Done, func(d board.DoneItem) bool {
+			return d.At.In(paris()).Format(time.DateOnly) != today
+		})
+	}
+	if project := c.Values["project"]; project != "" {
+		snap.Items = without(snap.Items, func(it board.Item) bool { return string(it.Project) != project })
+	}
+	if state := c.Values["state"]; state != "" {
+		snap.Items = without(snap.Items, func(it board.Item) bool { return string(it.State) != state })
+	}
+	if c.Due {
+		snap.Items = without(snap.Items, func(it board.Item) bool { return !dueReached(it, today) })
+	}
+	if c.Pending {
+		snap.Gestures = without(snap.Gestures, func(g board.Gesture) bool { return !g.HandledAt.IsZero() })
+	}
+	return snap
+}
+
+// without rend une copie de s sans les éléments que drop retient.
+func without[T any](s []T, drop func(T) bool) []T {
+	return slices.DeleteFunc(slices.Clone(s), drop)
+}
+
+// summaryLine : la ligne de list d'une entrée, ses champs non vides séparés par « · ».
+func summaryLine(coll string, fs fields, progressOf map[string]string) string {
+	var parts []string
+	for _, name := range summary[coll] {
+		v := summaryValue(coll, name, fs, progressOf)
+		if empty(name, v) {
+			continue
+		}
+		t := text(name, v)
+		if format, ok := summaryText[name]; ok {
+			t = format(t)
+		}
+		parts = append(parts, strings.ReplaceAll(t, "\n", " / "))
+	}
+	return strings.Join(parts, " · ")
+}
+
+// summaryValue : la valeur d'un champ de la ligne de list, calculée pour l'avancement d'un projet
+// et la pause d'un geste.
+func summaryValue(coll, name string, fs fields, progressOf map[string]string) any {
+	switch {
+	case name == "progress":
+		return progressOf[fs.str("id")]
+	case name == "pause" && coll == "gestures":
+		if from, to := fs.str("pauseFrom"), fs.str("pauseTo"); from != "" || to != "" {
+			return from + "→" + to
+		}
+		return ""
+	}
+	return fs.lookup(name)
 }
 
 func get(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
