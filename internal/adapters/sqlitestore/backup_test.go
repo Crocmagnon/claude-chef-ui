@@ -148,14 +148,15 @@ func TestOpenRefusesMigrationWhenBackupFails(t *testing.T) {
 func TestRefusedMigrationBacksUpOnce(t *testing.T) {
 	path := tempPath(t)
 	writeV6Base(t, path, 1, "Ensuite")
+	// Le nom de la copie compte les secondes : chaque Open a la sienne, sans quoi un Open qui refait
+	// une copie la nommerait comme la précédente et le test passerait à tort.
+	clock := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	for range 3 {
-		if s, err := Open(path); err == nil {
+		clock = clock.Add(time.Second)
+		if s, err := openWithClock(path, func() time.Time { return clock }); err == nil {
 			_ = s.Close()
 			t.Fatal("base avec une étape migrée sans erreur")
 		}
-		// Le nom de la copie compte les secondes : sans cet écart, un Open qui refait une copie la
-		// nommerait comme la précédente et le test passerait à tort.
-		time.Sleep(1100 * time.Millisecond)
 	}
 	if got := backups(t, path); len(got) != 1 {
 		t.Fatalf("copies %v, want une seule pour trois refus", got)

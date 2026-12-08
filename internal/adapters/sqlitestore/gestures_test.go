@@ -47,7 +47,7 @@ func TestMigrationAddsGesturesKeepsChef(t *testing.T) {
 }
 
 func TestGestureRoundTrip(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	at := time.Date(2026, 12, 6, 9, 31, 0, 5, time.UTC)
 	g1 := board.Gesture{At: at, Kind: board.GestureSendback, Item: "p-a", Note: "le bouton ne répond pas\nplus"}
@@ -107,7 +107,7 @@ func TestGestureRoundTrip(t *testing.T) {
 }
 
 func TestLastGestureIDEmptyJournal(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	update(t, s, func(tx board.Tx) error {
 		if last, err := tx.LastGestureID(); err != nil || last != 0 {
 			t.Errorf("LastGestureID = %d, %v, want 0", last, err)
@@ -117,7 +117,7 @@ func TestLastGestureIDEmptyJournal(t *testing.T) {
 }
 
 func TestAnyUnforwardedReplyUpTo(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	t0 := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
 	t1, t2 := t0.Add(time.Minute), t0.Add(2*time.Minute)
 	update(t, s, func(tx board.Tx) error {
@@ -148,7 +148,7 @@ func TestAnyUnforwardedReplyUpTo(t *testing.T) {
 func TestPurgeGestures(t *testing.T) {
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	days := func(n int) time.Time { return now.AddDate(0, 0, -n) }
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	update(t, s, func(tx board.Tx) error {
 		for _, g := range []board.Gesture{
 			{At: days(40), Kind: board.GestureValidate, Item: "a", HandledAt: days(31)},
@@ -184,7 +184,7 @@ func TestPurgeGestures(t *testing.T) {
 // Un ID purgé ne revient jamais : un vieux --upto ne doit pas marquer un geste neuf.
 func TestGestureIDsNotReusedAfterPurge(t *testing.T) {
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	update(t, s, func(tx board.Tx) error {
 		_, err := tx.AddGesture(board.Gesture{At: now, Kind: board.GestureValidate, Item: "a", HandledAt: now.AddDate(0, 0, -40)})
 		return err
@@ -205,7 +205,7 @@ func TestGestureIDsNotReusedAfterPurge(t *testing.T) {
 }
 
 func TestEmptyCountsGestures(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	update(t, s, func(tx board.Tx) error {
 		if _, err := tx.AddGesture(board.Gesture{At: time.Now(), Kind: board.GesturePause, PauseTo: board.PauseFull}); err != nil {
 			return err

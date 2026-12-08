@@ -340,7 +340,7 @@ func TestRoundTripAllCollections(t *testing.T) {
 			CreatedAt: day, UpdatedAt: day.Add(time.Nanosecond)},
 		{ID: "fm-2026-12-02-02", At: day, Author: "gabriel", Text: "Même jour"},
 	}
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	err := s.Update(context.Background(), func(tx board.Tx) error {
 		return errors.Join(putV1(tx, want), tx.PutProject(want.Projects[0]), tx.PutProject(want.Projects[1]),
 			putAllFrictions(tx, frictions))
@@ -679,7 +679,7 @@ func TestMigrateV6RefusesWhileNextRemains(t *testing.T) {
 }
 
 func TestEmptyCountsProjects(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	err := s.Update(context.Background(), func(tx board.Tx) error {
 		if err := tx.PutProject(board.Project{ID: "p", Title: "Seul"}); err != nil {
 			return err
@@ -710,7 +710,7 @@ func putAllFrictions(tx board.Tx, fs []board.Friction) error {
 }
 
 func TestEmptyAndAnyFrictionCountFrictions(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	err := s.Update(context.Background(), func(tx board.Tx) error {
 		if found, err := tx.AnyFriction(); err != nil || found {
 			return fmt.Errorf("base neuve : any=%v, %w", found, err)
@@ -747,7 +747,7 @@ func TestEmptyAndAnyFrictionCountFrictions(t *testing.T) {
 }
 
 func TestTxGetAndDelete(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	err := s.Update(context.Background(), func(tx board.Tx) error {
 		if _, found, err := tx.Note("n1"); err != nil || found {
 			return fmt.Errorf("note absente : found=%v, %w", found, err)
@@ -778,7 +778,7 @@ func TestTxGetAndDelete(t *testing.T) {
 }
 
 func TestUpdateRollsBackOnError(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	boom := errors.New("boom")
 	err := s.Update(context.Background(), func(tx board.Tx) error {
 		if err := tx.PutNote(board.Note{ID: "n1", Title: "Note"}); err != nil {
@@ -799,7 +799,7 @@ func TestUpdateRollsBackOnError(t *testing.T) {
 }
 
 func TestConcurrentMergesKeepBothFields(t *testing.T) {
-	path := tempPath(t)
+	path := migratedPath(t)
 	stores := []*Store{open(t, path), open(t, path)}
 	ctx := context.Background()
 	var wg sync.WaitGroup
@@ -864,7 +864,7 @@ func TestConcurrentMergesKeepBothFields(t *testing.T) {
 func TestPurge(t *testing.T) {
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	days := func(n int) time.Time { return now.AddDate(0, 0, -n) }
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	err := s.Update(ctx, func(tx board.Tx) error {
 		return errors.Join(
@@ -926,7 +926,7 @@ func TestPurge(t *testing.T) {
 // Seul board.db est supprimé, pendant qu'une connexion (le serveur) le tient : -wal et -shm
 // restent, avec des écritures pas encore reportées dans la base.
 func TestRemovedBaseWithStaleWAL(t *testing.T) {
-	path := tempPath(t)
+	path := migratedPath(t)
 	old := open(t, path)
 	putNote(t, old, "ancienne")
 	if err := os.Remove(path); err != nil {
@@ -937,7 +937,7 @@ func TestRemovedBaseWithStaleWAL(t *testing.T) {
 
 // Même cas sans connexion : -wal et -shm d'une base supprimée restent seuls (arrêt brutal).
 func TestRemovedBaseWithOrphanWAL(t *testing.T) {
-	path := tempPath(t)
+	path := migratedPath(t)
 	old := open(t, path)
 	putNote(t, old, "ancienne")
 	saved := map[string][]byte{}

@@ -33,7 +33,7 @@ func someItems() []board.Item {
 }
 
 func TestRoundTripItemsAndSessionItem(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	items := someItems()
 	line := board.SessionLine{Name: "backlog-build", SessionID: "603deeb1", Item: "vue-web-b", UpdatedAt: itemAt}
@@ -58,7 +58,7 @@ func TestRoundTripItemsAndSessionItem(t *testing.T) {
 }
 
 func TestTxItemAndItemsOf(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	items := someItems()
 	if err := s.Update(ctx, func(tx board.Tx) error {
@@ -90,7 +90,7 @@ func TestTxItemAndItemsOf(t *testing.T) {
 }
 
 func TestPutItemReplacesPRsAndDeleteTakesThem(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	it := someItems()[0]
 	prCount := func() (n int) {
@@ -140,7 +140,7 @@ func TestPutItemReplacesPRsAndDeleteTakesThem(t *testing.T) {
 }
 
 func TestEmptyCountsItemsAndPRs(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	err := s.Update(context.Background(), func(tx board.Tx) error {
 		if err := tx.PutItem(board.Item{ID: "i", Project: "p", Title: "Seule", State: board.ItemValidate}); err != nil {
 			return err
@@ -290,7 +290,7 @@ func TestMigrateKeepsItemsWithoutCreatedBy(t *testing.T) {
 // Deux Store écrivent des cartes en même temps : un déplacement par l'un, un texte par l'autre,
 // sur la même carte, ne s'effacent pas ; deux créations de la même carte, une seule réussit.
 func TestConcurrentItemWrites(t *testing.T) {
-	path := tempPath(t)
+	path := migratedPath(t)
 	stores := []*Store{open(t, path), open(t, path)}
 	ctx := context.Background()
 	now := func() time.Time { return itemAt }

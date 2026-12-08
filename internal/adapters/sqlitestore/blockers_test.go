@@ -10,7 +10,7 @@ import (
 )
 
 func TestBlockerRoundTrip(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	ctx := context.Background()
 	at := time.Date(2026, 12, 8, 9, 31, 0, 5, time.UTC)
 	full := board.Blocker{
@@ -63,7 +63,7 @@ func TestBlockerRoundTrip(t *testing.T) {
 func TestBlockerPurge(t *testing.T) {
 	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	days := func(n int) time.Time { return now.AddDate(0, 0, -n) }
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	update(t, s, func(tx board.Tx) error {
 		for _, b := range []board.Blocker{
 			{Rule: board.BlockerUnattended, Subject: "a", Situation: "s", StartedAt: days(40), EndedAt: days(31)},
@@ -158,7 +158,7 @@ func TestSyncBlockersIdempotentOnSQLite(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 12, 8, 10, 0, 0, 123456789, paris)
-	store := &countingStore{Store: open(t, tempPath(t))}
+	store := &countingStore{Store: open(t, migratedPath(t))}
 	svc := board.New(store, func() time.Time { return now })
 	in := board.BlockerSync{
 		Check:   board.BlockerCheck{Found: []board.Finding{{Rule: board.BlockerUnattended, Subject: "c", Item: "c", Situation: board.SituationHold}}},

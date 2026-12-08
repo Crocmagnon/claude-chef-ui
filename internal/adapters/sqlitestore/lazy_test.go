@@ -87,7 +87,7 @@ func TestLazyReadUnavailableWhileMissing(t *testing.T) {
 // la lecture en SQLITE_BUSY : c'est une indisponibilité passagère, pas une panne, sans quoi
 // `chef-board wait board` sortirait en erreur au lieu de continuer d'attendre.
 func TestLazyReadBusyIsUnavailable(t *testing.T) {
-	path := tempPath(t)
+	path := migratedPath(t)
 	putNote(t, open(t, path), "n1")
 	l := NewLazy(path, time.Hour)
 	t.Cleanup(func() { _ = l.Close() })
@@ -114,7 +114,7 @@ func TestLazyReadBusyIsUnavailable(t *testing.T) {
 }
 
 func TestLazySeesDeletion(t *testing.T) {
-	path := tempPath(t)
+	path := migratedPath(t)
 	cli := open(t, path)
 	putNote(t, cli, "avant")
 	if err := cli.Close(); err != nil {
@@ -194,7 +194,7 @@ func TestLazySeesMigrationInPlace(t *testing.T) {
 // Le ticker et la fin du contexte peuvent être prêts ensemble : la sonde ne doit pas rouvrir une
 // base que l'arrêt va fermer.
 func TestLazyTickDoesNotReopenAfterCancel(t *testing.T) {
-	path := tempPath(t)
+	path := migratedPath(t)
 	open(t, path)
 	l := NewLazy(path, testInterval)
 	t.Cleanup(func() { _ = l.Close() })
@@ -233,7 +233,7 @@ func TestLazyUpdateWithoutBase(t *testing.T) {
 // Une écriture de la page qui suit le remplacement de la base, avant que la sonde l'ait vu, va
 // dans la nouvelle base, pas dans le fichier supprimé.
 func TestLazyUpdateAfterReplacement(t *testing.T) {
-	path := tempPath(t)
+	path := migratedPath(t)
 	cli := open(t, path)
 	putNote(t, cli, "avant")
 	if err := cli.Close(); err != nil {
@@ -264,7 +264,7 @@ func TestLazyUpdateAfterReplacement(t *testing.T) {
 
 // La page et la CLI écrivent en même temps : aucune écriture ne se perd.
 func TestLazyUpdateDuringCLIWrites(t *testing.T) {
-	path := tempPath(t)
+	path := migratedPath(t)
 	cli := open(t, path)
 	l := NewLazy(path, testInterval)
 	t.Cleanup(func() { _ = l.Close() })

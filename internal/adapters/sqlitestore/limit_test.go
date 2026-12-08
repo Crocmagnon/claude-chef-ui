@@ -38,7 +38,7 @@ func TestMigrationAddsSessionLimit(t *testing.T) {
 
 // Sessions et Items rendent dans la transaction ce que Read rend : toutes les lignes, PR comprises.
 func TestTxSessionsAndItems(t *testing.T) {
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	at := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
 	update(t, s, func(tx board.Tx) error {
 		for _, p := range []board.ID{"p", "q"} {

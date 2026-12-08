@@ -14,7 +14,7 @@ var hAt = time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 
 func newHandoverService(t *testing.T) (*board.Service, *Store) {
 	t.Helper()
-	s := open(t, tempPath(t))
+	s := open(t, migratedPath(t))
 	return board.New(s, func() time.Time { return hAt }), s
 }
 
