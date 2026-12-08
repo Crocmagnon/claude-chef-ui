@@ -29,8 +29,10 @@ tâche 3, quand son `joinSessions` disparaît).
   les écarts listés par la conception (§ 4, « Ce qui change à l'écran »).
 - Les règles de `stateOf` et `joinSessions` passent **telles quelles** en Go ; chaque règle a son
   test.
-- Le domaine trie la vue lui-même (`sessions.Sort`) avant de rattacher, sur une **copie** : l'ordre
-  de l'appelant ne change pas le résultat, et sa tranche n'est pas modifiée.
+- Le domaine trie la vue lui-même (`sessions.Sort`) avant de rattacher, sur une **copie** : sa
+  tranche n'est pas modifiée, et l'ordre de l'appelant ne change pas le résultat tant que les
+  sessions se distinguent par leur rang de `status` ou leur `StartedAt` (à rang et `StartedAt`
+  égaux, `Sort` est stable et garde l'ordre reçu, comme la page aujourd'hui).
 - L'assignée se retrouve **par id, jamais par nom** (règle « porter », ci-dessous).
 - La dernière vue réussie de `claude agents` ne sert qu'à `/api/sessions` (adaptateur HTTP) ; les
   contradictions restent sur une vue inconnue quand `claude agents` échoue.
@@ -57,8 +59,8 @@ tâche 3, quand son `joinSessions` disparaît).
 Ce que la conception implique et qu'aucune règle ne dit noir sur blanc ; chacun a son test, dans
 la tâche qui le porte.
 
-1. **Deux sessions de même nom** (passation qui reprend le nom) dans un ordre de vue quelconque :
-   même rattachement, même chef (tâche 1, `TestJoinIgnoresViewOrder`).
+1. **Deux sessions vivantes de même nom** (passation qui reprend le nom, l'ancienne pas encore
+   arrêtée) dans un ordre de vue quelconque : même rattachement, même chef (tâche 1, `TestJoinIgnoresViewOrder`).
 2. **La vue de l'appelant n'est pas modifiée** par le tri du domaine : `contradictionsEvent` et
    `/api/sessions` réutilisent la tranche (tâche 1, `TestJoinDoesNotMutateView`).
 3. **Une réponse sur une vue inconnue** (serveur redémarré pendant une panne de `claude agents`) ne
@@ -201,9 +203,12 @@ l. 959 à 1011 et 1070 à 1160 (« carte : … » et « rattachement : … » qu
   session **qui a** un id court.
 - `TestJoinChefName` : avec `chefName = "pilote"`, la session vivante nommée `pilote` est le chef
   et une session nommée `chef` va dans `Live` ; avec `chefName = "chef"`, l'inverse.
-- `TestJoinIgnoresViewOrder` : deux sessions nommées `w` (l'une arrêtée, l'autre vivante, sans id
-  court), une ligne `w` sans id, et deux sessions nommées `chef` (une arrêtée, une vivante) ; pour
-  chaque permutation de la vue, `Join` rend le même résultat (`reflect.DeepEqual`).
+- `TestJoinIgnoresViewOrder` : deux sessions **vivantes** nommées `w`, sans id court, même
+  `status`, `StartedAt` différents ; une ligne `w` sans id ; deux sessions **vivantes** nommées
+  `chef`, sans `ChefSessionID`, `StartedAt` différents. Attendu : la ligne `w` est rattachée à la
+  `w` la plus récente, et le chef est le `chef` le plus récent (l'ordre de `Sort`). Pour chaque
+  permutation de la vue, `Join` rend le même résultat (`reflect.DeepEqual`). Sans le tri, le
+  résultat suivrait l'ordre reçu : le test échoue si `Join` oublie `Sort`.
 - `TestJoinDoesNotMutateView` : la tranche `view.Sessions` passée est identique après l'appel.
 - `TestJoinUnknownView` : `Known: false`, aucune session, une ligne avec id en `run` → une entrée
   `Live`, état `run`, `Joined.Known == false`.
