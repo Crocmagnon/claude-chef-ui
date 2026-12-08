@@ -58,9 +58,14 @@ Banc d'essai d'une comparaison bcrypt (`CompareHashAndPassword`) :
 | 10 (minimum exigé par `checkHash`) | 41 ms | **513 ms** |
 | 4 (`bcrypt.MinCost`) | 0,7 ms | 8 ms |
 
-Chaque fixture paie au moins deux opérations de coût 10 : la génération du hash d'essai
-(`testHash`, `auth_test.go:19`), puis la vérification de `checkHash` (`auth.go:105`). S'y ajoute
-une comparaison par connexion essayée. Environ 200 opérations à 0,5 s font les ~110 s.
+Le hash d'essai n'est généré qu'une fois par processus (`testHash`, `auth_test.go:18-19`, déjà
+un `sync.OnceValues`). Le coût vient des comparaisons :
+
+- celle de `checkHash` (`auth.go:105`), une par `NewAuth`, donc une par fixture ;
+- une par connexion essayée (`Auth.compare`, `auth.go:43`) ;
+- le second hash de `gate_test.go:315`.
+
+Environ 200 opérations à 0,5 s font les ~110 s.
 
 Le minimum de coût 10 (`minHashCost`, `auth.go:89`) protège la production : il doit rester. Ce
 sont les tests qui doivent pouvoir construire un `Auth` avec un hash de coût 4 (voir le plan,
@@ -90,8 +95,13 @@ Le test existant `TestCloseTerminatesAndReaps` ne le voit pas, car rien n'y lit 
 Effets en production : chaque fermeture de terminal depuis la page prend 2 s, et `claude attach`
 meurt toujours par SIGKILL au lieu de raccrocher proprement. Le commentaire de `Close` (« le
 pseudo-terminal fermé envoie SIGHUP au groupe de processus ») décrit ce qui était voulu, pas ce
-qui se passe. Le journal `terminal fermé … sortie=-1` aurait dû le signaler. Le plan propose de
-journaliser aussi la façon dont le processus s'est arrêté : raccroché, ou tué après le délai.
+qui se passe. Le journal `terminal fermé … sortie=-1` ne pouvait pas le signaler : -1 est aussi
+le code d'un processus raccroché par SIGHUP, puisque Go rend -1 pour toute fin par signal. Le
+plan propose de journaliser le seul signal qui distingue les deux cas : un `Warn` quand le
+SIGKILL est nécessaire.
+
+Le relecteur du plan a reproduit le diagnostic indépendamment : `Close` passe de 5,02 s à
+137 µs quand on envoie SIGHUP avant de fermer le pty.
 
 ### Le reste
 
@@ -239,7 +249,7 @@ que cela rapporte : ces tests peuvent simplement rester en série. Je ne le prop
 | `errorlint` | 2 | `fmt.Errorf("… %v", err)` qui casse `errors.Is` : `httpui/auth.go:105`, `httpui/items.go:68` |
 | `exhaustive` | 8 | `switch` sans `default` sur des énumérations du domaine (`board/blockers.go:93`, `board/contradictions.go:104`, `handover/runner.go:162`, `transcripts/rest.go:44`…). Une valeur ajoutée plus tard tomberait dans le vide sans bruit. |
 | `forcetypeassert` | 5 | Assertions de type non vérifiées : `cli/run.go:471,475,495,499`, `transcripts/tools.go:245`. Une donnée inattendue fait paniquer au lieu de rendre une erreur. |
-| `contextcheck` | 7 | Surtout des cas voulus (`context.WithoutCancel` du terminal). `sqlitestore/lazy.go:184` et `httpui/oidc.go:171,243` sont à regarder. |
+| `contextcheck` | 7 | 6 cas voulus : la découverte OIDC, mise en cache et partagée entre requêtes (`httpui/oidc.go:171,243`), et le terminal, qui survit à la requête détournée (`httpui/terminal.go:132,299,309,395`). Un seul vrai : `sqlitestore/lazy.go:184` (contexte non passé à `Open`). |
 | `revive` (exported) | ~60 | Exports sans commentaire de doc, surtout dans `board/types.go` et `board/service.go` |
 | `unparam`, `unconvert`, `prealloc`, `perfsprint` | ~20 | Mineurs |
 | `gosec` | 25 | Faux positifs pour la plupart (chemins de fichiers venant de la configuration, `exec` du binaire `claude`). À activer avec des exclusions motivées, ou pas du tout. |
@@ -280,7 +290,7 @@ Fonctions sous 60 % entre paquets, et ce qu'elles valent :
 | `board.Service.RemoveSession`, `RemoveResource`, `RemoveNote`, `RemoveRule`, et `sqlitestore.DeleteSession`, `DeleteResource`, `DeleteRule` | 0 % | Moyen : des suppressions visibles par Gabriel. Ce ne sont que des enveloppes d'une ligne sur `s.remove` et sur le `del` générique de sqlitestore, déjà couverts par `RemoveNote` et `RemoveFriction`. Seul le choix de la table n'est pas testé : un test en table de `chef-board <x> rm` les couvre toutes de bout en bout. |
 | `handover.Runner.Run` (la boucle de la relève) | 0 % | **Fort** : ses étapes sont testées, pas la boucle qui les enchaîne |
 | `cmd/claude-chef-ui.run`, `startHandover` | 0 % | Moyen : du câblage, mais la cohérence des drapeaux s'y décide |
-| `sqlitestore.Lazy.Purge` | 0 % | Moyen : appelée toutes les N minutes en production |
+| `sqlitestore.Lazy.Purge` (`lazy.go:51`) | 0 % | Moyen : appelée toutes les N minutes en production. La boucle `purgeEvery` qui l'appelle est testée (`cmd/claude-chef-ui/main_test.go:97-115`) avec un faux, pas `Lazy.Purge` elle-même. |
 | `cli/import.go` `list`, `lines`, `replies` | 17–55 % | Faible : l'import d'une migration passée |
 | `httpui/tlscert.go` `Run`, `session.go` `syncDir` | 0–57 % | Faible : une boucle de renouvellement et un fsync de dossier |
 | `board.WithHandoverCooldown`, `transcripts.warnUnknown`, `main.version`, `usagePath` | 0 % | Faible |
@@ -288,7 +298,7 @@ Fonctions sous 60 % entre paquets, et ce qu'elles valent :
 
 ### Qualité
 
-- 21 `time.Sleep` dans les tests de httpui, dont plusieurs servent à attendre qu'une chose
+- 13 `time.Sleep` dans les tests de httpui, dont plusieurs servent à attendre qu'une chose
   n'arrive pas (« rien n'est envoyé dans les 200 ms ») : `blockers_test.go:319`,
   `contradictions_test.go:275,288,309,311`, `secure_test.go:168`. Ce sont les tests les plus
   susceptibles d'échouer sur une machine chargée, et donc une fois parallélisés. Le helper
