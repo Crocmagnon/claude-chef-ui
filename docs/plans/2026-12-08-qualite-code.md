@@ -213,11 +213,10 @@ Branche `chore/lint`.
   Le septième, `sqlitestore/lazy.go:184`, se corrige en phase 8 avec le contexte passé à `Open`.
   Six `//nolint` pour un seul vrai constat : le linter coûte plus qu'il ne rapporte.
 - [x] `gosec` : pas activé. Ses 25 constats sont des faux positifs connus.
-- [ ] Petits nettoyages (étude § 3 et § 4) : retirer `board.Option`, `WithHandoverCooldown` et le
+- [x] Petits nettoyages (étude § 3 et § 4) : retirer `board.Option`, `WithHandoverCooldown` et le
   variadique de `board.New`, ainsi que `fakeScript`. Ajouter `checkNotDropped` (3 copies),
   `itemTitles` (4 copies), un seul chargement du fuseau de Paris dans `cli`, une seule constante
-  `failedLookback`. (Fait, sauf `itemTitles`, qui touche `run.go` et `wait.go` comme #248 :
-  après sa fusion. `failedLookback` devient `board.FailedHandoverLookback`, partagé par le runner
+  `failedLookback`. (`itemTitles` est venu avec #248, phase 4. `failedLookback` devient `board.FailedHandoverLookback`, partagé par le runner
   et httpui ; `tokens` lit le fuseau par `paris()`, qui panique au lieu de replier sur UTC, sans
   risque : seul `chef-board` l'appelle, et il embarque `time/tzdata`.)
 - [x] Les messages des commandes retirées de `cli/parse.go` : fixer leur date de retrait dans ce
