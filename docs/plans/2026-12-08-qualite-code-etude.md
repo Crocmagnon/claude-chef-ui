@@ -252,7 +252,7 @@ que cela rapporte : ces tests peuvent simplement rester en série. Je ne le prop
 | `cli.Parse` (`cli/parse.go:299`) | 143 | Accidentelle. Les specs sont en table, mais le reste est câblé à la main : le switch des 8 booléens (`:358-375`), 6 conversions typées qui retirent l'entrée de `Values` (`:424-468`, une option vit tantôt dans `Values`, tantôt dans un champ), les clés à trois mots (`item pr`, `chef handover`, `:322-333`), les commandes retirées (`:303,316-321`), 4 contrôles « --x ne vaut que pour list y » (`:519-537`). | `resolveKey` (tables des clés à trois mots et des commandes retirées), `scanOptions`, `bindOptions` (`map[string]*bool`, `map[string]func(*Command,string) error`), `bindArgs`, `crossChecks` (table `{option, collection}`). | Faible : fonction pure, 6 fichiers `parse*_test.go`. Seul l'ordre des messages d'erreur peut changer. |
 | `board.Service.MoveItem` (`items.go:443`) | 70 | Règles essentielles, structure accidentelle : la condition « démarrage » (`Ready` → `Design`/`Build`) est réécrite 3 fois (`:460,463,491`). | `starting := …`, `checkStart` (attente, pause, limite), `applyAssignee`, `applyMoveNote`, `moveGesture`. | Moyen : l'ordre des contrôles décide du message rendu. `items_test.go` doit le figer. |
 | `handover.Runner.prepareAndLaunch` (`runner.go:227`) | 61 | Essentielle (« jamais deux chefs vivants »), mais trois phases à plat. Deux messages copiés (`:220` et `:116`). Le premier `List` sous `if acted` semble redondant, à confirmer par un test. | `cleanupFailedTrials`, `removeDeadChefs`, `ensureNoLiveChef`, `launch`. | Enjeu fort, mais le harnais de `runner_test.go` (faux monde, appels tracés) protège bien. |
-| `cli.ReadExport` (`import.go:45`) | 54 | Accidentelle. | `readEnvelope` et une table de lecteurs par collection. **Mais voir § 4 « Code mort » : l'import est peut-être à retirer plutôt qu'à découper.** | — |
+| `cli.ReadExport` (`import.go:45`) | 54 | Accidentelle. | Aucun : Gabriel a décidé de retirer l'import (§ 4, « Code mort »). | — |
 | `cli.list` (`run.go:457`) | 50 | Accidentelle : le modèle `fields` est typé par chaînes (`lookup` par nom, puis assertion). `fs.lookup("at").(time.Time)` (`:470`) et `fs.lookup("handledAt").(time.Time)` (`:475`) paniqueraient sur une autre collection. Ils ne tiennent que parce que `Parse` limite `--today` et `--pending` : un couplage invisible entre deux fichiers. | Filtrer sur les types du domaine avant de convertir, puis une table de formateurs par champ pour le texte. | La sortie texte est lue par le chef : figer quelques sorties en golden d'abord. |
 
 ### Duplication
@@ -327,9 +327,9 @@ Fonctions sous 60 % entre paquets, et ce qu'elles valent :
   avec `SeedHandover`/`TriggerSeed` (`board/handover.go:218`, `httpui/chef.go:106`). Ils ne
   servent que dans une base vide, et la bascule a eu lieu le 04/12. Pourtant chaque nouveau champ
   doit encore y être ajouté (le commit `2492265` touche `import.go` pour `noteSendback`).
-  `docs/install.md` les décrit toujours pour une nouvelle installation. Les garder ou non est une
-  décision de Gabriel (point `refactor-import-artifact`). Les retirer enlèverait environ
-  1 000 lignes et l'une des copies des noms de champs.
+  `docs/install.md` les décrit toujours pour une nouvelle installation. Les retirer enlève environ
+  1 000 lignes et l'une des copies des noms de champs. **Décision de Gabriel (08/12) : les
+  retirer.**
 - `board.Option`, `WithHandoverCooldown` et le variadique `opts` de `board.New`
   (`board/handover.go:69-72`, `service.go:21-25`) ne servent nulle part, ni en production ni en
   test : une abstraction spéculative.

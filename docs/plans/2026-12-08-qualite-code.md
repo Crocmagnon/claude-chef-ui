@@ -23,8 +23,7 @@ répète pas ses mesures ni ses constats. Les renvois « étude § n » pointent
 - Un défaut trouvé en chemin se corrige dans un commit séparé, après son test de reproduction vu
   en échec.
 - Ordre : 1 → 2 → 3 d'abord (bug, puis vitesse : chaque phase suivante se teste plus vite). Les
-  phases 4 à 9 sont indépendantes entre elles. La phase 9 attend la réponse au point
-  `refactor-import-artifact`, et la phase 6 aussi pour `cli.ReadExport`.
+  phases 4 à 9 sont indépendantes entre elles.
 
 ## Décisions
 
@@ -32,8 +31,9 @@ répète pas ses mesures ni ses constats. Les renvois « étude § n » pointent
   les chaînes nues qui désignent un identifiant, sans passer toutes les entités en champs non
   exportés. L'étude (§ 2, « Vers l'option C ») garde ce qu'il faudrait pour aller plus tard vers
   C.
-- **À Gabriel**, point `refactor-import-artifact` : retirer l'import de l'ancien artifact
-  (`import`, `friction import`, `chef handover seed`) ? Cela décide de la phase 9.
+- **Gabriel, le 08/12** (point `refactor-import-artifact`) : retirer l'import de l'ancien
+  artifact (`import`, `friction import`, `chef handover seed`). C'est la phase 9 ;
+  `cli.ReadExport` ne se découpe donc pas.
 - **Prises dans ce plan**, révisables :
   - Le minimum de coût bcrypt (10) reste en production. Seuls les tests construisent un `Auth`
     avec un coût plus bas, par un champ non exporté que `cmd/` ne peut pas toucher.
@@ -169,7 +169,6 @@ ne baisse pas. Découpages détaillés dans l'étude, § 3.
   (une fonction testée, qui rend une struct) du câblage et du service. Faire passer l'échec d'un
   listener (`main.go:214`) par le chemin d'arrêt normal. Une seule résolution du dossier XDG, qui
   prend `getenv`. Le chemin `-socket` déprécié reste tel quel : le retirer est une carte à part.
-- [ ] `cli.ReadExport` : seulement si la phase 9 garde l'import.
 - [ ] Activer `gocognit` avec un seuil de 40 une fois ces découpages faits. Ce qui reste au-dessus
   est listé avec sa raison.
 
@@ -205,12 +204,10 @@ adaptateurs »).
   `board.Service.Purge(ctx)` avec `Purge(before)` sur le port `Store`, la sortie des champs de
   présentation de `board.Snapshot`, et le contexte passé à `Open`/`OpenExisting` de sqlitestore.
 
-## Phase 9 : l'import de l'ancien artifact (selon la réponse de Gabriel)
+## Phase 9 : retirer l'import de l'ancien artifact (décidé par Gabriel)
 
-Branche `chore/retrait-import`, seulement si Gabriel répond « retirer » au point
-`refactor-import-artifact`.
+Branche `chore/retrait-import`.
 
 - [ ] Retirer `import`, `friction import`, `chef handover seed` (`SeedHandover`, `TriggerSeed`)
   et leurs tests, ainsi que leurs mentions dans `README.md` et `docs/install.md`.
 - [ ] `CHANGELOG.md` : les trois commandes disparaissent.
-- [ ] Si Gabriel garde l'import : découper `cli.ReadExport` en phase 6, et rien ici.
