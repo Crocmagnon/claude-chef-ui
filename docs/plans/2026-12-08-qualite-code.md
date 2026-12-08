@@ -271,7 +271,7 @@ ne baisse pas. Découpages détaillés dans l'étude, § 3.
 - [x] `cli.list` et `cli.write` : figer d'abord quelques sorties texte en golden (le chef les
   lit). Filtrer ensuite sur les types du domaine avant de convertir, ce qui retire les
   assertions `lookup(...).(time.Time)`.
-- [ ] `board.Service.MoveItem` : `checkStart`, `applyAssignee`, `applyMoveNote`,
+- [x] `board.Service.MoveItem` : `checkStart`, `applyAssignee`, `applyMoveNote`,
   `moveGesture`. Figer d'abord l'ordre des contrôles dans `items_test.go`.
 - [x] `handover.Runner.prepareAndLaunch` : `cleanupFailedTrials`, `removeDeadChefs`,
   `ensureNoLiveChef`, `launch`. Vérifier par un test que le premier `List` sous `if acted` est

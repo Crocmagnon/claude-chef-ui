@@ -945,3 +945,51 @@ func TestMoveItemNoChefRowNotPaused(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestMoveItemCheckOrder fige l'ordre des contrôles de MoveItem : chaque cas en viole deux, et le
+// premier décide du message. fourSessions dépasse la limite à chaque démarrage : le contrôle de la
+// limite, le dernier, ne parle que si les autres passent.
+func TestMoveItemCheckOrder(t *testing.T) {
+	t.Parallel()
+	waits := func(i *board.Item) { i.Waiting = "la CI" }
+	for _, tc := range []struct {
+		name  string
+		from  board.ItemState
+		with  []func(*board.Item)
+		pause bool
+		to    board.ItemState
+		as    string
+		o     board.MoveOpts
+		want  string
+	}{
+		{"transition avant attente", ready, []func(*board.Item){waits}, false, build, other, board.MoveOpts{}, "ready → build à faire par le chef"},
+		{"attente avant pause", ready, []func(*board.Item){waits}, true, build, chef, board.MoveOpts{Assignee: other}, "en attente de la CI"},
+		{"pause avant assigné manquant", ready, nil, true, build, chef, board.MoveOpts{}, "pause démarrage"},
+		{"assigné hors démarrage avant réservé au chef", build, nil, false, review, assignee, board.MoveOpts{Assignee: other}, "--assignee ne vaut qu'en passant en design ou build"},
+		{"assigné sans sessionId avant limite", ready, nil, false, build, chef, board.MoveOpts{Assignee: "worker-c"}, "assigné worker-c : sa ligne de session n'a pas de sessionId"},
+		{"assigné non chef", design, nil, false, build, assignee, board.MoveOpts{Assignee: other}, "--assignee réservé au chef, pas à worker-a"},
+		{"assigné manquant avant limite", ready, nil, false, build, chef, board.MoveOpts{}, "assigne-la en la passant en build"},
+		{"limite", ready, nil, false, build, chef, board.MoveOpts{Assignee: other}, "limite de 3 sessions atteinte"},
+		{"transition avant renvoi sans note", trial, nil, false, build, other, board.MoveOpts{}, "trial → build à faire par"},
+		{"renvoi sans note", trial, nil, false, build, gabriel, board.MoveOpts{Note: new("  ")}, "un renvoi dit ce qui ne va pas"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := fourSessions(t)
+			if tc.pause {
+				if err := f.s.SetPause(context.Background(), gabriel, board.PauseStart); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := f.put("c", tc.from, tc.with...)
+			err := f.s.MoveItem(context.Background(), "c", tc.to, tc.as, tc.o)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, attendu %q", err, tc.want)
+			}
+			if got := f.item("c"); !slices.Equal(got.PRs, before.PRs) || got.State != before.State ||
+				got.Assignee != before.Assignee || got.Note != before.Note || got.UpdatedAt != before.UpdatedAt {
+				t.Fatalf("carte changée : %+v", got)
+			}
+		})
+	}
+}
