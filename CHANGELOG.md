@@ -2,6 +2,7 @@
 
 ## Non publié
 
+- `/api/sessions` rend un objet : la vue de `claude agents`, les sessions rattachées à leur ligne avec leur état, l'assignée et les relecteurs de chaque carte. Pendant une panne de `claude agents`, le serveur sert la dernière liste réussie avec l'erreur. Un onglet ouvert pendant la mise à jour affiche « Liste indisponible : réponse inattendue » jusqu'à ce qu'on le recharge.
 - Kanban : une carte montre une pastille par session sur la carte, avec son rôle, en pied de carte : pendant une relecture, l'assignée « attend » et le relecteur « relecture review-12 travaille », au lieu d'une carte qui semble arrêtée avec une ligne grise « relue par ». Seules les sessions de rôle `reviewer` ont une pastille, tant que leur ligne n'est pas `done` et que leur session vit ; elle suit leur vrai état (travaille, au repos, bloquée…). Le serveur ne produit plus de contradiction `reviewed-by`.
 
 ## v0.14.1 - 2026-12-07

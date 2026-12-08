@@ -636,12 +636,16 @@ async function refreshList() {
     let body = null;
     try { body = JSON.parse(text); } catch (_) { /* corps non JSON (502 de Caddy) */ }
     if (!r.ok) throw new Error((body && body.error) || "HTTP " + r.status);
-    if (!Array.isArray(body)) throw new Error("réponse inattendue");
-    $("list-error").textContent = "";
-    $("list-error").title = "";
+    if (!body || typeof body !== "object" || !Array.isArray(body.sessions)) throw new Error("réponse inattendue");
+    // Une panne de claude agents : le serveur rend la dernière liste réussie (périmée) ou, sans elle,
+    // une vue inconnue qui ne remplace pas une liste connue.
+    const msg = body.error ? "Liste indisponible : " + body.error : "";
+    $("list-error").textContent = msg;
+    $("list-error").title = msg;
+    if (!body.known && loaded) return;
     if (text !== listText) {
-      sessions = body;
-      loaded = true;
+      sessions = body.sessions;
+      loaded = loaded || body.known;
       renderList();
       syncTerminal();
       listText = text;

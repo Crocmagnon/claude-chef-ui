@@ -91,6 +91,10 @@ type server struct {
 
 	mu              sync.Mutex
 	subagentsFailed map[sessions.SessionID]bool // sessions dont l'échec de Running est déjà journalisé
+	// La dernière vue de claude agents lue avec succès, servie à la page quand une lecture échoue.
+	lastView     []sessions.Session
+	lastViewAt   time.Time
+	servingStale bool // une vue périmée a été servie depuis la dernière lecture réussie
 }
 
 // Deps sont les sources que New sert ; Board et Subagents sont facultatifs.
@@ -273,41 +277,6 @@ type subagentJSON struct {
 	Type        string `json:"type"`
 	StartedAt   string `json:"startedAt"`
 	Unknown     bool   `json:"unknown"`
-}
-
-func (s *server) sessions(w http.ResponseWriter, r *http.Request) {
-	list, err := s.lister.List(r.Context())
-	if err != nil {
-		// Le Lister journalise lui-même ses échecs, seulement aux changements d'état.
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
-		return
-	}
-	sessions.Sort(list)
-	out := make([]sessionJSON, 0, len(list))
-	failed := map[sessions.SessionID]bool{}
-	for _, x := range list {
-		out = append(out, sessionJSON{
-			SessionID:  string(x.ID),
-			ShortID:    string(x.ShortID),
-			Name:       x.Name,
-			Cwd:        x.Cwd,
-			Kind:       x.Kind,
-			State:      x.State,
-			Status:     x.Status,
-			WaitingFor: x.WaitingFor,
-			StartedAt:  x.StartedAt.Format(time.RFC3339),
-			Live:       x.Live(),
-			Terminal:   s.term != nil && x.Kind == "background" && x.Live() && x.ShortID != "",
-			Subagents:  s.runningSubagents(r.Context(), x, failed),
-		})
-	}
-	// Un client parti n'a rien appris de l'état des sous-agents : l'état précédent reste.
-	if r.Context().Err() == nil {
-		s.mu.Lock()
-		s.subagentsFailed = failed
-		s.mu.Unlock()
-	}
-	writeJSON(w, http.StatusOK, out)
 }
 
 // runningSubagents rend les sous-agents d'une session vivante, triés par début ; jamais nil.

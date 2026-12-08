@@ -103,10 +103,13 @@ func TestSessionsJSON(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 		t.Errorf("Content-Type %q", ct)
 	}
-	var got []map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+	var body struct {
+		Sessions []map[string]any `json:"sessions"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
+	got := body.Sessions
 	want := []map[string]any{
 		{"sessionId": "22222222-2222-2222-2222-222222222222", "shortId": "bbbbbbbb", "name": "vivante", "cwd": "/home/u/b", "kind": "background", "state": "working", "status": "waiting", "waitingFor": "permission", "startedAt": "2026-12-04T10:00:00Z", "live": true, "terminal": false, "subagents": []any{}},
 		{"sessionId": "11111111-1111-1111-1111-111111111111", "shortId": "aaaaaaaa", "name": "finie", "cwd": "/home/u/a", "kind": "background", "state": "done", "status": "", "waitingFor": "", "startedAt": "2026-12-04T11:00:00Z", "live": false, "terminal": false, "subagents": []any{}},
@@ -150,12 +153,14 @@ func sessionsByID(t *testing.T, h http.Handler) map[string]map[string]any {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d", rec.Code)
 	}
-	var list []map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+	var body struct {
+		Sessions []map[string]any `json:"sessions"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
 	out := map[string]map[string]any{}
-	for _, s := range list {
+	for _, s := range body.Sessions {
 		out[s["sessionId"].(string)] = s
 	}
 	return out
@@ -182,17 +187,19 @@ func TestSessionsTerminalField(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := New(t.Context(), Deps{Lister: &fakeLister{sessions: list}, Transcripts: &fakeTranscripts{}, Terminal: c.cfg})
-			var got []struct {
-				SessionID string `json:"sessionId"`
-				Terminal  bool   `json:"terminal"`
+			var body struct {
+				Sessions []struct {
+					SessionID string `json:"sessionId"`
+					Terminal  bool   `json:"terminal"`
+				} `json:"sessions"`
 			}
-			if err := json.Unmarshal(get(t, h, "/api/sessions", nil).Body.Bytes(), &got); err != nil {
+			if err := json.Unmarshal(get(t, h, "/api/sessions", nil).Body.Bytes(), &body); err != nil {
 				t.Fatal(err)
 			}
-			if len(got) != len(list) {
-				t.Fatalf("%d sessions", len(got))
+			if len(body.Sessions) != len(list) {
+				t.Fatalf("%d sessions", len(body.Sessions))
 			}
-			for _, g := range got {
+			for _, g := range body.Sessions {
 				if g.Terminal != c.want(g.SessionID) {
 					t.Errorf("%s : terminal = %v", g.SessionID, g.Terminal)
 				}
@@ -265,20 +272,6 @@ func TestSessionsSubagentsClientGoneDoesNotHideNextError(t *testing.T) {
 
 	if n := strings.Count(buf.String(), "disque illisible"); n != 1 {
 		t.Errorf("%d avertissements, attendu 1 (l'erreur qui suit un client parti) :\n%s", n, buf.String())
-	}
-}
-
-func TestSessionsListerError(t *testing.T) {
-	rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{err: errors.New("claude a échoué")}, Transcripts: &fakeTranscripts{}, Backlog: 300}), "/api/sessions", nil)
-	if rec.Code != http.StatusBadGateway {
-		t.Fatalf("code %d", rec.Code)
-	}
-	var body struct{ Error string }
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(body.Error, "claude a échoué") {
-		t.Errorf("error %q", body.Error)
 	}
 }
 
