@@ -343,3 +343,34 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 - [ ] `CHANGELOG.md` : « Retiré : `chef-board import`, `friction import` et
   `chef handover seed`, qui ne servaient qu'à la bascule depuis l'ancien artifact (dernière
   version qui les a : v0.15.0). »
+
+## Handoff
+
+État au 08/12/2026 au soir, rédigé par la session `refactor` (contexte trop chargé pour
+enchaîner les phases).
+
+- **Fait** : l'étude et ce plan, dans la PR #240 (branche `docs/qualite-code-plan`, worktree
+  `.claude/worktrees/refactor`). Deux relectures indépendantes sont passées. Les dernières
+  retouches (tête `fcd5aae`) attendent la relecture du chef, puis la fusion (docs : le chef
+  fusionne).
+- **Cartes** (tenues par la session `refactor`, à reprendre sous le même nom) :
+  `chef-refactor-code` (en `design`, toutes les phases) et `chef-retrait-socket` (en `design`,
+  phase 5 b). La PR #240 est rattachée aux deux.
+- **Points** : `refactor-types-tableau` (option B) et `refactor-import-artifact` (retirer) sont
+  fermés, et leurs réponses sont dans § Décisions. Aucun point ouvert.
+- **Suite** : après la fusion de #240, la phase 1 sur une branche neuve `fix/terminal-sighup`,
+  partie de `origin/main`. La session ui-bugs touche `ptyterm.go` (variable `allowedEnv`) et
+  `ptyterm_test.go` : si sa PR est fusionnée avant, partir après elle. Puis les phases dans
+  l'ordre global (§ Contraintes globales), une PR par phase ou par groupe, chacune relue par le
+  chef et fusionnée par lui. Ne rien déployer sans le dire au chef. L'essai réel de la phase 1
+  demande l'accord de Gabriel.
+- **Ne pas refaire** : les mesures et les audits de l'étude, déjà recoupés par les relecteurs.
+  Les chiffres de référence sont ceux de l'étude (§ 1) et la mesure du relecteur (phase 2).
+  Mesurer de nouveau seulement avant et après chaque phase, sous
+  `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0`.
+- **Outils de mesure utilisés** (à refaire au besoin) :
+  - `go test -race -json ./<paquet>` puis tri des `Elapsed` par test ;
+  - `-cpuprofile` avec `go tool pprof -top -cum` ;
+  - un banc d'essai `bcrypt.CompareHashAndPassword` aux coûts 4 et 10, dans un fichier `_test.go`
+    jetable ;
+  - `-coverpkg=./...` pour la couverture entre paquets.
