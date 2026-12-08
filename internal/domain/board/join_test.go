@@ -81,6 +81,9 @@ func TestStateOf(t *testing.T) {
 		{name: "id absent de la vue (hold)", l: lineWithID("abcd1234", "hold"), known: true, want: EntryStopped},
 		{name: "id absent, vue inconnue", l: lineWithID("abcd1234", "run"), known: false, want: EntryRun},
 		{name: "id absent, ligne done", l: lineWithID("abcd1234", "done"), known: true, want: EntryDone},
+		// Un état de ligne vide ou inconnu (l'ensemble est fermé à l'écriture) ne dit rien : la page ne
+		// le tenait pas pour « arrêtée » non plus, et l'ancien code Go, si.
+		{name: "id absent de la vue, ligne sans état", l: lineWithID("abcd1234", ""), known: true, want: EntryIdle},
 		{name: "ni session ni ligne", known: true, want: EntryIdle},
 		{name: "status inconnu", s: &sessions.Session{State: "working", Status: "constructor"}, want: EntryIdle},
 		{name: "status inconnu (__proto__)", s: &sessions.Session{State: "working", Status: "__proto__"}, want: EntryIdle},
@@ -178,8 +181,9 @@ func TestJoinStoppedOrFailedSessionIsEnded(t *testing.T) {
 func TestJoinInteractiveSessionOneEntry(t *testing.T) {
 	inter := withIDs(withName(rBusy, "w"), uuid("1"), "")
 	// Par le début de son identifiant complet…
-	j := Join(Snapshot{Sessions: []SessionLine{ln("w", "aaaaaaaa", "you")}}, known(inter), "chef")
-	if len(j.Live) != 1 || len(j.Ended) != 0 || j.Live[0].Line == nil || j.Live[0].Line.Name != "w" {
+	// Le nom de la ligne diffère de celui de la session : seul le début d'UUID peut les rattacher.
+	j := Join(Snapshot{Sessions: []SessionLine{ln("autre-nom", "aaaaaaaa", "you")}}, known(inter), "chef")
+	if len(j.Live) != 1 || len(j.Ended) != 0 || j.Live[0].Line == nil || j.Live[0].Line.Name != "autre-nom" {
 		t.Fatalf("par début d'UUID : %+v", j)
 	}
 	// …ou, l'id ne correspondant à rien, par son nom.
@@ -200,6 +204,15 @@ func TestJoinUUIDPrefixDoesNotTakeLineOfSessionWithThatShortID(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, map[string]string{"a": "a", "b": "b"}) {
 		t.Fatalf("rattachement : %v", got)
+	}
+
+	// La passe par début d'UUID n'atteint que les sessions sans id court : ici la passe par id exact
+	// ne prend pas la ligne (id court différent), et la session, qui a un id court, ne la prend pas
+	// non plus par son début d'UUID.
+	withShort := withIDs(withName(rBusy, "s"), "11111111-3333-4333-8333-333333333333", "dddddddd")
+	j = Join(Snapshot{Sessions: []SessionLine{ln("x", "11111111", "you")}}, known(withShort), "chef")
+	if len(j.Live) != 1 || j.Live[0].Line != nil || len(j.Ended) != 1 || j.Ended[0].Session != nil {
+		t.Fatalf("la ligne reste orpheline : %+v", j)
 	}
 }
 
@@ -447,25 +460,32 @@ func TestReviewers(t *testing.T) {
 	})
 	t.Run("exclusions : done, autre rôle, autre carte", func(t *testing.T) {
 		it := Item{ID: "a", Assignee: "review-1", AssigneeID: "rrrrrrr1"}
+		// Toutes les sessions vivent : seules les règles d'exclusion écartent les lignes ; « ok » est
+		// le témoin qui prouve que le test voit un relecteur quand il y en a un.
+		live := func(n string) sessions.Session { return sess("review-"+n, "rrrrrrr"+n, rBusy) }
 		got := reviewersOf(it, []SessionLine{
 			rev("review-1", "rrrrrrr1", "run"),
 			rev("review-2", "rrrrrrr2", "done"),
 			rev("tester", "rrrrrrr3", "run", func(l *SessionLine) { l.Role = "trial" }),
-			rev("review-3", "rrrrrrr4", "run", func(l *SessionLine) { l.Item = "autre" }),
-		})
-		if len(got) != 0 {
-			t.Fatalf("aucun relecteur, review-1 est l'assignée : %v", got)
+			rev("review-4", "rrrrrrr4", "run", func(l *SessionLine) { l.Item = "autre" }),
+			rev("ok", "rrrrrrr5", "run"),
+		}, live("1"), live("2"), sess("tester", "rrrrrrr3", rBusy), live("4"), sess("ok", "rrrrrrr5", rBusy))
+		if !slices.Equal(got, []string{"ok"}) {
+			t.Fatalf("seul le témoin est relecteur : %v", got)
 		}
 	})
 	t.Run("l'assignée par le nom seul", func(t *testing.T) {
-		got := reviewersOf(Item{ID: "a", Assignee: "review-1"}, []SessionLine{rev("review-1", "rrrrrrr1", "run")})
-		if len(got) != 0 {
+		// Sa ligne n'a pas d'id de session (sous-agent) : seul le nom la désigne.
+		got := reviewersOf(Item{ID: "a", Assignee: "review-1"}, []SessionLine{rev("review-1", "", "run"), rev("ok", "", "run")})
+		if !slices.Equal(got, []string{"ok"}) {
 			t.Fatalf("%v", got)
 		}
 	})
 	t.Run("l'assignée par l'id seul (renommée)", func(t *testing.T) {
-		got := reviewersOf(Item{ID: "a", Assignee: "ancien-nom", AssigneeID: "rrrrrrr1"}, []SessionLine{rev("review-1", "rrrrrrr1", "run")})
-		if len(got) != 0 {
+		got := reviewersOf(Item{ID: "a", Assignee: "ancien-nom", AssigneeID: "rrrrrrr1"},
+			[]SessionLine{rev("review-1", "rrrrrrr1", "run"), rev("ok", "rrrrrrr5", "run")},
+			sess("review-1", "rrrrrrr1", rBusy), sess("ok", "rrrrrrr5", rBusy))
+		if !slices.Equal(got, []string{"ok"}) {
 			t.Fatalf("%v", got)
 		}
 	})
