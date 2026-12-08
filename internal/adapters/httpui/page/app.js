@@ -26,6 +26,11 @@ let board = null;
 // Contradictions des cartes, par id de carte : [{ kind, text }], calculées par le serveur.
 let contradictions = {};
 let joined = { chef: null, live: [], ended: [] };
+// La dernière réponse de /api/sessions acceptée : la vue, le rattachement, l'assignée et les
+// relecteurs de chaque carte (items) ; null avant la première.
+let served = null;
+// Les cartes de joined par leur clé, pour retrouver l'assignée et les relecteurs d'une carte.
+let cardByKey = new Map();
 let listText = null;
 let loaded = false;
 let selected = viewOf(location.hash);
@@ -299,33 +304,10 @@ async function refreshUsage() {
   }
 }
 
-// État d'une carte, déduit de claude agents et de la ligne du tableau (docs/plans/2026-12-05-
-// software-factory-design.md, § 3). claude agents l'emporte sur ce que la ligne ne peut pas savoir :
-//   - arrêtée (stopped, failed, processus mort, ou ligne avec un id de session absent de la vue) ;
-//   - finie (done) ; sa ligne you ou hold ne l'emporte que tant que le processus vit ;
-//   - bloquée sur une permission, ou en attente d'une réponse dans la session ;
-//   - travaille (busy), même si la ligne dit autre chose.
-// Au repos, la ligne dit pourquoi (you, hold, done, run), sinon claude agents.
+// L'état d'une session (arrêtée, finie, bloquée, t'attend, travaille, attend, au repos) est calculé
+// par le serveur (board.Join) : la page n'en montre que le libellé.
 const STATES = { you: "t'attend", run: "travaille", hold: "attend", done: "finie", idle: "au repos", stopped: "arrêtée", blocked: "bloquée" };
-const LINE_STATES = new Set(["you", "run", "hold", "done"]);
-const FROM_STATUS = new Map([["waiting", "you"], ["busy", "run"], ["idle", "idle"]]);
 const stateNamed = (key) => ({ key, label: STATES[key] });
-const lineStateOf = (line) => (line && LINE_STATES.has(line.state) ? line.state : "");
-
-// viewKnown : la liste de claude agents est chargée ; avant, l'absence d'une session ne prouve rien.
-function stateOf(s, line, viewKnown = true) {
-  const asked = lineStateOf(line);
-  if (!s) {
-    // Un id de session que la vue ne connaît plus : la session n'existe plus, sa ligne est périmée.
-    return stateNamed(viewKnown && line && line.sessionId && asked && asked !== "done" ? "stopped" : asked || "idle");
-  }
-  if (s.state === "stopped" || s.state === "failed" || (!s.live && s.state !== "done")) return stateNamed("stopped");
-  if (s.state === "done") return stateNamed(s.live && (asked === "you" || asked === "hold") ? asked : "done");
-  if (s.waitingFor === "permission prompt") return stateNamed("blocked");
-  if (s.status === "waiting") return stateNamed("you");
-  if (s.status === "busy") return stateNamed("run");
-  return stateNamed(asked || (s.state === "blocked" ? "you" : FROM_STATUS.get(s.status) || "idle"));
-}
 
 const lastPart = (path) => (path || "").replace(/\/+$/, "").split("/").pop();
 
@@ -344,61 +326,31 @@ function repoAndWorktree(cwd, worktree) {
   return wt ? repo + " · " + wt : repo;
 }
 
-// Rattache les lignes du tableau aux sessions de claude agents (id court, sinon nom) et range les
-// cartes : celle du chef, les vivantes, les terminées (sessions arrêtées et lignes done).
-function joinSessions(agents, lines, chef, viewKnown = true) {
-  const free = new Set(agents);
-  const take = (match) => {
-    const a = agents.find((x) => free.has(x) && match(x));
-    if (a) free.delete(a);
-    return a;
-  };
-  const lineOf = new Map();
-  // Par id, d'abord exact (id court ou UUID), puis par début d'UUID pour les sessions sans id court
-  // (interactives) : un début d'UUID ne prend pas la ligne d'une session qui l'a en id court.
-  const unmatched = [];
-  const noExactMatch = [];
-  for (const l of lines) {
-    const a = l.sessionId && take((x) => x.shortId === l.sessionId || x.sessionId === l.sessionId);
-    if (a) lineOf.set(a, l);
-    else noExactMatch.push(l);
-  }
-  for (const l of noExactMatch) {
-    const a = l.sessionId && l.sessionId.length === 8 && take((x) => !x.shortId && x.sessionId.startsWith(l.sessionId));
-    if (a) lineOf.set(a, l);
-    else unmatched.push(l);
-  }
-  const orphans = [];
-  // Par nom : les lignes sans id de session, et celles dont l'id ne correspond à aucune session de la
-  // vue quand la session du même nom n'a pas d'id court (interactive). Jamais une session qui a un id
-  // court (§ 3). Une session vivante d'abord : une session arrêtée peut porter le même nom.
-  for (const l of unmatched) {
-    const byName = (x) => x.name === l.name && (!l.sessionId || !x.shortId);
-    const a = take((x) => x.live && byName(x)) || take(byName);
-    if (a) lineOf.set(a, l);
-    else orphans.push(l);
-  }
-
-  // Un chefSessionId périmé (session arrêtée) ne l'emporte pas sur une session chef vivante.
-  const chefId = chef && chef.chefSessionId;
-  const isChefId = (a) => Boolean(chefId) && (a.shortId === chefId || a.sessionId === chefId);
-  const chefAgent =
-    agents.find((a) => a.live && isChefId(a)) ||
-    agents.find((a) => a.live && a.name === "chef") ||
-    agents.find(isChefId);
-  const card = (a, l) => {
+// Les cartes des sessions, rangées comme le serveur les a rattachées : celle du chef, les vivantes,
+// les terminées. resp est la dernière réponse de /api/sessions (null avant la première : rien à
+// montrer). Les sessions viennent de la réponse ; la ligne d'une entrée est relue par son nom dans
+// le tableau du moment, qui a pu changer depuis la réponse : une ligne supprimée ou renommée est
+// perdue (l'entrée disparaît si elle n'avait pas de session), une ligne neuve n'a pas d'entrée avant
+// la réponse suivante.
+function joinedFrom(resp, lines, chef) {
+  const out = { chef: null, live: [], ended: [] };
+  if (!resp) return out;
+  const bySession = new Map(resp.sessions.map((x) => [x.sessionId, x]));
+  const byName = new Map(lines.map((x) => [x.name, x]));
+  const card = (e) => {
+    const a = (e.sessionId && bySession.get(e.sessionId)) || null;
+    const l = (e.line && byName.get(e.line)) || null;
+    if (!a && !l) return null;
     const { repo, wt } = repoParts(a ? a.cwd : l.repo, l && l.worktree);
-    const state = stateOf(a, l, viewKnown);
-    const asked = lineStateOf(l);
     return {
+      key: e.key,
       name: a ? a.name || "(sans nom)" : l.name,
       session: a,
       line: l,
-      state,
+      state: stateNamed(e.state),
       role: (l && l.role) || "",
-      // Ce que dit la ligne quand claude agents la contredit ; une ligne done sur une session
-      // arrêtée est normale (le chef arrête les sessions finies).
-      lineSays: asked && asked !== state.key && !(asked === "done" && state.key === "stopped") ? asked : "",
+      // Ce que dit la ligne quand claude agents la contredit.
+      lineSays: e.lineSays || "",
       repo,
       wt,
       where: wt ? repo + " · " + wt : repo,
@@ -408,21 +360,14 @@ function joinSessions(agents, lines, chef, viewKnown = true) {
       offView: !a,
     };
   };
-
-  const out = { chef: null, live: [], ended: [] };
-  for (const a of agents) {
-    const c = card(a, lineOf.get(a) || null);
-    if (a === chefAgent) {
-      // La ligne du chef vit dans meta/chef : son mot tient lieu de « now ».
-      if (!c.now && chef && chef.word) Object.assign(c, { now: chef.word, nowAt: chef.wordAt || "" });
-      out.chef = c;
-    } else {
-      (a.live && c.state.key !== "done" && c.state.key !== "stopped" ? out.live : out.ended).push(c);
-    }
-  }
-  for (const l of orphans) {
-    const c = card(null, l);
-    (c.state.key === "done" || c.state.key === "stopped" ? out.ended : out.live).push(c);
+  const cards = (es) => (es || []).map(card).filter(Boolean);
+  out.live = cards(resp.live);
+  out.ended = cards(resp.ended);
+  const c = resp.chef ? card(resp.chef) : null;
+  if (c) {
+    // La ligne du chef vit dans meta/chef : son mot tient lieu de « now ».
+    if (!c.now && chef && chef.word) Object.assign(c, { now: chef.word, nowAt: chef.wordAt || "" });
+    out.chef = c;
   }
   return out;
 }
@@ -587,7 +532,8 @@ function railDot(c) {
 let shown = null;
 
 function renderList() {
-  joined = joinSessions(sessions, board ? board.sessions : [], board ? board.chef : {}, loaded);
+  joined = joinedFrom(served, board ? board.sessions : [], board ? board.chef : {});
+  cardByKey = new Map([joined.chef, ...joined.live, ...joined.ended].filter(Boolean).map((c) => [c.key, c]));
   // Les compteurs dépendent aussi des faits du tableau, absents de la clé : avant la garde.
   renderFigs();
   renderPause();
@@ -627,9 +573,9 @@ function updateAges() {
   else if (board && lateKey() !== drawnLate) renderBoard();
 }
 
-// La liste n'est reconstruite que si elle a changé : la reconstruire perdrait un clic en cours
-// et le focus clavier.
-async function refreshList() {
+// Lecture de /api/sessions. La liste n'est reconstruite que si elle a changé : la reconstruire
+// perdrait un clic en cours et le focus clavier.
+async function readList() {
   try {
     const r = await api("/api/sessions");
     const text = await r.text();
@@ -645,6 +591,7 @@ async function refreshList() {
     if (!body.known && loaded) return;
     if (text !== listText) {
       sessions = body.sessions;
+      served = body;
       loaded = loaded || body.known;
       renderList();
       syncTerminal();
@@ -653,10 +600,45 @@ async function refreshList() {
   } catch (e) {
     $("list-error").textContent = "Liste indisponible : " + e.message;
     $("list-error").title = $("list-error").textContent;
+  }
+}
+
+let listInFlight = false; // une lecture de /api/sessions est en cours
+let listAgain = false; // une demande est arrivée pendant cette lecture
+let listTimer = null; // la lecture prévue à la fin de la seconde
+let pollTimer = null; // la relecture des 3 s
+let listAt = -Infinity; // début de la dernière lecture (Date.now())
+
+// Une lecture en vol au plus, et au plus une par seconde, toutes causes confondues : les demandes
+// qui arrivent pendant une lecture, ou moins d'une seconde après la précédente, se regroupent en
+// une seule. Le tableau change souvent, et chaque lecture rend le rattachement des sessions.
+function requestList() {
+  if (listInFlight) { listAgain = true; return; }
+  if (listTimer) return;
+  const wait = listAt + 1000 - Date.now();
+  if (wait <= 0) runList();
+  else listTimer = setTimeout(runList, wait);
+}
+
+async function runList() {
+  clearTimeout(listTimer);
+  listTimer = null;
+  clearTimeout(pollTimer);
+  pollTimer = null;
+  listInFlight = true;
+  listAt = Date.now();
+  try {
+    await readList();
   } finally {
+    listInFlight = false;
     // La liste sert d'horloge aux âges, ceux du tableau compris, même serveur injoignable.
     updateAges();
-    setTimeout(refreshList, 3000);
+    const again = listAgain;
+    listAgain = false;
+    if (again) requestList();
+    // requestList peut avoir lancé un runList imbriqué, qui a déjà armé son pollTimer.
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(requestList, 3000);
   }
 }
 
@@ -1332,25 +1314,22 @@ function errorLine(msg) {
   return e;
 }
 
-// Session de l'assigné : sa ligne (ou sa session) porte l'id court copié à l'assignation, le nom
-// ne sert pas (une passation le réutilise).
+// L'assignée et les relecteurs d'une carte, retrouvés par le serveur (par id, jamais par nom : une
+// passation reprend le nom).
+const itemJoin = (it) => (served && served.items && Object.hasOwn(served.items, it.id) ? served.items[it.id] : {});
+
 function assigneeCard(it) {
-  if (!it.assigneeId) return null;
-  const all = [joined.chef, ...joined.live, ...joined.ended].filter(Boolean);
-  return all.find((c) => (c.line && c.line.sessionId === it.assigneeId) || (c.session && c.session.shortId === it.assigneeId)) || null;
+  return cardByKey.get(itemJoin(it).assignee) || null;
 }
 
 // Libellé d'un rôle de session sur une carte ; un rôle inconnu s'affiche tel quel.
 const ROLE_LABELS = { reviewer: "relecture" };
 
-// Les sessions non assignées qui ont une pastille sur la carte : lignes de rôle reviewer qui la
-// citent, ni finies ni arrêtées (joined.live) et dont la ligne n'est pas done (stateOf rend
-// « travaille » pour un processus busy même si sa ligne est done). Par nom.
+// Les sessions non assignées qui ont une pastille sur la carte : les relecteurs que le serveur
+// donne (lignes de rôle reviewer qui la citent, ni finies ni arrêtées, dont la ligne n'est pas
+// done), par nom de carte.
 function reviewersOf(it) {
-  return joined.live
-    .filter((c) => c.line && c.line.item === it.id && c.role === "reviewer" && c.line.state !== "done" &&
-      c.line.name !== it.assignee && !(it.assigneeId && c.line.sessionId === it.assigneeId))
-    .sort((a, b) => cmp(a.name, b.name));
+  return (itemJoin(it).reviewers || []).map((k) => cardByKey.get(k)).filter(Boolean);
 }
 
 // La frise d'une carte en cours : un segment par étape (passée, la sienne, à venir), puis le nom de
@@ -2138,7 +2117,7 @@ function pauseTeam({ live }) {
 }
 
 // Texte du bandeau, "" en normal. team : pauseTeam ; viewKnown : la liste de claude agents est
-// chargée. Une session au repos n'est pas comptée ; busy se lit dans claude agents, pas dans stateOf.
+// chargée. Une session au repos n'est pas comptée ; busy se lit dans claude agents (session.status), pas dans l'état de la carte.
 function pauseBanner(chef, team, viewKnown, now) {
   const level = pauseOf(chef);
   if (!level) return "";
@@ -2741,6 +2720,8 @@ function openBoard() {
         boardKey = key;
         renderList();
         renderBoard();
+        // Le rattachement des sessions dépend du tableau (lignes, assignées) : le serveur le relit.
+        requestList();
       } catch (err) {
         // Un champ d'un type inattendu passe la validation de forme mais casse le rendu : le
         // tableau précédent revient, entier, avec le bandeau.
@@ -3934,6 +3915,6 @@ window.addEventListener("hashchange", select);
 if (narrow()) fold(true);
 renderBoard();
 openBoard();
-refreshList();
+requestList();
 refreshUsage();
 select();
