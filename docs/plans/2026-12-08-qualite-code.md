@@ -363,7 +363,7 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 08/12/2026, 22 h 15, tenu par la session `refactor` (contexte plein : passation).
+État au 08/12/2026, 21 h, tenu par la session `refactor` (contexte plein : passation).
 
 - **Fait** : le plan (#240). Phases 1 (#244), 2 (#245) et 3 (#246) fusionnées. L'essai réel de
   la phase 1 a réussi le 08/12 à 20 h 37. `claude-chef-ui` est déployé à main `1d45ef4`, alors
@@ -375,17 +375,16 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
   `dotfiles-chef-sans-import`. L'étape 2 du démarrage de `chef.md` (dotfiles) appelle encore
   `chef-board import` ; elle se change dans la PR dotfiles qui épinglera une version après
   v0.15.0.
-- **Phase 4 en cours** : branche `test/trous`, partie de main après #246, pas encore poussée
-  ni en PR. Fait : le test des `rm` (`cmd/chef-board/rm_test.go`). Suite, dans l'ordre de la
+- **Phase 4 en cours** : PR #248 en brouillon, branche `test/trous`, partie de main après #246.
+  Fait : le test des `rm` (`cmd/chef-board/rm_test.go`). Suite, dans l'ordre de la
   section : `handover.Runner.Run`, puis le reste. Pour `Run` : le harnais est celui de
   `runner_test.go` (`newHarness`, `request`, `want`) ; `Run` fait un `Step` au départ, puis à
   chaque envoi sur `changes` et à chaque tic de `pollEvery` (5 s, constante du paquet, à ne
   pas attendre) ; il rend la main sur `ctx.Done()`. À tester : le pas de départ, un pas par
   changement, et le retour sur annulation (lancer `Run` dans une goroutine, attendre sa fin).
-  Les nouveaux tests prennent `t.Parallel` quand c'est sûr (convention de la phase 3). Ouvrir
-  la PR en brouillon dès le premier push, et l'ajouter à la carte (`item pr add`).
+  Les nouveaux tests prennent `t.Parallel` quand c'est sûr (convention de la phase 3).
 - **Cartes** (tenues par la session `refactor`) : `chef-refactor-code` (en `build`, toutes les
-  phases ; son dernier état est à jour au 08/12 à 22 h) et `chef-retrait-socket` (en `design`,
+  phases ; son dernier état est à jour au 08/12 à 21 h) et `chef-retrait-socket` (en `design`,
   phase 5 b).
 - **Points** : aucun ouvert.
 - **Suite** : finir la phase 4, puis 5 à 8 (5 b avant `refactor/main-run`), une PR par phase,
