@@ -390,6 +390,24 @@ func TestFailedIDStoppedBeforeLaunch(t *testing.T) {
 	h.wantCalls("stop fail0001", "rm fail0001", "launch")
 }
 
+// TestCleanupThenRemovesDeadChef : l'essai arrêté et retiré est « en cours » pour la suite ; l'ancien
+// chef mort, lui, est retiré avant le lancement. Les sessions touchées par le ménage sont toutes en
+// cours : la liste lue avant le ménage suffit pour retirer les chefs morts.
+func TestCleanupThenRemovesDeadChef(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, bg("fail0001", "chef", "busy"), bg("dead0001", "chef", ""), bg("fail0002", "chef", ""))
+	h.st.hs = []board.Handover{
+		{ID: 1, Trigger: board.TriggerLaunch, State: board.HandoverFailed, Reason: "x", NewID: "fail0001",
+			LaunchStartedAt: t0.Add(-time.Minute), CreatedAt: t0, UpdatedAt: t0},
+		{ID: 2, Trigger: board.TriggerLaunch, State: board.HandoverFailed, Reason: "x", NewID: "fail0002",
+			LaunchStartedAt: t0.Add(-time.Minute), CreatedAt: t0, UpdatedAt: t0},
+	}
+	h.launchDirect(board.TriggerLaunch)
+	h.step()
+	h.wantCalls("stop fail0001", "rm fail0001", "rm fail0002", "rm dead0001", "launch")
+	h.want(board.HandoverLaunching)
+}
+
 func TestUnknownFailedIDBlocksFiveMinutes(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
