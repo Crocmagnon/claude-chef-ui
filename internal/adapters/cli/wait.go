@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -44,29 +45,13 @@ func pendingOutputs(pending []board.PendingReply) []pendingOut {
 	return out
 }
 
-// gestureOut est un geste tel que `wait board` et `list gestures` le servent.
-type gestureOut struct {
-	ID        int64  `json:"id"`
-	At        string `json:"at"`
-	Kind      string `json:"kind"`
-	Item      string `json:"item,omitempty"`
-	ItemTitle string `json:"itemTitle,omitempty"`
-	Note      string `json:"note,omitempty"`
-	PauseFrom string `json:"pauseFrom,omitempty"`
-	PauseTo   string `json:"pauseTo,omitempty"`
-	// Handover : la relève d'un geste handover, et HandoverState son état actuel (pas celui d'à la
-	// demande) : le chef n'agit que sur requested.
-	Handover      int64  `json:"handover,omitempty"`
-	HandoverState string `json:"handoverState,omitempty"`
-}
-
 // wakeOut est la sortie de `wait board`, sur une ligne : replies et gestures sont toujours des
 // listes, gesturesUpto vaut 0 sans geste.
 type wakeOut struct {
-	Replies      []pendingOut `json:"replies"`
-	Gestures     []gestureOut `json:"gestures"`
-	GesturesUpto int64        `json:"gesturesUpto"`
-	Blockers     []blockerOut `json:"blockers"`
+	Replies      []pendingOut      `json:"replies"`
+	Gestures     []json.RawMessage `json:"gestures"`
+	GesturesUpto int64             `json:"gesturesUpto"`
+	Blockers     []blockerOut      `json:"blockers"`
 }
 
 // blockerOut est un épisode de blocage tel que `wait board` l'écrit.
@@ -81,10 +66,7 @@ type blockerOut struct {
 }
 
 func blockersOut(snap board.Snapshot, bs []board.Blocker) []blockerOut {
-	titles := make(map[board.ID]board.Title, len(snap.Items))
-	for _, it := range snap.Items {
-		titles[it.ID] = it.Title
-	}
+	titles := itemTitles(snap)
 	out := make([]blockerOut, 0, len(bs))
 	for _, b := range bs {
 		out = append(out, blockerOut{ID: int64(b.ID), Rule: string(b.Rule), Subject: string(b.Subject), Item: string(b.Item),
@@ -93,17 +75,12 @@ func blockersOut(snap board.Snapshot, bs []board.Blocker) []blockerOut {
 	return out
 }
 
-func gesturesOut(snap board.Snapshot, gs []board.Gesture) []gestureOut {
-	titles := make(map[board.ID]board.Title, len(snap.Items))
-	for _, it := range snap.Items {
-		titles[it.ID] = it.Title
-	}
-	out := make([]gestureOut, 0, len(gs))
+// gesturesOut sert les gestes comme `list gestures`.
+func gesturesOut(snap board.Snapshot, gs []board.Gesture) []json.RawMessage {
+	titles := itemTitles(snap)
+	out := make([]json.RawMessage, 0, len(gs))
 	for _, g := range gs {
-		out = append(out, gestureOut{ID: int64(g.ID), At: g.At.UTC().Format(time.RFC3339), Kind: string(g.Kind),
-			Item: string(g.Item), ItemTitle: string(titles[g.Item]), Note: string(g.Note),
-			PauseFrom: string(g.PauseFrom), PauseTo: string(g.PauseTo),
-			Handover: int64(g.Handover), HandoverState: string(snap.HandoverStates[g.Handover])})
+		out = append(out, gestureFields(snap, titles, g).json())
 	}
 	return out
 }

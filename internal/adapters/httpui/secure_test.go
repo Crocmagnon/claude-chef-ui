@@ -171,10 +171,12 @@ func TestSecureHijackThroughAuthAndLog(t *testing.T) {
 	if got := dial("Authorization: Basic Z2FicmllbDpib24tbW90LWRlLXBhc3Nl\r\n"); !strings.Contains(got, "101") {
 		t.Fatalf("avec mot de passe : %q", got)
 	}
-	time.Sleep(100 * time.Millisecond)
-	if out := logs.String(); !strings.Contains(out, `msg="flux ouvert" methode=GET chemin=/ws statut=101`) || !strings.Contains(out, "msg=requête methode=GET chemin=/ws statut=101") {
-		t.Fatalf("journal du détournement :\n%s", out)
-	}
+	// La ligne de fin s'écrit quand le gestionnaire rend la main, après que le client a lu le 101.
+	eventually(t, "lignes du détournement au journal", func() bool {
+		out := logs.String()
+		return strings.Contains(out, `msg="flux ouvert" methode=GET chemin=/ws statut=101`) &&
+			strings.Contains(out, "msg=requête methode=GET chemin=/ws statut=101")
+	})
 }
 
 type lockedBuffer struct {
@@ -207,7 +209,7 @@ func TestAccessLogLinesNeverCarryCredentials(t *testing.T) {
 	logs := captureLogs(t)
 	srv := secureServer(t, fullHandler(t), true)
 	// AccessLog écrit sa ligne quand le gestionnaire rend la main, après que le client a reçu les
-	// en-têtes : seule la fin du corps garantit qu'elle est écrite.
+	// en-têtes : en HTTP/2, seule la fin du corps garantit qu'elle est écrite.
 	for _, resp := range []*http.Response{
 		secureGet(t, srv, "/?secret=1", true, func(r *http.Request) { r.Header.Set("Tailscale-User-Login", "gabriel@example.com") }),
 		secureGet(t, srv, "/", false, nil),

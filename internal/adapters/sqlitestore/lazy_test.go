@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -97,6 +98,17 @@ func TestLazyReadBusyIsUnavailable(t *testing.T) {
 	if _, err := l.Read(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	holdWriteLock(t, path)
+	_, err := l.Read(context.Background())
+	if !errors.Is(err, board.ErrUnavailable) {
+		t.Errorf("lecture pendant un verrou d'écriture tenu : %v, want ErrUnavailable", err)
+	}
+}
+
+// holdWriteLock prend le verrou d'écriture de path par une autre connexion ; la fonction rendue le
+// relâche.
+func holdWriteLock(t *testing.T, path string) (release func()) {
+	t.Helper()
 	holder, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)
@@ -110,9 +122,100 @@ func TestLazyReadBusyIsUnavailable(t *testing.T) {
 	if _, err := conn.ExecContext(context.Background(), "BEGIN EXCLUSIVE"); err != nil {
 		t.Fatal(err)
 	}
-	_, err = l.Read(context.Background())
-	if !errors.Is(err, board.ErrUnavailable) {
-		t.Errorf("lecture pendant un verrou d'écriture tenu : %v, want ErrUnavailable", err)
+	return func() {
+		if _, err := conn.ExecContext(context.Background(), "ROLLBACK"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func putDone(t *testing.T, s *Store, items ...board.DoneItem) {
+	t.Helper()
+	err := s.Update(context.Background(), func(tx board.Tx) error {
+		for _, d := range items {
+			if err := tx.PutDone(d); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func doneIDs(t *testing.T, l *Lazy) (ids []board.ID) {
+	t.Helper()
+	snap, err := l.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range snap.Done {
+		ids = append(ids, d.ID)
+	}
+	return ids
+}
+
+// Purge ouvre la base au besoin, comme Read : le serveur purge dès son démarrage.
+func TestLazyPurgeOpensAndPurges(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	path := migratedPath(t)
+	putDone(t, open(t, path),
+		board.DoneItem{ID: "fait-31", Title: "T", At: now.AddDate(0, 0, -31)},
+		board.DoneItem{ID: "fait-29", Title: "T", At: now.AddDate(0, 0, -29)})
+	l := NewLazy(path, time.Hour)
+	t.Cleanup(func() { _ = l.Close() })
+
+	counts, err := l.Purge(context.Background(), now.AddDate(0, 0, -30))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts != (PurgeCounts{Done: 1}) {
+		t.Errorf("compte %+v, want une ligne faite", counts)
+	}
+	if got := doneIDs(t, l); !slices.Equal(got, []board.ID{"fait-29"}) {
+		t.Errorf("lignes faites après la purge : %v", got)
+	}
+}
+
+// Une base absente n'est pas créée par la purge : elle naît au premier appel de chef-board.
+func TestLazyPurgeWithoutBase(t *testing.T) {
+	t.Parallel()
+	path := tempPath(t)
+	l := NewLazy(path, time.Hour)
+	t.Cleanup(func() { _ = l.Close() })
+	if _, err := l.Purge(context.Background(), time.Now()); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("purge sans base : %v, want fs.ErrNotExist", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("la purge a créé la base : %v", err)
+	}
+}
+
+// Une base occupée fait échouer la purge sans rien casser : la suivante passe.
+func TestLazyPurgeBusyThenRecovers(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	path := migratedPath(t)
+	putDone(t, open(t, path), board.DoneItem{ID: "vieux", Title: "T", At: now.AddDate(0, 0, -31)})
+	l := NewLazy(path, time.Hour)
+	t.Cleanup(func() { _ = l.Close() })
+	if _, err := l.Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	release := holdWriteLock(t, path)
+	if _, err := l.Purge(context.Background(), now.AddDate(0, 0, -30)); !isBusy(err) {
+		t.Errorf("purge pendant un verrou d'écriture tenu : %v, want SQLITE_BUSY", err)
+	}
+	release()
+	counts, err := l.Purge(context.Background(), now.AddDate(0, 0, -30))
+	if err != nil || counts != (PurgeCounts{Done: 1}) {
+		t.Errorf("purge après le verrou : %+v, %v", counts, err)
+	}
+	if got := doneIDs(t, l); len(got) != 0 {
+		t.Errorf("lignes faites après la purge : %v", got)
 	}
 }
 

@@ -149,24 +149,45 @@ Branche `test/parallele`.
 
 Branche `test/trous`.
 
-- [ ] Un test en table de `chef-board <collection> rm` dans `cmd/chef-board`, qui couvre de bout
+- [x] Un test en table de `chef-board <collection> rm` dans `cmd/chef-board`, qui couvre de bout
   en bout `RemoveSession`, `RemoveResource`, `RemoveNote`, `RemoveRule` et les `Delete*` de
-  sqlitestore : élément présent, absent, et bonne table touchée.
-- [ ] `handover.Runner.Run` : la boucle (réveil, enchaînement des étapes, arrêt sur annulation du
-  contexte) avec le harnais de `runner_test.go`.
-- [ ] `sqlitestore.Lazy.Purge` (`lazy.go:51`, 0 %) : purge réelle par la base paresseuse, et
+  sqlitestore : élément présent, absent, et bonne table touchée. (`rm_test.go` ; il échoue bien si
+  `rule rm` appelle `RemoveNote`.)
+- [x] `handover.Runner.Run` : la boucle (réveil, enchaînement des étapes, arrêt sur annulation du
+  contexte) avec le harnais de `runner_test.go`. (`run_test.go` ; trois mutations de `Run` attrapées.)
+- [x] `sqlitestore.Lazy.Purge` (`lazy.go:51`, 0 %) : purge réelle par la base paresseuse, et
   base absente ou occupée. La boucle `purgeEvery` est déjà testée
-  (`cmd/claude-chef-ui/main_test.go:97-115`).
-- [ ] `domain/terminal.NewSize` : un test de table des bornes (zéro, maximum, au-delà). Il est
-  exercé aujourd'hui par httpui et ptyterm, mais ses bornes n'y sont pas toutes essayées.
-- [ ] Test de garde de la sérialisation : par réflexion, chaque champ de `board.Item`, `Point` et
+  (`cmd/claude-chef-ui/main_test.go:97-115`). (`lazy_test.go` : purge réelle, base absente non créée, base occupée puis rétablie.)
+- [x] `domain/terminal.NewSize` : un test de table des bornes (zéro, maximum, au-delà). Il est
+  exercé aujourd'hui par httpui et ptyterm, mais ses bornes n'y sont pas toutes essayées. (`terminal_test.go`.)
+- [x] Test de garde de la sérialisation : par réflexion, chaque champ de `board.Item`, `Point` et
   `ChefMeta` est servi par `itemJSON` (httpui) et par `entries` (CLI), sauf une liste d'exclusions
-  motivées.
-- [ ] Unifier la sérialisation d'un geste entre `list gestures` et `wait board` (`cli/wait.go:47`
-  dit qu'elles ont la même forme, ce qui n'est pas vrai).
-- [ ] Sortir `memStore` de `board/service_test.go` dans `memstore_test.go`, et lancer sur
+  motivées. (`fields_guard_test.go` dans httpui et cli. Elle a trouvé `ListeningAt` absent de `chef-board list chef` : ajouté, entrée de CHANGELOG.)
+- [x] Unifier la sérialisation d'un geste entre `list gestures` et `wait board` (`cli/wait.go:47`
+  dit qu'elles ont la même forme, ce qui n'est pas vrai). (`gestureFields` sert les deux ; les octets ne changent pas pour un geste en attente, seul cas que rend `wait board`.)
+- [x] `TestTerminalCapAndFreedByMissedPing` (`httpui/terminal_test.go:457`, signalé par le chef le
+  08/12) : un échec sur ~11 suites complètes (« size: jamais vu … use of closed network
+  connection », la 3e connexion refusée en 4008 « trop de terminaux ouverts, ouverts=1 »).
+  `srvOpen()` compte les « terminal ouvert/fermé » dans le slog global : la fermeture d'un test
+  voisin le fait tomber trop tôt. Compter par fixture et non dans le slog global. Reproducteur
+  d'abord si possible (le test en parallèle avec un autre test de terminal, `-count=N`). (Cause : le serveur rend sa place (`release`) après la ligne « terminal fermé » ; reproducteur jetable, un handler slog qui s'attarde après cette ligne : 10/10 échecs. Correctif : `dialWhenFree` réessaie tant que 4008, et les comptes viennent du spawner de la fixture, plus du journal global.)
+- [x] Le `TestMain` de sqlitestore ne nettoie pas son dossier modèle si un test panique (nit du
+  chef, 08/12). (`TestMain` retiré : le modèle vit en mémoire, son dossier disparaît à sa création. Reproducteur jetable : 1 dossier laissé avant, 0 après.)
+- [x] Sortir `memStore` de `board/service_test.go` dans `memstore_test.go`, et lancer sur
   `memStore` et sur sqlitestore une suite de contrat `board.Tx` pour les requêtes que les faux
-  réimplémentent (ordre, `HandoversFailedSince`).
+  réimplémentent (ordre, `HandoversFailedSince`). (`handover_mem_test.go` fondu dans
+  `memstore_test.go`. La suite vit dans un paquet non-test, `internal/domain/board/boardtest`
+  (`RunTxContract`), seul moyen de la partager entre les deux paquets : écart assumé à « pas de
+  `testutil` », qui visait les petits helpers. Onze mutations des requêtes, du faux ou de
+  sqlitestore, attrapées.)
+- [x] `TestSecureHijackThroughAuthAndLog` : le `time.Sleep(100 ms)` devient `eventually` (demandé par
+  le chef le 08/12, même motif que #249).
+- [x] **Sortie du faux `claude` chez kwrited** (signalé par le chef le 08/12) : Gabriel reçoit des
+  notifications KDE « Local System Message Service » avec la sortie de `fakeAttach`
+  (`httpui/terminal_test.go`). (Bug de production, corrigé à part dans #252 : `creack/pty` v1.1.24
+  lisait l'index de l'esclave par un pointeur converti en `uintptr` avant l'appel système ; une
+  copie de pile entre les deux laissait l'index à 0, et l'esclave ouvert était `/dev/pts/0`, celui
+  de kwrited. `ptyterm` ouvre désormais l'esclave par `TIOCGPTPEER`, `creack/pty` est retiré.)
 
 ## Phase 5 : un lint qui attrape les défauts réels, et les petits nettoyages
 
@@ -354,53 +375,27 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 08/12/2026, 20 h 45, tenu par la session `refactor`.
+État au 08/12/2026, 21 h 50, tenu par la session `refactor` (relève de 88d5b5be).
 
-- **Fait** : le plan (#240). Phase 1 (#244) et phase 2 (#245) fusionnées. L'essai réel de la
-  phase 1 a réussi le 08/12 à 20 h 37 (7 fermetures immédiates depuis la page, aucun `WARN`) ;
-  `claude-chef-ui` est déployé à main `1d45ef4`, alors que dotfiles épingle encore v0.15.0.
-  Phase 3 : PR sur la branche `test/parallele`. Test total : 166 s → 43 s (phase 2) → 9,5 s
-  (phase 3).
-- **Cartes** (tenues par la session `refactor`) : `chef-refactor-code` (en `build`, toutes les
-  phases) et `chef-retrait-socket` (en `design`, phase 5 b).
-- **Points** : aucun ouvert (`refactor-essai-terminal` fermé, essai fait).
-- **Suite** : phase 9, puis 4 à 8 (5 b avant `refactor/main-run`), une PR par phase, chacune
-  relue et fusionnée par le chef. Ne rien déployer sans le dire au chef. Corrections du plan à
-  faire dans la PR de leur phase : phase 5, « 31 appels de test sans Protect » devient une
-  cinquantaine ; phase 9, `ImportReport` est dans `import.go:18` ; phase 5 b, finir par un
-  `grep -n socket` de `main.go`.
-- **Passation de la phase 9** (session `refactor`, contexte plein, 08/12 vers 20 h 50) : rien
-  n'est commencé dans le code. Partir d'une branche neuve `chore/retrait-import` depuis
-  `origin/main` (consigne du chef ; si #246 est fusionnée avant, elle sera dedans, sinon se
-  rebaser dessus après). Repérages déjà faits, à vérifier au compilateur :
-  - CLI : `run.go` (branches `case "import"` et `friction` / `import` d'`Execute`,
-    `importExport`, `printReport`), `frictions.go` (`importFrictions`, `ReadFrictions` et ce qui
-    ne sert qu'à lui), `handover.go` (`case "handover seed"`), `parse.go` (specs `import`,
-    `friction import`, `chef handover seed`, champ `File`, `"import"` dans la liste des
-    commandes d'un mot), `import.go` en entier, `Usage` et le commentaire de `Command.Object` ;
-  - domaine : `Import`, `validateSnapshot`, `importItems`, `onlyItems`, `putAll`, `putChef`,
-    `ImportFrictions` (`service.go`), `checkImportedItem`, `checkImportedNote` (`items.go`),
-    `SeedHandover` (`handover.go`), `ErrNotEmpty` et `ErrFrictionsNotEmpty` (`types.go`) ;
-  - ports devenus morts une fois l'import retiré : `Tx.Empty` et `Tx.AnyFriction`
-    (`ports.go`), leurs implémentations dans sqlitestore (`store.go`) et dans les faux
-    (`memStore`, `boardStore`…), et les tests `TestEmptyCounts*` de sqlitestore. Les retirer
-    aussi : ils n'ont pas d'autre appelant (vérifié par grep, hors tests) ;
-  - le message de `items.go:255` (« seul l'import crée dans un autre état ») et les tests de
-    `cmd/chef-board` qui importent (`items_test.go:190`, `main_test.go:346` et `:486`).
-
-  Puis `golangci-lint run` (linter `unused`) pour le reste, et la doc et le CHANGELOG comme
-  dit plus haut.
+- **Fait** : le plan (#240). Phases 1 (#244), 2 (#245), 3 (#246) et 9 (#247) fusionnées ; #249
+  (CI de main) et #252 (kwrited, bug de production) fusionnées. Phase 4 : PR #248, toutes les
+  cases cochées, en relecture.
+- **Cartes** (tenues par la session `refactor`) : `chef-refactor-code` (en `build`) et
+  `chef-retrait-socket` (en `design`, phase 5 b).
+- **Points** : aucun ouvert.
+- **Suite** : phases 5 à 8 dans l'ordre (5 b avant `refactor/main-run`), une PR par phase,
+  chacune relue et fusionnée par le chef. Ne rien déployer sans le dire au chef. Corrections du
+  plan à faire dans la PR de leur phase : phase 5, « 31 appels de test sans Protect » devient une
+  cinquantaine ; phase 5 b, finir par un `grep -n socket` de `main.go`.
 - **Test instable connu** : `TestWaitBoardWakesOnPauseFlipDuringHandling` a échoué une fois en CI
   (réveil 94 ms après la dernière écriture, 300 ms de calme attendus). Cause non trouvée :
   0 échec sur 100 passes en local sous charge. Hypothèse : le test mesure en temps monotone, le
   domaine compare des heures murales, et un saut d'horloge de la VM de CI suffirait.
 - **Ne pas refaire** : les mesures et les audits de l'étude, déjà recoupés par les relecteurs.
-  Les chiffres de référence sont ceux de l'étude (§ 1) et la mesure du relecteur (phase 2).
   Mesurer de nouveau seulement avant et après chaque phase, sous
   `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0`.
-- **Outils de mesure utilisés** (à refaire au besoin) :
-  - `go test -race -json ./<paquet>` puis tri des `Elapsed` par test ;
-  - `-cpuprofile` avec `go tool pprof -top -cum` ;
-  - un banc d'essai `bcrypt.CompareHashAndPassword` aux coûts 4 et 10, dans un fichier `_test.go`
-    jetable ;
-  - `-coverpkg=./...` pour la couverture entre paquets.
+- **Outils** : pour retrouver un faux `claude` hors de son pty, relever toutes les 10 ms
+  `readlink /proc/<pid>/fd/1` des `pgrep -f '^/bin/bash /.*/claude attach 11111111$'` pendant
+  les suites. Mesure des tests : `go test -race -json` puis tri des `Elapsed`, `-cpuprofile`,
+  `-coverpkg=./...`. Au rebase sur une PR qui touche les mêmes tests, repartir de la version de
+  main du fichier et rejouer ses propres suppressions coûte moins que résoudre les conflits.
