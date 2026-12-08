@@ -78,6 +78,7 @@ type server struct {
 	points      PointWriter
 	forge       board.Forge
 	chef        *ChefConfig
+	chefName    string
 	term        *terminalState
 	// authMaxAge : âge maximal de la connexion Authelia pour une écriture sensible.
 	authMaxAge time.Duration
@@ -121,12 +122,14 @@ type Deps struct {
 	Backlog int
 	// Terminal nil : pas de terminal (404). Il exige Protect : sans porte, refus à chaque ouverture.
 	Terminal *TerminalConfig
+	// ChefName : le nom de la session du chef (-chef-name), qui sert à la reconnaître ; vide : chef.
+	ChefName string
 }
 
 // New rend le gestionnaire HTTP, origine vérifiée puis authentifié par Deps.Protect : la page, la police, la liste des sessions, les quotas d'usage,
 // le flux d'un transcript et le tableau du chef, suivi jusqu'à la fin de ctx.
 func New(ctx context.Context, d Deps) http.Handler {
-	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board, items: d.Items, points: d.Points, forge: d.Forge, chef: d.Chef, authMaxAge: authMaxAge(d.AuthMaxAge, d.Terminal)}
+	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board, items: d.Items, points: d.Points, forge: d.Forge, chef: d.Chef, chefName: d.ChefName, authMaxAge: authMaxAge(d.AuthMaxAge, d.Terminal)}
 	if s.chef != nil && s.board != nil {
 		s.board = withHandover{s.board, s.chef.Control, s.chef.Name}
 	}

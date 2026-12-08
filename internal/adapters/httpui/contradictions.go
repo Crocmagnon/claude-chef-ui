@@ -32,7 +32,7 @@ func (s *server) contradictionsEvent(ctx context.Context) (boardEvent, error) {
 	agents, err := s.lister.List(ctx)
 	view := board.SessionView{Known: err == nil, Sessions: agents}
 	out := map[string][]contradictionJSON{}
-	for id, cs := range board.Contradictions(ctx, snap, view, s.forge) {
+	for id, cs := range board.Contradictions(ctx, snap, board.Join(snap, view, s.chefName), s.forge) {
 		for _, c := range cs {
 			out[string(id)] = append(out[string(id)], contradictionJSON{Kind: string(c.Kind), Text: c.Text})
 		}

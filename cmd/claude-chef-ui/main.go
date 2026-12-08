@@ -123,6 +123,7 @@ func run() error {
 		Points:      boardSvc,
 		Backlog:     300,
 		AuthMaxAge:  *terminalAuthMaxAge,
+		ChefName:    ho.name,
 	}
 	if ho.dir != "" {
 		deps.Chef = &httpui.ChefConfig{Name: ho.name, Lister: claudecli.New(claude, 0, 10*time.Second), Control: boardSvc}
