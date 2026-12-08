@@ -197,7 +197,7 @@ Branche `chore/lint`.
   `default-signifies-exhaustive: true`), `forcetypeassert`, `bodyclose`, `unconvert`, `unparam`,
   `usestdlibvars` et `tparallel` (s'il n'est pas déjà activé en phase 3). (Décision prise ici,
   révisable : `bodyclose`, `forcetypeassert` et `unparam` ne lisent pas les `_test.go`, comme
-  `gocognit`. Leurs 52 constats dans les tests sont du bruit : les 17 `bodyclose` sont des
+  `gocognit`. Leurs 47 constats dans les tests (17 `bodyclose`, 22 `forcetypeassert`, 8 `unparam`) sont du bruit : les 17 `bodyclose` sont des
   helpers qui ferment par `t.Cleanup` et des `websocket.Dial`, dont la doc dit de ne pas fermer
   le corps. Les 15 `usestdlibvars` des tests sont corrigés.)
 - [x] Corriger chaque constat (étude § 3) : `%w` à `auth.go:105` et `items.go:68`, un `default`
@@ -389,14 +389,12 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 - **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248) ; #249
   (CI de main) et #252 (kwrited : `creack/pty` ouvrait parfois `/dev/pts/0`, remplacé par
   `TIOCGPTPEER` dans `ptyterm`).
+- **Fusionné aussi** : #254, phase 5 (lint élargi et constats, petits nettoyages).
 - **En relecture** (relecteur lancé par le chef, fusion par le chef) :
-  - #254, phase 5, branche `chore/lint` : lint élargi et constats, petits nettoyages. Toutes les
-    cases cochées. Une relecture peut demander des retouches : commits séparés, puis dire la
-    nouvelle tête au chef.
   - #255, phase 5 b, branche `chore/retrait-socket`, carte `chef-retrait-socket` (en `review`) :
     retouches de la relecture faites (tête a1b320b), recheck en cours.
-  - #254 et #255 touchent toutes deux ce plan (sections différentes) : la seconde fusionnée
-    demandera peut-être un rebase (garder les deux côtés).
+  - Cette passation est dans sa propre PR de docs : #255 et elle touchent toutes deux ce plan,
+    la seconde fusionnée demandera peut-être un rebase (garder les deux côtés).
 - **Cartes** : `chef-refactor-code` en `build`, `--more-prs true` (à remettre après chaque
   `item pr add`, qui le lève) ; elle ne passe en `review` qu'avec la PR de la phase 8.
   `chef-retrait-socket` : sa seule PR est #255.
@@ -404,6 +402,9 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 - **Suite** : phase 6 (découper les fonctions trop complexes), une fois #255 fusionnée (elle
   précède `refactor/main-run`), puis 7 et 8, une PR par phase. `cli.list` : retirer les
   `//nolint:forcetypeassert` posés par la phase 5 (`cli/run.go`, `TODO` qui renvoie ici).
+  Nit de la relecture de #254 à reprendre en phase 6 : `httpui/auth.go:112` formate `%w` avec
+  `err == nil` (hash « x ») et affiche « %!w(<nil>) » : un message à part quand `err` est nil,
+  avec son test.
   Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) n'a pas été essayé dans un
   vrai terminal de la page : il attend un déploiement.
 - **Décisions prises sans Gabriel, révisables** (dites dans l'état de la carte) : logger global
