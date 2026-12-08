@@ -44,6 +44,10 @@ Ce que disent les transcripts des chefs des 07 et 08/12 (`~/.claude/projects/…
 > contexte ? si on a un moyen fiable ok pour 1 ». Approche 1 : chef-board fait le calcul. Le moyen
 > est montré fiable plus bas (Mesure du contexte).
 
+> [!IMPORTANT]
+> 08/12, point `releve-contexte-conception` : Gabriel valide la conception avec les six choix
+> faits sans lui (dernière section) : « je valide ». L'implémentation est décidée par le chef.
+
 ## Buts
 
 - Une relève due quand le contexte du chef dépasse un seuil (250k), en plus de l'âge (8 h).
