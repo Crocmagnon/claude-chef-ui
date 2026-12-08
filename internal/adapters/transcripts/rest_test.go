@@ -128,7 +128,7 @@ func TestRestPendingUser(t *testing.T) {
 	u := 5 * time.Minute
 	dir, _ := writeTranscript(t, "p", asst(0, "end_turn"), turnDur(time.Second), userMsg(u, "x", "isMeta"))
 	wantRest(t, restOf(t, dir, restT0.Add(u+10*time.Second)), sessions.Rest{})
-	wantRest(t, restOf(t, dir, restT0.Add(u+31*time.Second)), sessions.Rest{Idle: true, Since: restT0})
+	wantRest(t, restOf(t, dir, restT0.Add(u+31*time.Second)), sessions.Rest{Idle: true, Since: restT0.Add(u + 30*time.Second)})
 }
 
 func TestRestPendingUserWithoutEarlierEntry(t *testing.T) {

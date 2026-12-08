@@ -29,7 +29,7 @@ type restKind int
 const (
 	restWorking restKind = iota
 	restIdle
-	restPending // un user sans réponse après une fin de tour : au travail 30 s, puis au repos
+	restPending // un user sans réponse après une fin de tour : au travail 30 s, puis au repos depuis userAt + 30 s
 	restFallback
 )
 
@@ -48,6 +48,8 @@ func (r restRaw) at(now time.Time) sessions.Rest {
 		if now.Sub(r.userAt) < restPendingUser {
 			return sessions.Rest{}
 		}
+		// Le user a tenu la session au travail 30 s : le repos ne commence qu'après.
+		return sessions.Rest{Idle: true, Since: r.userAt.Add(restPendingUser)}
 	case restFallback:
 		return sessions.Rest{Idle: true, Since: r.since, Fallback: true}
 	}
