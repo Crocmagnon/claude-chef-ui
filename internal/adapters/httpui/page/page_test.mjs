@@ -3810,6 +3810,22 @@ test("blocage : la ligne de règle 1 remplace « session arrêtée » sur la car
   assert.match(kBlocks(p, "a")[0], new RegExp("^" + SIT + " depuis .* : le chef sera prévenu$"));
 });
 
+test("blocage : un épisode réglé ne masque pas une contradiction toujours vraie", () => {
+  const p = backlogPage([item("a", "build", { assignee: "w" })], { chef: liveChef(), blockers: [blk({ endedAt: nowAgo(30), notifiedAt: nowAgo(300) })] });
+  pushContra(p, { a: [{ kind: "session-ended", text: "session arrêtée" }] });
+  assert.deepEqual(texts(descendants(cardOf(p, "a"), "k-contra")), ["session arrêtée"]);
+  assert.match(kBlocks(p, "a")[0], /^réglé à /);
+});
+
+test("blocage : la ligne a un style, l'alerte en retard est en rouge, et c'est un span (la carte est un bouton)", () => {
+  const rule = html.match(/\n\.k-block \{([^}]*)\}/)[1];
+  assert.match(rule, /display:\s*block/);
+  assert.match(rule, /font-size:\s*12\.5px/);
+  assert.match(html.match(/\n\.k-block\.k-late \{([^}]*)\}/)[1], /color:\s*var\(--err\)/);
+  const p = backlogPage([item("a", "build")], { chef: liveChef(), blockers: [blk({ dueAt: nowAgo(400) })] });
+  assert.equal(descendants(cardOf(p, "a"), "k-block")[0].tagName.toLowerCase(), "span");
+});
+
 test("blocage : sans épisode (ou fermé jamais rendu), « session arrêtée » reste", () => {
   for (const blockers of [[], [blk({ endedAt: nowAgo(30) })]]) {
     const p = backlogPage([item("a", "build", { assignee: "w" })], { chef: liveChef(), blockers });

@@ -926,7 +926,7 @@ const blockersOf = (it, b = board, now = Date.now()) => blockerList(b).filter((b
 // Ce que l'épisode remplace dans les contradictions de la carte.
 const BLOCKER_MASKS = { unattended: ["session-ended"], "prs-closed": ["pr-merged", "all-merged", "all-closed"] };
 // La ligne d'un épisode, en alerte quand il est en retard.
-const blockerNode = (bl, b = board, now = Date.now()) => el("div", lateBlocker(bl, b, now) ? "k-block k-late" : "k-block", blockerLine(bl, b, now));
+const blockerNode = (bl, b = board, now = Date.now()) => el("span", lateBlocker(bl, b, now) ? "k-block k-late" : "k-block", blockerLine(bl, b, now));
 // Les épisodes sans carte d'une règle : règle 3 (sujet : le nom de la ligne de session), règle 4 (le point).
 const looseBlockers = (rule, subject, b = board, now = Date.now()) => blockerList(b)
   .filter((bl) => bl.rule === rule && bl.subject === subject && !bl.item && blockerLine(bl, b, now));
@@ -1604,7 +1604,7 @@ function itemCard(it, project = "") {
   // Les contradictions (session arrêtée, PR fusionnée…) tiennent sur une seule ligne d'alerte.
   // Un épisode de blocage remplace celles de même sens (§ 5), une ligne chacun.
   const blocks = blockersOf(it);
-  const masked = new Set(blocks.flatMap((bl) => BLOCKER_MASKS[bl.rule] || []));
+  const masked = new Set(blocks.filter((bl) => !bl.endedAt).flatMap((bl) => BLOCKER_MASKS[bl.rule] || []));
   const alerts = (contradictions[it.id] || []).filter((c) => !masked.has(c.kind)).map((c) => c.text);
   if (alerts.length) li.append(el("div", "k-contra", alerts.join(" · ")));
   for (const bl of blocks) li.append(blockerNode(bl));
