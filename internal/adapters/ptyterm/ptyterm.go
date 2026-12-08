@@ -25,6 +25,8 @@ const killAfter = 2 * time.Second
 var allowedEnv = []string{
 	"HOME", "USER", "LOGNAME", "PATH", "SHELL", "LANG",
 	"XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+	// Le presse-papiers du poste : claude y lit l'image d'un Ctrl+V avec wl-paste ou xclip.
+	"WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY",
 }
 
 // Spawner lance le binaire claude, sans shell.

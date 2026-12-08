@@ -140,6 +140,16 @@ func TestEnvIsAllowList(t *testing.T) {
 	}
 }
 
+// claude lit l'image du presse-papiers du poste avec wl-paste ou xclip : sans l'affichage, le
+// collage d'une image ne donne rien.
+func TestEnvKeepsDisplayForClipboard(t *testing.T) {
+	got := Env([]string{"WAYLAND_DISPLAY=wayland-1", "DISPLAY=:0", "XAUTHORITY=/run/xauth", "DBUS_SESSION_BUS_ADDRESS=x"})
+	want := []string{"WAYLAND_DISPLAY=wayland-1", "DISPLAY=:0", "XAUTHORITY=/run/xauth", "TERM=xterm-256color", "COLORTERM=truecolor"}
+	if !slices.Equal(got, want) {
+		t.Errorf("environnement %v, attendu %v", got, want)
+	}
+}
+
 func TestStartFailsOnMissingBinary(t *testing.T) {
 	if _, err := New("/nonexistent/claude", t.TempDir()).Start("ab12cd34", size(t, 80, 24)); err == nil {
 		t.Fatal("erreur attendue")

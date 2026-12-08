@@ -1,5 +1,9 @@
 # Changelog
 
+## Non publié
+
+- Terminal : le collage d'une image (Ctrl+V) fonctionne de nouveau. Le terminal d'une session ne recevait pas `WAYLAND_DISPLAY`, `DISPLAY` ni `XAUTHORITY` du serveur : `claude` n'arrivait pas à lire le presse-papiers du poste. Relance le serveur après la mise à jour.
+
 ## v0.15.0 - 2026-12-08
 
 - `chef-board wait board` rend aussi les épisodes de blocage dus (`blockers` : id, règle, sujet, carte, situation, début) et les marque rendus ; le chef les marque traités par `blocker done`. Un épisode dû fait sortir l'attente sans attendre le calme de la page ; les gestes encore dans leur calme attendent le réveil suivant. `--blockers` est retirée : `chef-board` la refuse (« les blocages sont toujours rendus »). La sortie JSON gagne la clé `blockers`.
