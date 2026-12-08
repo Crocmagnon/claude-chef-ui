@@ -128,6 +128,7 @@ func TestBoardJSON(t *testing.T) {
 		},
 		"frictions":   []any{map[string]any{"id": "fr", "at": at, "author": "essai", "text": "Le hook relance tout", "createdAt": at, "updatedAt": at}},
 		"gestures":    []any{},
+		"blockers":    []any{},
 		"wakeQuietMs": float64(board.WakeQuiet.Milliseconds()),
 		"chef": map[string]any{"word": "Bonjour", "wordAt": at, "checkedAt": at, "chefSessionId": "ffff0000", "reminders": "18 h : relance", "updatedAt": at,
 			"sessionLimit": 3.0, "sessionsActive": []any{"essai"}},
@@ -150,7 +151,7 @@ func TestBoardJSONEmptyCollections(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"points", "sessions", "resources", "notes", "done", "rules", "projects", "items", "frictions", "gestures"} {
+	for _, k := range []string{"points", "sessions", "resources", "notes", "done", "rules", "projects", "items", "frictions", "gestures", "blockers"} {
 		if l, ok := got[k].([]any); !ok || len(l) != 0 {
 			t.Errorf("%s = %#v, attendu une liste vide", k, got[k])
 		}
@@ -416,5 +417,67 @@ func TestFontsServed(t *testing.T) {
 		if rec.Body.Len() == 0 {
 			t.Errorf("%s : corps vide", target)
 		}
+	}
+}
+
+func TestBoardJSONBlockers(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	at := func(ago time.Duration) time.Time { return now.Add(-ago) }
+	snap := board.Snapshot{
+		Blockers: []board.Blocker{
+			{ID: 1, Rule: board.BlockerUnattended, Subject: "a", Item: "a", Situation: board.SituationStopped, StartedAt: at(10 * time.Minute),
+				NotifiedAt: at(5 * time.Minute), Note: "je m'en occupe"},
+			{ID: 2, Rule: board.BlockerPointUntriaged, Subject: "p", Situation: board.SituationUntriaged, StartedAt: at(time.Hour),
+				EndedAt: at(30 * time.Minute), NotifiedAt: at(40 * time.Minute), HandledAt: at(35 * time.Minute)},
+			{ID: 3, Rule: board.BlockerUnattended, Subject: "c", Item: "c", Situation: board.SituationHold, StartedAt: at(3 * time.Hour),
+				EndedAt: at(2 * time.Hour)},
+		},
+		Chef: board.ChefMeta{
+			ChefIdleSince: at(time.Hour), BlockersCheckedAt: at(5 * time.Second), BlockersListeningAt: at(20 * time.Second),
+			BlockersDelay: 10 * time.Second,
+		},
+	}
+	raw, err := json.Marshal(toBoardJSON(snap, now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Blockers []map[string]any
+		Chef     map[string]any
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []map[string]any{
+		{"id": 1.0, "rule": "unattended", "subject": "a", "item": "a", "situation": board.SituationStopped,
+			"startedAt": "2026-12-08T11:50:00Z", "notifiedAt": "2026-12-08T11:55:00Z", "note": "je m'en occupe",
+			"dueAt": "2026-12-08T11:50:10Z"},
+		{"id": 2.0, "rule": "point-untriaged", "subject": "p", "situation": board.SituationUntriaged,
+			"startedAt": "2026-12-08T11:00:00Z", "endedAt": "2026-12-08T11:30:00Z",
+			"notifiedAt": "2026-12-08T11:20:00Z", "handledAt": "2026-12-08T11:25:00Z"},
+	}
+	if !reflect.DeepEqual(got.Blockers, want) {
+		t.Errorf("blockers = %#v\nwant %#v", got.Blockers, want)
+	}
+	for k, v := range map[string]any{
+		"chefIdleSince": "2026-12-08T11:00:00Z", "blockersCheckedAt": "2026-12-08T11:59:55Z",
+		"blockersListeningAt": "2026-12-08T11:59:40Z", "blockersDelayMs": 10000.0,
+	} {
+		if got.Chef[k] != v {
+			t.Errorf("chef.%s = %v, veut %v", k, got.Chef[k], v)
+		}
+	}
+	if _, ok := got.Chef["chefBusy"]; ok {
+		t.Error("chefBusy présent chez un chef au repos")
+	}
+
+	snap.Chef.ChefBusy = true
+	raw, _ = json.Marshal(toBoardJSON(snap, now))
+	got.Blockers, got.Chef = nil, nil
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got.Blockers[0]["dueAt"]; ok || got.Chef["chefBusy"] != true {
+		t.Errorf("chef au travail : dueAt = %v, chefBusy = %v", got.Blockers[0]["dueAt"], got.Chef["chefBusy"])
 	}
 }

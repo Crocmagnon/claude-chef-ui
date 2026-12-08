@@ -167,6 +167,13 @@ type chefJSON struct {
 	HandlingAt             string `json:"handlingAt,omitempty"`
 	HandlingUpto           int64  `json:"handlingUpto,omitempty"`
 	HandlingRepliesUpto    string `json:"handlingRepliesUpto,omitempty"`
+	// Les blocages : l'état du chef lu par le serveur, les battements de la vérification et de
+	// `wait board --blockers`, et le délai réglé (absent : celui par défaut).
+	ChefBusy            bool   `json:"chefBusy,omitempty"`
+	ChefIdleSince       string `json:"chefIdleSince,omitempty"`
+	BlockersCheckedAt   string `json:"blockersCheckedAt,omitempty"`
+	BlockersListeningAt string `json:"blockersListeningAt,omitempty"`
+	BlockersDelayMs     int64  `json:"blockersDelayMs,omitempty"`
 	// La limite de sessions en cours, effective (le défaut quand elle n'est pas posée), et les
 	// sessions qu'elle compte, calculées par le domaine.
 	SessionLimit   int      `json:"sessionLimit"`
@@ -186,9 +193,28 @@ type gestureJSON struct {
 	Held      bool   `json:"held,omitempty"`
 }
 
+// blockerJSON : un épisode de blocage. DueAt : l'heure où il est dû (vide s'il ne peut pas l'être).
+type blockerJSON struct {
+	ID         int64  `json:"id"`
+	Rule       string `json:"rule"`
+	Subject    string `json:"subject"`
+	Item       string `json:"item,omitempty"`
+	Situation  string `json:"situation"`
+	StartedAt  string `json:"startedAt"`
+	UnseenAt   string `json:"unseenAt,omitempty"`
+	EndedAt    string `json:"endedAt,omitempty"`
+	NotifiedAt string `json:"notifiedAt,omitempty"`
+	HandledAt  string `json:"handledAt,omitempty"`
+	Note       string `json:"note,omitempty"`
+	DueAt      string `json:"dueAt,omitempty"`
+}
+
 // gestureWindow : un geste traité depuis plus longtemps ne sert plus à dire « pris à » ; un renvoi
 // retenu reste jusqu'à son gesture release.
 const gestureWindow = time.Hour
+
+// blockerWindow : un épisode fermé depuis plus longtemps ne sert plus à dire « réglé à ».
+const blockerWindow = time.Hour
 
 // boardJSON : les collections sont toujours des listes, vides plutôt qu'absentes.
 type boardJSON struct {
@@ -207,6 +233,8 @@ type boardJSON struct {
 	WakeQuietMs int64 `json:"wakeQuietMs"`
 	// Gestures : les gestes non traités, les renvois retenus et les traités depuis moins d'une heure, par ID.
 	Gestures []gestureJSON `json:"gestures"`
+	// Blockers : les épisodes ouverts et ceux fermés depuis moins d'une heure, par ID.
+	Blockers []blockerJSON `json:"blockers"`
 	ReadAt   string        `json:"readAt"`
 	// Handover : absent quand la relève du chef n'est pas activée.
 	Handover *handoverJSON `json:"handover,omitempty"`
@@ -240,6 +268,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		Items:     make([]itemJSON, 0, len(s.Items)),
 		Frictions: make([]frictionJSON, 0, len(s.Frictions)),
 		Gestures:  []gestureJSON{},
+		Blockers:  []blockerJSON{},
 		Chef: chefJSON{
 			Word: s.Chef.Word, WordAt: stamp(s.Chef.WordAt), CheckedAt: stamp(s.Chef.CheckedAt),
 			ChefSessionID: string(s.Chef.ChefSessionID), Reminders: s.Chef.Reminders,
@@ -248,7 +277,10 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 			PageWriteAt: stamp(s.Chef.PageWriteAt), GesturesListeningAt: stamp(s.Chef.GesturesListeningAt),
 			GesturesListeningSince: stamp(s.Chef.GesturesListeningSince), HandlingAt: stamp(s.Chef.HandlingAt),
 			HandlingUpto: int64(s.Chef.HandlingUpto), HandlingRepliesUpto: stamp(s.Chef.HandlingRepliesUpto),
-			SessionLimit: s.Chef.Limit(), SessionsActive: []string{},
+			ChefBusy: s.Chef.ChefBusy, ChefIdleSince: stamp(s.Chef.ChefIdleSince),
+			BlockersCheckedAt: stamp(s.Chef.BlockersCheckedAt), BlockersListeningAt: stamp(s.Chef.BlockersListeningAt),
+			BlockersDelayMs: s.Chef.BlockersDelay.Milliseconds(),
+			SessionLimit:    s.Chef.Limit(), SessionsActive: []string{},
 		},
 		WakeQuietMs: board.WakeQuiet.Milliseconds(),
 		ReadAt:      stamp(readAt),
@@ -333,6 +365,17 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		out.Gestures = append(out.Gestures, gestureJSON{
 			ID: int64(g.ID), At: stamp(g.At), Kind: string(g.Kind), Item: string(g.Item), Note: string(g.Note),
 			PauseFrom: string(g.PauseFrom), PauseTo: string(g.PauseTo), HandledAt: stamp(g.HandledAt), Held: g.Held,
+		})
+	}
+	for _, b := range s.Blockers {
+		if !b.Open() && readAt.Sub(b.EndedAt) >= blockerWindow {
+			continue
+		}
+		due, _ := b.DueAt(s.Chef)
+		out.Blockers = append(out.Blockers, blockerJSON{
+			ID: int64(b.ID), Rule: string(b.Rule), Subject: string(b.Subject), Item: string(b.Item), Situation: b.Situation,
+			StartedAt: stamp(b.StartedAt), UnseenAt: stamp(b.UnseenAt), EndedAt: stamp(b.EndedAt),
+			NotifiedAt: stamp(b.NotifiedAt), HandledAt: stamp(b.HandledAt), Note: string(b.Note), DueAt: stamp(due),
 		})
 	}
 	return out
