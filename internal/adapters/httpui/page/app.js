@@ -1336,6 +1336,19 @@ function assigneeCard(it) {
   return all.find((c) => (c.line && c.line.sessionId === it.assigneeId) || (c.session && c.session.shortId === it.assigneeId)) || null;
 }
 
+// Libellé d'un rôle de session sur une carte ; un rôle inconnu s'affiche tel quel.
+const ROLE_LABELS = { reviewer: "relecture" };
+
+// Les sessions non assignées qui ont une pastille sur la carte : lignes de rôle reviewer qui la
+// citent, ni finies ni arrêtées (joined.live) et dont la ligne n'est pas done (stateOf rend
+// « travaille » pour un processus busy même si sa ligne est done). Par nom.
+function reviewersOf(it) {
+  return joined.live
+    .filter((c) => c.line && c.line.item === it.id && c.role === "reviewer" && c.line.state !== "done" &&
+      c.line.name !== it.assignee && !(it.assigneeId && c.line.sessionId === it.assigneeId))
+    .sort((a, b) => cmp(a.name, b.name));
+}
+
 // La frise d'une carte en cours : un segment par étape (passée, la sienne, à venir), puis le nom de
 // la sienne ; tient sur une ligne même en colonne étroite.
 function stepsOf(it) {
@@ -1549,13 +1562,8 @@ function itemCard(it, project = "") {
   }
   if (it.waiting) li.append(el("div", "k-wait", "En attente : " + it.waiting));
   if (it.morePrs) li.append(el("div", "k-wait", "D'autres PR à venir"));
-  // « relue par » : la session de revue posée sur la carte, quel que soit son état, sans alerte.
   // Les contradictions (session arrêtée, PR fusionnée…) tiennent sur une seule ligne d'alerte.
-  const alerts = [];
-  for (const c of contradictions[it.id] || []) {
-    if (c.kind === "reviewed-by") li.append(el("div", "k-reviewed", c.text));
-    else alerts.push(c.text);
-  }
+  const alerts = (contradictions[it.id] || []).map((c) => c.text);
   if (alerts.length) li.append(el("div", "k-contra", alerts.join(" · ")));
   // La note du dernier déplacement dit de qui elle est (sans cela elle se lit comme un second état) ;
   // un état écrit depuis la remplace sur la face, elle reste dans le Détail.
@@ -1566,12 +1574,18 @@ function itemCard(it, project = "") {
     li.append(n);
   }
   const who = it.assignee ? assigneeCard(it) : null;
-  // Une ligne grise : la session, depuis quand la carte est dans cet état, ses PR.
+  // Une ligne grise : les sessions (l'assignée, puis chaque relecteur avec son rôle), depuis quand
+  // la carte est dans cet état, ses PR.
   const foot = el("div", "k-foot");
   if (it.assignee) {
     const row = el("span", "k-who");
     row.append(el("span", "n", it.assignee));
     if (who) row.append(chip(who.state));
+    foot.append(row);
+  }
+  for (const c of reviewersOf(it)) {
+    const row = el("span", "k-who");
+    row.append(el("span", "k-role", ROLE_LABELS[c.role] || c.role), el("span", "n", c.name), chip(c.state));
     foot.append(row);
   }
   if (validDate(it.stateAt)) {
@@ -1955,6 +1969,7 @@ function renderBacklog() {
     items, backlogProject, board.projects, narrow(), parisDay(new Date().toISOString()),
     items.map((it) => { const w = assigneeCard(it); return w && [w.role, w.state, w.now, w.nowAt]; }),
     items.map((it) => contradictions[it.id] || null),
+    items.map((it) => reviewersOf(it).map((c) => [c.name, c.role, c.state.key])),
     [...gestures.pending], [...gestures.errors], [...gestures.forms].map(([id, f]) => [id, f.kind]),
     newProject.open, waitingOpen(), projectFold.load(), pauseOf(board.chef), [...detailTabs],
     // Un point ouvert vit dans sa carte ou dans « Hors carte » ; le seuil des 5 minutes change leur rendu.
