@@ -361,6 +361,27 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
   faire dans la PR de leur phase : phase 5, « 31 appels de test sans Protect » devient une
   cinquantaine ; phase 9, `ImportReport` est dans `import.go:18` ; phase 5 b, finir par un
   `grep -n socket` de `main.go`.
+- **Passation de la phase 9** (session `refactor`, contexte plein, 08/12 vers 20 h 50) : rien
+  n'est commencé dans le code. Partir d'une branche neuve `chore/retrait-import` depuis
+  `origin/main` (consigne du chef ; si #246 est fusionnée avant, elle sera dedans, sinon se
+  rebaser dessus après). Repérages déjà faits, à vérifier au compilateur :
+  - CLI : `run.go` (branches `case "import"` et `friction` / `import` d'`Execute`,
+    `importExport`, `printReport`), `frictions.go` (`importFrictions`, `ReadFrictions` et ce qui
+    ne sert qu'à lui), `handover.go` (`case "handover seed"`), `parse.go` (specs `import`,
+    `friction import`, `chef handover seed`, champ `File`, `"import"` dans la liste des
+    commandes d'un mot), `import.go` en entier, `Usage` et le commentaire de `Command.Object` ;
+  - domaine : `Import`, `validateSnapshot`, `importItems`, `onlyItems`, `putAll`, `putChef`,
+    `ImportFrictions` (`service.go`), `checkImportedItem`, `checkImportedNote` (`items.go`),
+    `SeedHandover` (`handover.go`), `ErrNotEmpty` et `ErrFrictionsNotEmpty` (`types.go`) ;
+  - ports devenus morts une fois l'import retiré : `Tx.Empty` et `Tx.AnyFriction`
+    (`ports.go`), leurs implémentations dans sqlitestore (`store.go`) et dans les faux
+    (`memStore`, `boardStore`…), et les tests `TestEmptyCounts*` de sqlitestore. Les retirer
+    aussi : ils n'ont pas d'autre appelant (vérifié par grep, hors tests) ;
+  - le message de `items.go:255` (« seul l'import crée dans un autre état ») et les tests de
+    `cmd/chef-board` qui importent (`items_test.go:190`, `main_test.go:346` et `:486`).
+
+  Puis `golangci-lint run` (linter `unused`) pour le reste, et la doc et le CHANGELOG comme
+  dit plus haut.
 - **Test instable connu** : `TestWaitBoardWakesOnPauseFlipDuringHandling` a échoué une fois en CI
   (réveil 94 ms après la dernière écriture, 300 ms de calme attendus). Cause non trouvée :
   0 échec sur 100 passes en local sous charge. Hypothèse : le test mesure en temps monotone, le
