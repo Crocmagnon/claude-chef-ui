@@ -2,7 +2,7 @@ package board
 
 import (
 	"context"
-	"strings"
+	"slices"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
 )
@@ -46,10 +46,10 @@ type Contradiction struct {
 	Text string
 }
 
-// Contradictions croise chaque carte avec la vue des sessions, les lignes de session et la forge
-// (nil : pas de forge), et rend celles des cartes qui sont contredites. Elle ne demande à la forge
-// que les PR des cartes en cours.
-func Contradictions(ctx context.Context, s Snapshot, view SessionView, forge Forge) map[ID][]Contradiction {
+// Contradictions croise chaque carte avec les sessions rattachées (Join), les lignes de session et
+// la forge (nil : pas de forge), et rend celles des cartes qui sont contredites. Elle ne demande à
+// la forge que les PR des cartes en cours.
+func Contradictions(ctx context.Context, s Snapshot, j Joined, forge Forge) map[ID][]Contradiction {
 	prs := map[string]PRState{}
 	if forge != nil {
 		var urls []string
@@ -62,37 +62,46 @@ func Contradictions(ctx context.Context, s Snapshot, view SessionView, forge For
 			prs = forge.PRStates(ctx, urls)
 		}
 	}
+	entries := j.All()
 	out := map[ID][]Contradiction{}
 	for _, it := range s.Items {
 		if it.State == ItemDropped {
 			continue
 		}
 		var cs []Contradiction
-		if needsAssignee(it.State) && view.Known && it.AssigneeID != "" &&
-			sessionEnded(it.AssigneeID, lineOf(it.AssigneeID, s.Sessions), view.Sessions) {
-			cs = append(cs, Contradiction{SessionEnded, "session arrêtée"})
+		if needsAssignee(it.State) && j.Known && it.AssigneeID != "" {
+			if e, ok := j.Assignee(it); !ok || e.Ended() {
+				cs = append(cs, Contradiction{SessionEnded, "session arrêtée"})
+			}
 		}
 		cs = append(cs, prContradictions(it, prs)...)
-		for _, l := range s.Sessions {
-			if l.Item != it.ID || l.State == "done" || string(l.Name) == it.Assignee ||
-				(it.AssigneeID != "" && l.SessionID == it.AssigneeID) {
-				continue
-			}
-			if view.Known && l.SessionID != "" && sessionEnded(l.SessionID, l, view.Sessions) {
-				continue
-			}
-			// Une session de revue posée sur la carte n'est pas une contradiction (une carte à plusieurs
-			// PR reste en build pendant la relecture de l'une) : la page lui met sa pastille.
-			if l.Role == RoleReviewer {
-				continue
-			}
-			cs = append(cs, Contradiction{WorkedBy, "travaillée par " + string(l.Name)})
-		}
+		cs = append(cs, workedBy(it, entries)...)
 		if len(cs) > 0 {
 			out[it.ID] = cs
 		}
 	}
 	return out
+}
+
+// workedBy : une contradiction par autre session qui travaille sur la carte, par nom de ligne (le
+// tableau rend ses lignes par nom : l'ordre ne suit pas celui des sessions, qui change avec leur
+// status). Une session de revue posée sur la carte n'en est pas une (une carte à plusieurs PR reste
+// en build pendant la relecture de l'une) : la page lui met sa pastille.
+func workedBy(it Item, entries []Entry) []Contradiction {
+	var lines []string
+	for _, e := range entries {
+		if e.Line == nil || e.Line.Item != it.ID || e.Line.State == "done" || e.Line.Role == RoleReviewer ||
+			isAssignee(e, it) || e.Ended() {
+			continue
+		}
+		lines = append(lines, string(e.Line.Name))
+	}
+	slices.Sort(lines)
+	var cs []Contradiction
+	for _, name := range lines {
+		cs = append(cs, Contradiction{WorkedBy, "travaillée par " + name})
+	}
+	return cs
 }
 
 func prContradictions(it Item, prs map[string]PRState) []Contradiction {
@@ -119,55 +128,4 @@ func prContradictions(it Item, prs map[string]PRState) []Contradiction {
 		return []Contradiction{{AllClosed, "PR fermée sans fusion"}}
 	}
 	return nil
-}
-
-// sessionEnded : la session d'id court id, de ligne l (zéro sans ligne), est arrêtée, finie ou
-// absente de la vue, comme l'état déduit de la page (stateOf,
-// docs/plans/2026-12-05-software-factory-design.md, § 3). Une session finie mais vivante dont la
-// ligne dit you ou hold attend Gabriel : elle n'est pas finie.
-func sessionEnded(id sessions.ShortID, l SessionLine, view []sessions.Session) bool {
-	a, ok := findSession(id, l.Name, view)
-	switch {
-	case !ok, a.State == "stopped", a.State == "failed", !a.Live():
-		return true
-	case a.State == "done":
-		return l.State != "you" && l.State != "hold"
-	}
-	return false
-}
-
-// findSession retrouve une session comme joinSessions de la page : par id court, par début d'UUID
-// pour une session sans id court (interactive), puis par le nom de la ligne parmi les sessions sans
-// id court, la vivante d'abord.
-func findSession(id sessions.ShortID, name ID, view []sessions.Session) (sessions.Session, bool) {
-	for _, a := range view {
-		if a.ShortID == id || (a.ShortID == "" && strings.HasPrefix(string(a.ID), string(id))) {
-			return a, true
-		}
-	}
-	var found *sessions.Session
-	for i, a := range view {
-		if name == "" || a.ShortID != "" || a.Name != string(name) {
-			continue
-		}
-		if a.Live() {
-			return a, true
-		}
-		if found == nil {
-			found = &view[i]
-		}
-	}
-	if found == nil {
-		return sessions.Session{}, false
-	}
-	return *found, true
-}
-
-func lineOf(id sessions.ShortID, lines []SessionLine) SessionLine {
-	for _, l := range lines {
-		if l.SessionID == id {
-			return l
-		}
-	}
-	return SessionLine{}
 }

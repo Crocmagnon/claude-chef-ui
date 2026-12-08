@@ -168,12 +168,21 @@ func TestContradictions(t *testing.T) {
 		{name: "session arrêtée et PR fusionnée", item: card(ItemBuild, pr1),
 			agents: []sessions.Session{agent("aaaaaaa1", "stopped", "")}, prs: map[string]PRState{pr1: PRMerged},
 			want: []ContradictionKind{SessionEnded, PRMergedEarly}},
+		{name: "ligne sans id rattachée par nom à une session arrêtée : plus de travaillée par",
+			item: card(ItemBuild), agents: []sessions.Session{working, {ID: "cccccccc-1111-4111-8111-111111111111", ShortID: "ccccccc3", Name: "autre", State: "stopped"}},
+			lines: []SessionLine{{Name: "autre", State: "run", Item: "c"}}},
+		// Non-régression : l'ancien code ignorait déjà toute ligne reviewer ; ce cas passerait aussi sur lui.
+		{name: "ligne reviewer rattachée à la session du chef : ignorée",
+			item: card(ItemBuild), agents: []sessions.Session{working, {ID: "dddddddd-1111-4111-8111-111111111111", ShortID: "ddddddd4", Name: "chef", Status: "busy", State: "working"}},
+			lines: []SessionLine{review("chef", "ddddddd4", "c")}},
+		{name: "assignée interactive sans ligne, par début d'UUID", item: card(ItemBuild),
+			agents: []sessions.Session{{ID: "aaaaaaa1-2222-4222-8222-222222222222", Status: "idle", State: "working"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			snap := Snapshot{Items: []Item{tt.item}, Sessions: tt.lines}
-			got := Contradictions(context.Background(), snap, SessionView{Known: !tt.unknown, Sessions: tt.agents},
-				&fakeForge{states: tt.prs})
+			j := Join(snap, SessionView{Known: !tt.unknown, Sessions: tt.agents}, "chef")
+			got := Contradictions(context.Background(), snap, j, &fakeForge{states: tt.prs})
 			var kinds []ContradictionKind
 			for _, c := range got["c"] {
 				kinds = append(kinds, c.Kind)
@@ -199,7 +208,7 @@ func TestContradictionsAsksForgeOnlyForCardsInProgress(t *testing.T) {
 		{ID: "e", State: ItemReview, PRs: []string{"https://github.com/o/r/pull/4"}},
 	}}
 	f := &fakeForge{}
-	Contradictions(context.Background(), snap, SessionView{}, f)
+	Contradictions(context.Background(), snap, Joined{}, f)
 	slices.Sort(f.asked)
 	if want := []string{pr1, "https://github.com/o/r/pull/4"}; !slices.Equal(f.asked, want) {
 		t.Errorf("URL demandées = %v, want %v", f.asked, want)
@@ -208,7 +217,29 @@ func TestContradictionsAsksForgeOnlyForCardsInProgress(t *testing.T) {
 
 func TestContradictionsWithoutForge(t *testing.T) {
 	snap := Snapshot{Items: []Item{{ID: "a", State: ItemBuild, PRs: []string{pr1}}}}
-	if got := Contradictions(context.Background(), snap, SessionView{}, nil); len(got) != 0 {
+	if got := Contradictions(context.Background(), snap, Joined{}, nil); len(got) != 0 {
 		t.Errorf("contradictions = %v, want aucune", got)
+	}
+}
+
+func TestContradictionsWorkedByOrder(t *testing.T) {
+	item := Item{ID: "c", State: ItemBuild, Assignee: "w", AssigneeID: "aaaaaaa1"}
+	// Le tableau réel rend ses lignes par nom ; ici dans l'ordre inverse : le domaine trie lui-même.
+	lines := []SessionLine{
+		{Name: "b-autre", SessionID: "bbbbbbb2", State: "run", Item: "c"},
+		{Name: "a-autre", SessionID: "ccccccc3", State: "run", Item: "c"},
+	}
+	work := agent("aaaaaaa1", "working", "busy")
+	for _, tc := range []struct{ b, a string }{{"busy", "idle"}, {"idle", "busy"}} {
+		snap := Snapshot{Items: []Item{item}, Sessions: lines}
+		view := SessionView{Known: true, Sessions: []sessions.Session{work, agent("bbbbbbb2", "working", tc.b), agent("ccccccc3", "working", tc.a)}}
+		got := Contradictions(context.Background(), snap, Join(snap, view, "chef"), nil)["c"]
+		var texts []string
+		for _, c := range got {
+			texts = append(texts, c.Text)
+		}
+		if want := []string{"travaillée par a-autre", "travaillée par b-autre"}; !slices.Equal(texts, want) {
+			t.Fatalf("b=%s a=%s : %v, attendu %v", tc.b, tc.a, texts, want)
+		}
 	}
 }
