@@ -11,8 +11,8 @@ import (
 )
 
 // defaultContradictionsEvery : le rythme de relecture quand Deps ne le donne pas. Le cache de la
-// forge garde chaque PR 2 minutes : relire plus souvent ne lit pas plus la forge, et fait
-// apparaître une fusion moins de 2 minutes et demie après qu'elle a eu lieu.
+// forge garde chaque PR 45 s : relire plus souvent ne lit pas plus la forge, et fait apparaître une
+// fusion moins d'une minute et quart après qu'elle a eu lieu.
 const defaultContradictionsEvery = 30 * time.Second
 
 type contradictionJSON struct {

@@ -86,6 +86,12 @@ type server struct {
 	// contradictions : le dernier calcul des contradictions, poussé sur le flux du tableau.
 	contradictions *broadcaster
 	recheck        chan struct{}
+	// Les blocages (blockers.go) : blockers nil, pas de vérification.
+	blockers        BlockerWriter
+	rest            sessions.RestReader
+	blockersDelay   time.Duration
+	recheckBlockers chan struct{}
+	blockersState   blockersState
 	// forceContradictions : le prochain calcul publie même sans changement (un abonné arrive).
 	forceContradictions atomic.Bool
 
@@ -128,6 +134,15 @@ type Deps struct {
 	Terminal *TerminalConfig
 	// ChefName : le nom de la session du chef (-chef-name), qui sert à la reconnaître ; vide : chef.
 	ChefName string
+	// Blockers nil, ou Board nil : pas de vérification des blocages.
+	Blockers BlockerWriter
+	// Rest nil : le chef vivant est tenu au repos depuis le démarrage de sa session.
+	Rest sessions.RestReader
+	// BlockersEvery : rythme de vérification des blocages ; zéro : 10 s.
+	BlockersEvery time.Duration
+	// BlockersDelay : délai avant qu'un blocage réveille le chef, écrit dans sa ligne ; zéro :
+	// board.BlockerDelay.
+	BlockersDelay time.Duration
 }
 
 // New rend le gestionnaire HTTP, origine vérifiée puis authentifié par Deps.Protect : la page, la police, la liste des sessions, les quotas d'usage,
@@ -161,7 +176,16 @@ func New(ctx context.Context, d Deps) http.Handler {
 		s.contradictions.stateless = true
 		every := cmp.Or(d.ContradictionsEvery, defaultContradictionsEvery)
 		s.recheck = make(chan struct{}, 1)
-		go s.boards.run(ctx, s.board, s.kickContradictions)
+		after := s.kickContradictions
+		if d.Blockers != nil {
+			var blockersEvery time.Duration
+			blockersEvery, s.blockersDelay = blockersConfig(d)
+			s.blockers, s.rest = d.Blockers, d.Rest
+			s.recheckBlockers = make(chan struct{}, 1)
+			after = func() { s.kickContradictions(); s.kickBlockers() }
+			go s.watchBlockers(ctx, blockersEvery)
+		}
+		go s.boards.run(ctx, s.board, after)
 		go s.watchContradictions(ctx, every)
 		mux.HandleFunc("GET /api/board", s.boardSnapshot)
 		mux.HandleFunc("GET /api/board/stream", s.boardStream)
