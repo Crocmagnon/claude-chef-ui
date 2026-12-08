@@ -1124,10 +1124,14 @@ let backlogKey = "";
 
 // postJSON écrit un geste, avec la clé de page et la redirection de connexion d'api().
 async function postJSON(url, body) {
+  return postBody(url, "application/json", JSON.stringify(body));
+}
+
+async function postBody(url, type, body) {
   const key = pageKey();
-  const headers = { "Content-Type": "application/json" };
+  const headers = { "Content-Type": type };
   if (key) headers["X-Chef-Key"] = key;
-  const r = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+  const r = await fetch(url, { method: "POST", headers, body });
   const login = r.status === 401 && r.headers && r.headers.get("X-Chef-Login");
   if (login) loginRequired(login, key);
   return r;
@@ -3666,6 +3670,9 @@ function openTerminal(asked) {
 // \r, qui envoie le message.
 function termKey(e) {
   if (e.key === "Dead" || e.isComposing) return false;
+  // Ctrl+V seul : pas de ^V (claude lirait le presse-papiers de la machine du serveur), le navigateur
+  // déclenche le collage, géré par termPaste.
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "v") return false;
   const seq = termKeySeq(e);
   if (seq === null) return true;
   if (e.type === "keydown") {
@@ -3711,6 +3718,42 @@ window.addEventListener("beforeunload", (e) => {
   e.preventDefault();
   e.returnValue = "";
 });
+
+// Un collage sans texte mais avec une image : claude ne lit que le presse-papiers de la machine du
+// serveur. La page envoie l'image au serveur, qui la dépose et rend son chemin, collé dans le terminal
+// (claude en fait un [Image #N]). Un collage qui a du texte reste à xterm.
+const TERM_IMAGE_SENDING = "connecté · envoi de l'image…";
+function termPaste(e) {
+  const data = e.clipboardData;
+  if (!data || data.getData("text/plain")) return;
+  const item = Array.from(data.items || []).find((i) => i.kind === "file" && /^image\//.test(i.type));
+  const file = item && item.getAsFile();
+  if (!file) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const t = tm;
+  const live = () => tm === t && $("conn").dataset.state === "live";
+  if (!live()) return;
+  setConn(TERM_IMAGE_SENDING, "live");
+  (async () => {
+    const r = await postBody("/api/terminal/images", file.type, file);
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok || !body.path) throw new Error(body.error || "Refusé (" + r.status + ")");
+    return body.path;
+  })().then(
+    (path) => {
+      if (tm !== t) return;
+      t.xterm.paste(path);
+      if (live()) setConn("connecté", "live");
+    },
+    (err) => {
+      console.warn("terminal : image collée refusée", err);
+      if (live()) setConn("connecté · image refusée : " + err.message, "live");
+    },
+  );
+}
+// En capture : avant xterm, qui collerait un texte vide.
+$("terminal").addEventListener("paste", termPaste, true);
 
 // Sans presse-papiers natif (serveur distant sans affichage), claude copie par OSC 52
 // (« c;<base64> »), que xterm.js ignore sans gestionnaire. Une demande de lecture (« ? ») est
