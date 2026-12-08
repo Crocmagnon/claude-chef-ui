@@ -173,7 +173,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     setTimeout: (f, delay) => {
       const id = nextTimer++;
       if (delay === 3000) timers.push({ id, f });
-      else if (f.name === "runList") soon.push({ id, f });
+      else if (f.name === "runList") soon.push({ id, f, delay });
       else if (delay !== 60000) delayed.push({ id, f, delay });
       return id;
     },
@@ -203,6 +203,7 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     // La relecture des 3 s seule, sans la lecture que l'ordonnanceur retarde à la fin de la seconde.
     async firePoll() { await tick(); timers.shift().f(); await tick(); },
     get soon() { return soon; },
+    get polls() { return timers; },
     get: (name) => vm.runInContext(name, ctx),
   };
 }
@@ -5975,4 +5976,29 @@ test("liste : un battement seul (clé du tableau inchangée) ne relit pas la lis
   p.board.on.board(beat(secondsAfter(-5)));
   await p.tick();
   assert.equal(listFetches(p).length, 2);
+});
+
+test("liste : une demande arrivée pendant une lecture, relancée tout de suite, ne double pas la relecture des 3 s", async () => {
+  let p;
+  // La lecture dure plus d'une seconde : la demande en attente repart aussitôt, dans un runList imbriqué.
+  const during = () => {
+    p.board.on.board(boardWith(1));
+    p.setClock(secondsAfter(5));
+  };
+  p = frozenAt(T0, () => page([ok("[]"), { ...ok("[]"), during }, ok("[]")]));
+  await p.tick();
+  p.setClock(secondsAfter(3));
+  await p.refresh();
+  assert.equal(listFetches(p).length, 3);
+  assert.equal(p.polls.length, 1, "une seule relecture de 3 s armée");
+});
+
+test("liste : une horloge qui recule ne retarde pas la lecture de plus d'une seconde", async () => {
+  const p = frozenAt(T0, () => page([ok("[]")]));
+  await p.tick();
+  p.setClock(secondsAfter(-3600));
+  p.board.on.board(boardWith(1));
+  await p.tick();
+  assert.equal(p.soon.length, 1);
+  assert.equal(p.soon[0].delay <= 1000, true);
 });

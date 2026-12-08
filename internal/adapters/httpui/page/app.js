@@ -617,7 +617,8 @@ function requestList() {
   if (listTimer) return;
   const wait = listAt + 1000 - Date.now();
   if (wait <= 0) runList();
-  else listTimer = setTimeout(runList, wait);
+  // Bornée : une horloge qui recule ne doit pas suspendre les lectures.
+  else listTimer = setTimeout(runList, Math.min(wait, 1000));
 }
 
 async function runList() {
