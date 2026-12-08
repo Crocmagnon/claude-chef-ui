@@ -60,11 +60,10 @@ $ chef-board list gestures --pending
 
 $ chef-board list blockers
 1 · ouvert · unattended · p-a · session en hold sans relecteur ni point · 2026-12-04 10:02
-2 · ouvert · point-untriaged · w-ouvert · point sans priorité · 2026-12-04 10:02 · 2026-12-04 10:02 · vu
+2 · fermé · point-untriaged · w-ouvert · point sans priorité · 2026-12-04 10:02 · 2026-12-04 10:02 · vu
 
 $ chef-board list blockers --open
 1 · ouvert · unattended · p-a · session en hold sans relecteur ni point · 2026-12-04 10:02
-2 · ouvert · point-untriaged · w-ouvert · point sans priorité · 2026-12-04 10:02 · 2026-12-04 10:02 · vu
 
 $ chef-board list chef
 en route · 2026-12-04 10:03 · 2026-12-04 10:03 · start · 4
@@ -204,17 +203,6 @@ $ chef-board list blockers --open --json
     "itemTitle": "Carte A",
     "situation": "session en hold sans relecteur ni point",
     "startedAt": "2026-12-04T09:02:00Z",
-    "open": true
-  },
-  {
-    "id": 2,
-    "rule": "point-untriaged",
-    "subject": "w-ouvert",
-    "situation": "point sans priorité",
-    "startedAt": "2026-12-04T09:02:00Z",
-    "unseenAt": "2026-12-04T09:03:00Z",
-    "handledAt": "2026-12-04T09:02:00Z",
-    "note": "vu",
     "open": true
   }
 ]

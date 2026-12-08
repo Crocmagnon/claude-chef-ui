@@ -62,11 +62,14 @@ func goldenBoard(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	b.ok("blocker", "note", "2", "--text", "vu", "--as", "chef")
-	b.now = b.now.Add(time.Minute)
-	if _, err := page.SyncBlockers(ctx, board.BlockerSync{Check: board.BlockerCheck{Found: []board.Finding{
-		{Rule: board.BlockerUnattended, Subject: "p-a", Item: "p-a", Situation: board.SituationHold},
-	}}, Checked: true, Delay: 45 * time.Second}); err != nil {
-		t.Fatal(err)
+	// Le blocage du point, absent de deux passes espacées de BlockerCloseAfter, se clôt.
+	for _, step := range []time.Duration{time.Minute, board.BlockerCloseAfter} {
+		b.now = b.now.Add(step)
+		if _, err := page.SyncBlockers(ctx, board.BlockerSync{Check: board.BlockerCheck{Found: []board.Finding{
+			{Rule: board.BlockerUnattended, Subject: "p-a", Item: "p-a", Situation: board.SituationHold},
+		}}, Checked: true, Delay: 45 * time.Second}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	b.ok("chef", "set", "--word", "en route", "--checked", "--session-limit", "4")
 	return b
