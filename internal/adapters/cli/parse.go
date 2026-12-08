@@ -262,6 +262,10 @@ var specs = map[string]spec{
 		usage: "chef handover status [--json] (la relève ouverte, ou la dernière si elle a échoué)",
 		bools: []string{"json"},
 	},
+	"chef handover due": {
+		usage: "chef handover due [--json] (la relève du chef est-elle due, et peut-elle partir : âge, taille du contexte, compaction, calme)",
+		bools: []string{"json"},
+	},
 	"list": {
 		usage:  "list <collection> [--open] [--today] [--project <projet>] [--state <état>] [--due] [--pending] [--json] (--project, --state et --due, échéance atteinte : list items ; --pending, gestes non traités : list gestures)",
 		args:   []string{"collection"},

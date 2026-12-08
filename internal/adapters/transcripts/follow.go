@@ -23,6 +23,7 @@ type Store struct {
 	projectsDir   string
 	poll          time.Duration
 	subagentFresh time.Duration
+	chefMaxLine   int // taille de ligne de ReadChef (0 : chefMaxLine) ; les tests la réduisent
 
 	mu     sync.Mutex
 	warned map[string]bool // chemins déjà signalés (meta.json inconnu, dossier illisible)
