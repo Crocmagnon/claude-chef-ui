@@ -26,9 +26,15 @@ type Store struct {
 
 	mu     sync.Mutex
 	warned map[string]bool // chemins déjà signalés (meta.json inconnu, dossier illisible)
+
+	restMu    sync.Mutex
+	restCache restCache // le repos de la dernière session lue (le chef)
 }
 
-var _ sessions.Transcripts = (*Store)(nil)
+var (
+	_ sessions.Transcripts = (*Store)(nil)
+	_ sessions.RestReader  = (*Store)(nil)
+)
 
 const defaultPoll = 250 * time.Millisecond
 
