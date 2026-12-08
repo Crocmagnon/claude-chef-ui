@@ -49,7 +49,7 @@ tâche 3, quand son `joinSessions` disparaît).
 | Noms et forme | `board.Join`, `board.Joined`, `board.Entry`, `board.EntryState` (tâche 1) ; JSON de `/api/sessions` en tâche 2. |
 | Ligne `reviewer` rattachée à la session du chef | **Reste ignorée** : une ligne de rôle `reviewer` n'est jamais « travaillée par », chef compris. Test en tâche 1. |
 | « Un relecteur n'est pas l'assignée » | Exclusion par le nom de la ligne (`line.Name == it.Assignee`) **ou** la règle « porter » (`e.Carries(it.AssigneeID)`, début d'UUID compris). Une seule définition de « porter » pour l'assignée et pour l'exclusion ; elle contient la règle d'aujourd'hui (`line.sessionId == assigneeId`). |
-| Chiffres | 35 ms et 36 ms : la même mesure. 3 500 dossiers : borne haute (≈ 750 avec 3 sessions vivantes). La relecture toutes les 3 s **passe par le même ordonnanceur** que les relectures sur changement du tableau : au plus une lecture par seconde **par onglet**, toutes causes confondues. La tâche 2 rechronomètre en Go. |
+| Chiffres | 35 ms et 36 ms : la même mesure. 3 500 dossiers : borne haute (≈ 750 avec 3 sessions vivantes). La relecture toutes les 3 s **passe par le même ordonnanceur** que les relectures sur changement du tableau : au plus une lecture par seconde **par onglet**, toutes causes confondues. La tâche 2 rechronomètre en Go. Une heure dans chaque réponse changerait **à chaque requête** (et non toutes les 2 s) : seule une vue périmée porte la sienne (`staleSince`), fixe tant que la panne dure. |
 | Ligne supprimée, renommée ou neuve entre l'événement et la réponse | La page désigne une ligne **par son nom** (unique dans le tableau, clé de la table `sessions`) et la relit dans le tableau du moment : une entrée dont la ligne a disparu perd sa ligne (et disparaît si elle n'avait pas de session) ; une ligne neuve n'a pas d'entrée et ne s'affiche qu'à la réponse suivante (≤ 1 s). Test en tâche 3. |
 | Une seule lecture à la fois | Un ordonnanceur unique `requestList()` (tâche 3) : une lecture en vol, au plus une en attente. |
 | Nom du chef | `-chef-name` passe au serveur par `Deps.ChefName` (toujours rempli, même sans `-chef-dir`) ; vide vaut `chef`. |
@@ -82,7 +82,7 @@ la tâche qui le porte.
 | `internal/adapters/httpui/server.go` (ou `sessions.go` nouveau, au choix) | 2 | `/api/sessions` rend l'objet ; dernière vue réussie |
 | `internal/adapters/httpui/server_test.go` | 2 | forme, vue périmée, vue inconnue, tableau illisible |
 | `internal/adapters/httpui/page/app.js`, `page_test.mjs` | 2, 3 | lecture de l'objet (2) ; rattachement reçu, ordonnanceur (3) |
-| `CHANGELOG.md` | 3 | entrée « sans changement visible » |
+| `CHANGELOG.md` | 2, 3 | une entrée chacune (textes dans les tâches) |
 
 ---
 
@@ -144,7 +144,7 @@ relecteurs sont `Assignee` et `Reviewers` ; une vue inconnue est `Joined.Known =
 **Règles (reprises de `app.js`, sans changement) :**
 
 - `stateOf(s, l, known)` (non exportée) : sans session, `stopped` si `known` et que la ligne a un
-  `SessionID` et un état autre que `done`, sinon l'état de la ligne, sinon `idle`. Avec session :
+  `SessionID` et un état parmi `you`, `run`, `hold`, sinon l'état de la ligne, sinon `idle`. Avec session :
   `stopped` si `State` vaut `stopped` ou `failed`, ou si la session n'est pas vivante et que
   `State` n'est pas `done` ; `done` → `you`/`hold` de la ligne si la session vit, sinon `done` ;
   `WaitingFor == "permission prompt"` → `blocked` ; `Status` `waiting` → `you` ; `busy` → `run` ;
@@ -155,6 +155,8 @@ relecteurs sont `Assignee` et `Reviewers` ; une vue inconnue est `Joined.Known =
 - Rattachement : ordre de `joinSessions` (trois passes : id exact ; début d'UUID pour les lignes à
   id de 8 caractères parmi les sessions sans id court ; nom, session vivante d'abord, une ligne
   avec id ne prenant par nom qu'une session sans id court). Chaque session ne sert qu'une fois.
+- `chefName` vide vaut `chef` (défaut dans `Join` : un appelant qui l'oublie garde la règle
+  d'aujourd'hui).
 - Chef : la session vivante qui porte `ChefSessionID` (id court ou UUID), sinon la session vivante
   nommée `chefName`, sinon la session qui porte `ChefSessionID`. Sans `ChefSessionID`, seule la
   deuxième règle joue.
@@ -208,7 +210,8 @@ l. 959 à 1011 et 1070 à 1160 (« carte : … » et « rattachement : … » qu
 - `TestJoinLineWithoutIDTakesAnySessionByName` : une ligne sans id se rattache par nom à une
   session **qui a** un id court.
 - `TestJoinChefName` : avec `chefName = "pilote"`, la session vivante nommée `pilote` est le chef
-  et une session nommée `chef` va dans `Live` ; avec `chefName = "chef"`, l'inverse.
+  et une session nommée `chef` va dans `Live` ; avec `chefName = "chef"`, l'inverse ; avec
+  `chefName = ""`, comme avec `"chef"`.
 - `TestJoinIgnoresViewOrder` : deux sessions **vivantes** nommées `w`, sans id court, même
   `status`, `StartedAt` différents ; une ligne `w` sans id ; deux sessions **vivantes** nommées
   `chef`, sans `ChefSessionID`, `StartedAt` différents. Attendu : la ligne `w` est rattachée à la
@@ -258,6 +261,7 @@ forge)` ; tous les cas existants restent verts sans changer leurs attendus. Ajou
 {name: "ligne sans id rattachée par nom à une session arrêtée : plus de travaillée par",
 	item: card(ItemBuild), agents: []sessions.Session{working, {ID: "cccccccc-1111-4111-8111-111111111111", ShortID: "ccccccc3", Name: "autre", State: "stopped"}},
 	lines: []SessionLine{{Name: "autre", State: "run", Item: "c"}}},
+// Non-régression : l'ancien code ignorait déjà toute ligne reviewer ; ce cas passerait aussi sur lui.
 {name: "ligne reviewer rattachée à la session du chef : ignorée",
 	item: card(ItemBuild), agents: []sessions.Session{working, {ID: "dddddddd-1111-4111-8111-111111111111", ShortID: "ddddddd4", Name: "chef", Status: "busy", State: "working"}},
 	lines: []SessionLine{review("chef", "ddddddd4", "c")}},
@@ -346,11 +350,16 @@ le déploiement (« Liste indisponible : réponse inattendue » jusqu'au recharg
 - `TestSessionsStaleView` : un lister qui réussit puis échoue → deuxième réponse `200`,
   `known: true`, `error` = message du lister, `staleSince` = heure de la première lecture,
   `sessions` = première vue ; deux réponses périmées successives ont **le même corps** ; un seul
-  journal « vue périmée » pour les deux.
+  journal « vue périmée » pour les deux. Le serveur n'a pas d'horloge injectée : `staleSince` se
+  vérifie par encadrement (heures relevées juste avant et juste après la première requête,
+  tronquées à la seconde comme RFC 3339). Le journal se capte comme dans `server_test.go`
+  l. 236 et 254 (`slog.SetDefault` sur un tampon, remis par `t.Cleanup`).
 - `TestSessionsUnknownView` : un lister qui échoue dès le départ → `200`, `known: false`,
   `sessions: []`, `error`, entrées des seules lignes (une ligne avec id en `run` reste `run`).
 - `TestSessionsChefName` : avec `Deps.ChefName = "pilote"`, la session vivante `pilote` est
   `chef` et une session vivante nommée `chef` est dans `live` ; sans `ChefName`, l'inverse.
+- `TestSessionsListerError` (`server_test.go`, l. 271) attend aujourd'hui un `502` sur un échec du
+  lister : il est **remplacé** par `TestSessionsUnknownView` ci-dessus.
 - `TestSessionsBoardUnreadable` : `Board.Read` en erreur → `502` avec `error`.
 - `TestContradictionsIgnoreStaleView` : après une vue réussie puis un échec du lister, l'événement
   `contradictions` ne signale pas « session arrêtée » pour une assignée absente (vue inconnue).
@@ -458,6 +467,9 @@ Une PR : branche `feat/etat-session-page`, après la fusion de la tâche 2. **La
 - [ ] **Étape 2 : écrire les tests nouveaux**
 
 - « rattachement reçu : la carte montre l'état, le groupe et « sa ligne dit » du serveur ».
+- « avant la première réponse : colonne des sessions vide, ni puce d'assignée ni pastille de
+  relecteur » (`joinedFrom(null, …)` rend `{ chef: null, live: [], ended: [] }`, même avec des
+  lignes au tableau et une carte assignée).
 - « rattachement reçu : le kanban montre l'assignée et les relecteurs que donne `items` ».
 - « rattachement reçu : une ligne supprimée avant la réponse ; l'entrée sans session disparaît,
   celle avec session perd sa ligne ; une ligne neuve n'a pas de carte avant la réponse
