@@ -1,0 +1,209 @@
+$ chef-board list points
+w-ferme · fermé · decision · Fermé · w · 2026-12-04 10:00
+w-ouvert · ouvert · question · P1 · Ouvert ? · w · p-a · 2026-12-04 10:00
+
+$ chef-board list points --open
+w-ouvert · ouvert · question · P1 · Ouvert ? · w · p-a · 2026-12-04 10:00
+
+$ chef-board list sessions
+w · run · worker · phase 6 · découpe / en deux · https://x/pr/1 · 2026-12-04 10:00
+
+$ chef-board list resources
+port · Port 8080 · w · a, b · local
+
+$ chef-board list notes
+n · Une note
+
+$ chef-board list done
+d-hier · 2026-12-03 12:00 · Hier
+d-jour · 2026-12-04 09:30 · Aujourd'hui
+
+$ chef-board list done --today
+d-jour · 2026-12-04 09:30 · Aujourd'hui
+
+$ chef-board list rules
+r · Une règle · le 04/12
+
+$ chef-board list projects
+p · Projet P · phase 2 · 1/3
+q · Projet Q · 0/1
+
+$ chef-board list frictions
+f · 2026-12-04 10:00 · w · le board rame
+
+$ chef-board list items
+p-b · p · ready · 2026-12-10 · Carte B
+p-a · p · build · 2026-12-04 · w · Carte A · en attente : la CI · état : en cours
+p-c · p · done · 2026-12-01 · Carte C
+q-a · q · build · 2026-12-02 · Carte QA · un renvoi
+
+$ chef-board list items --due
+p-a · p · build · 2026-12-04 · w · Carte A · en attente : la CI · état : en cours
+q-a · q · build · 2026-12-02 · Carte QA · un renvoi
+
+$ chef-board list items --project q
+q-a · q · build · 2026-12-02 · Carte QA · un renvoi
+
+$ chef-board list items --state build
+q-a · q · build · 2026-12-02 · Carte QA · un renvoi
+p-a · p · build · 2026-12-04 · w · Carte A · en attente : la CI · état : en cours
+
+$ chef-board list items --state build --project p
+p-a · p · build · 2026-12-04 · w · Carte A · en attente : la CI · état : en cours
+
+$ chef-board list gestures
+1 · 2026-12-04 10:01 · validate · p-b · 2026-12-04 10:02
+2 · 2026-12-04 10:02 · pause · →start
+
+$ chef-board list gestures --pending
+2 · 2026-12-04 10:02 · pause · →start
+
+$ chef-board list blockers
+1 · ouvert · unattended · p-a · session en hold sans relecteur ni point · 2026-12-04 10:02
+2 · fermé · point-untriaged · w-ouvert · point sans priorité · 2026-12-04 10:02 · 2026-12-04 10:02 · vu
+
+$ chef-board list blockers --open
+1 · ouvert · unattended · p-a · session en hold sans relecteur ni point · 2026-12-04 10:02
+
+$ chef-board list chef
+en route · 2026-12-04 10:03 · 2026-12-04 10:03 · start · 4
+
+$ chef-board get points w-ouvert
+id : w-ouvert
+author : w
+session : w
+kind : question
+title : Ouvert ?
+context : contexte
+priority : P1
+open : ouvert
+createdAt : 2026-12-04 10:00
+updatedAt : 2026-12-04 10:00
+item : p-a
+
+$ chef-board get items p-a
+id : p-a
+project : p
+title : Carte A
+state : build
+rank : 1
+assignee : w
+assigneeId : 0123abcd
+prs : https://x/pr/1
+waiting : la CI
+due : 2026-12-04
+createdAt : 2026-12-04 10:00
+stateAt : 2026-12-04 10:00
+updatedAt : 2026-12-04 10:00
+status : en cours
+  détails
+
+$ chef-board get sessions w
+name : w
+sessionId : 0123abcd
+pr : https://x/pr/1
+state : run
+role : worker
+label : phase 6
+now : découpe
+  en deux
+updatedAt : 2026-12-04 10:00
+
+$ chef-board get gestures 2
+id : 2
+at : 2026-12-04 10:02
+kind : pause
+pauseTo : start
+
+$ chef-board get blockers 1
+id : 1
+rule : unattended
+subject : p-a
+item : p-a
+itemTitle : Carte A
+situation : session en hold sans relecteur ni point
+startedAt : 2026-12-04 10:02
+open : ouvert
+
+$ chef-board get chef
+word : en route
+wordAt : 2026-12-04 10:03
+checkedAt : 2026-12-04 10:03
+pause : start
+pauseAt : 2026-12-04 10:02
+pageWriteAt : 2026-12-04 10:02
+sessionLimit : 4
+sessionsActive : w
+updatedAt : 2026-12-04 10:03
+blockersCheckedAt : 2026-12-04 10:03
+blockersDelay : 45
+
+$ chef-board list items --due --json
+[
+  {
+    "id": "p-a",
+    "project": "p",
+    "title": "Carte A",
+    "state": "build",
+    "rank": 1,
+    "assignee": "w",
+    "assigneeId": "0123abcd",
+    "prs": [
+      "https://x/pr/1"
+    ],
+    "waiting": "la CI",
+    "due": "2026-12-04",
+    "createdAt": "2026-12-04T09:00:00Z",
+    "stateAt": "2026-12-04T09:00:00Z",
+    "updatedAt": "2026-12-04T09:00:00Z",
+    "status": "en cours\ndétails"
+  },
+  {
+    "id": "q-a",
+    "project": "q",
+    "title": "Carte QA",
+    "state": "build",
+    "rank": 4,
+    "note": "un renvoi",
+    "due": "2026-12-02",
+    "createdAt": "2026-12-04T09:00:00Z",
+    "stateAt": "2026-12-04T09:00:00Z",
+    "updatedAt": "2026-12-04T09:00:00Z"
+  }
+]
+
+$ chef-board list gestures --pending --json
+[
+  {
+    "id": 2,
+    "at": "2026-12-04T09:02:00Z",
+    "kind": "pause",
+    "pauseTo": "start"
+  }
+]
+
+$ chef-board list done --today --json
+[
+  {
+    "id": "d-jour",
+    "title": "Aujourd'hui",
+    "text": "fait",
+    "at": "2026-12-04T08:30:00Z",
+    "updatedAt": "2026-12-04T09:00:00Z"
+  }
+]
+
+$ chef-board list blockers --open --json
+[
+  {
+    "id": 1,
+    "rule": "unattended",
+    "subject": "p-a",
+    "item": "p-a",
+    "itemTitle": "Carte A",
+    "situation": "session en hold sans relecteur ni point",
+    "startedAt": "2026-12-04T09:02:00Z",
+    "open": true
+  }
+]
+

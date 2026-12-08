@@ -268,7 +268,7 @@ existants ne changent pas et passent avant comme après, et la couverture des fo
 ne baisse pas. Découpages détaillés dans l'étude, § 3.
 
 - [x] `cli.Parse` : `resolveKey`, `scanOptions`, `bindOptions`, `bindArgs`, `crossChecks`.
-- [ ] `cli.list` et `cli.write` : figer d'abord quelques sorties texte en golden (le chef les
+- [x] `cli.list` et `cli.write` : figer d'abord quelques sorties texte en golden (le chef les
   lit). Filtrer ensuite sur les types du domaine avant de convertir, ce qui retire les
   assertions `lookup(...).(time.Time)`.
 - [ ] `board.Service.MoveItem` : `checkStart`, `applyAssignee`, `applyMoveNote`,

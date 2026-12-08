@@ -115,30 +115,47 @@ func plural(n int, one, many string) string {
 }
 
 func write(ctx context.Context, c Command, svc *board.Service) error {
-	v := func(name string) *string {
-		if s, ok := c.Values[name]; ok {
-			return &s
-		}
-		return nil
-	}
-	title := func() *board.Title {
-		if s := v("title"); s != nil {
-			t := board.Title(*s)
-			return &t
-		}
-		return nil
-	}
-	shortID, err := parseShortID(v("session-id"))
+	shortID, err := parseShortID(c.value("session-id"))
 	if err != nil {
 		return err
 	}
-	id := board.ID(c.ID)
-	if c.Object == "item" && c.As == board.Gabriel {
-		return fmt.Errorf("--as %s : cet acteur n'existe que sur la page (valider, reprendre, marquer vu, renvoyer, écarter) ; "+
-			"la CLI écrit sous le nom de la session ou du chef", board.Gabriel)
+	switch c.Object {
+	case "point":
+		return writePoint(ctx, c, svc, shortID)
+	case "session":
+		return writeSession(ctx, c, svc, shortID)
+	case "item":
+		return writeItem(ctx, c, svc)
+	case "chef":
+		return writeChef(ctx, c, svc, shortID)
 	}
-	switch c.Object + " " + c.Verb {
-	case "point open":
+	return writeEntry(ctx, c, svc)
+}
+
+// value rend l'option name, nil si elle est absente.
+func (c Command) value(name string) *string {
+	if s, ok := c.Values[name]; ok {
+		return &s
+	}
+	return nil
+}
+
+// optional rend l'option name dans son type du domaine, nil si elle est absente.
+func (c Command) optional[T ~string](name string) *T {
+	if s, ok := c.Values[name]; ok {
+		return new(T(s))
+	}
+	return nil
+}
+
+func noExecution(c Command) error {
+	return fmt.Errorf("commande sans exécution : %s %s", c.Object, c.Verb)
+}
+
+func writePoint(ctx context.Context, c Command, svc *board.Service, shortID *sessions.ShortID) error {
+	id := board.ID(c.ID)
+	switch c.Verb {
+	case "open":
 		p := board.Point{ID: id, Session: c.Values["session"], Kind: board.PointKind(c.Values["kind"]),
 			Title: board.Title(c.Values["title"]), Context: c.Values["context"], Where: c.Values["where"],
 			Item: board.ID(c.Values["item"])}
@@ -150,79 +167,42 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 			return fmt.Errorf("le point %s existe déjà : choisis un autre sujet (<session>-<sujet>)", id)
 		}
 		return err
-	case "point close":
+	case "close":
 		return svc.ClosePoint(ctx, id, c.As, c.Values["outcome"])
-	case "point priority":
+	case "priority":
 		return svc.SetPriority(ctx, id, board.Priority(c.Priority))
-	case "point edit":
-		var item *board.ID
-		if s := v("item"); s != nil {
-			item = new(board.ID(*s))
-		}
-		return svc.EditPoint(ctx, id, c.As, board.PointEdit{Title: title(), Context: v("context"), Where: v("where"), Item: item})
-	case "point forwarded":
+	case "edit":
+		return svc.EditPoint(ctx, id, c.As, board.PointEdit{Title: c.optional[board.Title]("title"),
+			Context: c.value("context"), Where: c.value("where"), Item: c.optional[board.ID]("item")})
+	case "forwarded":
 		_, err := svc.MarkForwarded(ctx, id, c.As, c.Upto)
 		return err
-	case "session set":
-		var state *board.SessionState
-		if s := v("state"); s != nil {
-			st := board.SessionState(*s)
-			state = &st
-		}
-		var role *board.Role
-		if s := v("role"); s != nil {
-			r := board.Role(*s)
-			role = &r
-		}
-		var item *board.ID
-		if s := v("item"); s != nil {
-			i := board.ID(*s)
-			item = &i
-		}
-		return svc.SetSession(ctx, id, board.SessionPatch{SessionID: shortID, Repo: v("repo"),
-			Worktree: v("worktree"), PR: v("pr"), State: state, Role: role, Label: v("label"), Now: v("now"),
-			Item: item})
-	case "session rm":
+	}
+	return noExecution(c)
+}
+
+func writeSession(ctx context.Context, c Command, svc *board.Service, shortID *sessions.ShortID) error {
+	id := board.ID(c.ID)
+	switch c.Verb {
+	case "set":
+		return svc.SetSession(ctx, id, board.SessionPatch{SessionID: shortID, Repo: c.value("repo"),
+			Worktree: c.value("worktree"), PR: c.value("pr"), State: c.optional[board.SessionState]("state"),
+			Role: c.optional[board.Role]("role"), Label: c.value("label"), Now: c.value("now"),
+			Item: c.optional[board.ID]("item")})
+	case "rm":
 		return svc.RemoveSession(ctx, id)
-	case "resource set":
-		return svc.SetResource(ctx, id, board.ResourcePatch{Name: v("name"), Holder: v("holder"),
-			Queue: c.Queue, Note: v("note")})
-	case "resource rm":
-		return svc.RemoveResource(ctx, id)
-	case "note set":
-		return svc.SetNote(ctx, id, board.NotePatch{Title: title(), Text: v("text")})
-	case "note rm":
-		return svc.RemoveNote(ctx, id)
-	case "done add":
-		d := board.DoneItem{ID: id, Title: board.Title(c.Values["title"]), Text: c.Values["text"]}
-		if s := v("at"); s != nil {
-			// Une date sans heure vaut midi à Paris (maintenant, si c'est aujourd'hui avant midi) : le fait
-			// reste dans ce jour-là.
-			if d.At, err = parseAt(*s, svc.Now()); err != nil {
-				return fmt.Errorf("--at : %w", err)
-			}
-		}
-		return svc.AddDone(ctx, d)
-	case "rule set":
-		return svc.SetRule(ctx, id, board.RulePatch{Title: title(), Text: v("text"), Given: v("given")})
-	case "rule rm":
-		return svc.RemoveRule(ctx, id)
-	case "project set":
-		return svc.SetProject(ctx, id, board.ProjectPatch{Title: title(), Repo: v("repo"),
-			Phase: line(v("phase"))})
-	case "project rm":
-		return svc.RemoveProject(ctx, id)
-	case "friction add":
-		f := board.Friction{ID: id, Author: c.As, Text: c.Values["text"]}
-		if s := v("at"); s != nil {
-			if f.At, err = parseAt(*s, svc.Now()); err != nil {
-				return fmt.Errorf("--at : %w", err)
-			}
-		}
-		return svc.AddFriction(ctx, f)
-	case "friction rm":
-		return svc.RemoveFriction(ctx, id)
-	case "item add":
+	}
+	return noExecution(c)
+}
+
+func writeItem(ctx context.Context, c Command, svc *board.Service) error {
+	if c.As == board.Gabriel {
+		return fmt.Errorf("--as %s : cet acteur n'existe que sur la page (valider, reprendre, marquer vu, renvoyer, écarter) ; "+
+			"la CLI écrit sous le nom de la session ou du chef", board.Gabriel)
+	}
+	id := board.ID(c.ID)
+	switch c.Verb {
+	case "add":
 		err := svc.AddItem(ctx, c.As, board.Item{ID: id, Project: board.ID(c.Values["project"]),
 			Title: board.Title(c.Values["title"]), Text: c.Values["text"], State: board.ItemState(c.Values["state"]),
 			Waiting: board.Line(c.Values["waiting"]), Due: board.Due(c.Values["due"]),
@@ -231,15 +211,11 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 			return fmt.Errorf("la carte %s existe déjà : choisis un autre sujet (<projet>-<sujet>)", id)
 		}
 		return err
-	case "item set":
-		p := board.ItemPatch{Title: title(), Text: v("text"), Assignee: v("assignee")}
-		if w := v("waiting"); w != nil {
-			p.Waiting = new(board.Line(*w))
-		}
-		if d := v("due"); d != nil {
-			p.Due = new(board.Due(*d))
-		}
-		if m := v("more-prs"); m != nil {
+	case "set":
+		p := board.ItemPatch{Title: c.optional[board.Title]("title"), Text: c.value("text"),
+			Assignee: c.value("assignee"), Waiting: c.optional[board.Line]("waiting"),
+			Due: c.optional[board.Due]("due")}
+		if m := c.value("more-prs"); m != nil {
 			b, err := strconv.ParseBool(*m)
 			if err != nil {
 				return fmt.Errorf("--more-prs %q : true ou false", *m)
@@ -247,36 +223,88 @@ func write(ctx context.Context, c Command, svc *board.Service) error {
 			p.MorePRs = &b
 		}
 		return svc.SetItem(ctx, id, c.As, p)
-	case "item status":
+	case "status":
 		return svc.SetItemStatus(ctx, id, c.As, c.Values["text"])
-	case "item move":
+	case "move":
 		return svc.MoveItem(ctx, id, board.ItemState(c.State), c.As,
-			board.MoveOpts{Assignee: c.Values["assignee"], Note: v("note")})
-	case "item pr add":
+			board.MoveOpts{Assignee: c.Values["assignee"], Note: c.value("note")})
+	case "pr add":
 		return svc.AddItemPR(ctx, id, c.URL, c.As)
-	case "item rank":
+	case "rank":
 		return svc.RankItem(ctx, id, c.As, c.Rank)
-	case "item rm":
+	case "rm":
 		return svc.RemoveItem(ctx, id, c.As)
-	case "chef set":
-		patch := board.ChefPatch{Word: v("word"), Checked: c.Checked, SessionID: shortID, Reminders: v("reminders"),
-			SessionLimit: c.SessionLimit}
-		if p := v("pause"); p != nil {
-			patch.Pause = new(board.PauseLevel(*p))
-		} else if c.Resume {
-			patch.Pause = new(board.PauseNone)
-		}
-		return svc.SetChef(ctx, patch)
 	}
-	return fmt.Errorf("commande sans exécution : %s %s", c.Object, c.Verb)
+	return noExecution(c)
 }
 
-func line(s *string) *board.Line {
-	if s == nil {
-		return nil
+func writeChef(ctx context.Context, c Command, svc *board.Service, shortID *sessions.ShortID) error {
+	if c.Verb != "set" {
+		return noExecution(c)
 	}
-	l := board.Line(*s)
-	return &l
+	patch := board.ChefPatch{Word: c.value("word"), Checked: c.Checked, SessionID: shortID,
+		Reminders: c.value("reminders"), SessionLimit: c.SessionLimit}
+	if p := c.optional[board.PauseLevel]("pause"); p != nil {
+		patch.Pause = p
+	} else if c.Resume {
+		patch.Pause = new(board.PauseNone)
+	}
+	return svc.SetChef(ctx, patch)
+}
+
+// writeEntry écrit les entrées simples : ressources, notes, faits, règles, projets, frictions.
+func writeEntry(ctx context.Context, c Command, svc *board.Service) error {
+	id := board.ID(c.ID)
+	switch c.Object + " " + c.Verb {
+	case "resource set":
+		return svc.SetResource(ctx, id, board.ResourcePatch{Name: c.value("name"), Holder: c.value("holder"),
+			Queue: c.Queue, Note: c.value("note")})
+	case "resource rm":
+		return svc.RemoveResource(ctx, id)
+	case "note set":
+		return svc.SetNote(ctx, id, board.NotePatch{Title: c.optional[board.Title]("title"), Text: c.value("text")})
+	case "note rm":
+		return svc.RemoveNote(ctx, id)
+	case "done add":
+		at, err := atOption(c, svc)
+		if err != nil {
+			return err
+		}
+		return svc.AddDone(ctx, board.DoneItem{ID: id, Title: board.Title(c.Values["title"]), Text: c.Values["text"], At: at})
+	case "rule set":
+		return svc.SetRule(ctx, id, board.RulePatch{Title: c.optional[board.Title]("title"), Text: c.value("text"),
+			Given: c.value("given")})
+	case "rule rm":
+		return svc.RemoveRule(ctx, id)
+	case "project set":
+		return svc.SetProject(ctx, id, board.ProjectPatch{Title: c.optional[board.Title]("title"),
+			Repo: c.value("repo"), Phase: c.optional[board.Line]("phase")})
+	case "project rm":
+		return svc.RemoveProject(ctx, id)
+	case "friction add":
+		at, err := atOption(c, svc)
+		if err != nil {
+			return err
+		}
+		return svc.AddFriction(ctx, board.Friction{ID: id, Author: c.As, Text: c.Values["text"], At: at})
+	case "friction rm":
+		return svc.RemoveFriction(ctx, id)
+	}
+	return noExecution(c)
+}
+
+// atOption lit --at, zéro si elle est absente. Une date sans heure vaut midi à Paris (maintenant,
+// si c'est aujourd'hui avant midi) : le fait reste dans ce jour-là.
+func atOption(c Command, svc *board.Service) (time.Time, error) {
+	s, ok := c.Values["at"]
+	if !ok {
+		return time.Time{}, nil
+	}
+	at, err := parseAt(s, svc.Now())
+	if err != nil {
+		return time.Time{}, fmt.Errorf("--at : %w", err)
+	}
+	return at, nil
 }
 
 func parseShortID(s *string) (*sessions.ShortID, error) {
@@ -306,6 +334,12 @@ func (fs fields) lookup(name string) any {
 		}
 	}
 	return nil
+}
+
+// str rend la valeur du champ name, "" s'il manque ou n'est pas une chaîne.
+func (fs fields) str(name string) string {
+	s, _ := fs.lookup(name).(string)
+	return s
 }
 
 // entries rend les entrées de la collection, chacune avec son identifiant. Les cartes sont rangées
@@ -434,10 +468,8 @@ func chefFields(snap board.Snapshot) fields {
 }
 
 // dueReached : une carte ni faite ni écartée dont l'échéance est aujourd'hui ou passée.
-func dueReached(fs fields, today string) bool {
-	due, _ := fs.lookup("due").(string)
-	st := fs.lookup("state")
-	return due != "" && due <= today && st != string(board.ItemDone) && st != string(board.ItemDropped)
+func dueReached(it board.Item, today string) bool {
+	return it.Due != "" && string(it.Due) <= today && it.State != board.ItemDone && it.State != board.ItemDropped
 }
 
 // summary : les champs de la ligne de list en texte, par collection.
@@ -456,6 +488,16 @@ var summary = map[string][]string{
 	"chef":      {"word", "wordAt", "checkedAt", "chefSessionId", "pause", "sessionLimit"},
 }
 
+// summaryText : les champs que la ligne de list écrit autrement que get.
+var summaryText = map[string]func(string) string{
+	"waiting": func(t string) string { return "en attente : " + t },
+	// La liste montre l'essentiel ; get items rend tout l'état.
+	"status": func(t string) string {
+		first, _, _ := strings.Cut(t, "\n")
+		return "état : " + first
+	},
+}
+
 func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
 	snap, err := svc.Snapshot(ctx)
 	if err != nil {
@@ -466,22 +508,8 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 			return err
 		}
 	}
-	all := entries(snap, c.Collection, c.Values["state"] != "" && c.Values["project"] == "")
-	today := svc.Now().In(paris()).Format(time.DateOnly)
-	all = slices.DeleteFunc(all, func(fs fields) bool {
-		return (c.Open && fs.lookup("open") != true) ||
-			(c.Today && fs.lookup("at").(time.Time).In(paris()).Format(time.DateOnly) != today) || //nolint:forcetypeassert // TODO: le découpage de cli.list (phase 6 du plan qualité) filtre sur les types du domaine et retire ces assertions.
-			(c.Values["project"] != "" && fs.lookup("project") != c.Values["project"]) ||
-			(c.Values["state"] != "" && fs.lookup("state") != c.Values["state"]) ||
-			(c.Due && !dueReached(fs, today)) ||
-			(c.Pending && !fs.lookup("handledAt").(time.Time).IsZero()) //nolint:forcetypeassert // TODO: le découpage de cli.list (phase 6 du plan qualité) filtre sur les types du domaine et retire ces assertions.
-	})
-	progressOf := map[string]string{}
-	for _, p := range snap.Projects {
-		if done, total := snap.Progress(p); total > 0 {
-			progressOf[string(p.ID)] = fmt.Sprintf("%d/%d", done, total)
-		}
-	}
+	shown := kept(snap, c, svc.Now().In(paris()).Format(time.DateOnly))
+	all := entries(shown, c.Collection, c.Values["state"] != "" && c.Values["project"] == "")
 	if c.JSON {
 		objs := make([]json.RawMessage, len(all))
 		for i, fs := range all {
@@ -489,36 +517,82 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 		}
 		return writeJSON(w, objs)
 	}
-	for _, fs := range all {
-		var parts []string
-		for _, name := range summary[c.Collection] {
-			v := fs.lookup(name)
-			if name == "progress" {
-				v = progressOf[fs.lookup("id").(string)] //nolint:forcetypeassert // TODO: le découpage de cli.list (phase 6 du plan qualité) filtre sur les types du domaine et retire ces assertions.
-			}
-			if name == "pause" && c.Collection == "gestures" {
-				v = ""
-				if from, to := fs.lookup("pauseFrom").(string), fs.lookup("pauseTo").(string); from != "" || to != "" { //nolint:forcetypeassert // TODO: le découpage de cli.list (phase 6 du plan qualité) filtre sur les types du domaine et retire ces assertions.
-					v = from + "→" + to
-				}
-			}
-			if !empty(name, v) {
-				t := text(name, v)
-				if name == "waiting" {
-					t = "en attente : " + t
-				}
-				if name == "status" { // la liste montre l'essentiel ; get items rend tout l'état
-					first, _, _ := strings.Cut(t, "\n")
-					t = "état : " + first
-				}
-				parts = append(parts, strings.ReplaceAll(t, "\n", " / "))
-			}
+	progressOf := map[string]string{}
+	for _, p := range snap.Projects {
+		if done, total := snap.Progress(p); total > 0 {
+			progressOf[string(p.ID)] = fmt.Sprintf("%d/%d", done, total)
 		}
-		if _, err := fmt.Fprintln(w, strings.Join(parts, " · ")); err != nil {
+	}
+	for _, fs := range all {
+		if _, err := fmt.Fprintln(w, summaryLine(c.Collection, fs, progressOf)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// kept rend la photo réduite à ce que retiennent les options de list (--open, --today, --project,
+// --state, --due, --pending), aujourd'hui étant today à Paris.
+func kept(snap board.Snapshot, c Command, today string) board.Snapshot {
+	if c.Open {
+		snap.Points = without(snap.Points, func(p board.Point) bool { return !p.Open })
+		snap.Blockers = without(snap.Blockers, func(b board.Blocker) bool { return !b.Open() })
+	}
+	if c.Today {
+		snap.Done = without(snap.Done, func(d board.DoneItem) bool {
+			return d.At.In(paris()).Format(time.DateOnly) != today
+		})
+	}
+	if project := c.Values["project"]; project != "" {
+		snap.Items = without(snap.Items, func(it board.Item) bool { return string(it.Project) != project })
+	}
+	if state := c.Values["state"]; state != "" {
+		snap.Items = without(snap.Items, func(it board.Item) bool { return string(it.State) != state })
+	}
+	if c.Due {
+		snap.Items = without(snap.Items, func(it board.Item) bool { return !dueReached(it, today) })
+	}
+	if c.Pending {
+		snap.Gestures = without(snap.Gestures, func(g board.Gesture) bool { return !g.HandledAt.IsZero() })
+	}
+	return snap
+}
+
+// without rend une copie de s sans les éléments que drop retient.
+func without[T any](s []T, drop func(T) bool) []T {
+	return slices.DeleteFunc(slices.Clone(s), drop)
+}
+
+// summaryLine : la ligne de list d'une entrée, ses champs non vides séparés par « · ».
+func summaryLine(coll string, fs fields, progressOf map[string]string) string {
+	var parts []string
+	for _, name := range summary[coll] {
+		v := summaryValue(coll, name, fs, progressOf)
+		if empty(name, v) {
+			continue
+		}
+		t := text(name, v)
+		if format, ok := summaryText[name]; ok {
+			t = format(t)
+		}
+		parts = append(parts, strings.ReplaceAll(t, "\n", " / "))
+	}
+	return strings.Join(parts, " · ")
+}
+
+// summaryValue : la valeur d'un champ de la ligne de list, calculée pour l'avancement d'un projet
+// et la pause d'un geste.
+func summaryValue(coll, name string, fs fields, progressOf map[string]string) any {
+	switch {
+	case name == "progress":
+		return progressOf[fs.str("id")]
+	case name == "pause" && coll == "gestures":
+		if from, to := fs.str("pauseFrom"), fs.str("pauseTo"); from != "" || to != "" {
+			return from + "→" + to
+		}
+		return ""
+	}
+	return fs.lookup(name)
 }
 
 func get(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
