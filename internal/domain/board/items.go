@@ -455,87 +455,132 @@ func (s *Service) MoveItem(ctx context.Context, id ID, to ItemState, as string, 
 	if err := validate(checkID(string(id)), checkID(as), checkItemState(to), note); err != nil {
 		return err
 	}
-	return s.store.Update(ctx, func(tx Tx) error {
-		it, err := mustGet(tx.Item, "carte", id)
-		if err != nil {
+	return s.store.Update(ctx, func(tx Tx) error { return s.move(tx, id, to, as, o) })
+}
+
+func (s *Service) move(tx Tx, id ID, to ItemState, as string, o MoveOpts) error {
+	it, err := mustGet(tx.Item, "carte", id)
+	if err != nil {
+		return err
+	}
+	from, hadWaiting := it.State, it.Waiting != ""
+	if err := prepareMove(tx, &it, to, as, o); err != nil {
+		return err
+	}
+	now := s.nowUTC()
+	if o.Note != nil {
+		applyMoveNote(&it, *o.Note, as, now, from == ItemTrial && to == ItemBuild)
+	}
+	siblings, err := tx.ItemsOf(it.Project)
+	if err != nil {
+		return err
+	}
+	it.Rank, it.State, it.StateAt, it.UpdatedAt = nextRank(siblings, to), to, now, now
+	if to == ItemTrial || to == ItemDone || to == ItemDropped {
+		it.MorePRs = false // une carte finie n'attend plus de PR
+	}
+	if as == Gabriel && it.NewAt().After(it.ReadAt) {
+		it.ReadAt = it.NewAt() // agir sur la carte vaut lecture
+	}
+	if err := tx.PutItem(it); err != nil {
+		return err
+	}
+	if err := pageWrite(tx, as, now); err != nil {
+		return err
+	}
+	if g, ok := moveGesture(it, from, hadWaiting, now); ok {
+		return journal(tx, as, g)
+	}
+	return nil
+}
+
+// prepareMove fait les contrôles d'un déplacement, dans l'ordre qui décide du message rendu, et
+// pose l'assigné. La carte n'est écrite que s'ils passent tous.
+func prepareMove(tx Tx, it *Item, to ItemState, as string, o MoveOpts) error {
+	if err := checkMove(*it, to, as); err != nil {
+		return err
+	}
+	starting := it.State == ItemReady && (to == ItemDesign || to == ItemBuild)
+	if starting {
+		if err := checkStart(tx, *it); err != nil {
 			return err
 		}
-		if err := checkMove(it, to, as); err != nil {
+	}
+	if err := applyAssignee(tx, it, to, as, o.Assignee); err != nil {
+		return err
+	}
+	if starting {
+		if err := checkStartWithinLimit(tx, *it, it.Assignee); err != nil {
 			return err
 		}
-		if it.State == ItemReady && it.Waiting != "" && (to == ItemDesign || to == ItemBuild) {
-			return fmt.Errorf("carte %s : en attente de %s, elle ne se lance pas ; lève l'attente d'abord : "+
-				"chef-board item set %s --waiting \"\" --as … : %w", id, it.Waiting, id, ErrTransition)
+	}
+	if it.State == ItemTrial && to == ItemBuild && (o.Note == nil || strings.TrimSpace(*o.Note) == "") {
+		return fmt.Errorf("carte %s : un renvoi dit ce qui ne va pas : --note … : %w", it.ID, ErrTransition)
+	}
+	return nil
+}
+
+// checkStart refuse de lancer (ready → design ou build) une carte en attente, ou pendant une pause.
+func checkStart(tx Tx, it Item) error {
+	if it.Waiting != "" {
+		return fmt.Errorf("carte %s : en attente de %s, elle ne se lance pas ; lève l'attente d'abord : "+
+			"chef-board item set %s --waiting \"\" --as … : %w", it.ID, it.Waiting, it.ID, ErrTransition)
+	}
+	c, err := tx.Chef()
+	if err != nil {
+		return err
+	}
+	if c.Pause != PauseNone {
+		return fmt.Errorf("carte %s : %s : aucune carte ne démarre ; Gabriel la lève depuis la page, "+
+			"ou le chef à sa demande : chef-board chef set --resume : %w", it.ID, c.Pause.label(), ErrTransition)
+	}
+	return nil
+}
+
+// applyAssignee pose l'assigné que le chef donne en passant la carte en design ou build, exige
+// qu'une carte qui y arrive en ait un, et vide celui d'une carte qui repart en ready ou finit.
+func applyAssignee(tx Tx, it *Item, to ItemState, as, name string) error {
+	if name != "" {
+		if to != ItemDesign && to != ItemBuild {
+			return fmt.Errorf("carte %s : --assignee ne vaut qu'en passant en design ou build : %w", it.ID, ErrTransition)
 		}
-		if it.State == ItemReady && (to == ItemDesign || to == ItemBuild) {
-			c, err := tx.Chef()
-			if err != nil {
-				return err
-			}
-			if c.Pause != PauseNone {
-				return fmt.Errorf("carte %s : %s : aucune carte ne démarre ; Gabriel la lève depuis la page, "+
-					"ou le chef à sa demande : chef-board chef set --resume : %w", id, c.Pause.label(), ErrTransition)
-			}
+		if as != Chef {
+			return fmt.Errorf("carte %s : --assignee réservé au chef, pas à %s : %w", it.ID, as, ErrForbidden)
 		}
-		if o.Assignee != "" {
-			if to != ItemDesign && to != ItemBuild {
-				return fmt.Errorf("carte %s : --assignee ne vaut qu'en passant en design ou build : %w", id, ErrTransition)
-			}
-			if as != Chef {
-				return fmt.Errorf("carte %s : --assignee réservé au chef, pas à %s : %w", id, as, ErrForbidden)
-			}
-			if it.Assignee, it.AssigneeID, err = assigneeLine(tx, o.Assignee); err != nil {
-				return err
-			}
-		}
-		switch {
-		case (to == ItemDesign || to == ItemBuild) && it.Assignee == "":
-			return fmt.Errorf("carte %s : assigne-la en la passant en %s : --assignee <session> : %w", id, to, ErrTransition)
-		case to == ItemReady || to == ItemDone:
-			it.Assignee, it.AssigneeID = "", ""
-		}
-		if it.State == ItemReady && (to == ItemDesign || to == ItemBuild) {
-			if err := checkStartWithinLimit(tx, it, it.Assignee); err != nil {
-				return err
-			}
-		}
-		if it.State == ItemTrial && to == ItemBuild && (o.Note == nil || strings.TrimSpace(*o.Note) == "") {
-			return fmt.Errorf("carte %s : un renvoi dit ce qui ne va pas : --note … : %w", id, ErrTransition)
-		}
-		from, hadWaiting := it.State, it.Waiting != ""
-		now := s.nowUTC()
-		if o.Note != nil {
-			it.Note = Line(*o.Note)
-			it.NoteBy, it.NoteAt, it.NoteSendback = as, now, from == ItemTrial && to == ItemBuild
-			if strings.TrimSpace(string(it.Note)) == "" { // une note blanche vaut une note vide
-				it.Note, it.NoteBy, it.NoteAt, it.NoteSendback = "", "", time.Time{}, false
-			}
-		}
-		siblings, err := tx.ItemsOf(it.Project)
-		if err != nil {
+		var err error
+		if it.Assignee, it.AssigneeID, err = assigneeLine(tx, name); err != nil {
 			return err
 		}
-		it.Rank, it.State, it.StateAt, it.UpdatedAt = nextRank(siblings, to), to, now, now
-		if to == ItemTrial || to == ItemDone || to == ItemDropped {
-			it.MorePRs = false // une carte finie n'attend plus de PR
-		}
-		if as == Gabriel && it.NewAt().After(it.ReadAt) {
-			it.ReadAt = it.NewAt() // agir sur la carte vaut lecture
-		}
-		if err := tx.PutItem(it); err != nil {
-			return err
-		}
-		if err := pageWrite(tx, as, now); err != nil {
-			return err
-		}
-		switch {
-		case from == ItemValidate && to == ItemReady && !hadWaiting:
-			return journal(tx, as, Gesture{At: now, Kind: GestureValidate, Item: id})
-		case from == ItemTrial && to == ItemBuild:
-			return journal(tx, as, Gesture{At: now, Kind: GestureSendback, Item: id, Note: it.Note})
-		}
-		return nil
-	})
+	}
+	switch {
+	case (to == ItemDesign || to == ItemBuild) && it.Assignee == "":
+		return fmt.Errorf("carte %s : assigne-la en la passant en %s : --assignee <session> : %w", it.ID, to, ErrTransition)
+	case to == ItemReady || to == ItemDone:
+		it.Assignee, it.AssigneeID = "", ""
+	}
+	return nil
+}
+
+// applyMoveNote pose la note du déplacement ; une note blanche efface celle de la carte.
+func applyMoveNote(it *Item, note, as string, now time.Time, sendback bool) {
+	if strings.TrimSpace(note) == "" {
+		it.Note, it.NoteBy, it.NoteAt, it.NoteSendback = "", "", time.Time{}, false
+		return
+	}
+	it.Note, it.NoteBy, it.NoteAt, it.NoteSendback = Line(note), as, now, sendback
+}
+
+// moveGesture : le geste qu'un déplacement écrit au journal, s'il en écrit un. Une validation
+// réveille le chef, sauf pour une carte en attente, qui ne se lance pas encore ; un renvoi porte sa
+// note.
+func moveGesture(it Item, from ItemState, hadWaiting bool, now time.Time) (Gesture, bool) {
+	switch {
+	case from == ItemValidate && it.State == ItemReady && !hadWaiting:
+		return Gesture{At: now, Kind: GestureValidate, Item: it.ID}, true
+	case from == ItemTrial && it.State == ItemBuild:
+		return Gesture{At: now, Kind: GestureSendback, Item: it.ID, Note: it.Note}, true
+	}
+	return Gesture{}, false
 }
 
 // AddItemPR ajoute l'URL à la fin des PR de la carte ; une URL déjà là ne change rien.
