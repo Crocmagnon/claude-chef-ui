@@ -225,6 +225,31 @@ Une boucle du serveur, à part de celle des contradictions *(choix de la session
     au travail *(choix de la session)* : un réveil ne l'atteindrait pas, la notification de
     `wait board` attend la fin de son tour ; c'est Gabriel qu'il attend, et la page montre déjà la
     session du chef « bloquée » (`waitingFor`, `stateOf`).
+  - **Transcript introuvable ou illisible** *(choix de la session, question ouverte du troisième
+    tour de relecture)* : pas de fichier (`ErrNoTranscript`, par exemple un nouveau chef qui n'a
+    encore rien écrit), une erreur de lecture, ou aucune entrée qui compte reconnue dans la queue
+    (le format a changé) : le chef est tenu pour **au repos depuis la dernière modification du
+    fichier**, ou depuis le début de sa session (`StartedAt` de `claude agents`) sans fichier ; le
+    délai de 45 s s'applique ensuite (§ 3). Le tenir « au travail » tairait tous les blocages tant
+    que le transcript manque, contre l'objectif « rien ne reste bloqué sans que le chef le sache » ;
+    le prix est un réveil possible pendant un long tour, que le chef relit et marque traité. Le
+    serveur journalise une fois l'entrée dans ce repli et une fois la sortie.
+  - **Où est le transcript** *(retouche du troisième tour de relecture)* : l'adaptateur des
+    transcripts le cherche sous `projectsDir/*/<uuid>.jsonl` avec l'UUID complet de la session du
+    chef (`findTranscript`, `internal/adapters/transcripts/find.go`), jamais à partir de son cwd.
+    Rien ne rend aujourd'hui la dernière entrée qui compte : le plan ajoute à cet adaptateur une
+    lecture qui la trouve, derrière un port du domaine qui ne rend que des valeurs simples (au repos
+    ou non, l'heure, une erreur).
+  - **Ce que coûte la lecture** *(retouche du troisième tour de relecture)* : toutes les 10 s, sans
+    relire le fichier entier. `findTranscript` fait un `stat` par dossier de projet (252 le 08/12) :
+    le chemin se garde en cache par session, et ne se cherche de nouveau que si le fichier
+    disparaît. Une lecture est sautée quand la taille et l'heure de modification du fichier n'ont
+    pas changé (le résultat précédent tient). Sinon, seule la queue se lit, par blocs depuis la fin,
+    jusqu'à la dernière entrée qui compte complète : le transcript du chef faisait 3,2 Mo le 08/12,
+    et une seule ligne allait jusqu'à 1,3 Mo sur les 60 transcripts mesurés, d'où une lecture sans
+    taille de ligne bornée à 64 Kio (`bufio.Scanner` par défaut) et un plafond (quelques Mo), au-delà
+    duquel le transcript est tenu pour illisible. Une dernière ligne incomplète, en cours
+    d'écriture, est ignorée.
 
   **La mesure** (08/12, 9 h 18 à 9 h 35, Paris) : `claude agents --json --all` a montré le chef
   `busy` sur les 120 relevés (toutes les 6 puis 10 s, pendant 17 minutes, dont des moments où il
@@ -241,9 +266,10 @@ Une boucle du serveur, à part de celle des contradictions *(choix de la session
   `chefSessionId` seul : la session de `chefSessionId` si elle est
   vivante, sinon la session vivante nommée `chef`, sinon `chefSessionId`. Après une relève, le
   serveur suit donc le nouveau chef dès qu'il tourne, au lieu de l'ancienne session arrêtée. Quand
-  la session suivie change, l'heure de repos de l'ancien chef est effacée : le nouveau chef est
-  tenu pour au travail jusqu'à ce que la vue le montre au repos (il démarre, il est au travail de
-  toute façon). Aucun chef vivant : le délai se compte depuis `StartedAt` seul (§ 3) ;
+  la session suivie change, l'heure de repos de l'ancien chef est effacée, le chemin de son
+  transcript oublié, et l'état du nouveau chef se lit dans son propre transcript, ou selon le repli
+  ci-dessus s'il n'en a pas encore. Aucun chef vivant : le délai se compte depuis `StartedAt`
+  seul (§ 3) ;
 - elle calcule les blocages (fonction du domaine) et les **synchronise** avec la base (§ 2) ;
 - **vue inconnue** (`claude agents` en échec) : les règles 1 et 3 ne sont pas jugées, leurs blocages
   ouverts restent tels quels, aucun ne s'ouvre ni ne se ferme ; de même pour la règle 2 sur une PR
@@ -452,7 +478,8 @@ Chaque tâche est livrable seule, dans cet ordre :
    des épisodes (30 s avant fermeture, `StartedAt` repris), `wait board --blockers` (épisodes dus,
    `NotifiedAt`, calme propre aux gestes, traitement en cours), `blocker done`, `blocker note`, `list blockers`, la purge.
 2. **Serveur** : la boucle de vérification, toutes les 10 s et sur changement du tableau, même
-   sans page ouverte ; le suivi du chef au travail ou au repos ; le battement ; le cache de la
+   sans page ouverte ; le suivi du chef au travail ou au repos (lecture de la queue de son
+   transcript dans l'adaptateur des transcripts, et son repli) ; le battement ; le cache de la
    forge à 45 s.
 3. **Page** : la ligne de blocage sur les cartes, la ligne de session et « Hors carte », l'alerte des
    5 minutes.
@@ -527,6 +554,10 @@ Une semaine après la PR dotfiles :
     attend une permission reste au travail (troisième relecture de la PR) ;
   - le chef suivi selon la règle de la page, et l'heure de repos effacée quand il change
     (deuxième relecture de la PR) ;
+  - un transcript du chef introuvable ou illisible le tient au repos depuis la dernière
+    modification du fichier, ou depuis le début de sa session (troisième relecture de la PR) ;
+  - le chemin du transcript gardé en cache, la queue seule relue, et rien quand le fichier n'a pas
+    changé (troisième relecture de la PR) ;
   - la règle 1 suspendue pendant la pause complète (relecture du constructeur) ;
   - une carte en cours avec une attente reste soumise à la règle 1 (relecture du constructeur) ;
   - un épisode par règle, sujet et situation ; une situation qui change rouvre un épisode ;
