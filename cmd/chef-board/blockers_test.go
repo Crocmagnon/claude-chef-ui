@@ -66,25 +66,17 @@ func TestWaitBoardBlockersThenDone(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithCancel(t.Context())
 	defer func(old func() (context.Context, context.CancelFunc)) { waitContext = old }(waitContext)
-	waitContext = func() (context.Context, context.CancelFunc) { return ctx, cancel }
-	done := runAsync(b, "wait", "board", "--interval", "100ms")
-	select {
-	case r := <-done:
-		t.Fatalf("rendu sans --blockers : %+v", r)
-	case <-time.After(300 * time.Millisecond):
-	}
-	cancel()
-	awaitResult(t, done)
-
 	waitContext = func() (context.Context, context.CancelFunc) { return t.Context(), func() {} }
-	r := awaitResult(t, runAsync(b, "wait", "board", "--blockers", "--interval", "100ms"))
+	r := awaitResult(t, runAsync(b, "wait", "board", "--interval", "100ms"))
 	if r.code != 0 || !strings.Contains(r.out, `"blockers":[{"id":1,"rule":"unattended","subject":"p-a","item":"p-a","itemTitle":"Carte A","situation":"`+board.SituationHold+`"`) {
 		t.Fatalf("code %d, sortie %s, erreur %s", r.code, r.out, r.errOut)
 	}
 	if all := b.list("blockers"); all[0]["notifiedAt"] == nil || all[0]["handledAt"] != nil {
 		t.Fatalf("après wait board : %v", all[0])
+	}
+	if r := awaitResult(t, runAsync(b, "wait", "board", "--blockers", "--interval", "100ms")); r.code != 0 || !strings.Contains(r.out, `"blockers":[{"id":1,`) {
+		t.Errorf("--blockers, sans effet : code %d, sortie %s, erreur %s", r.code, r.out, r.errOut)
 	}
 	b.ok("blocker", "done", "1", "--as", "chef")
 	if all := b.list("blockers"); all[0]["handledAt"] == nil {

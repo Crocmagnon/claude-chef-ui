@@ -45,7 +45,7 @@ type Command struct {
 	Quiet        time.Duration
 	// Due : list items --due, les cartes dont l'échéance est atteinte.
 	JSON, Open, Today, Checked, Due, Resume, Pending bool
-	// Blockers : wait board --blockers.
+	// Blockers : wait board --blockers, acceptée sans effet.
 	Blockers bool
 	// Listed : blocker done --listed (la passe : les épisodes lus dans list blockers --open).
 	Listed bool
@@ -121,12 +121,13 @@ var specs = map[string]spec{
 	"wait board": {
 		usage: "wait board [--interval <durée>] [--quiet <durée>] [--blockers] (attend une réponse de Gabriel ou un geste de la page, " +
 			"une fois la page calme depuis --quiet (15s par défaut), et les écrit en JSON ; Ctrl-C l'arrête ; " +
-			"--blockers : rend aussi les épisodes de blocage dus (le chef les marque par blocker done))",
+			"rend aussi les épisodes de blocage dus (le chef les marque par blocker done) ; " +
+			"--blockers : sans effet, les blocages sont toujours rendus ; retirée quand chef.md ne la passe plus)",
 		values: []string{"interval", "quiet"},
 		bools:  []string{"blockers"},
 	},
 	"blocker done": {
-		usage: "blocker done <id>[,<id>…] [--listed] --as chef (marque traités les épisodes de blocage d'id donnés, ceux que wait board --blockers a rendus ; " +
+		usage: "blocker done <id>[,<id>…] [--listed] --as chef (marque traités les épisodes de blocage d'id donnés, ceux que wait board a rendus ; " +
 			"--listed, pour la passe : ceux de list blockers --open, que tu as lus dans la liste)",
 		args:     []string{"id"},
 		values:   []string{"as"},
