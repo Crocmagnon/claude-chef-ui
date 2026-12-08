@@ -170,7 +170,9 @@ relecteurs sont `Assignee` et `Reviewers` ; une vue inconnue est `Joined.Known =
   (`Line.Name != it.Assignee` et `!e.Carries(it.AssigneeID)`). Triés comme la page
   (`reviewersOf`, `app.js` l. 1347, qui trie par `c.name`) : par le nom de la session, `(sans
   nom)` pour une session sans nom, et par le nom de la ligne pour une ligne sans session. Une
-  fonction non exportée `cardName(e Entry) string` porte cette règle.
+  fonction non exportée `cardName(e Entry) string` porte cette règle. Go compare les chaînes par
+  octets (UTF-8) et la page par unités UTF-16 : les deux ordres ne diffèrent que pour des
+  caractères hors du plan multilingue de base (emoji), écart accepté.
 - Contradictions : « session arrêtée » si la carte demande une assignée (`needsAssignee`), que
   `j.Known`, que `AssigneeID != ""`, et que `Assignee(it)` est absente ou `Ended()`. « travaillée
   par » pour chaque entrée de `All()` dont la ligne cite la carte, n'est pas `done`, n'est pas de
@@ -269,8 +271,9 @@ forge)` ; tous les cas existants restent verts sans changer leurs attendus. Ajou
 	agents: []sessions.Session{{ID: "aaaaaaa1-2222-4222-8222-222222222222", Status: "idle", State: "working"}}},
 ```
 
-Et `TestContradictionsWorkedByOrder` : deux lignes `b-autre` et `a-autre` (dans cet ordre dans
-le tableau) qui citent la carte, sur deux sessions vivantes ; avec `b-autre` `busy` et `a-autre`
+Et `TestContradictionsWorkedByOrder` : deux lignes `b-autre` et `a-autre`, fournies
+**volontairement dans cet ordre** (le tableau réel les rend par nom : le test vérifie que le
+domaine trie lui-même) qui citent la carte, sur deux sessions vivantes ; avec `b-autre` `busy` et `a-autre`
 `idle`, puis l'inverse, le texte des contradictions vaut les deux fois `travaillée par a-autre`
 puis `travaillée par b-autre`.
 
@@ -444,7 +447,9 @@ Une PR : branche `feat/etat-session-page`, après la fusion de la tâche 2. **La
 
 - [ ] **Étape 1 : adapter le faux DOM et les fixtures**
 
-- Le faux DOM de `page()` : `setTimeout` rend un id unique et `clearTimeout(id)` retire le timer.
+- Le faux DOM de `page()` : `setTimeout` rend un id unique non nul et `clearTimeout(id)` retire le
+  timer. Aujourd'hui `timers` contient des fonctions et `clearTimeout` ne fait rien (id `1`) :
+  `timers` devient une liste de `{ id, f }`, et `refresh()` appelle `timers.shift().f()`.
   Le timer de l'ordonnanceur se reconnaît **à sa fonction** (`f === runList`, ou `f.name ===
   "runList"`), pas à son délai : les timers du terminal (0 et 1000 ms) restent dans `delayed`, que
   lisent `page_test.mjs` l. 5061, 5087 et 5259-5267. Ce timer va dans une file `soon` ;
@@ -457,10 +462,11 @@ Une PR : branche `feat/etat-session-page`, après la fusion de la tâche 2. **La
 - `served(agents, extra)` : sans `live`/`ended`/`chef` fournis, chaque session donne une entrée
   `{ key: sessionId, sessionId, state: a.state0 ?? (a.live ? "idle" : "stopped") }`, en `live` si
   elle vit, sinon en `ended` (raccourci de fixture, sans rattachement : un test qui a des lignes
-  donne ses entrées). Les tests du kanban (assignée, pastilles) donnent `items`. **Un test qui
-  compte sur « travaille »** (compteurs du bandeau, bandeau de pause, titre de la session, rail)
-  donne `state0: "run"` à ses sessions `busy` : le défaut `idle` le ferait échouer pour une
-  mauvaise raison.
+  donne ses entrées). Les tests du kanban (assignée, pastilles) donnent `items`. **Tout test qui
+  dépend d'un état autre qu'`idle` ou `stopped`** donne `state0` à ses sessions : les relevés
+  `READINGS` (l. 899-902 : `busy`, `doneAlive`, `done`, `permission`) et les fixtures qui portent
+  `state: "done"`, `status: "waiting"` ou `waitingFor` attendaient de `stateOf` `run`, `done`,
+  `you` ou `blocked` ; sans `state0`, le défaut les ferait échouer pour une mauvaise raison.
 - Supprimer les tests JS qui appellent `stateOf` ou `joinSessions` (portés en Go à la tâche 1) ;
   garder ceux qui testent le rendu d'une carte, nourris d'une entrée reçue.
 
@@ -519,6 +525,8 @@ async function runList() {
     const again = listAgain;
     listAgain = false;
     if (again) requestList();
+    // requestList peut avoir lancé un runList imbriqué, qui a déjà armé son pollTimer.
+    clearTimeout(pollTimer);
     pollTimer = setTimeout(requestList, 3000);
   }
 }
