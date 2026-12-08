@@ -33,9 +33,6 @@ type ChefConfig struct {
 // que la page affiche.
 const handoverRequestTimeout = 10 * time.Minute
 
-// failedLookback : la fenêtre où une relève échouée peut encore avoir un chef à nettoyer, celle du runner.
-const failedLookback = time.Hour
-
 // doneBannerFor : combien de temps le bandeau annonce « Nouveau chef lancé ».
 const doneBannerFor = time.Hour
 
@@ -167,7 +164,7 @@ func (s *server) checkNoLiveChef(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("liste des sessions : %w", err)
 	}
-	failed, err := s.chef.Control.FailedHandoversSince(ctx, time.Now().Add(-failedLookback))
+	failed, err := s.chef.Control.FailedHandoversSince(ctx, time.Now().Add(-board.FailedHandoverLookback))
 	if err != nil {
 		return err
 	}

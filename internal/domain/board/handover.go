@@ -65,14 +65,11 @@ type HandoverPatch struct {
 	Reason                                     *string
 }
 
-// DefaultHandoverCooldown : garde anti-boucle depuis le dernier LaunchStartedAt.
-const DefaultHandoverCooldown = 5 * time.Minute
+// FailedHandoverLookback : la fenêtre où une relève échouée peut encore avoir un chef à nettoyer.
+const FailedHandoverLookback = time.Hour
 
-// Option règle le Service.
-type Option func(*Service)
-
-// WithHandoverCooldown change la garde anti-boucle des relèves.
-func WithHandoverCooldown(d time.Duration) Option { return func(s *Service) { s.cooldown = d } }
+// handoverCooldown : garde anti-boucle depuis le dernier LaunchStartedAt.
+const handoverCooldown = 5 * time.Minute
 
 // inCooldown refuse une relève trop proche du dernier lancement.
 func (s *Service) inCooldown(tx Tx, now time.Time) error {
@@ -80,8 +77,8 @@ func (s *Service) inCooldown(tx Tx, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	if !last.IsZero() && now.Sub(last) < s.cooldown {
-		return fmt.Errorf("relève : un lancement a démarré il y a moins de %s : %w", s.cooldown, ErrConflict)
+	if !last.IsZero() && now.Sub(last) < handoverCooldown {
+		return fmt.Errorf("relève : un lancement a démarré il y a moins de %s : %w", handoverCooldown, ErrConflict)
 	}
 	return nil
 }

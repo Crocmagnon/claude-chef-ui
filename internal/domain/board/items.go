@@ -399,8 +399,8 @@ func (s *Service) MarkItemRead(ctx context.Context, id ID, as string, newAt time
 		if err != nil {
 			return err
 		}
-		if it.State == ItemDropped {
-			return fmt.Errorf("carte %s : écartée, plus rien ne la change (recrée-la) : %w", id, ErrTransition)
+		if err := checkNotDropped(it); err != nil {
+			return err
 		}
 		if !it.NewAt().IsZero() && newAt.After(it.NewAt()) {
 			return validate(fmt.Errorf("carte %s : le nouveau du %s est inconnu, le dernier date du %s",
@@ -416,6 +416,13 @@ func (s *Service) MarkItemRead(ctx context.Context, id ID, as string, newAt time
 	})
 }
 
+func checkNotDropped(it Item) error {
+	if it.State == ItemDropped {
+		return fmt.Errorf("carte %s : écartée, plus rien ne la change (recrée-la) : %w", it.ID, ErrTransition)
+	}
+	return nil
+}
+
 // editItem applique fn à la carte id, qui n'est pas écartée, et pose sa date de mise à jour. Une
 // écriture de la page pose PageWriteAt.
 func (s *Service) editItem(ctx context.Context, id ID, as string, fn func(Tx, *Item) error) error {
@@ -424,8 +431,8 @@ func (s *Service) editItem(ctx context.Context, id ID, as string, fn func(Tx, *I
 		if err != nil {
 			return err
 		}
-		if it.State == ItemDropped {
-			return fmt.Errorf("carte %s : écartée, plus rien ne la change (recrée-la) : %w", id, ErrTransition)
+		if err := checkNotDropped(it); err != nil {
+			return err
 		}
 		if err := fn(tx, &it); err != nil {
 			return err
@@ -560,8 +567,8 @@ func (s *Service) RankItem(ctx context.Context, id ID, as string, pos int) error
 		if err != nil {
 			return err
 		}
-		if it.State == ItemDropped {
-			return fmt.Errorf("carte %s : écartée, plus rien ne la change (recrée-la) : %w", id, ErrTransition)
+		if err := checkNotDropped(it); err != nil {
+			return err
 		}
 		now := s.nowUTC()
 		if err := placeAt(tx, it, pos, now); err != nil {
