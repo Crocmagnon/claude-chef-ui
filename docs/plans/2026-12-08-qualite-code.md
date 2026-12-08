@@ -267,7 +267,7 @@ Une PR par groupe, chacune se relit seule : `refactor/cli-parse`, `refactor/cli-
 existants ne changent pas et passent avant comme après, et la couverture des fonctions touchées
 ne baisse pas. Découpages détaillés dans l'étude, § 3.
 
-- [ ] `cli.Parse` : `resolveKey`, `scanOptions`, `bindOptions`, `bindArgs`, `crossChecks`.
+- [x] `cli.Parse` : `resolveKey`, `scanOptions`, `bindOptions`, `bindArgs`, `crossChecks`.
 - [ ] `cli.list` et `cli.write` : figer d'abord quelques sorties texte en golden (le chef les
   lit). Filtrer ensuite sur les types du domaine avant de convertir, ce qui retire les
   assertions `lookup(...).(time.Time)`.

@@ -291,59 +291,98 @@ func Usage() string {
 	return b.String()
 }
 
+// oneWordKeys : les seules commandes d'un mot. "point open" donné en un seul argument ne doit pas
+// trouver sa clé.
+var oneWordKeys = []string{"list", "get"}
+
+// threeWordKeys : les commandes dont le verbe a deux mots (item pr add, chef handover ready).
+var threeWordKeys = []string{"item pr", "chef handover"}
+
+// removedObjects et removedKeys : les commandes retirées, avec ce qui les remplace.
+var (
+	removedObjects = map[string]string{"later": laterRemoved, "import": importRemoved}
+	removedKeys    = map[string]string{"wait replies": waitRepliesRemoved, "project step": stepsRemoved,
+		"friction import": importRemoved, "chef handover seed": importRemoved}
+)
+
 func Parse(args []string) (Command, error) {
-	if len(args) == 0 {
-		return Command{}, errors.New("commande manquante\n" + Usage())
-	}
-	if args[0] == "later" || (len(args) > 1 && (args[0] == "list" || args[0] == "get") && args[1] == "later") {
-		return Command{}, errors.New(laterRemoved)
-	}
-	if args[0] == "import" {
-		return Command{}, errors.New(importRemoved)
-	}
-	c := Command{Object: args[0], Values: map[string]string{}}
-	key, rest := c.Object, args[1:]
-	// Seules list et get sont des commandes d'un mot : "point open" donné en un seul
-	// argument ne doit pas trouver sa clé.
-	if !slices.Contains([]string{"list", "get"}, key) {
-		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
-			return Command{}, fmt.Errorf("commande inconnue ou incomplète : %q\n%s", c.Object, Usage())
-		}
-		c.Verb, key, rest = rest[0], key+" "+rest[0], rest[1:]
-	}
-	if key == "wait replies" {
-		return Command{}, errors.New(waitRepliesRemoved)
-	}
-	if key == "project step" {
-		return Command{}, errors.New(stepsRemoved)
-	}
-	if key == "friction import" {
-		return Command{}, errors.New(importRemoved)
-	}
-	if key == "item pr" {
-		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
-			return Command{}, fmt.Errorf("commande incomplète : %q\n%s", key, Usage())
-		}
-		c.Verb, key, rest = c.Verb+" "+rest[0], key+" "+rest[0], rest[1:]
-	}
-	if key == "chef handover" {
-		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
-			return Command{}, fmt.Errorf("commande incomplète : %q\n%s", key, Usage())
-		}
-		c.Verb, key, rest = c.Verb+" "+rest[0], key+" "+rest[0], rest[1:]
-	}
-	if key == "chef handover seed" {
-		return Command{}, errors.New(importRemoved)
+	c, key, rest, err := resolveKey(args)
+	if err != nil {
+		return Command{}, err
 	}
 	sp, ok := specs[key]
 	if !ok {
 		return Command{}, fmt.Errorf("commande inconnue : %q\n%s", key, Usage())
 	}
-	fail := func(format string, a ...any) (Command, error) {
-		return Command{}, fmt.Errorf(format+"\nusage : chef-board %s", append(a, sp.usage)...)
+	if err := parseWith(&c, sp, key, rest); err != nil {
+		return Command{}, fmt.Errorf("%w\nusage : chef-board %s", err, sp.usage)
 	}
+	return c, nil
+}
 
+// resolveKey lit la clé de la commande (« list », « point open », « item pr add ») et rend les
+// arguments qui la suivent.
+func resolveKey(args []string) (c Command, key string, rest []string, err error) {
+	if len(args) == 0 {
+		return c, "", nil, errors.New("commande manquante\n" + Usage())
+	}
+	if msg, ok := removedObjects[args[0]]; ok {
+		return c, "", nil, errors.New(msg)
+	}
+	if len(args) > 1 && slices.Contains(oneWordKeys, args[0]) && args[1] == "later" {
+		return c, "", nil, errors.New(laterRemoved)
+	}
+	c = Command{Object: args[0], Values: map[string]string{}}
+	key, rest = c.Object, args[1:]
+	if !slices.Contains(oneWordKeys, key) {
+		if !startsWithWord(rest) {
+			return c, "", nil, fmt.Errorf("commande inconnue ou incomplète : %q\n%s", c.Object, Usage())
+		}
+		c.Verb, key, rest = rest[0], key+" "+rest[0], rest[1:]
+	}
+	if slices.Contains(threeWordKeys, key) {
+		if !startsWithWord(rest) {
+			return c, "", nil, fmt.Errorf("commande incomplète : %q\n%s", key, Usage())
+		}
+		c.Verb, key, rest = c.Verb+" "+rest[0], key+" "+rest[0], rest[1:]
+	}
+	if msg, ok := removedKeys[key]; ok {
+		return c, "", nil, errors.New(msg)
+	}
+	return c, key, rest, nil
+}
+
+func startsWithWord(rest []string) bool {
+	return len(rest) > 0 && !strings.HasPrefix(rest[0], "-")
+}
+
+// parseWith lit les options et les arguments d'une commande dont la spec est connue. Ses erreurs
+// n'ont pas l'usage, que Parse leur ajoute.
+func parseWith(c *Command, sp spec, key string, rest []string) error {
+	positional, err := scanOptions(c, sp, rest)
+	if err != nil {
+		return err
+	}
+	if err := bindOptions(c, sp); err != nil {
+		return err
+	}
+	if err := bindArgs(c, sp, key, positional); err != nil {
+		return err
+	}
+	return crossChecks(c, key)
+}
+
+// flags rend le champ de chaque option booléenne.
+func (c *Command) flags() map[string]*bool {
+	return map[string]*bool{"json": &c.JSON, "open": &c.Open, "today": &c.Today, "due": &c.Due,
+		"pending": &c.Pending, "checked": &c.Checked, "resume": &c.Resume, "listed": &c.Listed}
+}
+
+// scanOptions range les options données dans c, booléens dans leur champ, les autres dans Values,
+// et rend les arguments sans option.
+func scanOptions(c *Command, sp spec, rest []string) ([]string, error) {
 	var positional []string
+	flags := c.flags()
 	for i := 0; i < len(rest); i++ {
 		tok := rest[i]
 		if !strings.HasPrefix(tok, "--") {
@@ -352,198 +391,243 @@ func Parse(args []string) (Command, error) {
 		}
 		name, value, hasValue := strings.Cut(tok[2:], "=")
 		if instead, ok := sp.removed[name]; ok {
-			return fail("--%s retirée : %s", name, instead)
+			return nil, fmt.Errorf("--%s retirée : %s", name, instead)
 		}
 		switch {
 		case slices.Contains(sp.bools, name):
 			if hasValue {
-				return fail("--%s ne prend pas de valeur", name)
+				return nil, fmt.Errorf("--%s ne prend pas de valeur", name)
 			}
-			switch name {
-			case "json":
-				c.JSON = true
-			case "open":
-				c.Open = true
-			case "today":
-				c.Today = true
-			case "due":
-				c.Due = true
-			case "pending":
-				c.Pending = true
-			case "checked":
-				c.Checked = true
-			case "resume":
-				c.Resume = true
-			case "listed":
-				c.Listed = true
-			}
+			*flags[name] = true
 		case slices.Contains(sp.values, name):
 			if !hasValue {
-				if i+1 == len(rest) {
-					return fail("--%s attend une valeur", name)
-				}
 				i++
-				value = rest[i]
-				// "--word --checked" : la valeur oubliée avalerait l'option suivante.
-				if next, ok := strings.CutPrefix(value, "--"); ok {
-					next, _, _ = strings.Cut(next, "=")
-					if slices.Contains(sp.values, next) || slices.Contains(sp.bools, next) {
-						return fail("--%s attend une valeur, lu l'option %s ; pour une valeur qui commence par --, écris --%s=<valeur>",
-							name, value, name)
-					}
+				var err error
+				if value, err = sp.followingValue(name, rest, i); err != nil {
+					return nil, err
 				}
 			}
-			if _, dup := c.Values[name]; dup {
-				return fail("--%s donnée deux fois", name)
+			if err := c.setValue(name, value); err != nil {
+				return nil, err
 			}
-			if value == "-" {
-				if !slices.Contains(stdinTexts, name) {
-					return fail("--%s ne se lit pas sur l'entrée standard : seuls les textes (%s) le peuvent",
-						name, strings.Join(stdinTexts, ", "))
-				}
-				if c.Stdin != "" {
-					return fail("--%s et --%s lisent toutes deux l'entrée standard : une seule par commande", c.Stdin, name)
-				}
-				c.Stdin = name
-			}
-			c.Values[name] = value
 		default:
-			return fail("option inconnue : --%s", name)
+			return nil, fmt.Errorf("option inconnue : --%s", name)
 		}
 	}
+	return positional, nil
+}
+
+// followingValue rend rest[i], la valeur de --name donnée dans l'argument suivant.
+func (sp spec) followingValue(name string, rest []string, i int) (string, error) {
+	if i == len(rest) {
+		return "", fmt.Errorf("--%s attend une valeur", name)
+	}
+	value := rest[i]
+	// "--word --checked" : la valeur oubliée avalerait l'option suivante.
+	if next, ok := strings.CutPrefix(value, "--"); ok {
+		next, _, _ = strings.Cut(next, "=")
+		if slices.Contains(sp.values, next) || slices.Contains(sp.bools, next) {
+			return "", fmt.Errorf("--%s attend une valeur, lu l'option %s ; pour une valeur qui commence par --, écris --%s=<valeur>",
+				name, value, name)
+		}
+	}
+	return value, nil
+}
+
+func (c *Command) setValue(name, value string) error {
+	if _, dup := c.Values[name]; dup {
+		return fmt.Errorf("--%s donnée deux fois", name)
+	}
+	if value == "-" {
+		if !slices.Contains(stdinTexts, name) {
+			return fmt.Errorf("--%s ne se lit pas sur l'entrée standard : seuls les textes (%s) le peuvent",
+				name, strings.Join(stdinTexts, ", "))
+		}
+		if c.Stdin != "" {
+			return fmt.Errorf("--%s et --%s lisent toutes deux l'entrée standard : une seule par commande", c.Stdin, name)
+		}
+		c.Stdin = name
+	}
+	c.Values[name] = value
+	return nil
+}
+
+// typedOptions : les options qui quittent Values pour un champ typé, dans l'ordre de leurs
+// contrôles.
+var typedOptions = []struct {
+	name string
+	bind func(c *Command, v string) error
+}{
+	{"upto", func(c *Command, v string) error {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return fmt.Errorf("--upto %q : entier à partir de 0 attendu", v)
+		}
+		c.Upto = n
+		return nil
+	}},
+	{"session-limit", func(c *Command, v string) error {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("--session-limit %q : entier attendu", v)
+		}
+		c.SessionLimit = new(n)
+		return nil
+	}},
+	{"interval", func(c *Command, v string) error {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < minWaitInterval {
+			return fmt.Errorf("--interval %q : durée d'au moins %s attendue (2s, 500ms…)", v, minWaitInterval)
+		}
+		c.Interval = d
+		return nil
+	}},
+	{"quiet", func(c *Command, v string) error {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return fmt.Errorf("--quiet %q : durée positive attendue (15s, 10s…)", v)
+		}
+		c.Quiet = d
+		return nil
+	}},
+	{"as", func(c *Command, v string) error {
+		c.As = v
+		return nil
+	}},
+	{"queue", func(c *Command, v string) error {
+		c.Queue = new(splitList(v))
+		return nil
+	}},
+}
+
+// bindOptions contrôle les options obligatoires et la pause, puis passe les options typées dans
+// leur champ.
+func bindOptions(c *Command, sp spec) error {
 	for _, name := range sp.required {
 		if _, ok := c.Values[name]; !ok {
-			return fail("--%s manquante", name)
+			return fmt.Errorf("--%s manquante", name)
 		}
 	}
 	if p, ok := c.Values["pause"]; ok {
 		if c.Resume {
-			return fail("--pause et --resume s'excluent")
+			return errors.New("--pause et --resume s'excluent")
 		}
 		if p != string(board.PauseStart) && p != string(board.PauseFull) {
-			return fail("--pause %q : start ou full ; --resume lève la pause", p)
+			return fmt.Errorf("--pause %q : start ou full ; --resume lève la pause", p)
 		}
 	}
-	if v, ok := c.Values["upto"]; ok {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 {
-			return fail("--upto %q : entier à partir de 0 attendu", v)
+	for _, o := range typedOptions {
+		v, ok := c.Values[o.name]
+		if !ok {
+			continue
 		}
-		c.Upto = n
-		delete(c.Values, "upto")
-	}
-	if v, ok := c.Values["session-limit"]; ok {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			return fail("--session-limit %q : entier attendu", v)
+		if err := o.bind(c, v); err != nil {
+			return err
 		}
-		c.SessionLimit = &n
-		delete(c.Values, "session-limit")
+		delete(c.Values, o.name)
 	}
-	if v, ok := c.Values["interval"]; ok {
-		d, err := time.ParseDuration(v)
-		if err != nil || d < minWaitInterval {
-			return fail("--interval %q : durée d'au moins %s attendue (2s, 500ms…)", v, minWaitInterval)
-		}
-		c.Interval = d
-		delete(c.Values, "interval")
-	}
-	if v, ok := c.Values["quiet"]; ok {
-		d, err := time.ParseDuration(v)
-		if err != nil || d <= 0 {
-			return fail("--quiet %q : durée positive attendue (15s, 10s…)", v)
-		}
-		c.Quiet = d
-		delete(c.Values, "quiet")
-	}
-	if as, ok := c.Values["as"]; ok {
-		c.As = as
-		delete(c.Values, "as")
-	}
-	if q, ok := c.Values["queue"]; ok {
-		queue := splitList(q)
-		c.Queue = &queue
-		delete(c.Values, "queue")
-	}
+	return nil
+}
 
+// bindArgs range les arguments sans option dans leur champ.
+func bindArgs(c *Command, sp spec, key string, positional []string) error {
 	need := sp.args
 	if key == "get" && len(positional) > 0 && (positional[0] == "chef" || positional[0] == "handover") {
 		need = need[:1] // meta/chef n'a pas d'identifiant
 	}
-	for _, p := range positional {
-		if p == "-db" || strings.HasPrefix(p, "-db=") {
-			return fail("-db se place avant la commande : chef-board -db <base> %s …", key)
-		}
+	if slices.ContainsFunc(positional, func(p string) bool { return p == "-db" || strings.HasPrefix(p, "-db=") }) {
+		return fmt.Errorf("-db se place avant la commande : chef-board -db <base> %s …", key)
 	}
 	if len(positional) > len(need) {
-		return fail("argument en trop : %q", positional[len(need)])
+		return fmt.Errorf("argument en trop : %q", positional[len(need)])
 	}
 	for i, name := range need {
 		if i >= len(positional) {
 			if name == "id" {
-				return fail("identifiant manquant")
+				return errors.New("identifiant manquant")
 			}
-			return fail("argument <%s> manquant", argNames[name])
+			return fmt.Errorf("argument <%s> manquant", argNames[name])
 		}
-		v := positional[i]
-		switch name {
-		case "id":
-			c.ID = v
-		case "collection":
-			if !slices.Contains(collections, v) && (key != "get" || v != "handover") {
-				return fail("collection inconnue : %q (collections : %s)", v, strings.Join(collections, ", "))
-			}
-			c.Collection = v
-		case "priority":
-			n, err := strconv.Atoi(v)
-			if err != nil {
-				return fail("priorité invalide : %q (de 1 à 3)", v)
-			}
-			c.Priority = n
-		case "state":
-			c.State = v
-		case "url":
-			c.URL = v
-		case "rank":
-			n, err := strconv.Atoi(v)
-			if err != nil {
-				return fail("rang invalide : %q (un entier, à partir de 1)", v)
-			}
-			c.Rank = n
+		if err := bindArg(c, key, name, positional[i]); err != nil {
+			return err
 		}
 	}
-	if c.Open && c.Collection != "points" && c.Collection != "blockers" {
-		return fail("--open ne vaut que pour list points ou list blockers")
+	return nil
+}
+
+func bindArg(c *Command, key, name, v string) error {
+	switch name {
+	case "id":
+		c.ID = v
+	case "collection":
+		if !slices.Contains(collections, v) && (key != "get" || v != "handover") {
+			return fmt.Errorf("collection inconnue : %q (collections : %s)", v, strings.Join(collections, ", "))
+		}
+		c.Collection = v
+	case "priority":
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("priorité invalide : %q (de 1 à 3)", v)
+		}
+		c.Priority = n
+	case "state":
+		c.State = v
+	case "url":
+		c.URL = v
+	case "rank":
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("rang invalide : %q (un entier, à partir de 1)", v)
+		}
+		c.Rank = n
 	}
+	return nil
+}
+
+// listOnly : les options de list qui ne valent que pour certaines collections, dans l'ordre de
+// leurs contrôles.
+var listOnly = []struct {
+	option      string
+	collections []string
+}{
+	{"open", []string{"points", "blockers"}},
+	{"today", []string{"done"}},
+	{"pending", []string{"gestures"}},
+	{"due", []string{"items"}},
+	{"project", []string{"items"}},
+	{"state", []string{"items"}},
+}
+
+// crossChecks contrôle ce qui lie plusieurs options ou arguments entre eux.
+func crossChecks(c *Command, key string) error {
 	if c.Object == "blocker" {
 		ids, err := parseBlockerIDs(c.ID)
 		if err != nil || (c.Verb == "note" && len(ids) != 1) {
-			return fail("blocage %q : des identifiants entiers à partir de 1, séparés par des virgules (chef-board list blockers)", c.ID)
+			return fmt.Errorf("blocage %q : des identifiants entiers à partir de 1, séparés par des virgules (chef-board list blockers)", c.ID)
 		}
 		c.BlockerIDs = ids
 	}
-	if c.Today && c.Collection != "done" {
-		return fail("--today ne vaut que pour list done")
+	if key != "list" {
+		return nil
 	}
-	if c.Pending && c.Collection != "gestures" {
-		return fail("--pending ne vaut que pour list gestures")
-	}
-	if c.Due && c.Collection != "items" {
-		return fail("--due ne vaut que pour list items")
-	}
-	if key == "list" {
-		for _, name := range []string{"project", "state"} {
-			if _, ok := c.Values[name]; ok && c.Collection != "items" {
-				return fail("--%s ne vaut que pour list items", name)
-			}
+	flags := c.flags()
+	for _, o := range listOnly {
+		given := false
+		if p, ok := flags[o.option]; ok {
+			given = *p
+		} else {
+			_, given = c.Values[o.option]
 		}
-		if st, ok := c.Values["state"]; ok {
-			if _, err := board.ParseItemState(st); err != nil {
-				return fail("--state : %v", err)
-			}
+		if given && !slices.Contains(o.collections, c.Collection) {
+			return fmt.Errorf("--%s ne vaut que pour list %s", o.option, strings.Join(o.collections, " ou list "))
 		}
 	}
-	return c, nil
+	if st, ok := c.Values["state"]; ok {
+		if _, err := board.ParseItemState(st); err != nil {
+			return fmt.Errorf("--state : %w", err)
+		}
+	}
+	return nil
 }
 
 // parseBlockerIDs lit « 3,5 » : des entiers à partir de 1.
