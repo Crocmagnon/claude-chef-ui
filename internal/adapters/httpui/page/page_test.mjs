@@ -74,6 +74,8 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
   const headers = (r) => ({ get: (n) => r.headers?.[n] ?? null });
   const byId = {};
   const timers = [];
+  const soon = [];
+  let nextTimer = 1;
   // Les autres timers (reconnexions), avec leur délai : ils ne se mêlent pas à ceux de la liste.
   const delayed = [];
   const sources = [];
@@ -167,8 +169,15 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     FitAddon: opts.noTerminal ? undefined : { FitAddon: class { fit() { fits.n++; } } },
     getComputedStyle: opts.computedStyle,
     // Seuls les timers de la liste (3 s) vont dans timers ; ceux de /api/usage (60 s) sont ignorés.
-    setTimeout: (f, delay) => { if (delay === 3000) timers.push(f); else if (delay !== 60000) delayed.push({ f, delay }); return 1; },
-    clearTimeout() {},
+    // La lecture prévue de la liste (runList, au plus une par seconde) va dans soon, que flushSoon vide.
+    setTimeout: (f, delay) => {
+      const id = nextTimer++;
+      if (delay === 3000) timers.push({ id, f });
+      else if (f.name === "runList") soon.push({ id, f, delay });
+      else if (delay !== 60000) delayed.push({ id, f, delay });
+      return id;
+    },
+    clearTimeout: (id) => { for (const q of [timers, soon, delayed]) { const i = q.findIndex((t) => t.id === id); if (i >= 0) q.splice(i, 1); } },
   };
   // Horloge de la page : la réelle, sauf si le test en fige une (frozen).
   let at = frozen;
@@ -188,7 +197,13 @@ function page(responses, hash = "", usageResponse = { status: 204, body: "" }, n
     // Le flux du transcript ouvert en dernier ; celui du tableau s'ouvre aussi au chargement.
     get tx() { return sources.filter((x) => x.url.includes("/transcript")).at(-1); },
     get board() { return sources.find((x) => x.url.startsWith("/api/board/stream")); },
-    async refresh() { await tick(); timers.shift()(); await tick(); },
+    // La relecture des 3 s, puis la lecture que l'ordonnanceur a prévue à la fin de la seconde.
+    async refresh() { await tick(); timers.shift().f(); this.flushSoon(); await tick(); },
+    async flushSoon() { for (const t of soon.splice(0)) t.f(); await tick(); },
+    // La relecture des 3 s seule, sans la lecture que l'ordonnanceur retarde à la fin de la seconde.
+    async firePoll() { await tick(); timers.shift().f(); await tick(); },
+    get soon() { return soon; },
+    get polls() { return timers; },
     get: (name) => vm.runInContext(name, ctx),
   };
 }
@@ -217,8 +232,24 @@ test("tableau : seul le message du bandeau est annoncé, pas l'âge qui change c
 const md = (text) => ser(page([ok("[]")]).get("renderMarkdown")(text));
 
 const ok = (body) => ({ status: 200, body });
-// La réponse de /api/sessions : la vue, puis le rattachement que la page ne lit pas encore.
-const served = (agents, extra = {}) => ({ known: true, sessions: agents, chef: null, live: [], ended: [], items: {}, ...extra });
+// La réponse de /api/sessions : la vue, puis le rattachement que calcule le serveur. Sans live, ended
+// ni chef donnés, chaque session est une entrée sans ligne (raccourci de fixture : le rattachement
+// est testé en Go) ; son état est state0, sinon « au repos » si elle vit, « arrêtée » sinon.
+// Un test qui a des lignes ou des assignées donne ses entrées (entry) et ses items.
+const served = (agents, extra = {}) => {
+  const entries = agents.map((a) => ({ key: a.sessionId, sessionId: a.sessionId, state: a.state0 ?? (a.live ? "idle" : "stopped") }));
+  return {
+    known: true, sessions: agents, chef: null, items: {},
+    live: entries.filter((_, i) => agents[i].live), ended: entries.filter((_, i) => !agents[i].live),
+    ...extra,
+  };
+};
+// Une entrée : ses champs sont ceux de la réponse du serveur.
+const entry = (e) => ({ key: e.sessionId ?? "line:" + e.line, ...e });
+// L'entrée d'une session sans ligne, dans l'état donné.
+const entryOf = (a, state, extra = {}) => entry({ sessionId: a.sessionId, state, ...extra });
+// Une réponse de /api/sessions telle que le serveur la rend (le faux fetch n'y touche pas).
+const raw = (body) => ({ status: 200, body: JSON.stringify(body), raw: true });
 const live = `{"sessionId":"${ID}","name":"x","cwd":"/","live":true,"startedAt":"2026-01-01T00:00:00Z"}`;
 
 for (const [name, responses, hadChild] of [
@@ -908,127 +939,8 @@ const READINGS = {
   stopped: { state: "stopped", status: "", live: false },
   permission: { state: "blocked", status: "waiting", waitingFor: "permission prompt", live: true },
 };
-const stateKey = (reading, line) => fns().get("stateOf")(agent(READINGS[reading]), line).key;
-
-test("état : au repos, la ligne du tableau dit pourquoi", () => {
-  for (const state of ["you", "hold", "done", "run"]) assert.equal(stateKey("idle", { name: "s", state }), state, state);
-  assert.equal(stateKey("idle", null), "idle");
-  assert.equal(stateKey("idle", { name: "s" }), "idle");
-});
-
-test("état : une session qui travaille est « travaille » quoi que dise sa ligne", () => {
-  for (const state of ["you", "hold", "done", "run"]) assert.equal(stateKey("busy", { name: "s", state }), "run", state);
-  assert.equal(stateKey("busy", null), "run");
-});
-
-test("état : bloquée sur une permission, quoi que dise la ligne", () => {
-  const stateOf = fns().get("stateOf");
-  for (const state of ["run", "you", "hold", "done"]) assert.equal(stateKey("permission", { name: "s", state }), "blocked", state);
-  assert.equal(stateKey("permission", null), "blocked");
-  assert.deepEqual(plain(stateOf(agent(READINGS.permission), null)), { key: "blocked", label: "bloquée" });
-});
-
-test("état : en attente d'une réponse dans la session, ou bloquée sans attente", () => {
-  const stateOf = fns().get("stateOf");
-  for (const waitingFor of ["input needed", "dialog open", "sandbox request", "worker request"]) {
-    assert.equal(stateOf(agent({ state: "blocked", status: "waiting", waitingFor }), { name: "s", state: "run" }).key, "you", waitingFor);
-  }
-  // Bloquée selon la session mais sans attente : la ligne dit pourquoi, sinon elle attend Gabriel.
-  assert.equal(stateOf(agent({ state: "blocked", status: "idle" }), { name: "s", state: "hold" }).key, "hold");
-  assert.equal(stateOf(agent({ state: "blocked", status: "idle" }), null).key, "you");
-});
-
-test("état : finie, quoi que dise la ligne ; sa ligne you ou hold ne tient que tant que le processus vit", () => {
-  assert.equal(stateKey("done", { name: "s", state: "run" }), "done");
-  assert.equal(stateKey("done", { name: "s", state: "you" }), "done");
-  assert.equal(stateKey("done", null), "done");
-  assert.equal(stateKey("doneAlive", { name: "s", state: "run" }), "done");
-  assert.equal(stateKey("doneAlive", { name: "s", state: "you" }), "you");
-  assert.equal(stateKey("doneAlive", { name: "s", state: "hold" }), "hold");
-  assert.equal(stateKey("doneAlive", null), "done");
-});
-
-test("état : arrêtée ou échouée, quoi que dise la ligne", () => {
-  for (const state of ["run", "you", "hold", "done"]) assert.equal(stateKey("stopped", { name: "s", state }), "stopped", state);
-  const stateOf = fns().get("stateOf");
-  assert.equal(stateOf(agent({ state: "failed", status: "", live: false }), { name: "s", state: "run" }).key, "stopped");
-});
-
-test("état : une ligne dont l'id de session est absent de la vue est arrêtée, sauf done ou sans id", () => {
-  const stateOf = fns().get("stateOf");
-  for (const state of ["run", "you", "hold"]) assert.equal(stateOf(null, { name: "s", sessionId: "abcd1234", state }).key, "stopped", state);
-  assert.equal(stateOf(null, { name: "s", sessionId: "abcd1234", state: "done" }).key, "done");
-  assert.equal(stateOf(null, { name: "s", state: "run" }).key, "run");
-});
-
-test("carte : une ligne orpheline arrêtée est rangée parmi les terminées et n'est pas comptée", () => {
-  const p = fns();
-  const j = p.get("joinSessions")([], [{ name: "w", sessionId: "abcd1234", state: "run" }], {});
-  assert.equal(j.ended[0].state.key, "stopped");
-  assert.deepEqual([j.live.length, p.get("unfinished")(j).length], [0, 0]);
-});
-
-test("carte : avant le chargement de claude agents, la ligne garde son état", () => {
-  const join = fns().get("joinSessions");
-  const j = join([], [{ name: "w", sessionId: "abcd1234", state: "run" }], {}, false);
-  assert.equal(j.live[0].state.key, "run");
-});
-
-test("carte : une ligne avec un id de session n'est pas rattachée par nom", () => {
-  const join = fns().get("joinSessions");
-  const fresh = agent({ ...READINGS.busy, name: "w", shortId: "ffffffff" });
-  const j = join([fresh], [{ name: "w", sessionId: "abcd1234", state: "you" }], {});
-  assert.equal(j.ended[0].state.key, "stopped");
-  assert.equal(j.live[0].line, null);
-  // Sans id de session, le rattachement par nom reste.
-  assert.equal(join([fresh], [{ name: "w", state: "you" }], {}).live[0].line.name, "w");
-});
-
-test("carte : une session à l'état stopped ou failed est rangée parmi les terminées, même avec un status", () => {
-  const join = fns().get("joinSessions");
-  for (const state of ["stopped", "failed"]) {
-    const j = join([agent({ state, status: "idle", live: true, name: "w" })], [], {});
-    assert.deepEqual([j.live.length, j.ended.length, j.ended[0].state.key], [0, 1, "stopped"], state);
-  }
-});
-
-test("carte : une session interactive (sans id court) est rattachée à sa ligne, une seule carte", () => {
-  const join = fns().get("joinSessions");
-  const inter = agent({ ...READINGS.busy, name: "w", shortId: "" });
-  // Par le début de son identifiant complet…
-  let j = join([inter], [{ name: "w", sessionId: ID.slice(0, 8), state: "you" }], {});
-  assert.deepEqual([j.live.length, j.ended.length, j.live[0].line.name], [1, 0, "w"]);
-  // …ou, l'id ne correspondant à rien, par son nom.
-  j = join([inter], [{ name: "w", sessionId: "abcd1234", state: "you" }], {});
-  assert.deepEqual([j.live.length, j.ended.length, j.live[0].line.name], [1, 0, "w"]);
-});
-
-test("carte : un début d'UUID ne prend pas la ligne d'une session qui l'a en id court", () => {
-  const join = fns().get("joinSessions");
-  const owner = agent({ ...READINGS.busy, name: "a", shortId: "11111111", sessionId: "aaaaaaaa-0000-4000-8000-000000000001" });
-  // Une interactive dont l'UUID commence par l'id court de la première ; sa ligne vient en premier.
-  const inter = agent({ ...READINGS.busy, name: "b", shortId: "", sessionId: "11111111-2222-4222-8222-222222222222" });
-  const lines = [{ name: "a", sessionId: "11111111", state: "you" }, { name: "b", sessionId: "22222222", state: "hold" }];
-  const j = join([inter, owner], lines, {});
-  const byName = Object.fromEntries(j.live.map((c) => [c.name, c.line && c.line.name]));
-  assert.deepEqual(byName, { a: "a", b: "b" });
-});
-
-test("carte : le rôle de la ligne et ce qu'elle dit quand elle est contredite", () => {
-  const join = fns().get("joinSessions");
-  const lines = [{ name: "w", sessionId: "abcd1234", role: "reviewer", state: "you", now: "Question" }];
-  const c = join([agent({ ...READINGS.busy, name: "w", shortId: "abcd1234" })], lines, {}).live[0];
-  assert.equal(c.role, "reviewer");
-  assert.equal(c.state.key, "run");
-  assert.equal(c.lineSays, "you");
-  const same = join([agent({ ...READINGS.idle, name: "w", shortId: "abcd1234" })], lines, {}).live[0];
-  assert.equal(same.lineSays, "");
-  // Une ligne done sur une session arrêtée est normale.
-  const ended = join([agent({ ...READINGS.stopped, name: "w", shortId: "abcd1234" })], [{ ...lines[0], state: "done" }], {}).ended[0];
-  assert.equal(ended.lineSays, "");
-  const none = join([agent({ ...READINGS.busy, name: "x" })], [], {}).live[0];
-  assert.deepEqual([none.role, none.lineSays], ["", ""]);
-});
+// Les cartes que la page tire d'une réponse du serveur, des lignes du tableau et du chef.
+const joinedOf = (p, resp, lines = [], chef = {}) => p.get("joinedFrom")(resp, lines, chef);
 
 test("carte : un long rôle se raccourcit seul, le nom et la puce d'état restent", () => {
   const role = html.match(/\n\.role \{([^}]*)\}/)[1];
@@ -1040,105 +952,15 @@ test("carte : un long rôle se raccourcit seul, le nom et la puce d'état resten
 
 test("carte : le rôle et « sa ligne dit » sont affichés", () => {
   const p = fns();
-  const c = p.get("joinSessions")([agent({ ...READINGS.busy, name: "w", shortId: "abcd1234" })],
-    [{ name: "w", sessionId: "abcd1234", role: "reviewer", state: "you" }], {}).live[0];
+  const a = agent({ ...READINGS.busy, name: "w", shortId: "abcd1234" });
+  const resp = served([a], { live: [entry({ sessionId: a.sessionId, line: "w", state: "run", lineSays: "you" })] });
+  const c = joinedOf(p, resp, [{ name: "w", sessionId: "abcd1234", role: "reviewer", state: "you" }]).live[0];
   const text = p.get("sessionCard")(c).textContent;
   assert.match(text, /reviewer/);
   assert.match(text, /sa ligne dit «\u00a0t.attend\u00a0»/);
 });
 
-test("état : sans ligne, waiting, busy et idle sont traduits", () => {
-  const stateOf = fns().get("stateOf");
-  assert.deepEqual(plain(stateOf(agent({ status: "waiting" }), null)), { key: "you", label: "t'attend" });
-  assert.deepEqual(plain(stateOf(agent({ status: "busy" }), null)), { key: "run", label: "travaille" });
-  assert.deepEqual(plain(stateOf(agent({ status: "idle" }), null)), { key: "idle", label: "au repos" });
-  // Une ligne sans state est neutre : on retombe sur claude agents.
-  assert.deepEqual(plain(stateOf(agent({ status: "busy" }), { name: "s" })), { key: "run", label: "travaille" });
-});
-
-test("état : un status qui porte le nom d'une propriété d'objet est au repos", () => {
-  const stateOf = fns().get("stateOf");
-  for (const status of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
-    assert.deepEqual(plain(stateOf(agent({ status }), null)), { key: "idle", label: "au repos" }, status);
-  }
-});
-
-test("état : une session non vivante est arrêtée, même avec une ligne run", () => {
-  const stateOf = fns().get("stateOf");
-  assert.deepEqual(plain(stateOf(agent({ status: "", live: false }), { name: "s", state: "run" })), { key: "stopped", label: "arrêtée" });
-  // Une ligne sans session dans claude agents garde son état.
-  assert.deepEqual(plain(stateOf(null, { name: "s", state: "run" })), { key: "run", label: "travaille" });
-});
-
 const names = (cards) => plain(cards.map((c) => c.name));
-
-test("rattachement : par id court d'abord, puis par nom", () => {
-  const join = fns().get("joinSessions");
-  const agents = [
-    agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000001", shortId: "aaaaaaaa", name: "un" }),
-    agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000002", shortId: "bbbbbbbb", name: "deux" }),
-  ];
-  // La première ligne « deux » porte l'id court de « un » : l'id l'emporte sur le nom ; la seconde se rattache par nom.
-  const lines = [{ name: "deux", sessionId: "aaaaaaaa", state: "you", now: "relit" }, { name: "deux", state: "hold" }];
-  const got = join(agents, lines, {});
-  const byName = Object.fromEntries(got.live.map((c) => [c.name, c]));
-  assert.equal(byName.un.line.now, "relit");
-  assert.equal(byName.un.state.key, "you");
-  assert.equal(byName.deux.state.key, "hold");
-  assert.equal(got.live.length, 2);
-  assert.equal(got.ended.length, 0);
-  assert.ok(got.live.every((c) => !c.offView));
-});
-
-test("rattachement : la carte du chef est épinglée, par nom ou par chefSessionId", () => {
-  const join = fns().get("joinSessions");
-  const byName = join([agent({ name: "w" }), agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000003", name: "chef" })], [], {});
-  assert.equal(byName.chef.name, "chef");
-  assert.deepEqual(names(byName.live), ["w"]);
-  const byId = join([agent({ name: "w" }), agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000004", shortId: "cccccccc", name: "pilote" })], [], { chefSessionId: "cccccccc" });
-  assert.equal(byId.chef.name, "pilote");
-  assert.deepEqual(names(byId.live), ["w"]);
-  assert.equal(join([agent({ name: "w" })], [], {}).chef, null);
-});
-
-test("rattachement : chef, chefSessionId vivant, puis nom chef vivant, puis chefSessionId", () => {
-  const join = fns().get("joinSessions");
-  const stale = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000005", shortId: "dddddddd", name: "ancien", status: "", live: false });
-  const named = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000006", name: "chef" });
-  const byLiveId = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000007", shortId: "eeeeeeee", name: "pilote" });
-  assert.equal(join([stale, named], [], { chefSessionId: "dddddddd" }).chef.name, "chef");
-  assert.equal(join([named, byLiveId], [], { chefSessionId: "eeeeeeee" }).chef.name, "pilote");
-  assert.equal(join([stale], [], { chefSessionId: "dddddddd" }).chef.name, "ancien");
-});
-
-test("rattachement : par nom, une session vivante l'emporte quel que soit l'ordre", () => {
-  const join = fns().get("joinSessions");
-  const old = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000008", name: "w", status: "", live: false });
-  const cur = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000009", name: "w" });
-  const got = join([old, cur], [{ name: "w", state: "hold", now: "attend" }], {});
-  assert.equal(got.live[0].session.sessionId, cur.sessionId);
-  assert.equal(got.live[0].now, "attend");
-  assert.equal(got.ended[0].line, null);
-});
-
-test("rattachement : une session arrêtée avec une ligne run va dans les terminées", () => {
-  const join = fns().get("joinSessions");
-  const got = join([agent({ name: "w", status: "", live: false })], [{ name: "w", state: "run" }], {});
-  assert.deepEqual(names(got.live), []);
-  assert.deepEqual(names(got.ended), ["w"]);
-  assert.equal(got.ended[0].state.key, "stopped");
-});
-
-test("rattachement : une ligne orpheline est marquée, une ligne done va dans les terminées", () => {
-  const join = fns().get("joinSessions");
-  const got = join([agent({ name: "w" })], [{ name: "loin", state: "run" }, { name: "fini", state: "done" }, { name: "w", state: "done" }], {});
-  assert.deepEqual(names(got.live), ["loin"]);
-  assert.equal(got.live[0].offView, true);
-  assert.equal(got.live[0].session, null);
-  assert.deepEqual(names(got.ended).sort(), ["fini", "w"]);
-  assert.equal(got.ended.find((c) => c.name === "fini").offView, true);
-  assert.equal(got.ended.find((c) => c.name === "w").offView, false);
-});
 
 test("dépôt · worktree : derniers éléments", () => {
   const f = fns().get("repoAndWorktree");
@@ -1170,7 +992,8 @@ test("carte : nom, état, dépôt · worktree, now, PR, sous-agents", () => {
     { description: "Relecture", type: "general-purpose", startedAt: "2026-12-04T09:00:00Z", unknown: false },
     { description: "", type: "", startedAt: "2026-12-04T09:00:00Z", unknown: true },
   ] });
-  const c = p.get("joinSessions")([s], [{ name: "w", state: "run", now: "Teste", pr: "https://github.com/o/r/pull/19", updatedAt: "2026-12-04T09:00:00Z" }], {}).live[0];
+  const resp = served([s], { live: [entry({ sessionId: s.sessionId, line: "w", state: "run" })] });
+  const c = joinedOf(p, resp, [{ name: "w", state: "run", now: "Teste", pr: "https://github.com/o/r/pull/19", updatedAt: "2026-12-04T09:00:00Z" }]).live[0];
   const card = p.get("sessionCard")(c);
   assert.equal(card.className, "card run");
   const text = ser(card);
@@ -1181,7 +1004,7 @@ test("carte : nom, état, dépôt · worktree, now, PR, sous-agents", () => {
   assert.equal(ser(where), "<span>r · <span>w</span></span>");
   assert.equal(descendants(where, "wt").length, 1);
   // Un « · » dans un nom ne coupe pas le dépôt du worktree au mauvais endroit.
-  const dot = p.get("joinSessions")([], [{ name: "o", repo: "a · b", worktree: "c · d", state: "run" }], {}).live[0];
+  const dot = joinedOf(p, served([], { live: [entry({ line: "o", state: "run" })] }), [{ name: "o", repo: "a · b", worktree: "c · d", state: "run" }]).live[0];
   assert.equal(ser(descendants(p.get("sessionCard")(dot), "where")[0]), "<span>a · b · <span>c · d</span></span>");
 });
 
@@ -1207,8 +1030,9 @@ test("PR : « dépôt#n » pour GitHub, Codeberg et Bitbucket Server, URL entiè
 
 test("carte : les éléments de la ligne now sont séparés par un vrai espace, pas une marge", () => {
   const p = fns();
-  const c = p.get("joinSessions")([agent({ name: "w", waitingFor: "permission Bash" })],
-    [{ name: "w", state: "run", now: "Voir https://exemple.org/un/long/chemin", pr: "https://github.com/o/r/pull/29", updatedAt: "2026-12-04T09:00:00Z" }], {}).live[0];
+  const a = agent({ name: "w", waitingFor: "permission Bash" });
+  const resp = served([a], { live: [entry({ sessionId: a.sessionId, line: "w", state: "run" })] });
+  const c = joinedOf(p, resp, [{ name: "w", state: "run", now: "Voir https://exemple.org/un/long/chemin", pr: "https://github.com/o/r/pull/29", updatedAt: "2026-12-04T09:00:00Z" }]).live[0];
   const [now] = descendants(p.get("sessionCard")(c), "now");
   // Sans espace, la fin de l'URL, l'âge et « PR #29 » forment un seul mot qu'overflow-wrap coupe n'importe où.
   const kinds = now.children.map((n) => (n instanceof Text ? JSON.stringify(n.data) : n.className || "texte"));
@@ -1261,7 +1085,7 @@ test("tableau : le favicon porte le nombre de points ouverts, rien quand il n'y 
 });
 
 test("tableau : un événement qui ne change pas les cartes ne les reconstruit pas (focus gardé)", async () => {
-  const p = page([ok(`[${live}]`)]);
+  const p = page([raw(served([JSON.parse(live)], { live: [entry({ sessionId: ID, line: "x", state: "run" })] }))]);
   await p.tick();
   const board = (points, now) => ({ data: JSON.stringify({ points, sessions: [{ name: "x", state: "run", now, updatedAt: "2026-01-01T00:00:00Z" }], resources: [], notes: [], done: [], rules: [], projects: [], frictions: [], chef: {}, readAt: "2026-12-04T10:00:00Z" }) });
   p.board.on.board(board([], "a"));
@@ -1649,7 +1473,7 @@ test("écran étroit : une erreur de la liste reste visible quand les sessions s
 test("en-tête : « N sessions » compte les non terminées, comme le bouton des sessions", async () => {
   // Un chef arrêté n'est reconnu que par chefSessionId.
   const chefStopped = agent({ sessionId: "aaaaaaaa-0000-4000-8000-000000000001", shortId: "aaaaaaaa", name: "chef", status: "", live: false });
-  const p = page([ok(JSON.stringify([chefStopped]))]);
+  const p = page([raw(served([chefStopped], { chef: entryOf(chefStopped, "stopped") }))]);
   const b = sampleBoard();
   b.sessions = [];
   b.chef = { ...b.chef, chefSessionId: "aaaaaaaa" };
@@ -1661,7 +1485,7 @@ test("en-tête : « N sessions » compte les non terminées, comme le bouton des
 });
 
 test("en-tête : avant la première liste, les lignes du tableau ne sont pas comptées comme sessions", async () => {
-  const p = page([ok("[]")]);
+  const p = page([raw(served([], { live: [entry({ line: "jardin", state: "run" }), entry({ line: "atelier", state: "hold" })] }))]);
   const b = sampleBoard();
   b.sessions = [
     { name: "jardin", state: "run", now: "a", updatedAt: "2026-12-05T09:00:00Z" },
@@ -1888,9 +1712,15 @@ const item = (id, state, extra = {}) => ({
   id, project: "web", title: "Carte " + id, state, rank: 1, prs: [], createdAt: "2026-12-05T08:00:00Z", stateAt: "2026-12-05T08:00:00Z", ...extra,
 });
 const backlogPage = (items, extra = {}, hash = "#backlog", narrow = false, opts = {}) => {
-  const p = page([ok("[]")], hash, undefined, narrow, opts);
+  const p = page(opts.responses ?? [ok("[]")], hash, undefined, narrow, opts);
   p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }, { id: "kobo", title: "Liseuse" }], items, ...extra }) });
   p.get("renderBoard")(NOW5);
+  return p;
+};
+// Le kanban avec ce que le serveur rend de /api/sessions (resp : entrées et items), une fois la liste lue.
+const joinedPage = async (items, resp, extra = {}, hash = "#backlog") => {
+  const p = backlogPage(items, extra, hash, false, { responses: [raw(resp)] });
+  await p.tick();
   return p;
 };
 const columns = (p) => descendants(p.byId["backlog-body"], "kcol");
@@ -2020,15 +1850,19 @@ test("backlog : le détail ouvert d'une carte se garde d'un tableau au suivant",
   assert.equal(again.open, true);
 });
 
-test("backlog : la carte montre l'assigné par son id de session : rôle, état, phrase now ; un homonyme d'une autre session ne compte pas", () => {
+test("backlog : la carte montre l'assignée que le serveur donne : rôle, état, phrase now ; une carte sans assignée donnée n'en montre pas", async () => {
   const lines = [
     { name: "worker-a", sessionId: "aaaaaaaa", state: "run", role: "worker", now: "écrit les tests", updatedAt: "2026-12-05T13:00:00Z" },
     { name: "worker-b", sessionId: "bbbbbbbb", state: "hold", role: "reviewer", now: "autre chose", updatedAt: "2026-12-05T13:00:00Z" },
   ];
-  const p = backlogPage([
+  const resp = served([], {
+    live: [entry({ line: "worker-a", state: "run" }), entry({ line: "worker-b", state: "hold" })],
+    items: { a: { assignee: "line:worker-a" } },
+  });
+  const p = await joinedPage([
     item("a", "build", { assignee: "worker-a", assigneeId: "aaaaaaaa" }),
     item("b", "build", { assignee: "worker-a", assigneeId: "cccccccc", rank: 2 }),
-  ], { sessions: lines });
+  ], resp, { sessions: lines });
   const [a, b] = descendants(p.byId["backlog-body"], "kcard");
   assert.match(a.textContent, /worker-a.*travaille.*écrit les tests/);
   assert.doesNotMatch(a.textContent, /autre chose/);
@@ -2064,82 +1898,63 @@ test("backlog : « travaillée par » reste en alerte, sans pastille", () => {
 const revLine = (name, state, extra = {}) => ({ name, sessionId: "rrrrrrr" + name.slice(-1), state, role: "reviewer", item: "a", updatedAt: "2026-12-05T13:00:00Z", ...extra });
 const whoOf = (p, id) => texts(descendants(cardOf(p, id), "k-who"));
 
-test("backlog : une relecture montre deux pastilles, l'assignée « attend » et le relecteur « travaille » avec son rôle", () => {
-  const p = backlogPage([item("a", "review", { assignee: "w", assigneeId: "aaaaaaaa" })], {
+test("backlog : une relecture montre deux pastilles, l'assignée « attend » et le relecteur « travaille » avec son rôle", async () => {
+  const resp = served([], {
+    live: [entry({ line: "w", state: "hold" }), entry({ line: "review-12", state: "run" })],
+    items: { a: { assignee: "line:w", reviewers: ["line:review-12"] } },
+  });
+  const p = await joinedPage([item("a", "review", { assignee: "w", assigneeId: "aaaaaaaa" })], resp, {
     sessions: [{ name: "w", sessionId: "aaaaaaaa", state: "hold", role: "worker", item: "a" }, revLine("review-12", "run")],
   });
   assert.deepEqual(whoOf(p, "a"), ["wattend", "relecturereview-12travaille"]);
   assert.equal(descendants(cardOf(p, "a"), "k-contra").length, 0);
 });
 
-test("backlog : les relecteurs suivent l'assignée, par nom, quel que soit l'état de la carte", () => {
-  const p = backlogPage([item("a", "build", { assignee: "w", assigneeId: "aaaaaaaa" })], {
+test("backlog : les relecteurs viennent dans l'ordre du serveur, quel que soit l'état de la carte", async () => {
+  const resp = served([], {
+    live: [entry({ line: "review-9", state: "run" }), entry({ line: "review-10", state: "hold" }), entry({ line: "w", state: "run" })],
+    items: { a: { assignee: "line:w", reviewers: ["line:review-10", "line:review-9"] } },
+  });
+  const p = await joinedPage([item("a", "build", { assignee: "w", assigneeId: "aaaaaaaa" })], resp, {
     sessions: [revLine("review-9", "run"), revLine("review-10", "hold"), { name: "w", sessionId: "aaaaaaaa", state: "run", role: "worker", item: "a" }],
   });
   assert.deepEqual(whoOf(p, "a"), ["wtravaille", "relecturereview-10attend", "relecturereview-9travaille"]);
 });
 
-test("backlog : une carte sans assignée montre la pastille du relecteur", () => {
-  const p = backlogPage([item("a", "review")], { sessions: [revLine("review-12", "run")] });
+test("backlog : une carte sans assignée montre la pastille du relecteur", async () => {
+  const resp = served([], { live: [entry({ line: "review-12", state: "run" })], items: { a: { reviewers: ["line:review-12"] } } });
+  const p = await joinedPage([item("a", "review")], resp, { sessions: [revLine("review-12", "run")] });
   assert.deepEqual(whoOf(p, "a"), ["relecturereview-12travaille"]);
 });
 
-test("backlog : pas de pastille pour une ligne done, un autre rôle, une autre carte ou le relecteur qui est l'assignée", () => {
-  const p = backlogPage([item("a", "review", { assignee: "review-1", assigneeId: "rrrrrrr1" })], {
-    sessions: [
-      revLine("review-1", "run"),
-      revLine("review-2", "done"),
-      revLine("tester", "run", { role: "trial" }),
-      revLine("review-3", "run", { item: "autre" }),
-    ],
+test("backlog : la page ne montre que les pastilles que le serveur donne, pas celles des lignes du tableau", async () => {
+  const resp = served([], {
+    live: [entry({ line: "review-1", state: "run" }), entry({ line: "review-2", state: "run" }), entry({ line: "tester", state: "run" })],
+    items: { a: { assignee: "line:review-1" } },
+  });
+  const p = await joinedPage([item("a", "review", { assignee: "review-1", assigneeId: "rrrrrrr1" })], resp, {
+    sessions: [revLine("review-1", "run"), revLine("review-2", "run"), revLine("tester", "run", { role: "trial" })],
   });
   assert.deepEqual(whoOf(p, "a"), ["review-1travaille"]);
 });
 
-test("backlog : le relecteur qui est l'assignée n'a pas de seconde pastille, reconnu par le nom seul ou par l'id seul", () => {
-  const sessions = [revLine("review-1", "run")];
-  const byName = backlogPage([item("a", "review", { assignee: "review-1" })], { sessions });
-  assert.deepEqual(whoOf(byName, "a"), ["review-1"]);
-  // Assignée renommée : le nom de la carte n'est plus celui de la ligne, l'id de session reste.
-  const byId = backlogPage([item("a", "review", { assignee: "ancien-nom", assigneeId: "rrrrrrr1" })], { sessions });
-  assert.deepEqual(whoOf(byId, "a"), ["ancien-nomtravaille"]);
-});
-
-test("backlog : pas de pastille pour un relecteur dont la session est arrêtée ou finie", async () => {
-  const gone = agent({ sessionId: "bbbbbbbb-0000-4000-8000-000000000001", shortId: "rrrrrrr1", name: "review-1", status: "", live: false });
-  const fin = agent({ sessionId: "bbbbbbbb-0000-4000-8000-000000000002", shortId: "rrrrrrr2", name: "review-2", state: "done" });
-  const ok3 = agent({ sessionId: "bbbbbbbb-0000-4000-8000-000000000003", shortId: "rrrrrrr3", name: "review-3", status: "busy" });
-  const p = page([ok(JSON.stringify([gone, fin, ok3]))]);
-  await p.tick();
-  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("a", "review")],
-    sessions: [revLine("review-1", "run"), revLine("review-2", "run"), revLine("review-3", "run")] }) });
-  p.get("renderBoard")(NOW5);
-  assert.deepEqual(whoOf(p, "a"), ["relecturereview-3travaille"]);
-});
-
-test("backlog : un relecteur dont la ligne est done n'a pas de pastille même si son processus travaille", async () => {
-  const busy = agent({ sessionId: "bbbbbbbb-0000-4000-8000-000000000004", shortId: "rrrrrrr4", name: "review-4", status: "busy" });
-  const p = page([ok(JSON.stringify([busy]))]);
-  await p.tick();
-  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("a", "review")],
-    sessions: [revLine("review-4", "done")] }) });
-  p.get("renderBoard")(NOW5);
-  assert.deepEqual(whoOf(p, "a"), []);
-});
-
-test("backlog : la pastille du relecteur se redessine quand seul son état change, ou qu'il apparaît ou disparaît", () => {
+test("backlog : la pastille du relecteur se redessine quand seul son état change, ou qu'il apparaît ou disparaît", async () => {
   const items = [item("a", "review", { assignee: "w", assigneeId: "aaaaaaaa" })];
-  const w = { name: "w", sessionId: "aaaaaaaa", state: "hold", role: "worker", item: "a" };
-  const push = (sessions) => {
-    p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items, sessions }) });
-    p.get("renderBoard")(NOW5);
-    return whoOf(p, "a");
-  };
-  const p = page([ok("[]")], "#backlog");
-  assert.deepEqual(push([w]), ["wattend"]);
-  assert.deepEqual(push([w, revLine("review-12", "run")]), ["wattend", "relecturereview-12travaille"]);
-  assert.deepEqual(push([w, revLine("review-12", "hold")]), ["wattend", "relecturereview-12attend"]);
-  assert.deepEqual(push([w]), ["wattend"]);
+  const lines = [{ name: "w", sessionId: "aaaaaaaa", state: "hold", role: "worker", item: "a" }, revLine("review-12", "run")];
+  const w = entry({ line: "w", state: "hold" });
+  const rev = (state) => entry({ line: "review-12", state });
+  const reply = (live, reviewers) => raw(served([], { live, items: { a: { assignee: "line:w", reviewers } } }));
+  const p = backlogPage(items, { sessions: lines }, "#backlog", false, { responses: [
+    reply([w], []), reply([w, rev("run")], ["line:review-12"]), reply([w, rev("hold")], ["line:review-12"]), reply([w], []),
+  ] });
+  await p.tick();
+  assert.deepEqual(whoOf(p, "a"), ["wattend"]);
+  await p.refresh();
+  assert.deepEqual(whoOf(p, "a"), ["wattend", "relecturereview-12travaille"]);
+  await p.refresh();
+  assert.deepEqual(whoOf(p, "a"), ["wattend", "relecturereview-12attend"]);
+  await p.refresh();
+  assert.deepEqual(whoOf(p, "a"), ["wattend"]);
 });
 
 test("backlog : la page n'interroge plus les contradictions, le serveur les pousse", async () => {
@@ -3231,7 +3046,7 @@ test("rail : une pastille par session non terminée, chef compris, avec son éta
   const chef = agent({ sessionId: A1, name: "chef", status: "waiting" });
   const w = agent({ sessionId: A2, name: "worker", status: "busy" });
   const stopped = agent({ sessionId: A3, name: "old", status: "", live: false });
-  const p = page([ok(JSON.stringify([chef, w, stopped]))]);
+  const p = page([raw(served([chef, w, stopped], { chef: entryOf(chef, "you"), live: [entryOf(w, "run")], ended: [entryOf(stopped, "stopped")] }))]);
   await p.tick();
   const dots = p.byId.rail.children;
   assert.deepEqual(dots.map((d) => d.className), ["dot you", "dot run"]);
@@ -3247,7 +3062,7 @@ test("rail : un nom trop long est coupé par « … » dans le texte, le nom ent
   const long = "une-session-au-nom-vraiment-trop-long";
   const mid = "quotas-colonne";
   const emoji = "🌿".repeat(25);
-  const sessions = [long, mid, emoji].map((name, i) => agent({ sessionId: [A1, A2, A3][i], name, status: "busy" }));
+  const sessions = [long, mid, emoji].map((name, i) => agent({ sessionId: [A1, A2, A3][i], name, status: "busy", state0: "run" }));
   const p = page([ok(JSON.stringify(sessions))]);
   await p.tick();
   const dots = p.byId.rail.children;
@@ -3256,8 +3071,8 @@ test("rail : un nom trop long est coupé par « … » dans le texte, le nom ent
 });
 
 test("rail : la pastille de la session ouverte est marquée, et suit les changements d'état", async () => {
-  const w = agent({ sessionId: A2, name: "worker", status: "busy" });
-  const p = page([ok(JSON.stringify([w])), ok(JSON.stringify([{ ...w, status: "waiting" }]))], "#" + A2);
+  const w = agent({ sessionId: A2, name: "worker", status: "busy", state0: "run" });
+  const p = page([ok(JSON.stringify([w])), ok(JSON.stringify([{ ...w, status: "waiting", state0: "you" }]))], "#" + A2);
   await p.tick();
   assert.equal(p.byId.rail.children[0].attrs["aria-current"], "true");
   assert.equal(p.byId.rail.children[0].className, "dot run");
@@ -3365,7 +3180,7 @@ test("rail : les polices et la largeur d'écran sont suivies une seule fois, pas
 
 test("rail : une ligne sans session n'est pas un bouton, un emoji dans le nom reste entier", async () => {
   const w = agent({ sessionId: A2, name: "🌿 jardin", status: "busy" });
-  const p = page([ok(JSON.stringify([w]))]);
+  const p = page([raw(served([w], { live: [entryOf(w, "run"), entry({ line: "fantome", state: "hold" })] }))]);
   const b = sampleBoard();
   b.sessions = [{ name: "fantome", state: "hold", now: "x", updatedAt: "2026-12-05T09:00:00Z" }];
   p.board.on.board({ data: JSON.stringify(b) });
@@ -3374,16 +3189,6 @@ test("rail : une ligne sans session n'est pas un bouton, un emoji dans le nom re
   assert.deepEqual(dots.map((d) => d.textContent), ["🌿 jardin", "fantome"]);
   assert.deepEqual(dots.map((d) => d.tagName), ["button", "div"]);
   assert.equal(dots[1].listeners.click, undefined);
-});
-
-test("rail : une ligne sans nom ne fait pas planter le rail", async () => {
-  const w = agent({ sessionId: A2, name: "worker", status: "busy" });
-  const p = page([ok(JSON.stringify([w]))]);
-  const b = sampleBoard();
-  b.sessions = [{ state: "hold", now: "x", updatedAt: "2026-12-05T09:00:00Z" }];
-  p.board.on.board({ data: JSON.stringify(b) });
-  await p.tick();
-  assert.deepEqual(p.byId.rail.children.map((d) => d.textContent), ["worker", ""]);
 });
 
 test("rail : l'erreur de la liste est aussi en infobulle, et disparaît avec elle", async () => {
@@ -3404,7 +3209,9 @@ test("rail : les sessions qui t'attendent ou bloquées passent en tête, après 
     agent({ sessionId: id(5), name: "b1", status: "waiting", waitingFor: "permission prompt" }),
     agent({ sessionId: id(6), name: "y2", status: "waiting" }),
   ];
-  const p = page([ok(JSON.stringify(list))]);
+  const [w1, chef, y1, w2, b1, y2] = list;
+  const resp = served(list, { chef: entryOf(chef, "idle"), live: [entryOf(w1, "run"), entryOf(y1, "you"), entryOf(w2, "run"), entryOf(b1, "blocked"), entryOf(y2, "you")] });
+  const p = page([raw(resp)]);
   await p.tick();
   assert.deepEqual(p.byId.rail.children.map((d) => d.textContent), ["chef", "y1", "b1", "y2", "w1", "w2"]);
 });
@@ -3433,7 +3240,7 @@ const PAUSE_AT = "2026-12-05T22:10:00Z"; // 23:10 à Paris
 const NIGHT = Date.parse("2026-12-05T22:30:00Z");
 const banner_ = (chef, team = [], viewKnown = true, now = NIGHT) => fns().get("pauseBanner")(chef, team, viewKnown, now);
 const FULL = "Pause complète depuis 23:10 : les sessions finissent leur étape — ";
-// Une session de l'équipe : ce que pauseTeam garde de joinSessions.
+// Une session de l'équipe : ce que pauseTeam garde des cartes.
 const mate = (reading, line = {}) => ({ session: agent({ ...READINGS[reading] }), line: { name: "w", role: "worker", sessionId: "abcd1234", ...line } });
 const fullBanner = (...team) => banner_({ pause: "full", pauseAt: PAUSE_AT }, team);
 
@@ -3488,8 +3295,14 @@ test("équipe de la pause : ni session sans ligne, ni ligne sans sessionId, ni a
     { name: "nd", role: "worker" },
     { name: "nf", role: "worker", sessionId: "f".repeat(4) },
   ];
+  const [a, b, c, , e, f, g] = agents;
+  const resp = served(agents, {
+    live: [entryOf(a, "run", { line: "na" }), entryOf(b, "run", { line: "nb" }), entryOf(c, "run", { line: "nc" }),
+      entry({ line: "nd", state: "run" }), entryOf(e, "run"), entryOf(g, "run")],
+    ended: [entryOf(f, "stopped", { line: "nf" })],
+  });
   const p = fns();
-  const team = p.get("pauseTeam")(p.get("joinSessions")(agents, lines, {}));
+  const team = p.get("pauseTeam")(joinedOf(p, resp, lines));
   assert.deepEqual(plain(team.map((c) => c.name)), ["na", "nb"]);
 });
 
@@ -3594,12 +3407,13 @@ const sendReply = async (p, area, text) => {
   await click(p, button(area.parentNode, "Envoyer"));
 };
 
-test("carte : le dernier état remplace la phrase de la session ; sans état, la phrase reste", () => {
+test("carte : le dernier état remplace la phrase de la session ; sans état, la phrase reste", async () => {
   const lines = [{ name: "w", sessionId: "aaaaaaaa", state: "run", role: "worker", now: "écrit les tests", updatedAt: "2026-12-05T13:00:00Z" }];
-  const p = backlogPage([
+  const resp = served([], { live: [entry({ line: "w", state: "run" })], items: { a: { assignee: "line:w" }, b: { assignee: "line:w" } } });
+  const p = await joinedPage([
     statusItem("a", "build", { assignee: "w", assigneeId: "aaaaaaaa" }),
     item("b", "build", { rank: 2, assignee: "w", assigneeId: "aaaaaaaa" }),
-  ], { sessions: lines });
+  ], resp, { sessions: lines });
   const a = cardOf(p, "a"), b = cardOf(p, "b");
   assert.deepEqual(texts(descendants(a, "k-status-line")), ["Ligne 1"]);
   assert.equal(descendants(a, "k-status")[0].children.some((c) => c.dataset?.at === T), false);
@@ -4816,7 +4630,7 @@ test("vue unique : le titre compte tous les points ouverts, quel que soit le pro
 test("vue unique : les chiffres", async () => {
   const sessions = [{ name: "jardin", state: "run", now: "a", updatedAt: "2026-12-05T09:00:00Z" }];
   const items = [item("a", "validate"), item("b", "trial"), item("c", "build"), item("d", "build", { rank: 2, project: "kobo" })];
-  const p = backlogPage(items, { sessions }, "");
+  const p = backlogPage(items, { sessions }, "", false, { responses: [raw(served([], { live: [entry({ line: "jardin", state: "run" })] }))] });
   p.byId["backlog-project"].value = "web";
   p.byId["backlog-project"].listeners.change();
   assert.equal(p.byId["board-figs"].textContent, "1 à valider1 à tester1 en cours");
@@ -5341,9 +5155,12 @@ test("terminal : page en arrière-plan → fermé au bout de 30 s, rouvert au re
   connected(q);
   q.doc.visibilityState = "hidden";
   q.docListeners.visibilitychange();
+  const pending = q.delayed.find((d) => d.delay === 30000);
   q.doc.visibilityState = "visible";
   q.docListeners.visibilitychange();
-  q.delayed.find((d) => d.delay === 30000).f();
+  // Revenue au premier plan, la page annule la fermeture ; et si elle partait quand même, elle ne ferme rien.
+  assert.equal(q.delayed.some((d) => d.delay === 30000), false);
+  pending.f();
   assert.equal(q.sockets[0].closed, null);
 });
 
@@ -6013,7 +5830,6 @@ test("backlog : mémoire des colonnes illisible ou stockage refusé, les défaut
 });
 
 // La réponse de /api/sessions est un objet : la vue, puis le rattachement.
-const raw = (body) => ({ status: 200, body: JSON.stringify(body), raw: true });
 const sessionIn = (name) => agent({ sessionId: "cccccccc-0000-4000-8000-00000000000" + name.length, name, status: "busy" });
 const listError = (p) => p.byId["list-error"].textContent;
 const cardsIn = (p) => descendants(p.byId.live, "card");
@@ -6049,4 +5865,140 @@ test("liste : une vue inconnue avant toute liste laisse la page non chargée", a
   assert.equal(p.byId["side-toggle"].textContent, "Sessions");
   assert.equal(p.byId.empty.hidden, true);
   assert.equal(listError(p), "Liste indisponible : panne");
+});
+
+// Le rattachement vient du serveur : la page range les cartes comme il les donne.
+test("rattachement reçu : la carte montre l'état, le groupe et « sa ligne dit » du serveur", async () => {
+  const a = agent({ sessionId: A1, name: "w", status: "busy" });
+  const b = agent({ sessionId: A2, name: "fini", status: "", live: false, state: "done" });
+  const resp = served([a, b], {
+    live: [entryOf(a, "run", { line: "w", lineSays: "you" })],
+    ended: [entryOf(b, "done")],
+  });
+  const p = page([raw(resp)]);
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), sessions: [{ name: "w", sessionId: "abcd1234", role: "reviewer", state: "you", now: "relit" }] }) });
+  await p.tick();
+  const [live] = p.byId.live.children;
+  assert.equal(live.className, "card run");
+  assert.match(live.textContent, /sa ligne dit « t.attend »/);
+  assert.match(live.textContent, /reviewer/);
+  assert.match(live.textContent, /relit/);
+  assert.equal(p.byId.done.children[0].className, "card done");
+  assert.equal(p.byId["done-summary"].textContent, "Terminées (1)");
+});
+
+test("avant la première réponse : colonne des sessions vide, ni puce d'assignée ni pastille de relecteur", async () => {
+  const p = page([{ status: 502, body: "Bad Gateway" }]);
+  const lines = [{ name: "w", sessionId: "aaaaaaaa", state: "run", role: "worker", item: "a" }, revLine("review-1", "run")];
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), projects: [{ id: "web", title: "Vue web" }], items: [item("a", "review", { assignee: "w", assigneeId: "aaaaaaaa" })], sessions: lines }) });
+  await p.tick();
+  p.get("renderBoard")(NOW5);
+  assert.deepEqual(plain(joinedOf(p, null, lines)), { chef: null, live: [], ended: [] });
+  assert.equal(p.byId.live.children.length, 0);
+  assert.deepEqual(whoOf(p, "a"), ["w"]);
+  assert.equal(descendants(cardOf(p, "a"), "chip").length, 0);
+});
+
+test("rattachement reçu : une ligne supprimée avant la réponse ; l'entrée sans session disparaît, celle avec session perd sa ligne ; une ligne neuve n'a pas de carte avant la réponse suivante", async () => {
+  const a = agent({ sessionId: A1, name: "s", status: "busy" });
+  const resp = served([a], { live: [entryOf(a, "run", { line: "w" }), entry({ line: "x", state: "hold" })] });
+  const p = page([raw(resp)]);
+  // Le tableau change avant que la réponse n'arrive : « w » et « x » n'existent plus, « neuve » est apparue.
+  p.board.on.board({ data: JSON.stringify({ ...sampleBoard(), sessions: [{ name: "neuve", state: "run", now: "n", updatedAt: "2026-12-05T09:00:00Z" }] }) });
+  await p.tick();
+  const cards = p.byId.live.children;
+  assert.equal(cards.length, 1);
+  assert.match(cards[0].textContent, /^s/);
+  assert.equal(p.byId.live.children.some((c) => c.textContent.includes("neuve") || c.textContent.includes("x")), false);
+  assert.equal(descendants(cards[0], "now").length, 0);
+});
+
+const T0 = "2026-12-08T10:00:00Z";
+const secondsAfter = (n) => new Date(Date.parse(T0) + n * 1000).toISOString();
+const boardWith = (n) => ({ data: JSON.stringify({ ...sampleBoard(), points: [{ id: "p" + n, open: true }] }) });
+
+test("liste : un changement du tableau relit la liste tout de suite si la dernière lecture a plus d'une seconde", async () => {
+  const p = frozenAt(T0, () => page([ok("[]")]));
+  await p.tick();
+  assert.equal(listFetches(p).length, 1);
+  p.setClock(secondsAfter(2));
+  p.board.on.board(boardWith(1));
+  await p.tick();
+  assert.equal(listFetches(p).length, 2);
+});
+
+test("liste : trois changements du tableau en 200 ms pendant une lecture → une seule lecture de plus, à la fin de la seconde", async () => {
+  let p;
+  const during = () => {
+    p.board.on.board(boardWith(1));
+    p.setClock(secondsAfter(0.1));
+    p.board.on.board(boardWith(2));
+    p.setClock(secondsAfter(0.2));
+    p.board.on.board(boardWith(3));
+  };
+  p = frozenAt(T0, () => page([ok("[]"), { ...ok("[]"), during }, ok("[]")]));
+  await p.tick();
+  p.setClock(secondsAfter(3));
+  await p.refresh();
+  // Une lecture en vol, trois changements : une lecture prévue, pas encore partie.
+  assert.equal(listFetches(p).length, 2);
+  assert.equal(p.soon.length, 1);
+  await p.flushSoon();
+  assert.equal(listFetches(p).length, 3);
+  assert.equal(p.soon.length, 0);
+});
+
+test("liste : la relecture des 3 s passe par le même plafond", async () => {
+  const p = frozenAt(T0, () => page([ok("[]")]));
+  await p.tick();
+  p.setClock(secondsAfter(2));
+  p.board.on.board(boardWith(1));
+  await p.tick();
+  assert.equal(listFetches(p).length, 2);
+  // La relecture des 3 s tombe moins d'une seconde après la lecture du tableau : elle attend.
+  p.setClock(secondsAfter(2.5));
+  await p.firePoll();
+  assert.equal(listFetches(p).length, 2);
+  assert.equal(p.soon.length, 1);
+  await p.flushSoon();
+  assert.equal(listFetches(p).length, 3);
+});
+
+test("liste : un battement seul (clé du tableau inchangée) ne relit pas la liste", async () => {
+  const p = frozenAt(T0, () => page([ok("[]")]));
+  await p.tick();
+  const beat = (at) => ({ data: JSON.stringify({ ...sampleBoard(), chef: { listeningAt: at } }) });
+  p.setClock(secondsAfter(2));
+  p.board.on.board(beat(secondsAfter(-10)));
+  await p.tick();
+  assert.equal(listFetches(p).length, 2);
+  p.setClock(secondsAfter(4));
+  p.board.on.board(beat(secondsAfter(-5)));
+  await p.tick();
+  assert.equal(listFetches(p).length, 2);
+});
+
+test("liste : une demande arrivée pendant une lecture, relancée tout de suite, ne double pas la relecture des 3 s", async () => {
+  let p;
+  // La lecture dure plus d'une seconde : la demande en attente repart aussitôt, dans un runList imbriqué.
+  const during = () => {
+    p.board.on.board(boardWith(1));
+    p.setClock(secondsAfter(5));
+  };
+  p = frozenAt(T0, () => page([ok("[]"), { ...ok("[]"), during }, ok("[]")]));
+  await p.tick();
+  p.setClock(secondsAfter(3));
+  await p.refresh();
+  assert.equal(listFetches(p).length, 3);
+  assert.equal(p.polls.length, 1, "une seule relecture de 3 s armée");
+});
+
+test("liste : une horloge qui recule ne retarde pas la lecture de plus d'une seconde", async () => {
+  const p = frozenAt(T0, () => page([ok("[]")]));
+  await p.tick();
+  p.setClock(secondsAfter(-3600));
+  p.board.on.board(boardWith(1));
+  await p.tick();
+  assert.equal(p.soon.length, 1);
+  assert.equal(p.soon[0].delay <= 1000, true);
 });
