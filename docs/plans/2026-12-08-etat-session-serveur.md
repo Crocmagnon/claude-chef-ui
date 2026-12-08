@@ -414,13 +414,23 @@ Une PR : branche `feat/etat-session-page`, après la fusion de la tâche 2. **La
 
 - [ ] **Étape 1 : adapter le faux DOM et les fixtures**
 
-- Le faux `setTimeout` de `page()` range aussi les délais de l'ordonnanceur (≤ 1000 ms) dans une
-  file `soon`, et `clearTimeout` retire un timer (les timers rendent un id unique). Ajouter
-  `p.flushSoon()` et un `p.now` réglable (horloge de l'ordonnanceur).
+- Le faux DOM de `page()` : `setTimeout` rend un id unique et `clearTimeout(id)` retire le timer.
+  Le timer de l'ordonnanceur se reconnaît **à sa fonction** (`f === runList`, ou `f.name ===
+  "runList"`), pas à son délai : les timers du terminal (0 et 1000 ms) restent dans `delayed`, que
+  lisent `page_test.mjs` l. 5061, 5087 et 5259-5267. Ce timer va dans une file `soon` ;
+  `p.flushSoon()` la vide en appelant chaque fonction puis `await tick()`. `p.refresh()` (l. 188)
+  devient `await tick(); timers.shift()(); p.flushSoon(); await tick();` : avec une horloge figée
+  (`frozen`, `setClock`), la relecture des 3 s tombe moins d'une seconde après la lecture
+  précédente et n'arme qu'un timer, que `refresh()` doit faire partir pour que les tests de la clé
+  (l. 1828, 1837) voient leur lecture. Un délai nul n'arme pas de timer (appel direct, étape 3).
+  L'horloge de l'ordonnanceur est celle de la page : `frozenAt` et `p.setClock`.
 - `served(agents, extra)` : sans `live`/`ended`/`chef` fournis, chaque session donne une entrée
   `{ key: sessionId, sessionId, state: a.state0 ?? (a.live ? "idle" : "stopped") }`, en `live` si
   elle vit, sinon en `ended` (raccourci de fixture, sans rattachement : un test qui a des lignes
-  donne ses entrées). Les tests du kanban (assignée, pastilles) donnent `items`.
+  donne ses entrées). Les tests du kanban (assignée, pastilles) donnent `items`. **Un test qui
+  compte sur « travaille »** (compteurs du bandeau, bandeau de pause, titre de la session, rail)
+  donne `state0: "run"` à ses sessions `busy` : le défaut `idle` le ferait échouer pour une
+  mauvaise raison.
 - Supprimer les tests JS qui appellent `stateOf` ou `joinSessions` (portés en Go à la tâche 1) ;
   garder ceux qui testent le rendu d'une carte, nourris d'une entrée reçue.
 
@@ -444,19 +454,48 @@ Run : `mise run test-js` → échec.
 - [ ] **Étape 3 : écrire l'ordonnanceur**
 
 ```js
+let listInFlight = false; // une lecture de /api/sessions est en cours
+let listAgain = false;    // une demande est arrivée pendant cette lecture
+let listTimer = null;     // la lecture prévue à la fin de la seconde
+let pollTimer = null;     // la relecture des 3 s
+let listAt = -Infinity;   // début de la dernière lecture (Date.now())
+
 // Une lecture en vol au plus ; les demandes qui arrivent pendant une lecture, ou moins d'une
 // seconde après la précédente, se regroupent en une seule.
 function requestList() {
   if (listInFlight) { listAgain = true; return; }
   if (listTimer) return;
-  listTimer = setTimeout(runList, Math.max(0, listAt + 1000 - Date.now()));
+  const wait = listAt + 1000 - Date.now();
+  if (wait <= 0) runList();
+  else listTimer = setTimeout(runList, wait);
+}
+
+async function runList() {
+  clearTimeout(listTimer);
+  listTimer = null;
+  clearTimeout(pollTimer);
+  pollTimer = null;
+  listInFlight = true;
+  listAt = Date.now();
+  try {
+    await readList(); // le corps de l'actuel refreshList, sans son finally
+  } finally {
+    listInFlight = false;
+    // La liste sert d'horloge aux âges, ceux du tableau compris, même serveur injoignable.
+    updateAges();
+    const again = listAgain;
+    listAgain = false;
+    if (again) requestList();
+    pollTimer = setTimeout(requestList, 3000);
+  }
 }
 ```
 
-`runList` : remet `listTimer` à nul, annule la relecture des 3 s prévue, note `listAt`, lit,
-puis, dans `finally`, `updateAges()`, relance `requestList()` si `listAgain`, et prévoit la
-relecture des 3 s par `setTimeout(requestList, 3000)`. L'événement `board` appelle `requestList()`
-quand la clé du tableau change. Le premier appel au chargement passe aussi par `requestList()`.
+`readList` reprend le `try`/`catch` de `refreshList` (qui disparaît) ; il n'arme aucun timer.
+L'événement `board` appelle `requestList()` quand la clé du tableau change (pas sur un battement
+seul). Le chargement de la page appelle `requestList()` : `listAt` vaut `-Infinity`, la première
+lecture part tout de suite. Un `pollTimer` armé alors que `listAgain` vient de relancer une
+lecture n'en double pas : `runList` l'annule en entrant.
 
 - [ ] **Étape 4 : la page lit le rattachement**
 
