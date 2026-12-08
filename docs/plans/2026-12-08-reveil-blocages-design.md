@@ -3,7 +3,8 @@
 État : conception du 08/12 (session `reveil-chef`, carte `chef-reveil-du-chef-par-changements-session`).
 Gabriel a fait ses choix sur la page (points `reveil-chef-declencheur`, `reveil-chef-blocages`,
 `reveil-chef-approche`). Un relecteur l'a lu comme s'il devait en faire le plan ; ses quatre
-questions sont tranchées par la session, marquées comme telles. Ce document ne contient pas d'implémentation : le plan viendra ensuite.
+questions sont tranchées par la session, marquées comme telles. **Document approuvé par Gabriel
+le 08/12** (point `reveil-chef-approbation`, « ok »). Ce document ne contient pas d'implémentation : le plan viendra ensuite.
 
 ## Intention
 
@@ -312,7 +313,8 @@ Une semaine après la PR dotfiles :
 - **Décisions de Gabriel (08/12)** : le chef est réveillé quand un état reste bloqué, pas à chaque
   événement des sessions (« réveil sur blocage: B ») ; les 4 règles (« ok pour ces règles, je ne
   sais pas s'il en manque on verra à l'usage ») ; au plus une minute (« 5min ça parait long. 1min
-  max ») ; le serveur vérifie et note les blocages dans la base (« A »).
+  max ») ; le serveur vérifie et note les blocages dans la base (« A ») ; le document, avec les choix
+  de la session ci-dessous (« ok »).
 - **Choix de la session, à corriger si besoin** :
   - 45 s de blocage avant le réveil, vérification toutes les 10 s, pour tenir la minute ;
   - le délai qui repart au démarrage de `wait board`, contre le réveil sur ce que le chef vient de
