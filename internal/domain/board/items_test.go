@@ -993,3 +993,29 @@ func TestMoveItemCheckOrder(t *testing.T) {
 		})
 	}
 }
+
+// Échéance atteinte : aujourd'hui ou passée, pour une carte ni faite ni écartée.
+func TestItemDueReached(t *testing.T) {
+	t.Parallel()
+	const today = "2026-12-09"
+	for _, c := range []struct {
+		name  string
+		due   board.Due
+		state board.ItemState
+		want  bool
+	}{
+		{"sans échéance", "", board.ItemReady, false},
+		{"demain", "2026-12-10", board.ItemReady, false},
+		{"aujourd'hui", today, board.ItemReady, true},
+		{"passée", "2026-12-01", board.ItemBuild, true},
+		{"passée, faite", "2026-12-01", board.ItemDone, false},
+		{"passée, écartée", "2026-12-01", board.ItemDropped, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if got := (board.Item{Due: c.due, State: c.state}).DueReached(today); got != c.want {
+				t.Fatalf("DueReached = %v, veut %v", got, c.want)
+			}
+		})
+	}
+}

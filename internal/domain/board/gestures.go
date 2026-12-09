@@ -51,6 +51,16 @@ type Gesture struct {
 // Pending : le chef n'a pas encore traité le geste.
 func (g Gesture) Pending() bool { return g.HandledAt.IsZero() }
 
+// GestureShownFor : un geste traité depuis plus longtemps ne sert plus à dire « pris à » ; un
+// renvoi retenu reste jusqu'à son gesture release.
+const GestureShownFor = time.Hour
+
+// ShownAt : la page montre le geste à now ; en attente, retenu, ou traité depuis moins de
+// GestureShownFor.
+func (g Gesture) ShownAt(now time.Time) bool {
+	return g.Pending() || g.Held || now.Sub(g.HandledAt) < GestureShownFor
+}
+
 // stampPageWrite pose PageWriteAt quand l'écriture vient de la page. Elle ne touche pas UpdatedAt.
 func stampPageWrite(c *ChefMeta, as string, now time.Time) {
 	if as == Gabriel {

@@ -227,6 +227,28 @@ func TestBlockerDueAt(t *testing.T) {
 	}
 }
 
+// La page montre un épisode ouvert, et un épisode fermé depuis moins de BlockerShownFor.
+func TestBlockerShownAt(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name string
+		b    Blocker
+		want bool
+	}{
+		{"ouvert", Blocker{StartedAt: now.Add(-time.Hour)}, true},
+		{"fermé à l'instant", Blocker{EndedAt: now.Add(-time.Second)}, true},
+		{"fermé à la fin de la fenêtre", Blocker{EndedAt: now.Add(-BlockerShownFor)}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if got := c.b.ShownAt(now); got != c.want {
+				t.Fatalf("ShownAt = %v, veut %v", got, c.want)
+			}
+		})
+	}
+}
+
 func TestDueBlockers(t *testing.T) {
 	t.Parallel()
 	t0 := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)

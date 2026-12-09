@@ -832,3 +832,27 @@ func TestBoardListeningBlockers(t *testing.T) {
 		t.Errorf("arrêt : %v", f.m.d.chef.BlockersListeningAt)
 	}
 }
+
+// La page montre un geste en attente ou retenu, et un geste traité depuis moins de GestureShownFor.
+func TestGestureShownAt(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name string
+		g    board.Gesture
+		want bool
+	}{
+		{"en attente", board.Gesture{}, true},
+		{"traité à l'instant", board.Gesture{HandledAt: now.Add(-time.Minute)}, true},
+		{"traité juste avant la fin de la fenêtre", board.Gesture{HandledAt: now.Add(-board.GestureShownFor + time.Second)}, true},
+		{"traité à la fin de la fenêtre", board.Gesture{HandledAt: now.Add(-board.GestureShownFor)}, false},
+		{"renvoi retenu, traité il y a longtemps", board.Gesture{HandledAt: now.Add(-3 * time.Hour), Held: true}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if got := c.g.ShownAt(now); got != c.want {
+				t.Fatalf("ShownAt = %v, veut %v", got, c.want)
+			}
+		})
+	}
+}

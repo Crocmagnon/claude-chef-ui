@@ -467,11 +467,6 @@ func chefFields(snap board.Snapshot) fields {
 		{"blockersDelay", int(c.EffectiveBlockersDelay() / time.Second)}, {"blockersListeningAt", c.BlockersListeningAt}}
 }
 
-// dueReached : une carte ni faite ni écartée dont l'échéance est aujourd'hui ou passée.
-func dueReached(it board.Item, today string) bool {
-	return it.Due != "" && string(it.Due) <= today && it.State != board.ItemDone && it.State != board.ItemDropped
-}
-
 // summary : les champs de la ligne de list en texte, par collection.
 var summary = map[string][]string{
 	"points":    {"id", "open", "kind", "priority", "title", "session", "item", "createdAt"},
@@ -550,7 +545,7 @@ func kept(snap board.Snapshot, c Command, today string) board.Snapshot {
 		snap.Items = without(snap.Items, func(it board.Item) bool { return string(it.State) != state })
 	}
 	if c.Due {
-		snap.Items = without(snap.Items, func(it board.Item) bool { return !dueReached(it, today) })
+		snap.Items = without(snap.Items, func(it board.Item) bool { return !it.DueReached(today) })
 	}
 	if c.Pending {
 		snap.Gestures = without(snap.Gestures, func(g board.Gesture) bool { return !g.HandledAt.IsZero() })
