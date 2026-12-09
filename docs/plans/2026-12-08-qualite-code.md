@@ -462,55 +462,23 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 09/12/2026, 8 h 55, tenu par la session `refactor` (id 8543a840, relève de 5a18b26e,
-contexte plein : passation). Worktree : `.claude/worktrees/refactor`.
+État au 09/12/2026, 14 h 40, tenu par la session `refactor` (id 75f4bd53, relève de 8543a840).
+Worktree : `.claude/worktrees/refactor`.
 
-- **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248), 5 (#254),
-  5 b (#255), #249, #252 (kwrited), passations #256 et #264 ; phase 6 : #258, #260, #261, #262,
-  #263, #265 (finie) ; phase 7 : #267 (finie). Hors plan : #266 (`serve` rendait la main avant
-  qu'un `ServeTLS` en retard ait fermé son écoute ; test instable de #263), #268 (transactions
-  d'un `Store` en file : `SQLITE_BUSY` instable en CI), #270 (les abonnés d'un même
-  `Lazy.Watch` se volaient les réveils, trouvé à la relecture de #269 : `Lazy` compte les
-  changements, chaque abonné compare au sien ; une sonde par abonné, accepté par le chef).
-  Phase 8 : #269 (`Runner` des blocages dans le domaine ; son test du réveil par la base
-  attrape l'ancien `Lazy` 8 fois sur 10), #271 (`httpui.New` rend un `Handler` dont `main`
-  attend les tâches de fond ; essai réel : arrêt en 0,05 s), #272 (`handover.LiveChef` ; non
-  vérifié : un essai réel de relève depuis la page). #270 à #272 relues sans défaut ; la
-  relecture de #269 a trouvé le défaut que #270 corrige, puis l'a passée sans défaut.
-- **Version** : v0.17.0 publiée (#275 fusionnée, tag posé). La suivante (`chef-release-6`, au
-  chef) attend la fin du refactor.
-- **Aussi fusionnées** : #273 (`board.Service.WaitWake` ; la CLI ne garde que le rendu
-  `wakeOutput` ; méthode plutôt que le type `Waiter` du plan, faute d'état entre deux attentes ;
-  essai réel du relecteur sur une copie de la base : JSON identique à `main` octet pour octet ;
-  non vérifié : une réponse et un blocage dû sur la vraie base) et #274 (`board.Service.AddIdea`,
-  reproduit d'abord : identifiant de 161 octets ; borne 121/122 octets figée par un test ; non
-  vérifié : un essai depuis la page). Relues sans défaut.
-- **En relecture** : rien. Le chef lance la relecture et fusionne chaque PR.
-  Après chaque relecture : corrections en commits séparés, rebase sur `main`, `ready` (titre sans
-  « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion, mettre à
-  jour cette puce et cocher les cases du plan.
-- **Cartes** : `chef-refactor-code` en `build`, `--more-prs true` (à remettre après chaque
-  `item pr add`, qui le lève). #259 y est rattachée par erreur (c'est la PR de la relève du chef) :
-  le chef le sait, `chef-board` n'a pas d'`item pr rm`. Cartes à valider qui attendent Gabriel,
-  à ne pas faire avant : `chef-types-sessions` (`Item.Assignee`, `NoteBy`, `CreatedBy`,
-  `StatusBy` en `board.ID`) ; `chef-lint-gofmt` (gofmt absent de `mise run lint` : #269 est
-  partie mal alignée, corrigée par un commit à part).
-- **Points** : aucun ouvert.
-- **Ensuite**, dans l'ordre :
-  1. Le reste de la phase 8, une PR par constat, dans l'ordre du plan : `refactor/releve-courante`,
-     `refactor/visibilite`, `refactor/retention`, `refactor/snapshot`. Chacune part de `main`
-     (empiler oblige à rebaser après chaque squash).
-  2. L'option C de la phase 7 (champs non exportés, constructeurs, type `Actor`, nom du chef
-     configurable partout) reste ouverte : la proposer au chef avec ce qu'elle demanderait
-     (étude § 2, « Vers l'option C »), ne pas la faire sans décision de Gabriel.
-  3. Le rapport final demandé par Gabriel : tout le plan (phases 1 à 9) et les correctifs hors
-     plan (#249, #266, #268, #270). Court, par domaine : ce qui a changé, pourquoi, comment ; ce
-     qui a été mesuré et ce qui ne l'a pas été ; ce qui reste. Dans
-     `docs/plans/2026-12-08-qualite-code-rapport.md`, par une PR de doc, publié avec le skill
-     `md2page` (titre `claude-chef-ui: docs/plans/2026-12-08-qualite-code-rapport.md`), lien au
-     chef. Il dit aussi ce qui reste : l'option C, les cartes à valider ci-dessus.
-  Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) attend toujours un essai
-  dans un vrai terminal de la page, après un déploiement.
+- **Le plan est fait** : phases 1 à 9 et correctifs hors plan, tous fusionnés et relus. Phase 8 :
+  #269 à #274, #277 à #280. Bilan : `docs/plans/2026-12-08-qualite-code-rapport.md`, publié en
+  page (`claude-chef-ui: docs/plans/2026-12-08-qualite-code-rapport.md`).
+- **Version** : v0.17.0 publiée. La suivante (`chef-release-6`, au chef) suit la fin de la carte.
+  Aucune PR de la phase 8 après v0.17.0 n'a d'entrée de CHANGELOG (rien de visible).
+- **Point ouvert** : `refactor-option-c` (option C de la phase 7), qui attend Gabriel ;
+  recommandation : ne pas la faire. Ne rien en faire sans sa décision.
+- **Cartes** : `chef-refactor-code` en `build`, `--more-prs true` jusqu'à la PR du rapport. #259
+  y est rattachée par erreur (PR de la relève du chef). Cartes à valider, à ne pas faire avant
+  Gabriel : `chef-types-sessions`, `chef-lint-gofmt`.
+- **Reste après la carte** : retirer les messages des anciennes commandes le 09/01/2027 ; le test
+  instable `TestWaitBoardWakesOnPauseFlipDuringHandling` ; les essais réels listés dans le
+  rapport. Le correctif kwrited (#252) attend toujours un essai dans un vrai terminal de la
+  page, après un déploiement.
 - **Essai réel du serveur** sans toucher à l'installation : `go build` des deux binaires dans un
   sous-dossier `bin/` d'un dossier en 0700 (un binaire `claude-chef-ui` posé à la racine de
   `XDG_STATE_HOME` empêche la création de `claude-chef-ui/tls`), une base jetable
