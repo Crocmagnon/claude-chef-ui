@@ -335,8 +335,16 @@ forte :
     par `running(t, d)`, qui lance `Run` sur `t.Context()` et vérifie à la fin du test qu'il rend
     la main en 5 s : une goroutine de fond qui ne suivrait pas son contexte ferait échouer le
     test qui l'a lancée.
-- [ ] `refactor/chef-vivant` : la règle « aucun chef vivant » devient une seule fonction du
+- [x] `refactor/chef-vivant` : la règle « aucun chef vivant » devient une seule fonction du
   domaine, appelée par le refus 409 de la page et par le runner.
+  - Fait : `handover.LiveChef(list, name, skip)` rend la première session vivante du nom du chef,
+    hors `skip`, et `handover.TerminalChef` porte le message commun. La page passe en `skip` les
+    chefs lancés en retard par une relève échouée récente, que le runner arrête avant de lancer.
+    Le runner passe nil et garde son attente sur les essais qu'il vient d'arrêter (`pending`),
+    plus étroite que l'ensemble de la page : un lancement échoué ancien qui n'apparaît qu'à la
+    relecture de la liste doit faire échouer la relève, pas lancer un second chef.
+    `board.FailedHandoverLookback` était déjà unique. Mutations vérifiées (retirer `skip`, ou le
+    test de vie) : les tests du domaine et de la page échouent.
 - [ ] `refactor/attente-chef` : le protocole de `wait board` (`cli/wait.go:123-220`) passe dans le
   domaine (`board.Waiter`). La CLI ne garde que la sérialisation.
 Les constats moyens, une PR chacun :

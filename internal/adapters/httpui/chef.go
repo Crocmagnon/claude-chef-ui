@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/handover"
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
 )
 
@@ -265,14 +266,13 @@ func (s *server) checkNoLiveChef(ctx context.Context) error {
 			late[f.NewID] = true
 		}
 	}
-	for _, x := range list {
-		switch {
-		case x.Name != s.chef.Name || !x.Live() || late[x.ShortID]:
-		case !x.Background():
-			return fmt.Errorf("un chef tourne dans un terminal : relève impossible depuis la page : %w", board.ErrConflict)
-		default:
-			return fmt.Errorf("un chef vit déjà (%s) : %w", x.ShortID, board.ErrConflict)
-		}
+	x, ok := handover.LiveChef(list, s.chef.Name, late)
+	switch {
+	case !ok:
+		return nil
+	case !x.Background():
+		return fmt.Errorf("%s : %w", handover.TerminalChef, board.ErrConflict)
+	default:
+		return fmt.Errorf("un chef vit déjà (%s) : %w", x.ShortID, board.ErrConflict)
 	}
-	return nil
 }

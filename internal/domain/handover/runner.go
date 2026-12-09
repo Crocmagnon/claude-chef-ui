@@ -108,7 +108,7 @@ func (r *Runner) oldChef(list []sessions.Session) (*sessions.Session, string) {
 		switch {
 		case !s.Live():
 		case !s.Background():
-			return nil, terminalChef
+			return nil, TerminalChef
 		case old != nil:
 			return nil, "plusieurs chefs vivants"
 		default:
@@ -220,8 +220,19 @@ func (r *Runner) stepLaunching(ctx context.Context, h board.Handover, list []ses
 	return r.prepareAndLaunch(ctx, h, list)
 }
 
-// terminalChef : la raison d'échec quand un chef vit dans un terminal, que la page n'arrête pas.
-const terminalChef = "un chef tourne dans un terminal : relève impossible depuis la page"
+// TerminalChef : la raison d'un refus quand un chef vit dans un terminal, que la page n'arrête pas.
+const TerminalChef = "un chef tourne dans un terminal : relève impossible depuis la page"
+
+// LiveChef rend la première session vivante nommée name, hors skip : celle qui empêche de lancer
+// un chef. Le runner et le refus de la page l'appellent tous deux ; skip nil n'écarte rien.
+func LiveChef(list []sessions.Session, name string, skip map[sessions.ShortID]bool) (sessions.Session, bool) {
+	for _, s := range list {
+		if s.Name == name && s.Live() && !skip[s.ShortID] {
+			return s, true
+		}
+	}
+	return sessions.Session{}, false
+}
 
 // launchRefused : la raison d'échec d'un lancement sans session ni erreur.
 const launchRefused = "claude --bg a refusé de lancer le chef"
@@ -322,18 +333,17 @@ func (r *Runner) ensureNoLiveChef(ctx context.Context, h board.Handover, pending
 	if err != nil {
 		return true, fmt.Errorf("liste des sessions : %w", err)
 	}
-	for _, s := range r.named(list) {
-		switch {
-		case !s.Live():
-		case pending[s.ShortID]:
-			return true, nil
-		case !s.Background():
-			return true, r.fail(ctx, h, terminalChef)
-		default:
-			return true, r.fail(ctx, h, "un chef vit encore")
-		}
+	s, ok := LiveChef(list, r.cfg.Name, nil)
+	switch {
+	case !ok:
+		return false, nil
+	case pending[s.ShortID]:
+		return true, nil
+	case !s.Background():
+		return true, r.fail(ctx, h, TerminalChef)
+	default:
+		return true, r.fail(ctx, h, "un chef vit encore")
 	}
-	return false, nil
 }
 
 // launch lance le nouveau chef et note le lancement, avant et après : un lancement interrompu se
