@@ -408,12 +408,11 @@ Worktree : `.claude/worktrees/refactor`.
   5 b (#255), #249, #252 (kwrited), passations #256 et #264 ; phase 6 : #258, #260, #261, #262,
   #263, #265 (finie) ; phase 7 : #267 (finie). Hors plan : #266 (`serve` rendait la main avant
   qu'un `ServeTLS` en retard ait fermé son écoute ; test instable de #263), #268 (transactions
-  d'un `Store` en file : `SQLITE_BUSY` instable en CI).
+  d'un `Store` en file : `SQLITE_BUSY` instable en CI), #270 (les abonnés d'un même
+  `Lazy.Watch` se volaient les réveils, trouvé à la relecture de #269 : `Lazy` compte les
+  changements, chaque abonné compare au sien ; une sonde par abonné, accepté par le chef).
 - **En relecture** (le chef lance la relecture et fusionne) :
-  - #270 `fix/lazy-watch-fanout`, part de `main` : les abonnés d'un même `Lazy.Watch` se volaient
-    les réveils (trouvé à la relecture de #269) ; `Lazy` compte les changements, chaque abonné
-    compare au sien. Une sonde par abonné, accepté par le chef.
-  - #269 `refactor/blockers-runner` (phase 8, première moitié), empilée sur #270 : le `Runner`
+  - #269 `refactor/blockers-runner` (phase 8, première moitié) : le `Runner`
     des blocages dans le domaine. Essai réel fait (base et état jetables, port 18799) : épisode
     ouvert 0,21 s après un point sans priorité, arrêt propre. Depuis : `followBase` et
     `TestBlockersWakeOnBaseWrite` (échoue 5 fois sur 5 sans #270).
