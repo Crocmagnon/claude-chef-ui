@@ -13,6 +13,10 @@ type Store interface {
 	// Update simultanés s'attendent : la lecture et l'écriture d'une ligne dans fn ne perdent pas
 	// une écriture concurrente.
 	Update(ctx context.Context, fn func(Tx) error) error
+	// Purge supprime ce qui a fini avant before : les points fermés (avec leurs réponses), les
+	// lignes faites, les gestes traités, les épisodes de blocage fermés et les cartes écartées
+	// (avec leurs PR ; les points qu'elles portaient sont détachés).
+	Purge(ctx context.Context, before time.Time) (PurgeCounts, error)
 }
 
 // Tx lit et écrit les lignes d'une transaction. Les lectures rendent (valeur, trouvée, erreur) ;

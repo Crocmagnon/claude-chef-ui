@@ -12,8 +12,14 @@ import (
 )
 
 // memStore est un Store en mémoire : Update travaille sur une copie, gardée seulement si fn
-// réussit, comme une transaction.
-type memStore struct{ d memData }
+// réussit, comme une transaction. Purge ne supprime rien : elle note sa borne et rend
+// purgeCounts ou purgeErr (ce qui est purgé est testé sur SQLite).
+type memStore struct {
+	d            memData
+	purgedBefore []time.Time
+	purgeCounts  board.PurgeCounts
+	purgeErr     error
+}
 
 type memData struct {
 	points      map[board.ID]board.Point
@@ -80,6 +86,11 @@ func sortedItems(m map[board.ID]board.Item, project board.ID) []board.Item {
 			a.CreatedAt.Compare(b.CreatedAt), strings.Compare(string(a.ID), string(b.ID)))
 	})
 	return out
+}
+
+func (m *memStore) Purge(_ context.Context, before time.Time) (board.PurgeCounts, error) {
+	m.purgedBefore = append(m.purgedBefore, before)
+	return m.purgeCounts, m.purgeErr
 }
 
 func (m *memStore) Update(_ context.Context, fn func(board.Tx) error) error {

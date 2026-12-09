@@ -277,17 +277,12 @@ func (s *Store) Update(ctx context.Context, fn func(board.Tx) error) error {
 	return s.inTx(ctx, func(t *sql.Tx) error { return fn(txn{ctx, t}) })
 }
 
-// PurgeCounts : ce qu'une purge a supprimé.
-type PurgeCounts struct{ Points, Done, Items, Gestures, Blockers int }
-
-// Purge supprime les points fermés avant before (avec leurs réponses), les lignes faites avant
-// before, les gestes traités avant before et les cartes écartées (avec leurs PR ; les points
-// qu'elles portaient sont détachés) dont l'état tient depuis avant before.
-func (s *Store) Purge(ctx context.Context, before time.Time) (PurgeCounts, error) {
+// Purge : voir board.Store. Une carte écartée l'est depuis son state_at.
+func (s *Store) Purge(ctx context.Context, before time.Time) (board.PurgeCounts, error) {
 	b := ts(before)
-	var c PurgeCounts
+	var c board.PurgeCounts
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
-		c = PurgeCounts{}
+		c = board.PurgeCounts{}
 		exec := func(query string) (int, error) {
 			r, err := tx.ExecContext(ctx, query, b)
 			if err != nil {
@@ -324,7 +319,7 @@ func (s *Store) Purge(ctx context.Context, before time.Time) (PurgeCounts, error
 		return err
 	})
 	if err != nil {
-		return PurgeCounts{}, err
+		return board.PurgeCounts{}, err
 	}
 	return c, nil
 }

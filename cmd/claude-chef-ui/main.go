@@ -166,8 +166,8 @@ func run(cfg config) error {
 	var background sync.WaitGroup
 	defer background.Wait()
 	defer stopBoard()
-	background.Go(func() { purgeEvery(boardCtx, boardDB, time.Hour) })
 	boardSvc := board.New(boardDB, time.Now)
+	background.Go(func() { purgeEvery(boardCtx, boardSvc, time.Hour) })
 	if err := startHandover(boardCtx, &background, cfg.handover, claude, boardSvc, boardDB.Watch, os.LookupEnv); err != nil {
 		return err
 	}
@@ -440,11 +440,8 @@ func tlsDir(home string, getenv func(string) string) string {
 	return filepath.Join(stateDir(home, getenv), "tls")
 }
 
-// boardRetention : un point fermé, un fait ou une carte écartée plus anciens sortent du tableau.
-const boardRetention = 30 * 24 * time.Hour
-
 type purger interface {
-	Purge(ctx context.Context, before time.Time) (sqlitestore.PurgeCounts, error)
+	Purge(ctx context.Context) (board.PurgeCounts, error)
 }
 
 // purgeEvery purge le tableau tout de suite puis à chaque période, jusqu'à la fin de ctx. Une
@@ -453,7 +450,7 @@ func purgeEvery(ctx context.Context, p purger, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		counts, err := p.Purge(ctx, time.Now().Add(-boardRetention))
+		counts, err := p.Purge(ctx)
 		switch {
 		case errors.Is(err, fs.ErrNotExist) || ctx.Err() != nil:
 		case err != nil:

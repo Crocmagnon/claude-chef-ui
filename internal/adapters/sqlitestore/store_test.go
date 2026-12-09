@@ -889,7 +889,7 @@ func TestPurge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (PurgeCounts{Points: 1, Done: 1, Items: 1}); counts != want {
+	if want := (board.PurgeCounts{Points: 1, Done: 1, Items: 1}); counts != want {
 		t.Errorf("purge : %+v, want %+v", counts, want)
 	}
 	snap, err := s.Read(ctx)

@@ -26,6 +26,12 @@ type handoverTx struct {
 func (s *handoverStore) Read(context.Context) (board.Snapshot, error) {
 	return board.Snapshot{Gestures: s.gestures}, nil
 }
+
+// Purge : hors de ces tests.
+func (*handoverStore) Purge(context.Context, time.Time) (board.PurgeCounts, error) {
+	return board.PurgeCounts{}, nil
+}
+
 func (s *handoverStore) Update(_ context.Context, fn func(board.Tx) error) error {
 	return fn(handoverTx{s: s})
 }

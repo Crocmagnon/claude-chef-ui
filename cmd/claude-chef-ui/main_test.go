@@ -11,20 +11,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/sqlitestore"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
 
 type fakePurger struct {
-	err    error
-	before chan time.Time
+	err   error
+	calls chan struct{}
 }
 
-func (f *fakePurger) Purge(_ context.Context, before time.Time) (sqlitestore.PurgeCounts, error) {
-	f.before <- before
+func (f *fakePurger) Purge(context.Context) (board.PurgeCounts, error) {
+	f.calls <- struct{}{}
 	if f.err != nil {
-		return sqlitestore.PurgeCounts{}, f.err
+		return board.PurgeCounts{}, f.err
 	}
-	return sqlitestore.PurgeCounts{Points: 2, Done: 1, Items: 3, Gestures: 4}, nil
+	return board.PurgeCounts{Points: 2, Done: 1, Items: 3, Gestures: 4}, nil
 }
 
 func capturedLogs(t *testing.T) *bytes.Buffer {
@@ -60,25 +60,21 @@ func waitStopped(t *testing.T, cancel context.CancelFunc, done <-chan struct{}) 
 
 func TestPurgeEveryPurgesAtOnceThenPeriodically(t *testing.T) {
 	logs := capturedLogs(t)
-	p := &fakePurger{before: make(chan time.Time)}
-	start := time.Now()
+	p := &fakePurger{calls: make(chan struct{})}
 	cancel, done := runPurge(t, p, 10*time.Millisecond)
 	for i := range 2 {
 		select {
-		case before := <-p.before:
-			if d := start.Add(-30 * 24 * time.Hour).Sub(before); d > time.Second || d < -time.Second {
-				t.Errorf("purge %d avant %v, attendu il y a 30 jours", i, before)
-			}
+		case <-p.calls:
 		case <-time.After(2 * time.Second):
 			t.Fatalf("purge %d jamais faite", i)
 		}
 	}
 	go func() {
-		for range p.before {
+		for range p.calls {
 		}
 	}()
 	waitStopped(t, cancel, done)
-	close(p.before)
+	close(p.calls)
 	if !strings.Contains(logs.String(), `msg="purge du tableau" points=2 faits=1 cartes=3 gestes=4`) {
 		t.Errorf("journal %q", logs.String())
 	}
@@ -86,10 +82,10 @@ func TestPurgeEveryPurgesAtOnceThenPeriodically(t *testing.T) {
 
 func TestPurgeEverySilentWhenBaseMissing(t *testing.T) {
 	logs := capturedLogs(t)
-	p := &fakePurger{err: fmt.Errorf("base absente : %w", fs.ErrNotExist), before: make(chan time.Time, 1)}
+	p := &fakePurger{err: fmt.Errorf("base absente : %w", fs.ErrNotExist), calls: make(chan struct{}, 1)}
 	cancel, done := runPurge(t, p, time.Hour)
 	select {
-	case <-p.before:
+	case <-p.calls:
 	case <-time.After(2 * time.Second):
 		t.Fatal("purge jamais tentée")
 	}

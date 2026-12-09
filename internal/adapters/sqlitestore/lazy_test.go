@@ -172,7 +172,7 @@ func TestLazyPurgeOpensAndPurges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if counts != (PurgeCounts{Done: 1}) {
+	if counts != (board.PurgeCounts{Done: 1}) {
 		t.Errorf("compte %+v, want une ligne faite", counts)
 	}
 	if got := doneIDs(t, l); !slices.Equal(got, []board.ID{"fait-29"}) {
@@ -212,7 +212,7 @@ func TestLazyPurgeBusyThenRecovers(t *testing.T) {
 	}
 	release()
 	counts, err := l.Purge(context.Background(), now.AddDate(0, 0, -30))
-	if err != nil || counts != (PurgeCounts{Done: 1}) {
+	if err != nil || counts != (board.PurgeCounts{Done: 1}) {
 		t.Errorf("purge après le verrou : %+v, %v", counts, err)
 	}
 	if got := doneIDs(t, l); len(got) != 0 {
