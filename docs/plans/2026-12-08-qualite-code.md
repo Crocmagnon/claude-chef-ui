@@ -391,7 +391,7 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 09/12/2026, 10 h 30, tenu par la session `refactor` (id 5a18b26e, relève de d95e9aaa).
+État au 09/12/2026, 11 h 45, tenu par la session `refactor` (id 5a18b26e, relève de d95e9aaa).
 Worktree : `.claude/worktrees/refactor`.
 
 - **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248), 5 (#254),
@@ -399,12 +399,15 @@ Worktree : `.claude/worktrees/refactor`.
   `cli.list` (#260), `MoveItem` (#261), `handover.prepareAndLaunch` (#262), `main.run` (#263),
   `gocognit` au seuil 40 et nit `httpui/auth.go:112` (#265). La phase 6 est finie. Hors plan :
   #266 (`serve` rendait la main avant qu'un `ServeTLS` en retard ait fermé son écoute ; test
-  instable de #263).
+  instable de #263). Phase 7 : #267. La phase 7 est finie.
 - **En relecture** (brouillons, chacun part de `main` et se relit seul ; le chef lance la relecture
   et fusionne) :
-  - #267 `refactor/types-tableau` (phase 7) : `Point.Author`/`Session`, `Resource.Holder`/`Queue`
-    en `board.ID`, validés par le `Service` ; `sessions.SessionKind`/`Status`, `Background()`,
-    `Busy()`. Relue sans défaut.
+  - #268 `fix/sqlite-busy` : `TestConcurrentItemWrites` (SQLITE_BUSY en CI). Les transactions
+    d'un `Store` font la queue (sémaphore dans `Store.inTx`) au lieu de sonder le verrou de
+    SQLite sans ordre d'arrivée. 95/96 → 0/96 sous forte charge. Le serveur était déjà
+    sérialisé par `Lazy` : le sémaphore stabilise le test et protège un futur appelant direct
+    d'un `Store`. Seul risque en production : entre processus (serveur et `chef-board`),
+    inchangé, faible en usage normal.
   Après chaque relecture : corrections en commits séparés, rebase sur `main`, `ready` (titre sans
   « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion, mettre à
   jour cette puce et cocher les cases du plan.
@@ -412,19 +415,17 @@ Worktree : `.claude/worktrees/refactor`.
   `item pr add`, qui le lève). #259 y est rattachée par erreur (c'est la PR de la relève du chef) :
   le chef le sait, `chef-board` n'a pas d'`item pr rm`.
 - **Points** : aucun ouvert.
-- **En cours** : `fix/sqlite-busy`, `TestConcurrentItemWrites` (SQLITE_BUSY en CI, demandé par le
-  chef avant la phase 8). Reproduit : 95 sur 96 sous forte charge (12 binaires `-race`,
-  `CPUQuota=100%`), 0 sur 120 à `CPUQuota=200%`. Piste : pool sans limite par `Store`, les
-  écrivains d'un même processus se disputent le verrou par le gestionnaire d'attente de SQLite
-  (sans ordre d'arrivée).
 - **Phase 8 commencée** : branche `refactor/blockers-runner` (vide). Découpe prévue : une PR pour
   le `Runner` des blocages (httpui ne garde que le réveil, `cmd` l'attend), une autre pour
   `httpui.New` qui rend un `Run(ctx)` (60 appels de `New` à toucher dans les tests).
 - La carte à valider `chef-types-sessions` (`Item.Assignee`, `NoteBy`, `CreatedBy`, `StatusBy`
   en `board.ID`) attend Gabriel : ne pas la faire avant.
-- **Ensuite** : phase 8, une PR par constat, dans l'ordre
-  du plan. Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) attend toujours un
-  essai dans un vrai terminal de la page, après un déploiement.
+- **Ensuite** : phase 8, une PR par constat, dans l'ordre du plan. Puis le rapport final
+  demandé par Gabriel : tout le plan (phases 1 à 9) et les correctifs hors plan (#249, #266,
+  #268), court, par domaine (quoi, pourquoi, comment ; mesuré ou non ; ce qui reste), dans
+  `docs/plans/2026-12-08-qualite-code-rapport.md`, par une PR de doc, publié avec `md2page`.
+  Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) attend toujours un essai dans
+  un vrai terminal de la page, après un déploiement.
 - **Décisions prises sans Gabriel, révisables** (dites dans l'état de la carte) : une PR par groupe
   de la phase 6, comme le plan ; `XDG_STATE_HOME` relatif ignoré partout ; logger global gardé ;
   `gosec` et `contextcheck` non activés ; `bodyclose`, `forcetypeassert`, `unparam` ne lisent pas
