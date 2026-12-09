@@ -295,15 +295,20 @@ ne baisse pas. Découpages détaillés dans l'étude, § 3.
 
 Branche `refactor/types-tableau`.
 
-- [ ] Remplacer les chaînes nues qui désignent un identifiant par le type du domaine :
+- [x] Remplacer les chaînes nues qui désignent un identifiant par le type du domaine :
   `Point.Author`, `Point.Session`, `Resource.Holder`, `Resource.Queue` en `board.ID`.
   - CLI et HTTP les analysent avec `ParseID`, et refusent une valeur invalide.
   - sqlitestore les convertit sans valider (`board.ID(s)`). Sinon, une ligne ancienne qui ne
     passerait plus la validation (plus de 128 octets, par exemple) rendrait le tableau illisible
     (étude § 2, « Vers l'option C », point 2).
-- [ ] Les valeurs magiques de `sessions.Session` : des constantes typées pour `Kind`
+  - Fait autrement : la CLI convertit (`board.ID(...)`) et le `Service` valide (`OpenPoint`,
+    `SetResource`), comme pour `--item`, ce qui protège aussi tout autre appelant. HTTP n'écrit
+    aucun de ces champs : il ne fait que les sérialiser.
+- [x] Les valeurs magiques de `sessions.Session` : des constantes typées pour `Kind`
   (`"background"`) et `Status` (`"busy"`), et des méthodes `Background()` et `Busy()` à côté de
   `Live()`, à la place des dix comparaisons à la main.
+  - Fait : `sessions.SessionKind` (`BackgroundSession`) et `sessions.Status` (`StatusBusy`,
+    `StatusWaiting`, `StatusIdle`). Le nom `Kind*` était déjà pris par les types d'événements.
 - [ ] L'option C (champs non exportés, constructeurs, type `Actor`, nom du chef configurable
   partout) n'est pas faite. Ce qu'elle demanderait est noté dans l'étude, § 2.
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `chef-board resource set` refuse un `--holder` ou une entrée de `--queue`, et `point open` une `--session`, qui ne sont pas des noms de session valides (vides dans une liste, plus de 128 octets, avec « / » ou un caractère de contrôle), comme il le faisait déjà pour `--item`. Les ressources et points déjà en base se relisent tels quels.
 - Un hash bcrypt du mot de passe « x » est refusé au démarrage avec « hash du mot de passe « x », trop faible » au lieu d'un message illisible (« %!w(<nil>) »).
 - Retiré : l'option `-socket`, dépréciée (utiliser `-listen`). Le serveur la refuse comme une option inconnue.
 - Le bloc « Chef » du tiroir montre la taille du contexte du chef (« Contexte 213k, relève à 250k (calme nul à 340k) ») et, quand la relève est due, son motif (âge, contexte, compaction automatique) et ce qui la retient (calme « 7 min sur 19 exigées », pause complète, relève échouée ou ouverte) ou « peut partir ». Le serveur calcule le verdict comme `chef-board chef handover due` (même règle, mêmes réglages `CHEF_BOARD_HANDOVER_*`, lus au démarrage) et le recalcule toutes les 10 s en arrière-plan (une lecture du tableau ne l'attend jamais ; le verdict manque jusqu'au premier calcul) ; sans verdict (aucun chef vivant, transcript illisible), la ligne n'est pas affichée et le serveur le journalise une fois.
