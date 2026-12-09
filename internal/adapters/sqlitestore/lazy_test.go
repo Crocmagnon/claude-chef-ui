@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -300,6 +301,31 @@ func TestLazySeesMigrationInPlace(t *testing.T) {
 	})
 }
 
+// Le serveur suit la même base pour la page et la relève : chaque écriture doit réveiller chacun
+// de ses abonnés, pas seulement le premier qui sonde.
+func TestLazyWatchWakesEverySubscriber(t *testing.T) {
+	t.Parallel()
+	path := migratedPath(t)
+	cli := open(t, path)
+	l := NewLazy(path, testInterval)
+	t.Cleanup(func() { _ = l.Close() })
+	var a, b atomic.Int64
+	runWatch(t, func(ctx context.Context) error { return l.Watch(ctx, func() { a.Add(1) }) })
+	runWatch(t, func(ctx context.Context) error { return l.Watch(ctx, func() { b.Add(1) }) })
+
+	for i := range 5 {
+		wa, wb := a.Load(), b.Load()
+		putNote(t, cli, fmt.Sprintf("n%d", i))
+		deadline := time.Now().Add(time.Second)
+		for a.Load() == wa || b.Load() == wb {
+			if time.Now().After(deadline) {
+				t.Fatalf("écriture %d : réveils A %d → %d, B %d → %d", i, wa, a.Load(), wb, b.Load())
+			}
+			time.Sleep(testInterval / 4)
+		}
+	}
+}
+
 // Le ticker et la fin du contexte peuvent être prêts ensemble : la sonde ne doit pas rouvrir une
 // base que l'arrêt va fermer.
 func TestLazyTickDoesNotReopenAfterCancel(t *testing.T) {
@@ -313,7 +339,7 @@ func TestLazyTickDoesNotReopenAfterCancel(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if l.tick(ctx) {
+	if l.tick(ctx) != 0 {
 		t.Error("changement signalé après l'annulation")
 	}
 	if l.s != nil {

@@ -25,9 +25,10 @@ type Lazy struct {
 	s  *Store
 	p  *poller
 	fi os.FileInfo // le fichier ouvert, comparé à chaque sonde
-	// fresh : ouverte depuis la dernière sonde, par Read ou Purge peut-être ; Watch la signale
-	// comme un changement.
-	fresh   bool
+	// changes compte les changements vus (ouverture, écriture, fermeture) : chaque Watch compare
+	// au compte qu'il a déjà signalé, si bien qu'un changement vu par la sonde d'un abonné réveille
+	// aussi les autres.
+	changes uint64
 	lastErr string
 }
 
@@ -99,10 +100,14 @@ func (l *Lazy) Update(ctx context.Context, fn func(board.Tx) error) error {
 
 // Watch sonde la base toutes les interval et appelle changed quand le tableau a pu changer : une
 // écriture validée, la base qui s'ouvre enfin, ou le fichier supprimé ou remplacé (le Read
-// suivant rend alors l'erreur ou la nouvelle base). Il rend nil quand ctx se termine.
+// suivant rend alors l'erreur ou la nouvelle base). Chaque appel de Watch est réveillé par chaque
+// changement, quel que soit l'abonné dont la sonde l'a vu. Il rend nil quand ctx se termine.
 func (l *Lazy) Watch(ctx context.Context, changed func()) error {
 	t := time.NewTicker(l.interval)
 	defer t.Stop()
+	// seen part de 0 : le premier tick signale tout changement antérieur, dont une base ouverte
+	// par Read.
+	var seen uint64
 	for {
 		select {
 		case <-ctx.Done():
@@ -110,48 +115,52 @@ func (l *Lazy) Watch(ctx context.Context, changed func()) error {
 		case <-t.C:
 		}
 		// changed est appelé hors du verrou : il peut lui-même appeler Read.
-		if l.tick(ctx) {
+		if n := l.tick(ctx); n != seen {
+			seen = n
 			changed()
 		}
 	}
 }
 
-func (l *Lazy) tick(ctx context.Context) bool {
+// tick sonde la base et rend le compte des changements vus.
+func (l *Lazy) tick(ctx context.Context) uint64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.probeLocked(ctx)
+	return l.changes
+}
+
+func (l *Lazy) probeLocked(ctx context.Context) {
 	if l.s == nil {
-		if err := l.openLocked(ctx); err != nil {
-			return false
-		}
-	}
-	if l.fresh {
-		l.fresh = false
-		return true
+		// openLocked compte l'ouverture.
+		_ = l.openLocked(ctx)
+		return
 	}
 	if fi, err := os.Stat(l.path); err != nil || !os.SameFile(fi, l.fi) {
 		slog.Warn("base supprimée ou remplacée : fermée, rouverte à la prochaine sonde", "path", l.path)
 		l.closeLocked()
-		return true
+		l.changes++
+		return
 	}
 	c, err := l.p.changed(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
 			slog.Warn("sonde de la base en échec : fermée, rouverte à la prochaine sonde", "path", l.path, "err", err)
 			l.closeLocked()
-			return true
+			l.changes++
 		}
-		return false
+		return
 	}
 	if !c {
-		return false
+		return
 	}
+	l.changes++
 	// Une CLI plus récente migre en place (même inode) : la réouverture donne le bon message.
 	if v, err := readVersion(ctx, l.p.conn); err != nil || v != schemaVersion {
 		slog.Warn("version de la base changée : fermée, rouverte à la prochaine sonde",
 			"path", l.path, "version", v, "err", err)
 		l.closeLocked()
 	}
-	return true
 }
 
 // openLocked ouvre la base si elle ne l'est pas. Une erreur n'est journalisée que lorsqu'elle
@@ -174,7 +183,8 @@ func (l *Lazy) openLocked(ctx context.Context) error {
 		return err
 	}
 	slog.Info("base ouverte", "path", l.path)
-	l.lastErr, l.fresh = "", true
+	l.lastErr = ""
+	l.changes++
 	return nil
 }
 
@@ -204,7 +214,7 @@ func (l *Lazy) closeLocked() {
 	}
 	_ = l.p.close()
 	_ = l.s.Close()
-	l.s, l.p, l.fi, l.fresh = nil, nil, nil, false
+	l.s, l.p, l.fi = nil, nil, nil
 }
 
 // Close ferme la base ouverte, s'il y en a une.
