@@ -19,7 +19,7 @@ type HandoverControl interface {
 	RequestHandover(ctx context.Context, as string) (board.HandoverID, error)
 	StartLaunch(ctx context.Context, as string, trigger board.HandoverTrigger) (board.HandoverID, error)
 	CurrentHandover(ctx context.Context, recentDone time.Duration) (*board.Handover, error)
-	LastDoneHandover(ctx context.Context) (*board.Handover, error)
+	ResumeHandover(ctx context.Context) (*board.Handover, error)
 	FailedHandoversSince(ctx context.Context, t time.Time) ([]board.Handover, error)
 }
 
@@ -94,14 +94,14 @@ func (c *dueCache) refresh(ctx context.Context, f func(context.Context) (board.H
 }
 
 // handoverView : la relève du chef que la page montre à côté du tableau. current : la relève à
-// montrer (board.CurrentHandover) ; lastDone : la dernière terminée, dont le texte est la
-// passation à reprendre ; due : le verdict de relève due avec les seuils qui l'ont produit, nil
+// montrer (board.CurrentHandover) ; resume : celle dont le texte est la passation à reprendre
+// (board.Service.ResumeHandover) ; due : le verdict de relève due avec les seuils qui l'ont produit, nil
 // quand il n'a pas pu être calculé (aucun chef vivant, transcript illisible).
 type handoverView struct {
-	chef              string // le nom de la session du chef (-chef-name)
-	current, lastDone *board.Handover
-	due               *board.HandoverVerdict
-	dueConfig         board.HandoverDueConfig
+	chef            string // le nom de la session du chef (-chef-name)
+	current, resume *board.Handover
+	due             *board.HandoverVerdict
+	dueConfig       board.HandoverDueConfig
 }
 
 // handoverSource lit la relève à chaque lecture du tableau : ses lectures et le flux la portent.
@@ -120,15 +120,15 @@ func (h *handoverSource) read(ctx context.Context) *handoverView {
 		return nil
 	}
 	current, err := h.ctrl.CurrentHandover(ctx, doneBannerFor)
-	var lastDone *board.Handover
+	var resume *board.Handover
 	if err == nil {
-		lastDone, err = h.ctrl.LastDoneHandover(ctx)
+		resume, err = h.ctrl.ResumeHandover(ctx)
 	}
 	if err != nil {
 		slog.Warn("relève : lecture impossible, le tableau part sans elle", "erreur", err)
 		return nil
 	}
-	v := &handoverView{chef: h.name, current: current, lastDone: lastDone}
+	v := &handoverView{chef: h.name, current: current, resume: resume}
 	if h.due != nil {
 		v.due, v.dueConfig = h.verdict.get(), h.cfg
 	}
@@ -203,7 +203,7 @@ func toHandoverJSON(s *handoverView) *handoverJSON {
 		}
 		out.Due = d
 	}
-	if h := s.lastDone; h != nil && h.Text != "" {
+	if h := s.resume; h != nil && h.Text != "" {
 		out.LastPassation = &passationJSON{Text: h.Text, TextAt: stamp(h.TextAt), Stale: h.Stale}
 	}
 	return out
