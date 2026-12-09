@@ -335,8 +335,16 @@ forte :
     par `running(t, d)`, qui lance `Run` sur `t.Context()` et vérifie à la fin du test qu'il rend
     la main en 5 s : une goroutine de fond qui ne suivrait pas son contexte ferait échouer le
     test qui l'a lancée.
-- [ ] `refactor/chef-vivant` : la règle « aucun chef vivant » devient une seule fonction du
+- [x] `refactor/chef-vivant` : la règle « aucun chef vivant » devient une seule fonction du
   domaine, appelée par le refus 409 de la page et par le runner.
+  - Fait : `handover.LiveChef(list, name, skip)` rend la première session vivante du nom du chef,
+    hors `skip`, et `handover.TerminalChef` porte le message commun. La page passe en `skip` les
+    chefs lancés en retard par une relève échouée récente, que le runner arrête avant de lancer.
+    Le runner passe nil et garde son attente sur les essais qu'il vient d'arrêter (`pending`),
+    plus étroite que l'ensemble de la page : un lancement échoué ancien qui n'apparaît qu'à la
+    relecture de la liste doit faire échouer la relève, pas lancer un second chef.
+    `board.FailedHandoverLookback` était déjà unique. Mutations vérifiées (retirer `skip`, ou le
+    test de vie) : les tests du domaine et de la page échouent.
 - [ ] `refactor/attente-chef` : le protocole de `wait board` (`cli/wait.go:123-220`) passe dans le
   domaine (`board.Waiter`). La CLI ne garde que la sérialisation.
 Les constats moyens, une PR chacun :
@@ -416,12 +424,11 @@ Worktree : `.claude/worktrees/refactor`.
   `Lazy.Watch` se volaient les réveils, trouvé à la relecture de #269 : `Lazy` compte les
   changements, chaque abonné compare au sien ; une sonde par abonné, accepté par le chef).
   Phase 8 : #269 (`Runner` des blocages dans le domaine ; son test du réveil par la base
-  attrape l'ancien `Lazy` 8 fois sur 10).
+  attrape l'ancien `Lazy` 8 fois sur 10), #271 (`httpui.New` rend un `Handler` dont `main`
+  attend les tâches de fond ; essai réel : arrêt en 0,05 s).
 - **En relecture** (le chef lance la relecture et fusionne) :
-  - #271 `refactor/httpui-run` (phase 8, fin de `refactor/blockers-runner`) : `httpui.New` rend un
-    `Handler` dont `main` attend les tâches de fond (`Run`). Essai réel (base jetable) : flux à
-    jour, épisode de blocage environ 1 s après un point, arrêt en 0,05 s.
-  - #272 `refactor/chef-vivant`, empilée sur #271 : `handover.LiveChef`.
+  - #272 `refactor/chef-vivant` : `handover.LiveChef`. Relue sans défaut (2701522). Non vérifié :
+    un essai réel de relève depuis la page.
   Après chaque relecture : corrections en commits séparés, rebase sur sa cible, `ready` (titre
   sans « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion,
   mettre à jour cette puce et cocher les cases du plan.
