@@ -30,7 +30,7 @@ const (
 	pr3 = "https://github.com/o/r/pull/3"
 )
 
-func agent(short string, state, status string) sessions.Session {
+func agent(short string, state string, status sessions.Status) sessions.Session {
 	return sessions.Session{ID: sessions.SessionID("11111111-1111-4111-8111-11111111111" + short[7:]), ShortID: sessions.ShortID(short), State: state, Status: status}
 }
 
@@ -235,7 +235,7 @@ func TestContradictionsWorkedByOrder(t *testing.T) {
 		{Name: "a-autre", SessionID: "ccccccc3", State: "run", Item: "c"},
 	}
 	work := agent("aaaaaaa1", "working", "busy")
-	for _, tc := range []struct{ b, a string }{{"busy", "idle"}, {"idle", "busy"}} {
+	for _, tc := range []struct{ b, a sessions.Status }{{"busy", "idle"}, {"idle", "busy"}} {
 		snap := Snapshot{Items: []Item{item}, Sessions: lines}
 		view := SessionView{Known: true, Sessions: []sessions.Session{work, agent("bbbbbbb2", "working", tc.b), agent("ccccccc3", "working", tc.a)}}
 		got := Contradictions(context.Background(), snap, Join(snap, view, "chef"), nil)["c"]

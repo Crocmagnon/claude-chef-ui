@@ -117,13 +117,13 @@ func (s *server) sessions(w http.ResponseWriter, r *http.Request) {
 			ShortID:    string(x.ShortID),
 			Name:       x.Name,
 			Cwd:        x.Cwd,
-			Kind:       x.Kind,
+			Kind:       string(x.Kind),
 			State:      x.State,
-			Status:     x.Status,
+			Status:     string(x.Status),
 			WaitingFor: x.WaitingFor,
 			StartedAt:  x.StartedAt.Format(time.RFC3339),
 			Live:       x.Live(),
-			Terminal:   s.term != nil && x.Kind == "background" && x.Live() && x.ShortID != "",
+			Terminal:   s.term != nil && x.Background() && x.Live() && x.ShortID != "",
 			Subagents:  s.runningSubagents(ctx, x, failed),
 		})
 	}

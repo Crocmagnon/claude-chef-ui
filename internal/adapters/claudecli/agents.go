@@ -204,8 +204,8 @@ func parse(data []byte) ([]sessions.Session, []skip, error) {
 			continue
 		}
 		out = append(out, sessions.Session{
-			ID: id, ShortID: short, Name: e.Name, Cwd: e.Cwd, Kind: e.Kind, State: e.State,
-			Status: e.Status, WaitingFor: e.WaitingFor, StartedAt: time.UnixMilli(e.StartedAt),
+			ID: id, ShortID: short, Name: e.Name, Cwd: e.Cwd, Kind: sessions.SessionKind(e.Kind), State: e.State,
+			Status: sessions.Status(e.Status), WaitingFor: e.WaitingFor, StartedAt: time.UnixMilli(e.StartedAt),
 		})
 	}
 	return out, skipped, nil

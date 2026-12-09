@@ -107,7 +107,7 @@ func (r *Runner) oldChef(list []sessions.Session) (*sessions.Session, string) {
 	for _, s := range r.named(list) {
 		switch {
 		case !s.Live():
-		case s.Kind != "background":
+		case !s.Background():
 			return nil, terminalChef
 		case old != nil:
 			return nil, "plusieurs chefs vivants"
@@ -165,7 +165,7 @@ func (r *Runner) stepOld(ctx context.Context, h board.Handover, list []sessions.
 		switch {
 		case old == nil:
 			return r.advance(ctx, h, board.HandoverLaunching, board.HandoverPatch{})
-		case old.Status != "busy":
+		case !old.Busy():
 			if err := r.advance(ctx, h, board.HandoverStopping, board.HandoverPatch{}); err != nil {
 				return err
 			}
@@ -202,7 +202,7 @@ func (r *Runner) stepLaunching(ctx context.Context, h board.Handover, list []ses
 		return nil
 	case h.LaunchEndedAt.IsZero() && !h.LaunchStartedAt.IsZero():
 		for _, s := range r.named(list) {
-			if s.Live() && s.Kind == "background" {
+			if s.Live() && s.Background() {
 				return r.advance(ctx, h, board.HandoverDone, board.HandoverPatch{Reason: &noReason, NewID: &s.ShortID, LaunchEndedAt: &now, LaunchedAt: &now})
 			}
 		}
@@ -295,7 +295,7 @@ func (r *Runner) removeTrial(ctx context.Context, h board.Handover, s sessions.S
 			return true, r.fail(ctx, h, fmt.Sprintf("arrêt de l'essai précédent %s : %v", s.ShortID, err))
 		}
 	}
-	if s.Kind == "background" {
+	if s.Background() {
 		if err := r.c.Remove(ctx, s.ShortID); err != nil {
 			return true, r.fail(ctx, h, fmt.Sprintf("suppression de l'essai précédent %s : %v", s.ShortID, err))
 		}
@@ -306,7 +306,7 @@ func (r *Runner) removeTrial(ctx context.Context, h board.Handover, s sessions.S
 // removeDeadChefs retire les anciens chefs en arrière-plan morts, hors essais en cours.
 func (r *Runner) removeDeadChefs(ctx context.Context, h board.Handover, list []sessions.Session, pending map[sessions.ShortID]bool) (bool, error) {
 	for _, s := range r.named(list) {
-		if s.Kind == "background" && !s.Live() && !pending[s.ShortID] {
+		if s.Background() && !s.Live() && !pending[s.ShortID] {
 			if err := r.c.Remove(ctx, s.ShortID); err != nil {
 				return true, r.fail(ctx, h, fmt.Sprintf("suppression de l'ancien chef %s : %v", s.ShortID, err))
 			}
@@ -327,7 +327,7 @@ func (r *Runner) ensureNoLiveChef(ctx context.Context, h board.Handover, pending
 		case !s.Live():
 		case pending[s.ShortID]:
 			return true, nil
-		case s.Kind != "background":
+		case !s.Background():
 			return true, r.fail(ctx, h, terminalChef)
 		default:
 			return true, r.fail(ctx, h, "un chef vit encore")

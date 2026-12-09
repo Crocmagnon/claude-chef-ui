@@ -94,7 +94,7 @@ func assigneeActs(a Entry) bool {
 	case EntryBlocked, EntryYou:
 		return true
 	case EntryRun:
-		return a.Session == nil || a.Session.Status == "busy"
+		return a.Session == nil || a.Session.Busy()
 	case EntryStopped, EntryDone, EntryHold, EntryIdle:
 	}
 	return false

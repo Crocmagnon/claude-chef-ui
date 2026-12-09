@@ -66,7 +66,7 @@ func chefHandler(t *testing.T, ctl *fakeControl, list []sessions.Session, a term
 
 func localBasic() termAuth { return termAuth{method: "basic", user: "gabriel", now: time.Now} }
 
-func chefSession(id, kind, status string) sessions.Session {
+func chefSession(id string, kind sessions.SessionKind, status sessions.Status) sessions.Session {
 	return sessions.Session{ShortID: sessions.ShortID(id), Name: "chef", Kind: kind, Status: status}
 }
 
@@ -103,7 +103,11 @@ func TestLaunchCreatesHandover(t *testing.T) {
 
 func TestLaunchRefusedWhenChefLive(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct{ name, kind, want string }{
+	for _, c := range []struct {
+		name string
+		kind sessions.SessionKind
+		want string
+	}{
 		{"en arrière-plan", "background", "un chef vit déjà (bb)"},
 		{"interactif", "interactive", "un chef tourne dans un terminal"},
 	} {

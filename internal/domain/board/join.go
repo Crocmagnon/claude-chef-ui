@@ -227,9 +227,9 @@ func stateOf(s *sessions.Session, l *SessionLine, known bool) EntryState {
 		return EntryDone
 	case s.WaitingFor == "permission prompt":
 		return EntryBlocked
-	case s.Status == "waiting":
+	case s.Status == sessions.StatusWaiting:
 		return EntryYou
-	case s.Status == "busy":
+	case s.Busy():
 		return EntryRun
 	case asked != "":
 		return EntryState(asked)
