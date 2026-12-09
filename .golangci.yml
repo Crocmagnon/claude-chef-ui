@@ -5,6 +5,7 @@ linters:
     - errorlint
     - exhaustive
     - forcetypeassert
+    - gocognit
     - tparallel
     - unconvert
     - unparam
@@ -12,6 +13,8 @@ linters:
   settings:
     exhaustive:
       default-signifies-exhaustive: true
+    gocognit:
+      min-complexity: 40
   exclusions:
     rules:
       # Dans les tests : un helper qui ferme le corps par t.Cleanup (bodyclose), une assertion
@@ -22,3 +25,7 @@ linters:
           - bodyclose
           - forcetypeassert
           - unparam
+      # Un test en table qui essaie chaque cas est long par nature.
+      - path: _test\.go
+        linters:
+          - gocognit
