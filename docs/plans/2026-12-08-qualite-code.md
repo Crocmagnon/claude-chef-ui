@@ -386,17 +386,18 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 09/12/2026, 7 h 50, tenu par la session `refactor` (id 5a18b26e, relève de d95e9aaa).
+État au 09/12/2026, 9 h 10, tenu par la session `refactor` (id 5a18b26e, relève de d95e9aaa).
 Worktree : `.claude/worktrees/refactor`.
 
 - **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248), 5 (#254),
   5 b (#255), #249, #252 (kwrited), passations #256 et #264 ; phase 6 : `cli.Parse` (#258),
-  `cli.list` (#260), `MoveItem` (#261), `handover.prepareAndLaunch` (#262), `main.run` (#263).
+  `cli.list` (#260), `MoveItem` (#261), `handover.prepareAndLaunch` (#262), `main.run` (#263),
+  `gocognit` au seuil 40 et nit `httpui/auth.go:112` (#265). La phase 6 est finie.
 - **En relecture** (brouillons, chacun part de `main` et se relit seul ; le chef lance la relecture
   et fusionne) :
-  - #265 `refactor/gocognit` : `gocognit` au seuil 40, `_test.go` exclus, `//nolint:gocognit`
-    motivé sur `SyncBlockers` (50) et `transcripts.Store.Follow` (44) ; nit `httpui/auth.go:112`
-    (message du hash de « x »).
+  - #266 `fix/serve-ecoutes` : `TestServeShutsDownWhenAListenerFails` instable (CI de #265).
+    `serve` rendait la main avant qu'un `ServeTLS` en retard ait fermé son écoute ; le test
+    contrôle l'écoute par `SetDeadline` au lieu d'un `Dial` (port repris par un autre test).
   Après chaque relecture : corrections en commits séparés, rebase sur `main`, `ready` (titre sans
   « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion, mettre à
   jour cette puce et cocher les cases du plan.
@@ -404,7 +405,13 @@ Worktree : `.claude/worktrees/refactor`.
   `item pr add`, qui le lève). #259 y est rattachée par erreur (c'est la PR de la relève du chef) :
   le chef le sait, `chef-board` n'a pas d'`item pr rm`.
 - **Points** : aucun ouvert.
-- **Ensuite** : phase 7 (`refactor/types-tableau`), puis phase 8, une PR par constat, dans l'ordre
+- **En cours** : phase 7, branche locale `refactor/types-tableau` (pas encore poussée) : premier
+  commit fait (`Point.Author`/`Session`, `Resource.Holder`/`Queue` en `board.ID`, validés par le
+  service). Reste : `Kind`/`Status` de `sessions.Session`, et resserrer
+  `TestNewAuthRefusesHashOfProbePassword` sur « « x » » (remarque de la relecture de #265).
+  `Item.Assignee` (et `NoteBy`, `CreatedBy`, `StatusBy`) nomment aussi des sessions mais ne sont
+  pas dans le plan.
+- **Ensuite** : phase 8, une PR par constat, dans l'ordre
   du plan. Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) attend toujours un
   essai dans un vrai terminal de la page, après un déploiement.
 - **Décisions prises sans Gabriel, révisables** (dites dans l'état de la carte) : une PR par groupe
