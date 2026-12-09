@@ -25,9 +25,10 @@ import (
 // même fichier : les écritures s'attendent (busy_timeout) au lieu d'échouer.
 type Store struct {
 	db *sql.DB
-	// tx sérialise les transactions du processus : elles font la queue ici, dans l'ordre, au lieu
-	// de se disputer le verrou de SQLite, dont l'attente (busy_timeout) sonde sans ordre d'arrivée
-	// et peut laisser un écrivain dépasser 5 s quand d'autres reprennent le verrou avant lui.
+	// tx sérialise les transactions de ce Store : elles font la queue ici, dans l'ordre, au lieu de
+	// se disputer le verrou de SQLite, dont l'attente (busy_timeout) sonde sans ordre d'arrivée et
+	// peut laisser un écrivain dépasser 5 s quand d'autres reprennent le verrou avant lui. Lazy, par
+	// qui passent le serveur et chef-board, les sérialise déjà ; ceci vaut pour un appelant direct.
 	tx chan struct{}
 }
 

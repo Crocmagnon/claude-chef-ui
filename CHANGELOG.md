@@ -2,7 +2,6 @@
 
 ## Unreleased
 
-- Un processus (le serveur, ou `chef-board`) dont plusieurs transactions sur la base se chevauchent les fait attendre leur tour, dans l'ordre. Avant, sous forte charge, la dernière pouvait échouer en « database is locked (SQLITE_BUSY) » au bout de 5 s ; jamais vu en production, reproduit en test.
 - `chef-board resource set` refuse un `--holder` ou une entrée de `--queue`, et `point open` une `--session`, qui ne sont pas des noms de session valides (vides dans une liste, plus de 128 octets, avec « / » ou un caractère de contrôle), comme il le faisait déjà pour `--item`. Les ressources et points déjà en base se relisent tels quels.
 - Un hash bcrypt du mot de passe « x » est refusé au démarrage avec « hash du mot de passe « x », trop faible » au lieu d'un message illisible (« %!w(<nil>) »).
 - Retiré : l'option `-socket`, dépréciée (utiliser `-listen`). Le serveur la refuse comme une option inconnue.

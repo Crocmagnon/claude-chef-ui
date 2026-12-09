@@ -403,9 +403,11 @@ Worktree : `.claude/worktrees/refactor`.
 - **En relecture** (brouillons, chacun part de `main` et se relit seul ; le chef lance la relecture
   et fusionne) :
   - #268 `fix/sqlite-busy` : `TestConcurrentItemWrites` (SQLITE_BUSY en CI). Les transactions
-    d'un processus font la queue (sémaphore dans `Store.inTx`) au lieu de sonder le verrou de
-    SQLite sans ordre d'arrivée. 95/96 → 0/96 sous forte charge. Entre processus, rien ne change
-    (risque mesuré faible hors saturation).
+    d'un `Store` font la queue (sémaphore dans `Store.inTx`) au lieu de sonder le verrou de
+    SQLite sans ordre d'arrivée. 95/96 → 0/96 sous forte charge. Le serveur était déjà
+    sérialisé par `Lazy` : le sémaphore stabilise le test et protège un futur appelant direct
+    d'un `Store`. Seul risque en production : entre processus (serveur et `chef-board`),
+    inchangé, faible en usage normal.
   Après chaque relecture : corrections en commits séparés, rebase sur `main`, `ready` (titre sans
   « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion, mettre à
   jour cette puce et cocher les cases du plan.
