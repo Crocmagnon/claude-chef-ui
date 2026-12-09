@@ -27,7 +27,7 @@ func (f *fakePoints) ReplyPoint(_ context.Context, id board.ID, as, text string)
 
 func pointsHandler(t *testing.T, p PointWriter) http.Handler {
 	t.Helper()
-	return New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Points: p, Backlog: 300})
+	return running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Points: p, Backlog: 300})
 }
 
 func TestPointReplyWritesText(t *testing.T) {
@@ -87,7 +87,7 @@ func TestPointReplyBodyRules(t *testing.T) {
 
 func TestPointReplyRouteAbsentWithoutWriter(t *testing.T) {
 	t.Parallel()
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
 	if rec := post(t, h, "/api/board/points/w-q/reply", `{"text":"x"}`, nil); rec.Code != http.StatusNotFound {
 		t.Errorf("statut %d, want 404", rec.Code)
 	}

@@ -97,7 +97,7 @@ func TestSessionsJoined(t *testing.T) {
 			{ID: "c3", State: board.ItemDropped, Assignee: "a", AssigneeID: "aaaaaaaa"},
 		},
 	}}
-	body, raw := serve(t, New(t.Context(), Deps{Lister: l, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300}))
+	body, raw := serve(t, running(t, Deps{Lister: l, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300}))
 	if _, ok := raw["error"]; ok {
 		t.Error("error présent sans panne")
 	}
@@ -141,7 +141,7 @@ func TestSessionsStaleView(t *testing.T) {
 	buf := captureLogs(t)
 	first := []sessions.Session{{ID: uuidA, ShortID: "aaaaaaaa", Name: "a", State: "working", Status: "busy"}}
 	l := &scriptedLister{results: []listResult{{sessions: first}, {err: errors.New("claude agents a échoué")}}}
-	h := New(t.Context(), Deps{Lister: l, Transcripts: &fakeTranscripts{}, Backlog: 300})
+	h := running(t, Deps{Lister: l, Transcripts: &fakeTranscripts{}, Backlog: 300})
 
 	before := time.Now().Truncate(time.Second)
 	ok, _ := serve(t, h)
@@ -188,7 +188,7 @@ func TestSessionsUnknownView(t *testing.T) {
 	captureLogs(t)
 	l := &fakeLister{err: errors.New("claude agents a échoué")}
 	src := &fakeBoard{snap: board.Snapshot{Sessions: []board.SessionLine{{Name: "w", SessionID: "abcd1234", State: "run"}}}}
-	body, raw := serve(t, New(t.Context(), Deps{Lister: l, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300}))
+	body, raw := serve(t, running(t, Deps{Lister: l, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300}))
 	if body.Known || !strings.Contains(body.Error, "claude agents a échoué") || string(raw["sessions"]) != "[]" {
 		t.Fatalf("vue inconnue : %+v sessions=%s", body, raw["sessions"])
 	}
@@ -211,7 +211,7 @@ func TestSessionsChefName(t *testing.T) {
 		{"pilote", uuidA, uuidB},
 		{"", uuidB, uuidA},
 	} {
-		body, _ := serve(t, New(t.Context(), Deps{Lister: l, Transcripts: &fakeTranscripts{}, ChefName: tc.chefName, Backlog: 300}))
+		body, _ := serve(t, running(t, Deps{Lister: l, Transcripts: &fakeTranscripts{}, ChefName: tc.chefName, Backlog: 300}))
 		if body.Chef == nil || body.Chef.Key != tc.wantChef || len(body.Live) != 1 || body.Live[0].Key != tc.wantLive {
 			t.Errorf("ChefName=%q : chef=%+v live=%+v", tc.chefName, body.Chef, body.Live)
 		}
@@ -221,7 +221,7 @@ func TestSessionsChefName(t *testing.T) {
 func TestSessionsBoardUnreadable(t *testing.T) {
 	t.Parallel()
 	src := &fakeBoard{err: errors.New("base illisible")}
-	rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300}), "/api/sessions", nil)
+	rec := get(t, running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300}), "/api/sessions", nil)
 	var body struct{ Error string }
 	if rec.Code != http.StatusBadGateway || json.Unmarshal(rec.Body.Bytes(), &body) != nil || !strings.Contains(body.Error, "base illisible") {
 		t.Fatalf("code %d : %s", rec.Code, rec.Body)
@@ -233,7 +233,7 @@ func TestSessionsBoardUnreadable(t *testing.T) {
 func TestContradictionsIgnoreStaleView(t *testing.T) {
 	captureLogs(t)
 	l := &scriptedLister{results: []listResult{{sessions: liveSessions().sessions}, {err: errors.New("panne")}}}
-	h := New(t.Context(), Deps{Lister: l, Transcripts: &fakeTranscripts{}, Board: contradictionsBoard(), Backlog: 300,
+	h := running(t, Deps{Lister: l, Transcripts: &fakeTranscripts{}, Board: contradictionsBoard(), Backlog: 300,
 		ContradictionsEvery: 10 * time.Millisecond})
 	if rec := get(t, h, "/api/sessions", nil); rec.Code != http.StatusOK {
 		t.Fatalf("code %d", rec.Code)

@@ -47,7 +47,7 @@ func (f *fakeBoard) set(snap board.Snapshot, err error) {
 
 func boardHandler(t *testing.T, b BoardSource) http.Handler {
 	t.Helper()
-	return New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: b, Backlog: 300})
+	return running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: b, Backlog: 300})
 }
 
 func TestBoardJSON(t *testing.T) {
@@ -397,7 +397,7 @@ func TestBoardStreamSendsInitialAndChanges(t *testing.T) {
 
 func TestBoardRoutesAbsentWithoutSource(t *testing.T) {
 	t.Parallel()
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
 	for _, target := range []string{"/api/board", "/api/board/stream"} {
 		if rec := get(t, h, target, nil); rec.Code != http.StatusNotFound {
 			t.Errorf("%s : code %d, attendu 404", target, rec.Code)
@@ -407,7 +407,7 @@ func TestBoardRoutesAbsentWithoutSource(t *testing.T) {
 
 func TestFontsServed(t *testing.T) {
 	t.Parallel()
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
 	for target, ct := range map[string]string{
 		"/fonts/inter.woff2":                "font/woff2",
 		"/fonts/LICENSE.txt":                "text/plain; charset=utf-8",

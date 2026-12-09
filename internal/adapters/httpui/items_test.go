@@ -95,7 +95,7 @@ func (f *fakeItems) got() []string {
 
 func itemsHandler(t *testing.T, items ItemWriter) http.Handler {
 	t.Helper()
-	return New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Items: items, Backlog: 300})
+	return running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Items: items, Backlog: 300})
 }
 
 // post envoie comme la page : même origine, JSON.
@@ -344,7 +344,7 @@ func TestItemWriteDomainErrors(t *testing.T) {
 
 func TestItemRoutesAbsentWithoutWriter(t *testing.T) {
 	t.Parallel()
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
 	if rec := post(t, h, "/api/board/items/web-a/move", `{"to":"ready"}`, nil); rec.Code != http.StatusNotFound {
 		t.Errorf("statut %d, want 404", rec.Code)
 	}
@@ -368,7 +368,7 @@ func TestItemWriteRefreshesStream(t *testing.T) {
 	t.Parallel()
 	src := &fakeBoard{snap: board.Snapshot{Notes: []board.Note{{ID: "n1", Title: "Avant"}}}}
 	items := &fakeItems{after: func() { src.set(board.Snapshot{Notes: []board.Note{{ID: "n1", Title: "Après"}}}, nil) }}
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Items: items, Backlog: 300})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Items: items, Backlog: 300})
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 
@@ -456,7 +456,7 @@ func TestPauseWriteDomainError(t *testing.T) {
 
 func TestPauseRouteAbsentWithoutWriter(t *testing.T) {
 	t.Parallel()
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
 	if rec := post(t, h, "/api/board/pause", `{"pause":"full"}`, nil); rec.Code != http.StatusNotFound {
 		t.Errorf("statut %d, want 404", rec.Code)
 	}

@@ -317,7 +317,7 @@ Branche `refactor/types-tableau`.
 Une PR par constat (étude § 2, « Du métier dans les adaptateurs »). D'abord les trois de gravité
 forte :
 
-- [ ] `refactor/blockers-runner` : la boucle des blocages quitte httpui pour un `Runner` du
+- [x] `refactor/blockers-runner` : la boucle des blocages quitte httpui pour un `Runner` du
   domaine, sur le modèle de `handover.Runner` (horloge et ports injectés, `Run(ctx)`), câblé et
   attendu par `cmd`. httpui ne garde que le réveil. `httpui.New` ne lance plus de goroutine
   qu'on ne peut pas attendre : il rend un `Run(ctx)` que `main` lance dans son `WaitGroup`.
@@ -328,9 +328,13 @@ forte :
     `TestBlockersWakeOnBaseWrite` vérifie ce réveil sur une vraie base suivie aussi par un
     second abonné, comme la relève ; il a demandé #270 (les abonnés d'un `Lazy.Watch` se
     volaient les réveils).
-  - Reste, PR à part (`refactor/httpui-run`) : `httpui.New` rend un `Run(ctx)` pour ses autres
-    goroutines (`verdict.refresh`, `boards.run`, `watchContradictions`) ; ~60 appels de `New` dans
-    les tests.
+  - Fait (`refactor/httpui-run`) : `httpui.New(d)` rend un `*Handler` (`ServeHTTP`, `Run(ctx)`) ;
+    `Run` lance `verdict.refresh`, `boards.run` et `watchContradictions` et rend la main quand
+    elles ont fini. `main` le lance dans le `WaitGroup` des tâches de fond (renommé `background`,
+    il ne tenait plus seulement la purge) et l'attend avant de fermer la base. Les tests passent
+    par `running(t, d)`, qui lance `Run` sur `t.Context()` et vérifie à la fin du test qu'il rend
+    la main en 5 s : une goroutine de fond qui ne suivrait pas son contexte ferait échouer le
+    test qui l'a lancée.
 - [ ] `refactor/chef-vivant` : la règle « aucun chef vivant » devient une seule fonction du
   domaine, appelée par le refus 409 de la page et par le runner.
 - [ ] `refactor/attente-chef` : le protocole de `wait board` (`cli/wait.go:123-220`) passe dans le
@@ -401,7 +405,7 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 09/12/2026, 14 h 15, tenu par la session `refactor` (id 8543a840, relève de 5a18b26e).
+État au 09/12/2026, 8 h 50, tenu par la session `refactor` (id 8543a840, relève de 5a18b26e).
 Worktree : `.claude/worktrees/refactor`.
 
 - **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248), 5 (#254),
@@ -411,13 +415,13 @@ Worktree : `.claude/worktrees/refactor`.
   d'un `Store` en file : `SQLITE_BUSY` instable en CI), #270 (les abonnés d'un même
   `Lazy.Watch` se volaient les réveils, trouvé à la relecture de #269 : `Lazy` compte les
   changements, chaque abonné compare au sien ; une sonde par abonné, accepté par le chef).
+  Phase 8 : #269 (`Runner` des blocages dans le domaine ; son test du réveil par la base
+  attrape l'ancien `Lazy` 8 fois sur 10).
 - **En relecture** (le chef lance la relecture et fusionne) :
-  - #269 `refactor/blockers-runner` (phase 8, première moitié) : le `Runner`
-    des blocages dans le domaine. Essai réel fait (base et état jetables, port 18799) : épisode
-    ouvert 0,21 s après un point sans priorité, arrêt propre. Depuis : `followBase` et
-    `TestBlockersWakeOnBaseWrite` : sans #270, il échoue 8 fois sur 10 à la relecture (5 sur 5
-    chez moi), car à chaque écriture les blocages ne gagnent la sonde qu'une fois sur deux.
-    Relue sans défaut (41d8d93).
+  - #271 `refactor/httpui-run` (phase 8, fin de `refactor/blockers-runner`) : `httpui.New` rend un
+    `Handler` dont `main` attend les tâches de fond (`Run`). Essai réel (base jetable) : flux à
+    jour, épisode de blocage environ 1 s après un point, arrêt en 0,05 s.
+  - #272 `refactor/chef-vivant`, empilée sur #271 : `handover.LiveChef`.
   Après chaque relecture : corrections en commits séparés, rebase sur sa cible, `ready` (titre
   sans « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion,
   mettre à jour cette puce et cocher les cases du plan.

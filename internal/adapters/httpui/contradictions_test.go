@@ -138,7 +138,7 @@ func contraStreamStoppable(t *testing.T, h http.Handler) (next contraEvents, sto
 func TestContradictionsPushedWhenForgeChanges(t *testing.T) {
 	t.Parallel()
 	forge := &liveForge{state: board.PROpen}
-	h := New(t.Context(), Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
+	h := running(t, Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
 		Board: contradictionsBoard(), Forge: forge, Backlog: 300, ContradictionsEvery: 10 * time.Millisecond})
 	next := contraStream(t, h)
 
@@ -169,7 +169,7 @@ func TestContradictionsPushedWhenLastOneClears(t *testing.T) {
 	src := &fakeBoard{snap: board.Snapshot{Items: []board.Item{
 		{ID: "fusionnee", State: board.ItemReview, Assignee: "v", AssigneeID: "bbbbbbb2", PRs: []string{prURL}},
 	}}}
-	h := New(t.Context(), Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
+	h := running(t, Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
 		Board: src, Forge: forge, Backlog: 300, ContradictionsEvery: 10 * time.Millisecond})
 	next := contraStream(t, h)
 	if got, ok := next(2 * time.Second); !ok || len(got["fusionnee"]) != 1 {
@@ -185,7 +185,7 @@ func TestContradictionsPushedWhenLastOneClears(t *testing.T) {
 func TestContradictionsRecomputedOnBoardChange(t *testing.T) {
 	t.Parallel()
 	src := &fakeBoard{snap: board.Snapshot{Items: []board.Item{{ID: "carte", State: board.ItemReady}}}, watching: make(chan func(), 1)}
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300, ContradictionsEvery: time.Hour})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300, ContradictionsEvery: time.Hour})
 	next := contraStream(t, h)
 	changed := <-src.watching
 	if got, ok := next(2 * time.Second); !ok || len(got) != 0 {
@@ -208,7 +208,7 @@ func TestContradictionsWatcherSkipsForgeWhenNothingInProgress(t *testing.T) {
 	t.Parallel()
 	forge := &liveForge{state: board.PRMerged}
 	src := &fakeBoard{snap: board.Snapshot{Items: []board.Item{{ID: "prete", State: board.ItemReady, PRs: []string{prURL}}}}}
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Forge: forge, Backlog: 300, ContradictionsEvery: 5 * time.Millisecond})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Forge: forge, Backlog: 300, ContradictionsEvery: 5 * time.Millisecond})
 	next := contraStream(t, h)
 	if got, ok := next(2 * time.Second); !ok || len(got) != 0 {
 		t.Errorf("à l'ouverture = %v (reçu : %v), attendu l'état vide", got, ok)
@@ -243,7 +243,7 @@ func TestContradictionsWatcherLogsBoardFailureAndRecovers(t *testing.T) {
 	src := contradictionsBoard()
 	good := src.snap
 	src.set(board.Snapshot{}, errors.New("base absente"))
-	h := New(t.Context(), Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
+	h := running(t, Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
 		Board: src, Forge: &liveForge{state: board.PRMerged}, Backlog: 300, ContradictionsEvery: 10 * time.Millisecond})
 	next := contraStream(t, h)
 	deadline := time.Now().Add(2 * time.Second)
@@ -274,7 +274,7 @@ func TestContradictionsWatcherLogsSameFailureOnce(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(old) })
 
 	src := &fakeBoard{err: errors.New("base absente")}
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300, ContradictionsEvery: 5 * time.Millisecond})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: src, Backlog: 300, ContradictionsEvery: 5 * time.Millisecond})
 	contraStream(t, h)
 	time.Sleep(200 * time.Millisecond)
 	mu.Lock()
@@ -288,7 +288,7 @@ func TestContradictionsWatcherLogsSameFailureOnce(t *testing.T) {
 func TestContradictionsWatcherIdleWithoutSubscriber(t *testing.T) {
 	t.Parallel()
 	forge := &liveForge{state: board.PRMerged}
-	h := New(t.Context(), Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
+	h := running(t, Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
 		Board: contradictionsBoard(), Forge: forge, Backlog: 300, ContradictionsEvery: 5 * time.Millisecond})
 	time.Sleep(150 * time.Millisecond)
 	if n := forge.reads(); n != 0 {
@@ -305,7 +305,7 @@ func TestContradictionsWatcherIdleWithoutSubscriber(t *testing.T) {
 func TestContradictionsNewSubscriberGetsEmptyAfterNonEmpty(t *testing.T) {
 	t.Parallel()
 	forge := &liveForge{state: board.PRMerged}
-	h := New(t.Context(), Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
+	h := running(t, Deps{Lister: liveSessions(), Transcripts: &fakeTranscripts{},
 		Board: contradictionsBoard(), Forge: forge, Backlog: 300, ContradictionsEvery: 10 * time.Millisecond})
 	first, stop := contraStreamStoppable(t, h)
 	if got, ok := first(2 * time.Second); !ok || len(got["fusionnee"]) != 1 {

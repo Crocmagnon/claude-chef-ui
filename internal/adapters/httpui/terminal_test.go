@@ -136,9 +136,7 @@ func newTermFixture(t *testing.T, cfg TerminalConfig, tweak ...func(*fakeAutheli
 	f.spawner = &recordingSpawner{inner: ptyterm.New(script, t.TempDir())}
 	cfg.Spawner = f.spawner
 	f.config = cfg
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	h := New(ctx, Deps{
+	h := running(t, Deps{
 		Lister: f.lister, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: usage.ErrNoUsage},
 		Protect: o.gate.Protect, Terminal: &cfg,
 	})
@@ -607,7 +605,7 @@ func TestTerminalBasicSessionSkipsTheLock(t *testing.T) {
 
 func TestTerminalRouteAbsentWithoutConfig(t *testing.T) {
 	t.Parallel()
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: usage.ErrNoUsage}, Backlog: 300})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: usage.ErrNoUsage}, Backlog: 300})
 	rec := get(t, h, "/api/sessions/"+termSessionID+"/terminal", nil)
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("code %d, 404 attendu : le terminal est désactivé par défaut", rec.Code)
@@ -620,7 +618,7 @@ func TestTerminalWithoutGateRefusesEveryOpening(t *testing.T) {
 	script := filepath.Join(t.TempDir(), "claude")
 	_ = os.WriteFile(script, []byte(fakeAttach), 0o755)
 	cfg := TerminalConfig{Spawner: ptyterm.New(script, t.TempDir())}
-	h := New(t.Context(), Deps{Lister: &fakeLister{sessions: []sessions.Session{liveSession()}}, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: usage.ErrNoUsage}, Terminal: &cfg})
+	h := running(t, Deps{Lister: &fakeLister{sessions: []sessions.Session{liveSession()}}, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: usage.ErrNoUsage}, Terminal: &cfg})
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

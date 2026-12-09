@@ -58,7 +58,7 @@ func chefHandler(t *testing.T, ctl *fakeControl, list []sessions.Session, a term
 			h.ServeHTTP(w, r.WithContext(withTermAuth(r.Context(), a)))
 		})
 	}
-	return New(t.Context(), Deps{
+	return running(t, Deps{
 		Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Items: &fakeItems{}, Backlog: 300,
 		Chef: &ChefConfig{Name: "chef", Lister: &fakeLister{sessions: list}, Control: ctl}, Protect: protect,
 	})
@@ -152,7 +152,7 @@ func TestLaunchNotRoutedWithoutChefConfig(t *testing.T) {
 func snapshotOf(t *testing.T, ctl *fakeControl) boardJSON {
 	t.Helper()
 	b := &fakeBoard{}
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: b, Backlog: 300,
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: b, Backlog: 300,
 		Chef: &ChefConfig{Name: "chef", Lister: &fakeLister{}, Control: ctl}})
 	w := get(t, h, "/api/board", nil)
 	var out boardJSON
@@ -203,7 +203,7 @@ func TestSnapshotHandoverClosedRules(t *testing.T) {
 
 func TestSnapshotWithoutChefConfigHasNoHandover(t *testing.T) {
 	t.Parallel()
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300})
 	if w := get(t, h, "/api/board", nil); strings.Contains(w.Body.String(), `"handover"`) {
 		t.Fatal(w.Body.String())
 	}
@@ -213,7 +213,7 @@ func TestLaunchWithoutDatableAuthRefusedWithoutReauth(t *testing.T) {
 	t.Parallel()
 	ctl := &fakeControl{}
 	// Sans Protect, comme sans OIDC pour une requête distante : aucune authentification datée.
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Items: &fakeItems{}, Backlog: 300,
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Items: &fakeItems{}, Backlog: 300,
 		Chef: &ChefConfig{Name: "chef", Lister: &fakeLister{}, Control: ctl}})
 	w := post(t, h, "/api/chef/launch", `{}`, nil)
 	if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "reauth") || !strings.Contains(w.Body.String(), "machine locale") || len(ctl.starts) != 0 {
