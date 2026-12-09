@@ -228,16 +228,16 @@ func newGate(cfg config, home string, getenv func(string) string) (*httpui.Gate,
 // ouverts, que l'arrêt attend.
 func newDeps(cfg config, claude, home string, files *transcripts.Store, boardDB *sqlitestore.Lazy, boardSvc *board.Service, terminals *sync.WaitGroup) httpui.Deps {
 	deps := httpui.Deps{
-		Lister:        claudecli.New(claude, 2*time.Second, 10*time.Second),
-		Transcripts:   files,
-		Subagents:     files,
-		Usage:         usagefile.New(usagePath(home, os.Getenv)),
-		Board:         boardDB,
-		Items:         boardSvc,
-		Points:        boardSvc,
-		Backlog:       300,
-		AuthMaxAge:    cfg.terminalAuthMaxAge,
-		ChefName:      cfg.handover.name,
+		Lister:      claudecli.New(claude, 2*time.Second, 10*time.Second),
+		Transcripts: files,
+		Subagents:   files,
+		Usage:       usagefile.New(usagePath(home, os.Getenv)),
+		Board:       boardDB,
+		Items:       boardSvc,
+		Points:      boardSvc,
+		Backlog:     300,
+		AuthMaxAge:  cfg.terminalAuthMaxAge,
+		ChefName:    cfg.handover.name,
 	}
 	if cfg.handover.dir != "" {
 		dueLister := claudecli.New(claude, 0, 10*time.Second)
