@@ -28,6 +28,12 @@ type Blocker struct {
 // Open : l'épisode n'est pas fermé.
 func (b Blocker) Open() bool { return b.EndedAt.IsZero() }
 
+// BlockerShownFor : un épisode fermé depuis plus longtemps ne sert plus à dire « réglé à ».
+const BlockerShownFor = 2 * time.Minute
+
+// ShownAt : la page montre l'épisode à now ; ouvert, ou fermé depuis moins de BlockerShownFor.
+func (b Blocker) ShownAt(now time.Time) bool { return b.Open() || now.Sub(b.EndedAt) < BlockerShownFor }
+
 const (
 	// BlockerCloseAfter : un épisode non revu pendant ce temps se ferme.
 	BlockerCloseAfter = 30 * time.Second

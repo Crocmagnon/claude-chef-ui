@@ -310,6 +310,11 @@ type Item struct {
 	ReadAt time.Time
 }
 
+// DueReached : la carte n'est ni faite ni écartée et son échéance est today (AAAA-MM-JJ) ou passée.
+func (it Item) DueReached(today string) bool {
+	return it.Due != "" && string(it.Due) <= today && it.State != ItemDone && it.State != ItemDropped
+}
+
 // NewAt dit depuis quand la carte a du nouveau pour Gabriel : le plus récent de l'état, de
 // l'attente et, quand un autre que lui l'a créée, de la création à la seconde (la page renvoie
 // newAt à la seconde avec « Lu ») ; zéro quand elle n'a rien de tout cela.

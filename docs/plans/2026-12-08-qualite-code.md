@@ -378,8 +378,14 @@ Les constats moyens, une PR chacun :
     vert sans changement et vérifie la fenêtre d'une heure. Mutations vérifiées (retirer
     l'exclusion `seed`, ou le maintien d'une relève échouée) : les tests du domaine et de la page
     échouent.
-- [ ] `refactor/visibilite` : les prédicats de visibilité de la page (`ShownAt(now)`) et
+- [x] `refactor/visibilite` : les prédicats de visibilité de la page (`ShownAt(now)`) et
   `Item.DueReached(today)` passent dans le domaine. httpui et la CLI ne font plus que sérialiser.
+  - Fait : `Gesture.ShownAt(now)` et `Blocker.ShownAt(now)`, avec leurs fenêtres
+    (`GestureShownFor`, une heure ; `BlockerShownFor`, deux minutes), et `Item.DueReached(today)`.
+    Les points ouverts et les cartes écartées restent filtrés par httpui sur `p.Open` et
+    `ItemDropped` : un prédicat ne ferait que renommer un champ du domaine. Tests du domaine
+    aux bornes des fenêtres ; les tests JSON de la page et `list --due` restent verts sans
+    changement.
 - [ ] `refactor/retention` : `board.Service.Purge(ctx)` décide, `Purge(before)` sur le port
   `Store` rend un type du domaine. On y passe aussi le contexte à `Open`/`OpenExisting` de
   sqlitestore (`store.go:101,105,182`, `lazy.go:184`).

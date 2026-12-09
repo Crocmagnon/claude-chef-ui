@@ -209,13 +209,6 @@ type blockerJSON struct {
 	DueAt      string `json:"dueAt,omitempty"`
 }
 
-// gestureWindow : un geste traité depuis plus longtemps ne sert plus à dire « pris à » ; un renvoi
-// retenu reste jusqu'à son gesture release.
-const gestureWindow = time.Hour
-
-// blockerWindow : un épisode fermé depuis plus longtemps ne sert plus à dire « réglé à ».
-const blockerWindow = 2 * time.Minute
-
 // boardJSON : les collections sont toujours des listes, vides plutôt qu'absentes.
 type boardJSON struct {
 	Points    []pointJSON       `json:"points"`
@@ -359,7 +352,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		})
 	}
 	for _, g := range s.Gestures {
-		if !g.Pending() && !g.Held && readAt.Sub(g.HandledAt) >= gestureWindow {
+		if !g.ShownAt(readAt) {
 			continue
 		}
 		out.Gestures = append(out.Gestures, gestureJSON{
@@ -368,7 +361,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		})
 	}
 	for _, b := range s.Blockers {
-		if !b.Open() && readAt.Sub(b.EndedAt) >= blockerWindow {
+		if !b.ShownAt(readAt) {
 			continue
 		}
 		due, _ := b.DueAt(s.Chef)
