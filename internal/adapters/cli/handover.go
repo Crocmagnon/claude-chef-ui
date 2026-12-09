@@ -23,13 +23,9 @@ func handoverCommand(ctx context.Context, c Command, svc *board.Service, w io.Wr
 		_, err = fmt.Fprintf(w, "relève %d : prête\n", id)
 		return err
 	}
-	open, last, err := svc.HandoverView(ctx)
+	open, err := svc.CurrentHandover(ctx, 0)
 	if err != nil {
 		return err
-	}
-	// Une relève échouée reste visible jusqu'à la suivante : l'ancien chef, resté vivant, la trouve ainsi.
-	if open == nil && last != nil && last.State == board.HandoverFailed {
-		open = last
 	}
 	if open == nil {
 		if c.JSON {

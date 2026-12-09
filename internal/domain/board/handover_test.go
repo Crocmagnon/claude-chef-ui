@@ -220,6 +220,9 @@ func TestSeedRowFromOlderBase(t *testing.T) {
 	if err != nil || open != nil || last == nil || last.Trigger != board.TriggerSeed {
 		t.Fatalf("vue : ouverte %v, dernière %v, %v", open, last, err)
 	}
+	if h, err := s.CurrentHandover(ctx, 24*time.Hour); err != nil || h != nil {
+		t.Fatalf("relève courante : %+v, %v", h, err)
+	}
 	if done, err := s.LastDoneHandover(ctx); err != nil || done == nil || done.Text != "ancienne passation" {
 		t.Fatalf("dernière passation : %v, %v", done, err)
 	}
@@ -248,6 +251,59 @@ func TestHandoverView(t *testing.T) {
 	open, last, err = s.HandoverView(ctx)
 	if err != nil || open == nil || open.State != board.HandoverRequested || last == nil || last.ID != a {
 		t.Fatalf("%+v %+v %v", open, last, err)
+	}
+}
+
+// La relève à montrer : l'ouverte d'abord ; une fermée seulement si elle a échoué, ou s'est
+// terminée depuis moins de la fenêtre demandée ; jamais la reprise de l'ancien `## Passation`.
+func TestCurrentHandover(t *testing.T) {
+	t.Parallel()
+	now := t0
+	recent, old := now.Add(-10*time.Minute), now.Add(-3*time.Hour)
+	open := &board.Handover{ID: 2, Trigger: board.TriggerPage, State: board.HandoverRequested, UpdatedAt: old}
+	done := func(tr board.HandoverTrigger, at time.Time) *board.Handover {
+		return &board.Handover{ID: 1, Trigger: tr, State: board.HandoverDone, UpdatedAt: at}
+	}
+	failed := &board.Handover{ID: 1, Trigger: board.TriggerLaunch, State: board.HandoverFailed, UpdatedAt: old}
+	for _, c := range []struct {
+		name       string
+		open, last *board.Handover
+		recentDone time.Duration
+		want       *board.Handover
+	}{
+		{"aucune", nil, nil, time.Hour, nil},
+		{"l'ouverte avant la dernière", open, failed, time.Hour, open},
+		{"échouée ancienne : reste jusqu'à la suivante", nil, failed, 0, failed},
+		{"terminée récente, dans la fenêtre", nil, done(board.TriggerLaunch, recent), time.Hour, done(board.TriggerLaunch, recent)},
+		{"terminée récente, sans fenêtre", nil, done(board.TriggerLaunch, recent), 0, nil},
+		{"terminée hors de la fenêtre", nil, done(board.TriggerLaunch, old), time.Hour, nil},
+		{"reprise unique", nil, done(board.TriggerSeed, recent), time.Hour, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			got := board.CurrentHandover(c.open, c.last, now, c.recentDone)
+			if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
+				t.Fatalf("%+v, attendu %+v", got, c.want)
+			}
+		})
+	}
+}
+
+// Le Service lit la vue et applique la règle à son horloge.
+func TestServiceCurrentHandover(t *testing.T) {
+	t.Parallel()
+	s, _, c := newService(t)
+	a, _ := s.ReadyHandover(ctx, board.Chef, "A")
+	finish(t, s, a, c.now)
+	if h, err := s.CurrentHandover(ctx, time.Hour); err != nil || h == nil || h.ID != a {
+		t.Fatalf("terminée à l'instant : %+v, %v", h, err)
+	}
+	if h, err := s.CurrentHandover(ctx, 0); err != nil || h != nil {
+		t.Fatalf("sans fenêtre : %+v, %v", h, err)
+	}
+	c.now = c.now.Add(2 * time.Hour)
+	if h, err := s.CurrentHandover(ctx, time.Hour); err != nil || h != nil {
+		t.Fatalf("hors de la fenêtre : %+v, %v", h, err)
 	}
 }
 

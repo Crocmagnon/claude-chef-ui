@@ -18,7 +18,7 @@ import (
 type HandoverControl interface {
 	RequestHandover(ctx context.Context, as string) (board.HandoverID, error)
 	StartLaunch(ctx context.Context, as string, trigger board.HandoverTrigger) (board.HandoverID, error)
-	HandoverView(ctx context.Context) (open, last *board.Handover, err error)
+	CurrentHandover(ctx context.Context, recentDone time.Duration) (*board.Handover, error)
 	LastDoneHandover(ctx context.Context) (*board.Handover, error)
 	FailedHandoversSince(ctx context.Context, t time.Time) ([]board.Handover, error)
 }
@@ -108,7 +108,7 @@ func (w withHandover) Read(ctx context.Context) (board.Snapshot, error) {
 	if err != nil {
 		return snap, err
 	}
-	open, last, err := w.ctrl.HandoverView(ctx)
+	current, err := w.ctrl.CurrentHandover(ctx, doneBannerFor)
 	if err == nil {
 		snap.LastDone, err = w.ctrl.LastDoneHandover(ctx)
 	}
@@ -121,10 +121,7 @@ func (w withHandover) Read(ctx context.Context) (board.Snapshot, error) {
 	if w.due != nil {
 		snap.HandoverDue, snap.HandoverDueConfig = w.verdict.get(), w.cfg
 	}
-	snap.Handover = open
-	if open == nil {
-		snap.Handover = last
-	}
+	snap.Handover = current
 	return snap, nil
 }
 
@@ -172,16 +169,13 @@ type handoverJSON struct {
 	Due *dueJSON `json:"due,omitempty"`
 }
 
-// toHandoverJSON : nil quand la relève n'est pas activée. Une relève fermée ne s'affiche que si elle
-// a échoué (jusqu'à la suivante) ou s'est terminée depuis moins d'une heure ; la reprise unique de
-// l'ancien `## Passation` n'est pas une relève à annoncer.
-func toHandoverJSON(s board.Snapshot, now time.Time) *handoverJSON {
+// toHandoverJSON : nil quand la relève n'est pas activée.
+func toHandoverJSON(s board.Snapshot) *handoverJSON {
 	if !s.HandoverOn {
 		return nil
 	}
 	out := &handoverJSON{Name: s.HandoverChef, RequestTimeoutMs: handoverRequestTimeout.Milliseconds()}
-	if h := s.Handover; h != nil && h.Trigger != board.TriggerSeed &&
-		(h.State.Open() || h.State == board.HandoverFailed || now.Sub(h.UpdatedAt) < doneBannerFor) {
+	if h := s.Handover; h != nil {
 		out.Current = &relayJSON{
 			ID: int64(h.ID), Trigger: string(h.Trigger), State: string(h.State), Reason: h.Reason,
 			OldID: string(h.OldID), NewID: string(h.NewID), CreatedAt: stamp(h.CreatedAt), UpdatedAt: stamp(h.UpdatedAt),
