@@ -46,13 +46,13 @@ func handoverCommand(ctx context.Context, c Command, svc *board.Service, w io.Wr
 	return err
 }
 
-// getHandover : la dernière relève terminée (done) ; null / « aucune passation » sans elle.
+// getHandover : la passation à reprendre (board.Service.ResumeHandover) ; null / « aucune passation » sans elle.
 func getHandover(ctx context.Context, c Command, svc *board.Service, w io.Writer) error {
-	done, err := svc.LastDoneHandover(ctx)
+	h, err := svc.ResumeHandover(ctx)
 	if err != nil {
 		return err
 	}
-	if done == nil {
+	if h == nil {
 		if c.JSON {
 			_, err := fmt.Fprintln(w, "null")
 			return err
@@ -61,13 +61,13 @@ func getHandover(ctx context.Context, c Command, svc *board.Service, w io.Writer
 		return err
 	}
 	if c.JSON {
-		return writeJSON(w, fields{{"id", int64(done.ID)}, {"text", done.Text}, {"stale", done.Stale},
-			{"oldId", string(done.OldID)}, {"newId", string(done.NewID)}, {"at", done.TextAt}}.json())
+		return writeJSON(w, fields{{"id", int64(h.ID)}, {"text", h.Text}, {"stale", h.Stale},
+			{"oldId", string(h.OldID)}, {"newId", string(h.NewID)}, {"at", h.TextAt}}.json())
 	}
-	head := fmt.Sprintf("relève %d, passation du %s", done.ID, done.TextAt.Format(time.RFC3339))
-	if done.Stale {
+	head := fmt.Sprintf("relève %d, passation du %s", h.ID, h.TextAt.Format(time.RFC3339))
+	if h.Stale {
 		head += " (écrite pour une relève précédente)"
 	}
-	_, err = fmt.Fprintf(w, "%s\n\n%s\n", head, done.Text)
+	_, err = fmt.Fprintf(w, "%s\n\n%s\n", head, h.Text)
 	return err
 }

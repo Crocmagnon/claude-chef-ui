@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/sessions"
 )
 
 var ctx = context.Background()
@@ -223,7 +224,7 @@ func TestSeedRowFromOlderBase(t *testing.T) {
 	if h, err := s.CurrentHandover(ctx, 24*time.Hour); err != nil || h != nil {
 		t.Fatalf("relève courante : %+v, %v", h, err)
 	}
-	if done, err := s.LastDoneHandover(ctx); err != nil || done == nil || done.Text != "ancienne passation" {
+	if done, err := s.ResumeHandover(ctx); err != nil || done == nil || done.Text != "ancienne passation" {
 		t.Fatalf("dernière passation : %v, %v", done, err)
 	}
 	id, err := s.RequestHandover(ctx, board.Gabriel)
@@ -233,6 +234,44 @@ func TestSeedRowFromOlderBase(t *testing.T) {
 	if h := lastOf(m, id); h.State != board.HandoverRequested || h.Trigger != board.TriggerPage {
 		t.Fatalf("relève demandée : %+v", h)
 	}
+}
+
+// Le nouveau chef lit sa passation dès son démarrage, avant que le runner le voie vivant et
+// termine la relève : la passation à reprendre est celle de la relève en lancement, pas la
+// dernière terminée (relèves 5 et 7 des 8 et 9/12, où le chef a repris la passation d'avant).
+func TestResumeHandoverDuringLaunch(t *testing.T) {
+	t.Parallel()
+	s, _, c := newService(t)
+	a, _ := s.ReadyHandover(ctx, board.Chef, "ancienne")
+	finish(t, s, a, c.now)
+	c.now = c.now.Add(time.Hour)
+	b, err := s.ReadyHandover(ctx, board.Chef, "nouvelle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resume := func(step, want string) {
+		t.Helper()
+		h, err := s.ResumeHandover(ctx)
+		if err != nil || h == nil || h.Text != want {
+			t.Fatalf("%s : %+v, %v ; attendu %q", step, h, err, want)
+		}
+	}
+	resume("prête, aucun chef lancé", "ancienne")
+	start := c.now
+	if err := s.AdvanceHandover(ctx, b, board.HandoverLaunching, board.HandoverPatch{LaunchStartedAt: &start}); err != nil {
+		t.Fatal(err)
+	}
+	resume("claude --bg pas encore rendu", "nouvelle")
+	id, end := sessions.ShortID("f4f7204c"), c.now.Add(time.Second)
+	if err := s.AdvanceHandover(ctx, b, board.HandoverLaunching, board.HandoverPatch{NewID: &id, LaunchEndedAt: &end, LaunchedAt: &end}); err != nil {
+		t.Fatal(err)
+	}
+	resume("lancé, pas encore vu vivant", "nouvelle")
+	reason := "le nouveau chef n'est pas apparu vivant"
+	if err := s.AdvanceHandover(ctx, b, board.HandoverFailed, board.HandoverPatch{Reason: &reason}); err != nil {
+		t.Fatal(err)
+	}
+	resume("lancement échoué", "ancienne")
 }
 
 func TestHandoverView(t *testing.T) {

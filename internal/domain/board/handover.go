@@ -265,11 +265,20 @@ func (s *Service) CurrentHandover(ctx context.Context, recentDone time.Duration)
 	return CurrentHandover(open, last, s.now(), recentDone), nil
 }
 
-// LastDoneHandover rend la dernière relève terminée (la passation à reprendre), nil sans elle.
-func (s *Service) LastDoneHandover(ctx context.Context) (*Handover, error) {
+// ResumeHandover rend la passation à reprendre, nil sans elle : celle de la relève en lancement,
+// sinon de la dernière terminée. Le chef lancé lit sa passation dès son démarrage, souvent avant
+// que le runner le voie vivant et termine la relève ; son texte ne change plus une fois en
+// lancement, et si le lancement échoue, la dernière terminée redevient la passation.
+func (s *Service) ResumeHandover(ctx context.Context) (*Handover, error) {
 	var out *Handover
 	err := s.store.Update(ctx, func(tx Tx) error {
 		out = nil
+		if h, ok, err := tx.OpenHandover(); err != nil {
+			return err
+		} else if ok && h.State == HandoverLaunching {
+			out = &h
+			return nil
+		}
 		h, ok, err := tx.LastHandover(HandoverDone)
 		if ok {
 			out = &h

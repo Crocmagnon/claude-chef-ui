@@ -46,7 +46,7 @@ func (f *fakeControl) CurrentHandover(_ context.Context, recentDone time.Duratio
 	return board.CurrentHandover(f.open, f.last, time.Now(), recentDone), nil
 }
 
-func (f *fakeControl) LastDoneHandover(context.Context) (*board.Handover, error) { return f.done, nil }
+func (f *fakeControl) ResumeHandover(context.Context) (*board.Handover, error) { return f.done, nil }
 
 func (f *fakeControl) FailedHandoversSince(context.Context, time.Time) ([]board.Handover, error) {
 	return f.failed, nil
