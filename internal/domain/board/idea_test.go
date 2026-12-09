@@ -75,13 +75,21 @@ func TestAddIdeaLongProjectGetsValidID(t *testing.T) {
 	}
 }
 
-// Un projet si long qu'aucun titre ne tient : le refus le dit.
-func TestAddIdeaProjectTooLong(t *testing.T) {
+// La borne : un projet de 121 octets laisse la place de « idee » et du suffixe -9 ; à 122, aucun
+// titre ne tient et le refus le dit.
+func TestAddIdeaProjectLengthBound(t *testing.T) {
 	t.Parallel()
-	project := strings.Repeat("p", 126)
+	project := strings.Repeat("p", 121)
 	s, _ := ideaService(t, project)
-	_, err := s.AddIdea(context.Background(), board.Gabriel, board.ID(project), "Idée", "")
+	id, err := s.AddIdea(context.Background(), board.Gabriel, board.ID(project), "Idée", "")
+	if err != nil || id != board.ID(project+"-idee") {
+		t.Errorf("projet de 121 octets : %q, %v", id, err)
+	}
+
+	project = strings.Repeat("p", 122)
+	s, _ = ideaService(t, project)
+	_, err = s.AddIdea(context.Background(), board.Gabriel, board.ID(project), "Idée", "")
 	if !errors.Is(err, board.ErrInvalid) || !strings.Contains(err.Error(), "projet") {
-		t.Errorf("err = %v", err)
+		t.Errorf("projet de 122 octets : err = %v", err)
 	}
 }
