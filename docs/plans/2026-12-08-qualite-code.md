@@ -439,16 +439,22 @@ contexte plein : passation). Worktree : `.claude/worktrees/refactor`.
   Phase 8 : #269 (`Runner` des blocages dans le domaine ; son test du réveil par la base
   attrape l'ancien `Lazy` 8 fois sur 10), #271 (`httpui.New` rend un `Handler` dont `main`
   attend les tâches de fond ; essai réel : arrêt en 0,05 s), #272 (`handover.LiveChef` ; non
-  vérifié : un essai réel de relève depuis la page). Toutes relues sans défaut.
-- **En relecture** (chacune part de `main` ; le chef lance la relecture et fusionne) :
-  - #273 `refactor/attente-chef` (SHA 5411308) : `board.Service.WaitWake`, la CLI ne garde que le
-    rendu (`wakeOutput`). Méthode plutôt que le type `Waiter` du plan (pas d'état entre deux
-    attentes). Deux commits : code déplacé, tests de la CLI inchangés ; puis les 19 tests passés
-    dans le domaine. Pas d'essai réel avec le vrai chef.
+  vérifié : un essai réel de relève depuis la page). #270 à #272 relues sans défaut ; la
+  relecture de #269 a trouvé le défaut que #270 corrige, puis l'a passée sans défaut.
+- **Version** : v0.17.0 publiée (#275 fusionnée, tag posé). La suivante (`chef-release-6`, au
+  chef) attend la fin du refactor.
+- **En relecture** (le chef lance la relecture et fusionne) :
+  - #273 `refactor/attente-chef` (SHA 6da7667, rebasée sur `main` après v0.17.0) :
+    `board.Service.WaitWake`, la CLI ne garde que le rendu (`wakeOutput`). Méthode plutôt que le
+    type `Waiter` du plan (pas d'état entre deux attentes). Trois commits : code déplacé, tests
+    de la CLI inchangés ; les 19 tests passés dans le domaine ; la case du plan. Relue sans
+    défaut : essai réel du relecteur sur une copie de la base, JSON identique à `main` octet
+    pour octet, calme respecté. Non vérifié : une réponse et un blocage dû sur la vraie base.
+    Attend sa fusion.
   - #274 `refactor/idee` (SHA b2e19ff) : `board.Service.AddIdea`. Reproduit d'abord (projet de
     100 octets et titre de 60 lettres : identifiant de 161 octets) ; entrée de CHANGELOG.
-    Elle part d'un `main` d'avant #272 : sa case `refactor/chef-vivant` du plan y est encore
-    vide, le rebase la reprend sans conflit.
+    Elle part d'un `main` d'avant #272, comme #273 avant son rebase : la rebaser sur `main`
+    après la fusion de #273, en gardant ce Handoff comme référence.
   Après chaque relecture : corrections en commits séparés, rebase sur `main`, `ready` (titre sans
   « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion, mettre à
   jour cette puce et cocher les cases du plan.
@@ -463,17 +469,21 @@ contexte plein : passation). Worktree : `.claude/worktrees/refactor`.
   1. Le reste de la phase 8, une PR par constat, dans l'ordre du plan : `refactor/releve-courante`,
      `refactor/visibilite`, `refactor/retention`, `refactor/snapshot`. Chacune part de `main`
      (empiler oblige à rebaser après chaque squash).
-  2. Le rapport final demandé par Gabriel : tout le plan (phases 1 à 9) et les correctifs hors
+  2. L'option C de la phase 7 (champs non exportés, constructeurs, type `Actor`, nom du chef
+     configurable partout) reste ouverte : la proposer au chef avec ce qu'elle demanderait
+     (étude § 2, « Vers l'option C »), ne pas la faire sans décision de Gabriel.
+  3. Le rapport final demandé par Gabriel : tout le plan (phases 1 à 9) et les correctifs hors
      plan (#249, #266, #268, #270). Court, par domaine : ce qui a changé, pourquoi, comment ; ce
      qui a été mesuré et ce qui ne l'a pas été ; ce qui reste. Dans
      `docs/plans/2026-12-08-qualite-code-rapport.md`, par une PR de doc, publié avec le skill
      `md2page` (titre `claude-chef-ui: docs/plans/2026-12-08-qualite-code-rapport.md`), lien au
-     chef.
+     chef. Il dit aussi ce qui reste : l'option C, les cartes à valider ci-dessus.
   Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) attend toujours un essai
   dans un vrai terminal de la page, après un déploiement.
 - **Essai réel du serveur** sans toucher à l'installation : `go build` des deux binaires dans un
   sous-dossier `bin/` d'un dossier en 0700 (un binaire `claude-chef-ui` posé à la racine de
-  `XDG_STATE_HOME` empêche la création de `claude-chef-ui/tls`), une base jetable (`chef-board -db`), `XDG_STATE_HOME` vers ce dossier,
+  `XDG_STATE_HOME` empêche la création de `claude-chef-ui/tls`), une base jetable
+  (`chef-board -db`), `XDG_STATE_HOME` vers ce dossier,
   `CLAUDE_CHEF_UI_HASH` (un hash bcrypt de coût 10), `-listen 127.0.0.1:<port libre>`. Lancer
   avec `& echo $! > pid` et arrêter par `kill $(cat pid)` : jamais `pkill -f`, dont le motif
   attrape le shell de l'outil lui-même.
