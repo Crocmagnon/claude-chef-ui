@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -237,6 +238,23 @@ func TestNewAuthRefusesInvalidHash(t *testing.T) {
 	}
 	if _, err := NewAuth(AuthConfig{User: "gabriel", Hash: []byte(good), minCost: bcrypt.MinCost}); err != nil {
 		t.Errorf("bon hash refusé : %v", err)
+	}
+}
+
+// Le contrôle d'utilisabilité compare le hash au mot de passe « x » : un hash de « x » le passe
+// sans erreur, et le refus doit dire pourquoi plutôt qu'afficher une erreur nulle.
+func TestNewAuthRefusesHashOfProbePassword(t *testing.T) {
+	t.Parallel()
+	h, err := bcrypt.GenerateFromPassword([]byte("x"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = NewAuth(AuthConfig{User: "gabriel", Hash: h, minCost: bcrypt.MinCost})
+	if err == nil {
+		t.Fatal("hash de « x » accepté")
+	}
+	if strings.Contains(err.Error(), "%!") {
+		t.Errorf("message mal formé : %q", err)
 	}
 }
 
