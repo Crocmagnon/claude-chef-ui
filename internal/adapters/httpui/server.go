@@ -130,14 +130,34 @@ type Deps struct {
 	ChefName string
 }
 
-// New rend le gestionnaire HTTP, origine vérifiée puis authentifié par Deps.Protect : la page, la police, la liste des sessions, les quotas d'usage,
-// le flux d'un transcript et le tableau du chef, suivi jusqu'à la fin de ctx.
-func New(ctx context.Context, d Deps) http.Handler {
+// Handler sert la page et l'API ; ses tâches de fond (le suivi du tableau, les contradictions, le
+// verdict de la relève) tournent dans Run.
+type Handler struct {
+	h     http.Handler
+	tasks []func(context.Context)
+}
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.h.ServeHTTP(w, r) }
+
+// Run fait tourner les tâches de fond jusqu'à la fin de ctx et rend la main quand toutes sont
+// finies. Sans Run, le flux du tableau ne publie rien.
+func (h *Handler) Run(ctx context.Context) {
+	var wg sync.WaitGroup
+	for _, task := range h.tasks {
+		wg.Go(func() { task(ctx) })
+	}
+	wg.Wait()
+}
+
+// New rend le gestionnaire HTTP, origine vérifiée puis authentifié par Deps.Protect : la page, la
+// police, la liste des sessions, les quotas d'usage, le flux d'un transcript et le tableau du chef.
+func New(d Deps) *Handler {
+	var tasks []func(context.Context)
 	s := &server{lister: d.Lister, transcripts: d.Transcripts, usage: d.Usage, subagents: d.Subagents, backlog: d.Backlog, board: d.Board, items: d.Items, points: d.Points, forge: d.Forge, chef: d.Chef, chefName: d.ChefName, authMaxAge: authMaxAge(d.AuthMaxAge, d.Terminal)}
 	if s.chef != nil && s.board != nil {
 		verdict := &dueCache{}
 		if s.chef.Due != nil {
-			go verdict.refresh(ctx, s.chef.Due)
+			tasks = append(tasks, func(ctx context.Context) { verdict.refresh(ctx, s.chef.Due) })
 		}
 		s.board = withHandover{BoardSource: s.board, ctrl: s.chef.Control, name: s.chef.Name, due: s.chef.Due, cfg: s.chef.DueConfig, verdict: verdict}
 	}
@@ -168,8 +188,9 @@ func New(ctx context.Context, d Deps) http.Handler {
 		s.contradictions.stateless = true
 		every := cmp.Or(d.ContradictionsEvery, defaultContradictionsEvery)
 		s.recheck = make(chan struct{}, 1)
-		go s.boards.run(ctx, s.board, s.kickContradictions)
-		go s.watchContradictions(ctx, every)
+		tasks = append(tasks,
+			func(ctx context.Context) { s.boards.run(ctx, s.board, s.kickContradictions) },
+			func(ctx context.Context) { s.watchContradictions(ctx, every) })
 		mux.HandleFunc("GET /api/board", s.boardSnapshot)
 		mux.HandleFunc("GET /api/board/stream", s.boardStream)
 		if s.points != nil {
@@ -191,10 +212,11 @@ func New(ctx context.Context, d Deps) http.Handler {
 			}
 		}
 	}
-	if d.Protect == nil {
-		return guard(mux)
+	var h http.Handler = mux
+	if d.Protect != nil {
+		h = d.Protect(mux)
 	}
-	return guard(d.Protect(mux))
+	return &Handler{h: guard(h), tasks: tasks}
 }
 
 // static sert un fichier embarqué, qui ne change qu'avec le binaire.

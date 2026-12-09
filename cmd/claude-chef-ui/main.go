@@ -160,15 +160,15 @@ func run(cfg config) error {
 	dbPath := sqlitestore.ResolvePath(cfg.db, os.Getenv, home)
 	boardDB := sqlitestore.NewLazy(dbPath, time.Second)
 	defer func() { _ = boardDB.Close() }()
-	// Annulé aussi quand Serve échoue ; les différés arrêtent la purge et le suivi du tableau,
-	// attendent la purge, puis ferment la base.
+	// Annulé aussi quand Serve échoue ; les différés arrêtent les tâches de fond (purge, relève,
+	// blocages, page), les attendent, puis ferment la base.
 	boardCtx, stopBoard := context.WithCancel(ctx)
-	var purging sync.WaitGroup
-	defer purging.Wait()
+	var background sync.WaitGroup
+	defer background.Wait()
 	defer stopBoard()
-	purging.Go(func() { purgeEvery(boardCtx, boardDB, time.Hour) })
+	background.Go(func() { purgeEvery(boardCtx, boardDB, time.Hour) })
 	boardSvc := board.New(boardDB, time.Now)
-	if err := startHandover(boardCtx, &purging, cfg.handover, claude, boardSvc, boardDB.Watch, os.LookupEnv); err != nil {
+	if err := startHandover(boardCtx, &background, cfg.handover, claude, boardSvc, boardDB.Watch, os.LookupEnv); err != nil {
 		return err
 	}
 	gate, err := newGate(cfg, home, os.Getenv)
@@ -191,16 +191,18 @@ func run(cfg config) error {
 	deps.Protect = gate.Protect
 	runner := blockers.NewRunner(boardSvc, deps.Lister, deps.Forge, files,
 		blockers.Config{ChefName: cfg.handover.name, Delay: cfg.blockersDelay}, time.Now)
-	followBase(boardCtx, &purging, boardDB.Watch, "blocages", runner.Run)
+	followBase(boardCtx, &background, boardDB.Watch, "blocages", runner.Run)
+	ui := httpui.New(deps)
+	background.Go(func() { ui.Run(boardCtx) })
 	srv := &http.Server{
-		Handler:   httpui.AccessLog(httpui.New(boardCtx, deps)),
+		Handler:   httpui.AccessLog(ui),
 		TLSConfig: &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12},
 		// Pas de WriteTimeout : il couperait les flux SSE.
 		ReadHeaderTimeout: 10 * time.Second,
 		// Annulé au signal : les flux SSE se ferment au lieu de bloquer Shutdown.
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
-	purging.Go(func() { certs.Run(boardCtx, 24*time.Hour) })
+	background.Go(func() { certs.Run(boardCtx, 24*time.Hour) })
 	slog.Info("démarrage", "version", version(), "ecoute", cfg.addrs, "tls", dir, "echecs_max_par_minute", cfg.maxFailures,
 		"claude", claude, "base", dbPath, "oidc_issuer", cfg.oidc.issuer, "oidc_client_id", cfg.oidc.clientID)
 	return serve(ctx, stop, srv, lns, &terminals)

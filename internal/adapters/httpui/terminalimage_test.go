@@ -38,7 +38,7 @@ func imageHandler(t *testing.T, images terminal.ImageStore, a termAuth) http.Han
 			h.ServeHTTP(w, r.WithContext(withTermAuth(r.Context(), a)))
 		})
 	}
-	return New(t.Context(), Deps{
+	return running(t, Deps{
 		Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Protect: protect,
 		Terminal: &TerminalConfig{Spawner: &recordingSpawner{}, Images: images},
 	})
@@ -110,7 +110,7 @@ func TestTerminalImageStoreFailureIs500(t *testing.T) {
 func TestTerminalImageRouteAbsentWithoutStoreOrTerminal(t *testing.T) {
 	t.Parallel()
 	for name, cfg := range map[string]*TerminalConfig{"sans terminal": nil, "sans dépôt": {Spawner: &recordingSpawner{}}} {
-		h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Terminal: cfg})
+		h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Terminal: cfg})
 		if w := postImage(t, h, []byte(pngBytes)); w.Code != http.StatusNotFound && w.Code != http.StatusMethodNotAllowed {
 			t.Errorf("%s : %d", name, w.Code)
 		}

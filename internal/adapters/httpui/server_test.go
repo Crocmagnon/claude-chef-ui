@@ -78,6 +78,26 @@ func (f *fakeTranscripts) lastOpts(t *testing.T) sessions.FollowOptions {
 	return f.opts[len(f.opts)-1]
 }
 
+// running rend le gestionnaire de d, ses tâches de fond lancées ; la fin du test les arrête et
+// attend qu'elles aient rendu la main.
+func running(t *testing.T, d Deps) *Handler {
+	t.Helper()
+	h := New(d)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.Run(t.Context())
+	}()
+	t.Cleanup(func() {
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("Run ne rend pas la main après la fin du test")
+		}
+	})
+	return h
+}
+
 func get(t *testing.T, h http.Handler, target string, header map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, target, nil)
@@ -97,7 +117,7 @@ func TestSessionsJSON(t *testing.T) {
 		{ID: "11111111-1111-1111-1111-111111111111", ShortID: "aaaaaaaa", Name: "finie", Cwd: "/home/u/a", Kind: "background", State: "done", StartedAt: t0.Add(time.Hour)},
 		{ID: "22222222-2222-2222-2222-222222222222", ShortID: "bbbbbbbb", Name: "vivante", Cwd: "/home/u/b", Kind: "background", State: "working", Status: "waiting", WaitingFor: "permission", StartedAt: t0},
 	}}
-	rec := get(t, New(t.Context(), Deps{Lister: l, Transcripts: &fakeTranscripts{}, Backlog: 300}), "/api/sessions", nil)
+	rec := get(t, running(t, Deps{Lister: l, Transcripts: &fakeTranscripts{}, Backlog: 300}), "/api/sessions", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d", rec.Code)
 	}
@@ -187,7 +207,7 @@ func TestSessionsTerminalField(t *testing.T) {
 		{"désactivé", nil, func(string) bool { return false }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			h := New(t.Context(), Deps{Lister: &fakeLister{sessions: list}, Transcripts: &fakeTranscripts{}, Terminal: c.cfg})
+			h := running(t, Deps{Lister: &fakeLister{sessions: list}, Transcripts: &fakeTranscripts{}, Terminal: c.cfg})
 			var body struct {
 				Sessions []struct {
 					SessionID string `json:"sessionId"`
@@ -224,7 +244,7 @@ func TestSessionsIncludeSubagents(t *testing.T) {
 		stopped: {{Description: "jamais lu", Type: "Explore", StartedAt: t0}},
 	}}
 
-	got := sessionsByID(t, New(t.Context(), Deps{Lister: l, Transcripts: &fakeTranscripts{}, Subagents: sub, Backlog: 300}))
+	got := sessionsByID(t, running(t, Deps{Lister: l, Transcripts: &fakeTranscripts{}, Subagents: sub, Backlog: 300}))
 	want := []any{
 		map[string]any{"description": "", "type": "", "startedAt": "2026-12-04T10:01:00Z", "unknown": true},
 		map[string]any{"description": "Deuxième", "type": "general-purpose", "startedAt": "2026-12-04T10:02:00Z", "unknown": false},
@@ -244,7 +264,7 @@ func TestSessionsIncludeSubagents(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
 	failing := &fakeSubagents{err: errors.New("disque illisible")}
-	h := New(t.Context(), Deps{Lister: l, Transcripts: &fakeTranscripts{}, Subagents: failing, Backlog: 300})
+	h := running(t, Deps{Lister: l, Transcripts: &fakeTranscripts{}, Subagents: failing, Backlog: 300})
 	for range 2 {
 		got = sessionsByID(t, h)
 		if !reflect.DeepEqual(got[string(live)]["subagents"], []any{}) {
@@ -262,7 +282,7 @@ func TestSessionsSubagentsClientGoneDoesNotHideNextError(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
 	l := &fakeLister{sessions: []sessions.Session{{ID: validID, Status: "busy"}}}
-	h := New(t.Context(), Deps{Lister: l, Transcripts: &fakeTranscripts{}, Subagents: &fakeSubagents{err: errors.New("disque illisible")}, Backlog: 300})
+	h := running(t, Deps{Lister: l, Transcripts: &fakeTranscripts{}, Subagents: &fakeSubagents{err: errors.New("disque illisible")}, Backlog: 300})
 
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -278,7 +298,7 @@ func TestSessionsSubagentsClientGoneDoesNotHideNextError(t *testing.T) {
 
 func TestForeignOriginRefused(t *testing.T) {
 	t.Parallel()
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
 	for origin, want := range map[string]int{
 		"https://evil.example":                http.StatusForbidden,
 		"https://evil.example.localhost:8743": http.StatusForbidden,
@@ -300,7 +320,7 @@ func TestForeignOriginRefused(t *testing.T) {
 
 func TestOriginComparisonIsASCIIOnly(t *testing.T) {
 	t.Parallel()
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
 	for origin, want := range map[string]int{
 		"https://Kobo.lan:8743": http.StatusOK,
 		"https://Kobo.lan:8743": http.StatusForbidden, // signe Kelvin, qui se replie en « k »
@@ -325,7 +345,7 @@ func TestSecurityHeaders(t *testing.T) {
 		"Referrer-Policy":         "no-referrer",
 		"X-Content-Type-Options":  "nosniff",
 	}
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: usage.ErrNoUsage}, Backlog: 300})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: usage.ErrNoUsage}, Backlog: 300})
 	for _, c := range []struct {
 		target string
 		header map[string]string
@@ -372,7 +392,7 @@ func TestTranscriptSSE(t *testing.T) {
 		{Kind: "user", At: at, Text: "bonjour\n<b>", Offset: 100},
 		{Kind: "assistant", At: at, Text: "salut", Offset: 250},
 	}}
-	rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: tr, Backlog: 300}), "/api/sessions/"+validID+"/transcript", nil)
+	rec := get(t, running(t, Deps{Lister: &fakeLister{}, Transcripts: tr, Backlog: 300}), "/api/sessions/"+validID+"/transcript", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d", rec.Code)
 	}
@@ -409,7 +429,7 @@ func TestTranscriptEventJSON(t *testing.T) {
 		{Kind: "model", Model: "claude-opus-5-5", Effort: "high"},
 		{Kind: "model", Model: "claude-sonnet-5-5"},
 	}}
-	got := sseBlocks(get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: tr, Backlog: 300}), "/api/sessions/"+validID+"/transcript", nil).Body.String())
+	got := sseBlocks(get(t, running(t, Deps{Lister: &fakeLister{}, Transcripts: tr, Backlog: 300}), "/api/sessions/"+validID+"/transcript", nil).Body.String())
 	want := []string{
 		`data: {"kind":"tool","at":"2026-12-04T10:00:00Z","tools":[{"name":"Bash","summary":"Liste","detail":"ls"},{"name":"Read","summary":"/x","detail":""}]}`,
 		`data: {"kind":"peer-out","at":"2026-12-04T10:00:00Z","text":"fait\nsuite","peer":"chef","summary":"PR prête"}`,
@@ -425,7 +445,7 @@ func TestTranscriptEventJSON(t *testing.T) {
 
 func TestTranscriptHeadersBeforeEvents(t *testing.T) {
 	t.Parallel()
-	srv := httptest.NewServer(New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{block: true}, Backlog: 300}))
+	srv := httptest.NewServer(running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{block: true}, Backlog: 300}))
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
@@ -449,7 +469,7 @@ func TestTranscriptHeadersBeforeEvents(t *testing.T) {
 func TestTranscriptOpensWithComment(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
-	srv := httptest.NewServer(New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{release: release}, Backlog: 300}))
+	srv := httptest.NewServer(running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{release: release}, Backlog: 300}))
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
@@ -494,7 +514,7 @@ func TestTranscriptResumeParams(t *testing.T) {
 		if c.lastEventID != "" {
 			header = map[string]string{"Last-Event-ID": c.lastEventID}
 		}
-		rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: tr, Backlog: 300}), "/api/sessions/"+validID+"/transcript"+c.query, header)
+		rec := get(t, running(t, Deps{Lister: &fakeLister{}, Transcripts: tr, Backlog: 300}), "/api/sessions/"+validID+"/transcript"+c.query, header)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%q/%q : code %d", c.query, c.lastEventID, rec.Code)
 		}
@@ -509,7 +529,7 @@ func TestTranscriptResumeParams(t *testing.T) {
 		if bad.lastEventID != "" {
 			header["Last-Event-ID"] = bad.lastEventID
 		}
-		rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300}), "/api/sessions/"+validID+"/transcript"+bad.query, header)
+		rec := get(t, running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300}), "/api/sessions/"+validID+"/transcript"+bad.query, header)
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("%q/%q : code %d, attendu 400", bad.query, bad.lastEventID, rec.Code)
 		}
@@ -520,7 +540,7 @@ func TestTranscriptBadID(t *testing.T) {
 	t.Parallel()
 	tr := &fakeTranscripts{}
 	for _, target := range []string{"/api/sessions/..%2F..%2Fx/transcript", "/api/sessions/nope/transcript"} {
-		if rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: tr, Backlog: 300}), target, nil); rec.Code != http.StatusBadRequest {
+		if rec := get(t, running(t, Deps{Lister: &fakeLister{}, Transcripts: tr, Backlog: 300}), target, nil); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s : code %d, attendu 400", target, rec.Code)
 		}
 	}
@@ -531,7 +551,7 @@ func TestTranscriptBadID(t *testing.T) {
 
 func TestTranscriptMissing(t *testing.T) {
 	t.Parallel()
-	rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{err: sessions.ErrNoTranscript}, Backlog: 300}), "/api/sessions/"+validID+"/transcript", nil)
+	rec := get(t, running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{err: sessions.ErrNoTranscript}, Backlog: 300}), "/api/sessions/"+validID+"/transcript", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d", rec.Code)
 	}
@@ -543,7 +563,7 @@ func TestTranscriptMissing(t *testing.T) {
 
 func TestPageHasNoUnsafeSinks(t *testing.T) {
 	t.Parallel()
-	rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300}), "/", nil)
+	rec := get(t, running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300}), "/", nil)
 	if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
 		t.Errorf("Content-Type %q", ct)
 	}
@@ -573,7 +593,7 @@ func (f *fakeUsage) Read(context.Context) (usage.Snapshot, error) { return f.sna
 
 func TestUsageNoContent(t *testing.T) {
 	t.Parallel()
-	rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: usage.ErrNoUsage}, Backlog: 300}), "/api/usage", nil)
+	rec := get(t, running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: usage.ErrNoUsage}, Backlog: 300}), "/api/usage", nil)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("code %d", rec.Code)
 	}
@@ -592,7 +612,7 @@ func TestUsageJSON(t *testing.T) {
 		FiveHour:  &usage.Window{UsedPercent: 42.5, ResetsAt: t0.Add(2 * time.Hour)},
 		WrittenAt: t0,
 	}}
-	rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Usage: u, Backlog: 300}), "/api/usage", nil)
+	rec := get(t, running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Usage: u, Backlog: 300}), "/api/usage", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d", rec.Code)
 	}
@@ -615,7 +635,7 @@ func TestUsageReadError(t *testing.T) {
 	old := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
-	rec := get(t, New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: errors.New("json cassé")}, Backlog: 300}), "/api/usage", nil)
+	rec := get(t, running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: errors.New("json cassé")}, Backlog: 300}), "/api/usage", nil)
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("code %d", rec.Code)
 	}
@@ -626,7 +646,7 @@ func TestUsageReadError(t *testing.T) {
 
 func TestFavicon(t *testing.T) {
 	t.Parallel()
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
 	rec := get(t, h, "/favicon.svg", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d", rec.Code)
@@ -644,7 +664,7 @@ func TestFavicon(t *testing.T) {
 
 func TestFaviconPointsBadge(t *testing.T) {
 	t.Parallel()
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Backlog: 300})
 	plain := get(t, h, "/favicon.svg", nil).Body.String()
 	for _, tc := range []struct{ query, label string }{
 		{"?n=3", ">3</text>"},

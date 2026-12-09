@@ -3,7 +3,6 @@ package httpui
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"crypto/tls"
 	"io"
 	"log/slog"
@@ -45,10 +44,8 @@ func secureServer(t *testing.T, build func(protect func(http.Handler) http.Handl
 
 func fullHandler(t *testing.T) func(func(http.Handler) http.Handler) http.Handler {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 	return func(protect func(http.Handler) http.Handler) http.Handler {
-		return New(ctx, Deps{
+		return running(t, Deps{
 			Lister:      &fakeLister{},
 			Transcripts: &fakeTranscripts{events: []sessions.Event{}, block: true},
 			Backlog:     10,

@@ -14,7 +14,7 @@ import (
 // dueReader rend la lecture du tableau d'un serveur dont le verdict de relève due vient de due.
 func dueReader(t *testing.T, due func(context.Context) (board.HandoverVerdict, error)) func() boardJSON {
 	t.Helper()
-	h := New(t.Context(), Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300,
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300,
 		Chef: &ChefConfig{Name: "chef", Lister: &fakeLister{}, Control: &fakeControl{}, Due: due,
 			DueConfig: board.HandoverDueConfig{ContextThreshold: 250_000, ContextCeiling: 340_000}}})
 	return func() boardJSON {
