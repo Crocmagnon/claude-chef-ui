@@ -365,10 +365,19 @@ Les constats moyens, une PR chacun :
     le titre est raccourci pour laisser la place du projet et du suffixe -9. Un projet de plus
     de 121 octets est refusé avec un message qui le dit. `slug` et ses tests passent dans le
     domaine.
-- [ ] `refactor/releve-courante` : `Service.CurrentHandover(now)` remplace les deux versions de
+- [x] `refactor/releve-courante` : `Service.CurrentHandover(now)` remplace les deux versions de
   « quelle relève montrer » (`cli/handover.go:33-35`, `httpui/chef.go:103-106`), en gardant leur
   différence voulue (le bandeau d'une heure de la page). Elle garde aussi l'exclusion des lignes
   `seed`, qui ne sont pas des relèves à annoncer (test `httpui/chef_test.go:178`, à garder vert).
+  - Fait : la règle est une fonction pure, `board.CurrentHandover(open, last, now, recentDone)`,
+    et `Service.CurrentHandover(ctx, recentDone)` l'applique à la vue, à l'horloge du Service.
+    La CLI passe 0 (`chef handover status` : l'ouverte ou la dernière échouée), la page
+    `doneBannerFor` (une heure). La page choisit à la lecture du tableau (port `HandoverControl`,
+    `HandoverView` y devient `CurrentHandover`), non plus au rendu : les deux se suivent sans
+    attente. Le faux de httpui appelle la vraie règle : `TestSnapshotHandoverClosedRules` reste
+    vert sans changement et vérifie la fenêtre d'une heure. Mutations vérifiées (retirer
+    l'exclusion `seed`, ou le maintien d'une relève échouée) : les tests du domaine et de la page
+    échouent.
 - [ ] `refactor/visibilite` : les prédicats de visibilité de la page (`ShownAt(now)`) et
   `Item.DueReached(today)` passent dans le domaine. httpui et la CLI ne font plus que sérialiser.
 - [ ] `refactor/retention` : `board.Service.Purge(ctx)` décide, `Purge(before)` sur le port

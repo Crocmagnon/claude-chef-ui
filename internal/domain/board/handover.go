@@ -238,6 +238,33 @@ func (s *Service) HandoverView(ctx context.Context) (open, last *Handover, err e
 	return open, last, err
 }
 
+// CurrentHandover rend la relève à montrer, nil sans elle : l'ouverte ; sinon la dernière fermée,
+// si elle a échoué (elle reste visible jusqu'à la suivante : l'ancien chef, resté vivant, la
+// trouve ainsi) ou s'est terminée depuis moins de recentDone (le bandeau de la page). La reprise
+// unique de l'ancien `## Passation` (TriggerSeed) n'est pas une relève à annoncer.
+func CurrentHandover(open, last *Handover, now time.Time, recentDone time.Duration) *Handover {
+	h := open
+	if h == nil {
+		h = last
+	}
+	if h == nil || h.Trigger == TriggerSeed {
+		return nil
+	}
+	if h.State.Open() || h.State == HandoverFailed || now.Sub(h.UpdatedAt) < recentDone {
+		return h
+	}
+	return nil
+}
+
+// CurrentHandover applique CurrentHandover à la vue, à l'horloge du Service.
+func (s *Service) CurrentHandover(ctx context.Context, recentDone time.Duration) (*Handover, error) {
+	open, last, err := s.HandoverView(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return CurrentHandover(open, last, s.now(), recentDone), nil
+}
+
 // LastDoneHandover rend la dernière relève terminée (la passation à reprendre), nil sans elle.
 func (s *Service) LastDoneHandover(ctx context.Context) (*Handover, error) {
 	var out *Handover

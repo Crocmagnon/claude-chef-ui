@@ -40,8 +40,8 @@ func (f *fakeControl) StartLaunch(_ context.Context, as string, tr board.Handove
 	return 1, f.startEr
 }
 
-func (f *fakeControl) HandoverView(context.Context) (*board.Handover, *board.Handover, error) {
-	return f.open, f.last, nil
+func (f *fakeControl) CurrentHandover(_ context.Context, recentDone time.Duration) (*board.Handover, error) {
+	return board.CurrentHandover(f.open, f.last, time.Now(), recentDone), nil
 }
 
 func (f *fakeControl) LastDoneHandover(context.Context) (*board.Handover, error) { return f.done, nil }

@@ -284,7 +284,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		},
 		WakeQuietMs: board.WakeQuiet.Milliseconds(),
 		ReadAt:      stamp(readAt),
-		Handover:    toHandoverJSON(s, readAt),
+		Handover:    toHandoverJSON(s),
 	}
 	for _, a := range board.ActiveSessions(s.Sessions, s.Items) {
 		out.Chef.SessionsActive = append(out.Chef.SessionsActive, string(a))
