@@ -426,8 +426,8 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 09/12/2026, 8 h 50, tenu par la session `refactor` (id 8543a840, relève de 5a18b26e).
-Worktree : `.claude/worktrees/refactor`.
+État au 09/12/2026, 8 h 55, tenu par la session `refactor` (id 8543a840, relève de 5a18b26e,
+contexte plein : passation). Worktree : `.claude/worktrees/refactor`.
 
 - **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248), 5 (#254),
   5 b (#255), #249, #252 (kwrited), passations #256 et #264 ; phase 6 : #258, #260, #261, #262,
@@ -438,33 +438,47 @@ Worktree : `.claude/worktrees/refactor`.
   changements, chaque abonné compare au sien ; une sonde par abonné, accepté par le chef).
   Phase 8 : #269 (`Runner` des blocages dans le domaine ; son test du réveil par la base
   attrape l'ancien `Lazy` 8 fois sur 10), #271 (`httpui.New` rend un `Handler` dont `main`
-  attend les tâches de fond ; essai réel : arrêt en 0,05 s).
-- **En relecture** (le chef lance la relecture et fusionne) :
-  - #272 `refactor/chef-vivant` : `handover.LiveChef`. Relue sans défaut (2701522). Non vérifié :
-    un essai réel de relève depuis la page.
-  Après chaque relecture : corrections en commits séparés, rebase sur sa cible, `ready` (titre
-  sans « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion,
-  mettre à jour cette puce et cocher les cases du plan.
+  attend les tâches de fond ; essai réel : arrêt en 0,05 s), #272 (`handover.LiveChef` ; non
+  vérifié : un essai réel de relève depuis la page). #270 à #272 relues sans défaut ; la
+  relecture de #269 a trouvé le défaut que #270 corrige, puis l'a passée sans défaut.
+- **Version** : v0.17.0 publiée (#275 fusionnée, tag posé). La suivante (`chef-release-6`, au
+  chef) attend la fin du refactor.
+- **Aussi fusionnées** : #273 (`board.Service.WaitWake` ; la CLI ne garde que le rendu
+  `wakeOutput` ; méthode plutôt que le type `Waiter` du plan, faute d'état entre deux attentes ;
+  essai réel du relecteur sur une copie de la base : JSON identique à `main` octet pour octet ;
+  non vérifié : une réponse et un blocage dû sur la vraie base) et #274 (`board.Service.AddIdea`,
+  reproduit d'abord : identifiant de 161 octets ; borne 121/122 octets figée par un test ; non
+  vérifié : un essai depuis la page). Relues sans défaut.
+- **En relecture** : rien. Le chef lance la relecture et fusionne chaque PR.
+  Après chaque relecture : corrections en commits séparés, rebase sur `main`, `ready` (titre sans
+  « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion, mettre à
+  jour cette puce et cocher les cases du plan.
 - **Cartes** : `chef-refactor-code` en `build`, `--more-prs true` (à remettre après chaque
   `item pr add`, qui le lève). #259 y est rattachée par erreur (c'est la PR de la relève du chef) :
-  le chef le sait, `chef-board` n'a pas d'`item pr rm`. La carte à valider `chef-types-sessions`
-  (`Item.Assignee`, `NoteBy`, `CreatedBy`, `StatusBy` en `board.ID`) attend Gabriel : ne pas la
-  faire avant.
+  le chef le sait, `chef-board` n'a pas d'`item pr rm`. Cartes à valider qui attendent Gabriel,
+  à ne pas faire avant : `chef-types-sessions` (`Item.Assignee`, `NoteBy`, `CreatedBy`,
+  `StatusBy` en `board.ID`) ; `chef-lint-gofmt` (gofmt absent de `mise run lint` : #269 est
+  partie mal alignée, corrigée par un commit à part).
 - **Points** : aucun ouvert.
 - **Ensuite**, dans l'ordre :
-  1. `refactor/httpui-run` : `httpui.New` rend un `Run(ctx)` (voir la phase 8), lancé et attendu
-     par `main` ; fin de la case `refactor/blockers-runner`.
-  2. Le reste de la phase 8, une PR par constat, dans l'ordre du plan.
+  1. Le reste de la phase 8, une PR par constat, dans l'ordre du plan : `refactor/releve-courante`,
+     `refactor/visibilite`, `refactor/retention`, `refactor/snapshot`. Chacune part de `main`
+     (empiler oblige à rebaser après chaque squash).
+  2. L'option C de la phase 7 (champs non exportés, constructeurs, type `Actor`, nom du chef
+     configurable partout) reste ouverte : la proposer au chef avec ce qu'elle demanderait
+     (étude § 2, « Vers l'option C »), ne pas la faire sans décision de Gabriel.
   3. Le rapport final demandé par Gabriel : tout le plan (phases 1 à 9) et les correctifs hors
-     plan (#249, #266, #268). Court, par domaine : ce qui a changé, pourquoi, comment ; ce qui a
-     été mesuré et ce qui ne l'a pas été ; ce qui reste. Dans
+     plan (#249, #266, #268, #270). Court, par domaine : ce qui a changé, pourquoi, comment ; ce
+     qui a été mesuré et ce qui ne l'a pas été ; ce qui reste. Dans
      `docs/plans/2026-12-08-qualite-code-rapport.md`, par une PR de doc, publié avec le skill
      `md2page` (titre `claude-chef-ui: docs/plans/2026-12-08-qualite-code-rapport.md`), lien au
-     chef.
+     chef. Il dit aussi ce qui reste : l'option C, les cartes à valider ci-dessus.
   Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) attend toujours un essai
   dans un vrai terminal de la page, après un déploiement.
 - **Essai réel du serveur** sans toucher à l'installation : `go build` des deux binaires dans un
-  dossier en 0700, une base jetable (`chef-board -db`), `XDG_STATE_HOME` vers ce dossier,
+  sous-dossier `bin/` d'un dossier en 0700 (un binaire `claude-chef-ui` posé à la racine de
+  `XDG_STATE_HOME` empêche la création de `claude-chef-ui/tls`), une base jetable
+  (`chef-board -db`), `XDG_STATE_HOME` vers ce dossier,
   `CLAUDE_CHEF_UI_HASH` (un hash bcrypt de coût 10), `-listen 127.0.0.1:<port libre>`. Lancer
   avec `& echo $! > pid` et arrêter par `kill $(cat pid)` : jamais `pkill -f`, dont le motif
   attrape le shell de l'outil lui-même.
@@ -480,6 +494,8 @@ Worktree : `.claude/worktrees/refactor`.
   `git checkout` d'un fichier non committé).
 - **Test instable connu** : `TestWaitBoardWakesOnPauseFlipDuringHandling` (une fois en CI, cause non
   trouvée, hypothèse : saut d'horloge murale de la VM de CI).
+- **Heures** : l'horloge de la machine est à l'heure de Paris (`date`), la précédente passation
+  datait à tort « 12 h 45 » et « 14 h 15 » : relire `date` avant d'écrire une heure.
 - **Ne pas refaire** : les mesures et audits de l'étude ; les découpages fusionnés. Suite complète :
   ~7 à 15 s sous `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0`.
 - **Outils** : pour trouver un faux `claude` hors de son pty, relever toutes les 10 ms
