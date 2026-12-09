@@ -51,14 +51,10 @@ page annulée pendant l'ouverture de la base faisait journaliser un faux « base
     (#246 : 43 s → 9,5 s) ;
   - les `time.Sleep` qui synchronisaient remplacés par des signaux, dont deux tests faussement
     verts de `wait board`.
-- **Tests instables corrigés** :
-  - #249 : course entre le journal d'accès et la lecture du test (2 échecs sur 300 sous charge
-    avant, 0 sur 800 après) ;
-  - #268 : `SQLITE_BUSY` en CI. Les transactions d'un `Store` passent en file (95 échecs sur
-    96 sous charge avant, 0 sur 96 après). Le serveur n'y était pas exposé : `Lazy` sérialisait
-    déjà.
-  - En chemin : ETXTBSY sur le faux `claude` de claudecli, et le compte des terminaux de
-    `TestTerminalCapAndFreedByMissedPing` (10/10 échecs avec le reproducteur, 0 après).
+- **Tests instables corrigés**, chacun reproduit sous charge avant le correctif : #249 (course
+  du journal d'accès), #268 (`SQLITE_BUSY` en CI : les transactions d'un `Store` passent en
+  file ; le serveur n'y était pas exposé), et en chemin ETXTBSY sur le faux `claude` et le
+  compte des terminaux de `TestTerminalCapAndFreedByMissedPing`.
 - **Mesuré** : les temps ci-dessus, et `-count=20` sur chaque paquet passé en parallèle (0
   échec).
 - **Non résolu** : `TestWaitBoardWakesOnPauseFlipDuringHandling` a échoué une fois en CI. 0 échec
