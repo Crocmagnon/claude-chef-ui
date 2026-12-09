@@ -182,7 +182,7 @@ func (h *harness) wantCalls(calls ...string) {
 	}
 }
 
-func bg(id, name, status string) sessions.Session {
+func bg(id, name string, status sessions.Status) sessions.Session {
 	return sessions.Session{ShortID: sessions.ShortID(id), Name: name, Kind: "background", Status: status}
 }
 

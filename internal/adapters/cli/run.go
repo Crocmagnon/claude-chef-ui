@@ -156,7 +156,7 @@ func writePoint(ctx context.Context, c Command, svc *board.Service, shortID *ses
 	id := board.ID(c.ID)
 	switch c.Verb {
 	case "open":
-		p := board.Point{ID: id, Session: c.Values["session"], Kind: board.PointKind(c.Values["kind"]),
+		p := board.Point{ID: id, Session: board.ID(c.Values["session"]), Kind: board.PointKind(c.Values["kind"]),
 			Title: board.Title(c.Values["title"]), Context: c.Values["context"], Where: c.Values["where"],
 			Item: board.ID(c.Values["item"])}
 		if shortID != nil {
@@ -257,7 +257,7 @@ func writeEntry(ctx context.Context, c Command, svc *board.Service) error {
 	id := board.ID(c.ID)
 	switch c.Object + " " + c.Verb {
 	case "resource set":
-		return svc.SetResource(ctx, id, board.ResourcePatch{Name: c.value("name"), Holder: c.value("holder"),
+		return svc.SetResource(ctx, id, board.ResourcePatch{Name: c.value("name"), Holder: c.optional[board.ID]("holder"),
 			Queue: c.Queue, Note: c.value("note")})
 	case "resource rm":
 		return svc.RemoveResource(ctx, id)
@@ -349,7 +349,7 @@ func entries(snap board.Snapshot, coll string, byColumn bool) []fields {
 	switch coll {
 	case "points":
 		for _, p := range snap.Points {
-			out = append(out, fields{{"id", string(p.ID)}, {"author", p.Author}, {"session", p.Session},
+			out = append(out, fields{{"id", string(p.ID)}, {"author", string(p.Author)}, {"session", string(p.Session)},
 				{"sessionId", string(p.SessionID)}, {"kind", string(p.Kind)}, {"title", string(p.Title)},
 				{"context", p.Context}, {"where", p.Where}, {"priority", int(p.Priority)}, {"open", p.Open},
 				{"createdAt", p.CreatedAt}, {"closedAt", p.ClosedAt}, {"outcome", p.Outcome},
@@ -364,8 +364,8 @@ func entries(snap board.Snapshot, coll string, byColumn bool) []fields {
 		}
 	case "resources":
 		for _, r := range snap.Resources {
-			out = append(out, fields{{"id", string(r.ID)}, {"name", r.Name}, {"holder", r.Holder},
-				{"queue", r.Queue}, {"note", r.Note}, {"updatedAt", r.UpdatedAt}})
+			out = append(out, fields{{"id", string(r.ID)}, {"name", r.Name}, {"holder", string(r.Holder)},
+				{"queue", idStrings(r.Queue)}, {"note", r.Note}, {"updatedAt", r.UpdatedAt}})
 		}
 	case "notes":
 		for _, n := range snap.Notes {
@@ -732,4 +732,16 @@ func writeJSON(w io.Writer, v any) error {
 	}
 	_, err := w.Write(b.Bytes())
 	return err
+}
+
+// idStrings rend les identifiants en chaînes, nil pour nil.
+func idStrings(ids []board.ID) []string {
+	if ids == nil {
+		return nil
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = string(id)
+	}
+	return out
 }

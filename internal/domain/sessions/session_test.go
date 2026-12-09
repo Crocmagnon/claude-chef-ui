@@ -73,3 +73,24 @@ func TestSort(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionBackgroundAndBusy(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		s                sessions.Session
+		background, busy bool
+	}{
+		{sessions.Session{Kind: sessions.BackgroundSession, Status: sessions.StatusBusy}, true, true},
+		{sessions.Session{Kind: "background", Status: "waiting"}, true, false},
+		{sessions.Session{Kind: "interactive", Status: "busy"}, false, true},
+		{sessions.Session{}, false, false},
+	}
+	for _, c := range cases {
+		if got := c.s.Background(); got != c.background {
+			t.Errorf("%+v : Background() = %v", c.s, got)
+		}
+		if got := c.s.Busy(); got != c.busy {
+			t.Errorf("%+v : Busy() = %v", c.s, got)
+		}
+	}
+}

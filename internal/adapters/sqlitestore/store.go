@@ -692,22 +692,22 @@ func (d textTime) Scan(src any) error {
 }
 
 // La file d'une ressource est une liste ordonnée de noms, rangée en tableau JSON dans sa colonne.
-func encodeList(l []string) string {
+func encodeList(l []board.ID) string {
 	if len(l) == 0 {
 		return "[]"
 	}
-	b, _ := json.Marshal(l) // une []string s'encode toujours
+	b, _ := json.Marshal(l) // une liste de chaînes s'encode toujours
 	return string(b)
 }
 
-type textList struct{ l *[]string }
+type textList struct{ l *[]board.ID }
 
 func (d textList) Scan(src any) error {
 	s, err := text(src)
 	if err != nil {
 		return err
 	}
-	var l []string
+	var l []board.ID
 	if err := json.Unmarshal([]byte(s), &l); err != nil {
 		return err
 	}

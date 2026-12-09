@@ -268,7 +268,7 @@ func (s *server) checkNoLiveChef(ctx context.Context) error {
 	for _, x := range list {
 		switch {
 		case x.Name != s.chef.Name || !x.Live() || late[x.ShortID]:
-		case x.Kind != "background":
+		case !x.Background():
 			return fmt.Errorf("un chef tourne dans un terminal : relève impossible depuis la page : %w", board.ErrConflict)
 		default:
 			return fmt.Errorf("un chef vit déjà (%s) : %w", x.ShortID, board.ErrConflict)

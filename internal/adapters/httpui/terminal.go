@@ -201,7 +201,7 @@ func (t *termRun) run() {
 	case !found:
 		t.refuse(CloseUnknownSession, "session inconnue")
 		return
-	case sess.Kind != "background":
+	case !sess.Background():
 		t.refuse(CloseInteractive, "pas une session d'arrière-plan : pas de terminal", "session", sess.Name)
 		return
 	case !sess.Live():

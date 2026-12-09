@@ -39,15 +39,30 @@ func ParseShortID(s string) (ShortID, error) {
 	return ShortID(s), nil
 }
 
+// SessionKind : "background" ou "interactive", lu tel quel.
+type SessionKind string
+
+// BackgroundSession : une session lancée en arrière-plan, que claude attach rejoint.
+const BackgroundSession SessionKind = "background"
+
+// Status : "busy", "waiting", "idle", ou "" pour une session arrêtée ; lu tel quel.
+type Status string
+
+const (
+	StatusBusy    Status = "busy"
+	StatusWaiting Status = "waiting"
+	StatusIdle    Status = "idle"
+)
+
 // Session décrit une session de la vue agents. Kind, State et Status sont lus tels quels : Claude
 // Code ne documente pas toutes les valeurs.
 type Session struct {
 	ID         SessionID
 	ShortID    ShortID
 	Name, Cwd  string
-	Kind       string // "background" | "interactive"
+	Kind       SessionKind
 	State      string // "working", "done"…
-	Status     string // "busy" | "waiting" | "idle" | ""
+	Status     Status
 	WaitingFor string
 	StartedAt  time.Time
 }
@@ -56,15 +71,21 @@ type Session struct {
 // Seule définition de « vivante » : Sort et la page (champ JSON "live") s'en servent.
 func (s Session) Live() bool { return s.Status != "" }
 
+// Background : la session tourne en arrière-plan.
+func (s Session) Background() bool { return s.Kind == BackgroundSession }
+
+// Busy : la session travaille.
+func (s Session) Busy() bool { return s.Status == StatusBusy }
+
 func statusRank(s Session) int {
 	switch {
 	case !s.Live():
 		return 4
-	case s.Status == "waiting":
+	case s.Status == StatusWaiting:
 		return 0
-	case s.Status == "busy":
+	case s.Busy():
 		return 1
-	case s.Status == "idle":
+	case s.Status == StatusIdle:
 		return 2
 	default:
 		return 3

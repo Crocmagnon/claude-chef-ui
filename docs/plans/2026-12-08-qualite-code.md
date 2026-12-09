@@ -295,15 +295,20 @@ ne baisse pas. Découpages détaillés dans l'étude, § 3.
 
 Branche `refactor/types-tableau`.
 
-- [ ] Remplacer les chaînes nues qui désignent un identifiant par le type du domaine :
+- [x] Remplacer les chaînes nues qui désignent un identifiant par le type du domaine :
   `Point.Author`, `Point.Session`, `Resource.Holder`, `Resource.Queue` en `board.ID`.
   - CLI et HTTP les analysent avec `ParseID`, et refusent une valeur invalide.
   - sqlitestore les convertit sans valider (`board.ID(s)`). Sinon, une ligne ancienne qui ne
     passerait plus la validation (plus de 128 octets, par exemple) rendrait le tableau illisible
     (étude § 2, « Vers l'option C », point 2).
-- [ ] Les valeurs magiques de `sessions.Session` : des constantes typées pour `Kind`
+  - Fait autrement : la CLI convertit (`board.ID(...)`) et le `Service` valide (`OpenPoint`,
+    `SetResource`), comme pour `--item`, ce qui protège aussi tout autre appelant. HTTP n'écrit
+    aucun de ces champs : il ne fait que les sérialiser.
+- [x] Les valeurs magiques de `sessions.Session` : des constantes typées pour `Kind`
   (`"background"`) et `Status` (`"busy"`), et des méthodes `Background()` et `Busy()` à côté de
   `Live()`, à la place des dix comparaisons à la main.
+  - Fait : `sessions.SessionKind` (`BackgroundSession`) et `sessions.Status` (`StatusBusy`,
+    `StatusWaiting`, `StatusIdle`). Le nom `Kind*` était déjà pris par les types d'événements.
 - [ ] L'option C (champs non exportés, constructeurs, type `Actor`, nom du chef configurable
   partout) n'est pas faite. Ce qu'elle demanderait est noté dans l'étude, § 2.
 
@@ -386,18 +391,20 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 09/12/2026, 9 h 10, tenu par la session `refactor` (id 5a18b26e, relève de d95e9aaa).
+État au 09/12/2026, 10 h 30, tenu par la session `refactor` (id 5a18b26e, relève de d95e9aaa).
 Worktree : `.claude/worktrees/refactor`.
 
 - **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248), 5 (#254),
   5 b (#255), #249, #252 (kwrited), passations #256 et #264 ; phase 6 : `cli.Parse` (#258),
   `cli.list` (#260), `MoveItem` (#261), `handover.prepareAndLaunch` (#262), `main.run` (#263),
-  `gocognit` au seuil 40 et nit `httpui/auth.go:112` (#265). La phase 6 est finie.
+  `gocognit` au seuil 40 et nit `httpui/auth.go:112` (#265). La phase 6 est finie. Hors plan :
+  #266 (`serve` rendait la main avant qu'un `ServeTLS` en retard ait fermé son écoute ; test
+  instable de #263).
 - **En relecture** (brouillons, chacun part de `main` et se relit seul ; le chef lance la relecture
   et fusionne) :
-  - #266 `fix/serve-ecoutes` : `TestServeShutsDownWhenAListenerFails` instable (CI de #265).
-    `serve` rendait la main avant qu'un `ServeTLS` en retard ait fermé son écoute ; le test
-    contrôle l'écoute par `SetDeadline` au lieu d'un `Dial` (port repris par un autre test).
+  - #267 `refactor/types-tableau` (phase 7) : `Point.Author`/`Session`, `Resource.Holder`/`Queue`
+    en `board.ID`, validés par le `Service` ; `sessions.SessionKind`/`Status`, `Background()`,
+    `Busy()`. Relue sans défaut.
   Après chaque relecture : corrections en commits séparés, rebase sur `main`, `ready` (titre sans
   « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion, mettre à
   jour cette puce et cocher les cases du plan.
@@ -405,12 +412,16 @@ Worktree : `.claude/worktrees/refactor`.
   `item pr add`, qui le lève). #259 y est rattachée par erreur (c'est la PR de la relève du chef) :
   le chef le sait, `chef-board` n'a pas d'`item pr rm`.
 - **Points** : aucun ouvert.
-- **En cours** : phase 7, branche locale `refactor/types-tableau` (pas encore poussée) : premier
-  commit fait (`Point.Author`/`Session`, `Resource.Holder`/`Queue` en `board.ID`, validés par le
-  service). Reste : `Kind`/`Status` de `sessions.Session`, et resserrer
-  `TestNewAuthRefusesHashOfProbePassword` sur « « x » » (remarque de la relecture de #265).
-  `Item.Assignee` (et `NoteBy`, `CreatedBy`, `StatusBy`) nomment aussi des sessions mais ne sont
-  pas dans le plan.
+- **En cours** : `fix/sqlite-busy`, `TestConcurrentItemWrites` (SQLITE_BUSY en CI, demandé par le
+  chef avant la phase 8). Reproduit : 95 sur 96 sous forte charge (12 binaires `-race`,
+  `CPUQuota=100%`), 0 sur 120 à `CPUQuota=200%`. Piste : pool sans limite par `Store`, les
+  écrivains d'un même processus se disputent le verrou par le gestionnaire d'attente de SQLite
+  (sans ordre d'arrivée).
+- **Phase 8 commencée** : branche `refactor/blockers-runner` (vide). Découpe prévue : une PR pour
+  le `Runner` des blocages (httpui ne garde que le réveil, `cmd` l'attend), une autre pour
+  `httpui.New` qui rend un `Run(ctx)` (60 appels de `New` à toucher dans les tests).
+- La carte à valider `chef-types-sessions` (`Item.Assignee`, `NoteBy`, `CreatedBy`, `StatusBy`
+  en `board.ID`) attend Gabriel : ne pas la faire avant.
 - **Ensuite** : phase 8, une PR par constat, dans l'ordre
   du plan. Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) attend toujours un
   essai dans un vrai terminal de la page, après un déploiement.

@@ -294,7 +294,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 			continue
 		}
 		out.Points = append(out.Points, pointJSON{
-			ID: string(p.ID), Author: p.Author, Session: p.Session, SessionID: string(p.SessionID),
+			ID: string(p.ID), Author: string(p.Author), Session: string(p.Session), SessionID: string(p.SessionID),
 			Kind: string(p.Kind), Title: string(p.Title), Context: p.Context, Where: p.Where,
 			Priority: int(p.Priority), Open: p.Open, CreatedAt: stamp(p.CreatedAt),
 			ClosedAt: stamp(p.ClosedAt), Outcome: p.Outcome, UpdatedAt: stamp(p.UpdatedAt),
@@ -309,7 +309,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 	}
 	for _, r := range s.Resources {
 		out.Resources = append(out.Resources, resourceJSON{
-			ID: string(r.ID), Name: r.Name, Holder: r.Holder, Queue: r.Queue, Note: r.Note,
+			ID: string(r.ID), Name: r.Name, Holder: string(r.Holder), Queue: idStrings(r.Queue), Note: r.Note,
 			UpdatedAt: stamp(r.UpdatedAt),
 		})
 	}
@@ -522,4 +522,16 @@ func readBoardEvent(ctx context.Context, src BoardSource) boardEvent {
 func errorEvent(msg string) boardEvent {
 	data, _ := json.Marshal(map[string]string{"error": msg})
 	return boardEvent{name: "error", data: data}
+}
+
+// idStrings rend les identifiants en chaînes, nil pour nil.
+func idStrings(ids []board.ID) []string {
+	if ids == nil {
+		return nil
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = string(id)
+	}
+	return out
 }

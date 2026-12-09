@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/cli"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
 
 func TestParsePointOpen(t *testing.T) {
@@ -50,7 +51,7 @@ func TestParseQueueSplitsCommas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Queue == nil || !slices.Equal(*c.Queue, []string{"a", "b"}) {
+	if c.Queue == nil || !slices.Equal(*c.Queue, []board.ID{"a", "b"}) {
 		t.Fatalf("file : %v", c.Queue)
 	}
 }

@@ -156,8 +156,9 @@ func ParseDue(s string) (Due, error) {
 }
 
 type Point struct {
-	ID              ID
-	Author, Session string
+	ID ID
+	// Author : la session qui a ouvert le point ; Session : celle pour qui il est ouvert.
+	Author, Session ID
 	SessionID       sessions.ShortID
 	Kind            PointKind
 	Title           Title
@@ -197,11 +198,13 @@ type SessionLine struct {
 }
 
 type Resource struct {
-	ID           ID
-	Name, Holder string
-	Queue        []string
-	Note         string
-	UpdatedAt    time.Time
+	ID   ID
+	Name string
+	// Holder : la session qui tient la ressource ; Queue : celles qui l'attendent, dans l'ordre.
+	Holder    ID
+	Queue     []ID
+	Note      string
+	UpdatedAt time.Time
 }
 
 type Note struct {
