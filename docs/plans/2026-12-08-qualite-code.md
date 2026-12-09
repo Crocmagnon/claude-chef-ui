@@ -317,7 +317,7 @@ Branche `refactor/types-tableau`.
 Une PR par constat (étude § 2, « Du métier dans les adaptateurs »). D'abord les trois de gravité
 forte :
 
-- [ ] `refactor/blockers-runner` : la boucle des blocages quitte httpui pour un `Runner` du
+- [x] `refactor/blockers-runner` : la boucle des blocages quitte httpui pour un `Runner` du
   domaine, sur le modèle de `handover.Runner` (horloge et ports injectés, `Run(ctx)`), câblé et
   attendu par `cmd`. httpui ne garde que le réveil. `httpui.New` ne lance plus de goroutine
   qu'on ne peut pas attendre : il rend un `Run(ctx)` que `main` lance dans son `WaitGroup`.
@@ -328,9 +328,13 @@ forte :
     `TestBlockersWakeOnBaseWrite` vérifie ce réveil sur une vraie base suivie aussi par un
     second abonné, comme la relève ; il a demandé #270 (les abonnés d'un `Lazy.Watch` se
     volaient les réveils).
-  - Reste, PR à part (`refactor/httpui-run`) : `httpui.New` rend un `Run(ctx)` pour ses autres
-    goroutines (`verdict.refresh`, `boards.run`, `watchContradictions`) ; ~60 appels de `New` dans
-    les tests.
+  - Fait (`refactor/httpui-run`) : `httpui.New(d)` rend un `*Handler` (`ServeHTTP`, `Run(ctx)`) ;
+    `Run` lance `verdict.refresh`, `boards.run` et `watchContradictions` et rend la main quand
+    elles ont fini. `main` le lance dans le `WaitGroup` des tâches de fond (renommé `background`,
+    il ne tenait plus seulement la purge) et l'attend avant de fermer la base. Les tests passent
+    par `running(t, d)`, qui lance `Run` sur `t.Context()` et vérifie à la fin du test qu'il rend
+    la main en 5 s : une goroutine de fond qui ne suivrait pas son contexte ferait échouer le
+    test qui l'a lancée.
 - [ ] `refactor/chef-vivant` : la règle « aucun chef vivant » devient une seule fonction du
   domaine, appelée par le refus 409 de la page et par le runner.
 - [ ] `refactor/attente-chef` : le protocole de `wait board` (`cli/wait.go:123-220`) passe dans le
