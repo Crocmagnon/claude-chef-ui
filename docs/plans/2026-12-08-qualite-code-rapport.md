@@ -15,8 +15,9 @@ indépendant avant sa fusion.
 | Fonctions de production au-dessus de `gocognit` 40 | 8 (`cli.Parse` à 143) | 2, avec `//nolint` motivé |
 | Bugs de production corrigés | — | 5 (terminal, kwrited, `serve`, réveils de `Lazy.Watch`, identifiant d'idée) |
 
-Comportement inchangé, sauf les bugs corrigés et deux retraits voulus : l'option `-socket` et
-l'import de l'ancien artifact.
+Comportement inchangé, sauf les bugs corrigés, deux retraits voulus (l'option `-socket` et
+l'import de l'ancien artifact) et un champ ajouté : `listeningAt` dans `chef-board list chef`
+(§ 3).
 
 ## Par domaine
 
