@@ -46,7 +46,7 @@ func New(projectsDir string, poll, subagentFresh time.Duration) *Store {
 	return &Store{projectsDir: projectsDir, poll: poll, subagentFresh: subagentFresh}
 }
 
-func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.FollowOptions, emit func(sessions.Event) error) error {
+func (s *Store) Follow(ctx context.Context, id sessions.SessionID, opt sessions.FollowOptions, emit func(sessions.Event) error) error { //nolint:gocognit // rotation, troncature et attente du fichier sont liées : les séparer disperserait la boucle
 	path, err := findTranscript(s.projectsDir, id)
 	if err != nil {
 		return err

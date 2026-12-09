@@ -108,7 +108,10 @@ func checkHash(hash []byte, minCost int) error {
 	if cost < minCost {
 		return fmt.Errorf("coût %d, au moins %d attendu", cost, minCost)
 	}
-	if err := bcrypt.CompareHashAndPassword(hash, []byte("x")); !errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+	switch err := bcrypt.CompareHashAndPassword(hash, []byte("x")); {
+	case err == nil:
+		return errors.New("hash du mot de passe « x », trop faible")
+	case !errors.Is(err, bcrypt.ErrMismatchedHashAndPassword):
 		return fmt.Errorf("hash inutilisable : %w", err)
 	}
 	return nil

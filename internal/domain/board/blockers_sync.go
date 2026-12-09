@@ -74,7 +74,7 @@ type blockerKey struct {
 // SyncBlockers met les épisodes ouverts en accord avec ce que la vérification a jugé, puis écrit la
 // ligne du chef. Appelée par le seul serveur, sans acteur. Elle n'écrit que ce qui change : deux
 // vérifications de suite sur le même état n'écrivent rien la seconde fois.
-func (s *Service) SyncBlockers(ctx context.Context, in BlockerSync) (BlockerChanges, error) {
+func (s *Service) SyncBlockers(ctx context.Context, in BlockerSync) (BlockerChanges, error) { //nolint:gocognit // se découpera quand la boucle des blocages passera dans le domaine (phase 8 du plan qualité)
 	var ch BlockerChanges
 	err := s.store.Update(ctx, func(tx Tx) error {
 		ch = BlockerChanges{}

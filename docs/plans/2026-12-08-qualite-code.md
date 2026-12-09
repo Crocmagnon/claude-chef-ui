@@ -280,7 +280,7 @@ ne baisse pas. Découpages détaillés dans l'étude, § 3.
   (une fonction testée, qui rend une struct) du câblage et du service. Faire passer l'échec d'un
   listener (`main.go:214`) par le chemin d'arrêt normal. Une seule résolution du dossier XDG, qui
   prend `getenv`. Après la phase 5 b, `run` n'a plus qu'une façon de servir.
-- [ ] Activer `gocognit` avec un seuil de 40 une fois ces découpages faits, en excluant les
+- [x] Activer `gocognit` avec un seuil de 40 une fois ces découpages faits, en excluant les
   fichiers `_test.go` (`linters.exclusions.rules`, `path: _test\.go`). Un test en table qui
   essaie chaque transition pour chaque acteur est long par nature
   (`TestMoveItemEveryTransitionForEveryActor` à 62, `TestMoveItemAssignee` à 43,
@@ -386,40 +386,24 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 08/12/2026, 23 h 20, tenu par la session `refactor` (id d95e9aaa, relève de c5610220,
-contexte plein : passation). Worktree : `.claude/worktrees/refactor`.
+État au 09/12/2026, 7 h 50, tenu par la session `refactor` (id 5a18b26e, relève de d95e9aaa).
+Worktree : `.claude/worktrees/refactor`.
 
 - **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248), 5 (#254),
-  5 b (#255), #249, #252 (kwrited), passations #256 ; phase 6 : `cli.Parse` (#258),
-  `handover.prepareAndLaunch` (#262).
+  5 b (#255), #249, #252 (kwrited), passations #256 et #264 ; phase 6 : `cli.Parse` (#258),
+  `cli.list` (#260), `MoveItem` (#261), `handover.prepareAndLaunch` (#262), `main.run` (#263).
 - **En relecture** (brouillons, chacun part de `main` et se relit seul ; le chef lance la relecture
   et fusionne) :
-  - #260 `refactor/cli-list` : golden des sorties de `list`/`get`
-    (`cmd/chef-board/testdata/list.golden`, `-update` le réécrit), `list` filtre sur les types du
-    domaine (`kept`, les `nolint:forcetypeassert` retirés), `write` découpée par objet, méthode
-    générique `Command.optional[T]` (Go 1.27).
-  - #261 `refactor/domaine-moveitem` : `TestMoveItemCheckOrder` fige l'ordre des 9 contrôles, puis
-    `move`, `prepareMove`, `checkStart`, `applyAssignee`, `applyMoveNote`, `moveGesture`.
-  - #263 `refactor/main-run` : `parseConfig` (testée), `run`/`newGate`/`newDeps`/`serve`, une seule
-    résolution de `XDG_STATE_HOME` (relatif ignoré, comme `sqlitestore.ResolvePath`), l'échec
-    d'une écoute passe par l'arrêt normal (reproducteur `TestServeShutsDownWhenAListenerFails`),
-    trois tests de relève demandés par la relecture de #262.
-  Après chaque relecture : corrections en commits séparés, rebase sur `main`, `ready` (titre et
-  `draft=false`), nouveau SHA au chef.
+  - #265 `refactor/gocognit` : `gocognit` au seuil 40, `_test.go` exclus, `//nolint:gocognit`
+    motivé sur `SyncBlockers` (50) et `transcripts.Store.Follow` (44) ; nit `httpui/auth.go:112`
+    (message du hash de « x »).
+  Après chaque relecture : corrections en commits séparés, rebase sur `main`, `ready` (titre sans
+  « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion, mettre à
+  jour cette puce et cocher les cases du plan.
 - **Cartes** : `chef-refactor-code` en `build`, `--more-prs true` (à remettre après chaque
   `item pr add`, qui le lève). #259 y est rattachée par erreur (c'est la PR de la relève du chef) :
   le chef le sait, `chef-board` n'a pas d'`item pr rm`.
 - **Points** : aucun ouvert.
-- **Suite de la phase 6** :
-  - une PR `refactor/gocognit` une fois #260, #261 et #263 fusionnées : activer `gocognit` (seuil 40,
-    `_test.go` exclus). Mesurer avant avec un `.golangci.yml` jetable (`default: none`,
-    `enable: [gocognit]`, `min-complexity: 15`). Après les découpages, rien ne dépasse 40 hors
-    `SyncBlockers` (50) et `transcripts.Store.Follow` (44), qui prennent un `//nolint:gocognit`
-    motivé (voir la phase 6). Restent sous 40 sans y toucher : `entries` (28), `stepLaunching` (20),
-    `get` (16).
-  - le nit `httpui/auth.go:112` (`%w` avec `err == nil` affiche « %!w(<nil>) » pour un hash « x ») :
-    un message à part quand `err` est nil, avec son test d'abord. Peut aller dans la PR gocognit ou
-    seul.
 - **Ensuite** : phase 7 (`refactor/types-tableau`), puis phase 8, une PR par constat, dans l'ordre
   du plan. Ne rien déployer sans le dire au chef. Le correctif kwrited (#252) attend toujours un
   essai dans un vrai terminal de la page, après un déploiement.
