@@ -405,7 +405,7 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 09/12/2026, 14 h 15, tenu par la session `refactor` (id 8543a840, relève de 5a18b26e).
+État au 09/12/2026, 8 h 50, tenu par la session `refactor` (id 8543a840, relève de 5a18b26e).
 Worktree : `.claude/worktrees/refactor`.
 
 - **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248), 5 (#254),
@@ -415,13 +415,13 @@ Worktree : `.claude/worktrees/refactor`.
   d'un `Store` en file : `SQLITE_BUSY` instable en CI), #270 (les abonnés d'un même
   `Lazy.Watch` se volaient les réveils, trouvé à la relecture de #269 : `Lazy` compte les
   changements, chaque abonné compare au sien ; une sonde par abonné, accepté par le chef).
+  Phase 8 : #269 (`Runner` des blocages dans le domaine ; son test du réveil par la base
+  attrape l'ancien `Lazy` 8 fois sur 10).
 - **En relecture** (le chef lance la relecture et fusionne) :
-  - #269 `refactor/blockers-runner` (phase 8, première moitié) : le `Runner`
-    des blocages dans le domaine. Essai réel fait (base et état jetables, port 18799) : épisode
-    ouvert 0,21 s après un point sans priorité, arrêt propre. Depuis : `followBase` et
-    `TestBlockersWakeOnBaseWrite` : sans #270, il échoue 8 fois sur 10 à la relecture (5 sur 5
-    chez moi), car à chaque écriture les blocages ne gagnent la sonde qu'une fois sur deux.
-    Relue sans défaut (41d8d93).
+  - #271 `refactor/httpui-run` (phase 8, fin de `refactor/blockers-runner`) : `httpui.New` rend un
+    `Handler` dont `main` attend les tâches de fond (`Run`). Essai réel (base jetable) : flux à
+    jour, épisode de blocage environ 1 s après un point, arrêt en 0,05 s.
+  - #272 `refactor/chef-vivant`, empilée sur #271 : `handover.LiveChef`.
   Après chaque relecture : corrections en commits séparés, rebase sur sa cible, `ready` (titre
   sans « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion,
   mettre à jour cette puce et cocher les cases du plan.
