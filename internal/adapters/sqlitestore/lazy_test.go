@@ -287,6 +287,51 @@ func TestLazyReportsBaseWithStepsPending(t *testing.T) {
 	}
 }
 
+// cancelledAfterCheck est un contexte que l'ouverture trouve vivant à son premier contrôle, puis
+// annulé : une requête de la page interrompue pendant OpenExisting.
+type cancelledAfterCheck struct {
+	context.Context
+	checked atomic.Bool
+	done    chan struct{}
+}
+
+func (c *cancelledAfterCheck) Err() error {
+	if c.checked.Swap(true) {
+		return context.Canceled
+	}
+	return nil
+}
+
+func (c *cancelledAfterCheck) Done() <-chan struct{} {
+	if c.checked.Load() {
+		return c.done
+	}
+	return nil
+}
+
+// Une ouverture interrompue par l'annulation de son contexte n'est pas une base illisible : rien
+// n'est journalisé, et la base s'ouvre à l'appel suivant.
+func TestLazyOpenCancelledIsNotLogged(t *testing.T) {
+	path := migratedPath(t)
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	l := NewLazy(path, testInterval)
+	t.Cleanup(func() { _ = l.Close() })
+	ctx := &cancelledAfterCheck{Context: context.Background(), done: make(chan struct{})}
+	close(ctx.done)
+	if _, err := l.Read(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Read annulé : %v", err)
+	}
+	if strings.Contains(logs.String(), "base illisible") {
+		t.Errorf("annulation journalisée : %q", logs.String())
+	}
+	if _, err := l.Read(context.Background()); err != nil {
+		t.Fatalf("Read suivant : %v", err)
+	}
+}
+
 func TestLazySeesMigrationInPlace(t *testing.T) {
 	t.Parallel()
 	path := tempPath(t)

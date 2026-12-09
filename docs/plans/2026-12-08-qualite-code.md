@@ -396,6 +396,10 @@ Les constats moyens, une PR chacun :
     vide. `Open` et `OpenExisting` prennent le contexte, que la sauvegarde, la migration, la
     lecture de version et l'attente d'une base occupée suivent : `TestOpenFollowsContext`
     (contexte annulé) échoue sur l'ancien code.
+  - Relecture de #279 : une requête de la page annulée pendant `OpenExisting` faisait
+    journaliser « base illisible … context canceled ». Corrigé avec `refactor/snapshot` :
+    `Lazy` ne journalise plus une ouverture que son contexte a interrompue
+    (`TestLazyOpenCancelledIsNotLogged`, rouge avant le correctif).
 - [x] `refactor/snapshot` : les champs de présentation (`HandoverOn`, `HandoverChef`, `Handover`,
   `LastDone`, `HandoverStates`) quittent `board.Snapshot` pour une vue propre à chaque
   adaptateur.

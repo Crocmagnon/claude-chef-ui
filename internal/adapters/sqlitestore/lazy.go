@@ -176,6 +176,10 @@ func (l *Lazy) openLocked(ctx context.Context) error {
 	}
 	err := l.tryOpen(ctx)
 	if err != nil {
+		// Une annulation pendant l'ouverture (requête de la page interrompue) ne dit rien de la base.
+		if ctx.Err() != nil {
+			return err
+		}
 		if msg := err.Error(); msg != l.lastErr {
 			slog.Warn("base illisible", "path", l.path, "err", err)
 			l.lastErr = msg
