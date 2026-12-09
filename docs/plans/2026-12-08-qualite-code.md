@@ -469,7 +469,7 @@ Worktree : `.claude/worktrees/refactor`.
   #269 à #274, #277 à #280. Bilan : `docs/plans/2026-12-08-qualite-code-rapport.md`, publié en
   page (`claude-chef-ui: docs/plans/2026-12-08-qualite-code-rapport.md`).
 - **Version** : v0.17.0 publiée. La suivante (`chef-release-6`, au chef) suit la fin de la carte.
-  Aucune PR de la phase 8 après v0.17.0 n'a d'entrée de CHANGELOG (rien de visible).
+  Seule #274 a une entrée de CHANGELOG (Unreleased) ; les autres PR de la phase 8 ne changent rien de visible.
 - **Point ouvert** : `refactor-option-c` (option C de la phase 7), qui attend Gabriel ;
   recommandation : ne pas la faire. Ne rien en faire sans sa décision.
 - **Cartes** : `chef-refactor-code` en `build`, `--more-prs true` jusqu'à la PR du rapport. #259
