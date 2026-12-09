@@ -443,18 +443,13 @@ contexte plein : passation). Worktree : `.claude/worktrees/refactor`.
   relecture de #269 a trouvé le défaut que #270 corrige, puis l'a passée sans défaut.
 - **Version** : v0.17.0 publiée (#275 fusionnée, tag posé). La suivante (`chef-release-6`, au
   chef) attend la fin du refactor.
-- **En relecture** (le chef lance la relecture et fusionne) :
-  - #273 `refactor/attente-chef` (SHA 6da7667, rebasée sur `main` après v0.17.0) :
-    `board.Service.WaitWake`, la CLI ne garde que le rendu (`wakeOutput`). Méthode plutôt que le
-    type `Waiter` du plan (pas d'état entre deux attentes). Trois commits : code déplacé, tests
-    de la CLI inchangés ; les 19 tests passés dans le domaine ; la case du plan. Relue sans
-    défaut : essai réel du relecteur sur une copie de la base, JSON identique à `main` octet
-    pour octet, calme respecté. Non vérifié : une réponse et un blocage dû sur la vraie base.
-    Attend sa fusion.
-  - #274 `refactor/idee` (SHA b2e19ff) : `board.Service.AddIdea`. Reproduit d'abord (projet de
-    100 octets et titre de 60 lettres : identifiant de 161 octets) ; entrée de CHANGELOG.
-    Elle part d'un `main` d'avant #272, comme #273 avant son rebase : la rebaser sur `main`
-    après la fusion de #273, en gardant ce Handoff comme référence.
+- **Aussi fusionnées** : #273 (`board.Service.WaitWake` ; la CLI ne garde que le rendu
+  `wakeOutput` ; méthode plutôt que le type `Waiter` du plan, faute d'état entre deux attentes ;
+  essai réel du relecteur sur une copie de la base : JSON identique à `main` octet pour octet ;
+  non vérifié : une réponse et un blocage dû sur la vraie base) et #274 (`board.Service.AddIdea`,
+  reproduit d'abord : identifiant de 161 octets ; borne 121/122 octets figée par un test ; non
+  vérifié : un essai depuis la page). Relues sans défaut.
+- **En relecture** : rien. Le chef lance la relecture et fusionne chaque PR.
   Après chaque relecture : corrections en commits séparés, rebase sur `main`, `ready` (titre sans
   « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion, mettre à
   jour cette puce et cocher les cases du plan.
