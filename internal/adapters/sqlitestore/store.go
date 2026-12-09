@@ -25,6 +25,10 @@ import (
 // même fichier : les écritures s'attendent (busy_timeout) au lieu d'échouer.
 type Store struct {
 	db *sql.DB
+	// tx sérialise les transactions du processus : elles font la queue ici, dans l'ordre, au lieu
+	// de se disputer le verrou de SQLite, dont l'attente (busy_timeout) sonde sans ordre d'arrivée
+	// et peut laisser un écrivain dépasser 5 s quand d'autres reprennent le verrou avant lui.
+	tx chan struct{}
 }
 
 var _ board.Store = (*Store)(nil)
@@ -47,7 +51,7 @@ func connect(path string, mustExist bool) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, tx: make(chan struct{}, 1)}, nil
 }
 
 // Open ouvre la base pour la CLI : crée le dossier (0700) et le fichier (0600) au besoin, puis
@@ -200,6 +204,12 @@ func OpenExisting(path string) (*Store, error) {
 func (s *Store) Close() error { return s.db.Close() }
 
 func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
+	select {
+	case s.tx <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-s.tx }()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
