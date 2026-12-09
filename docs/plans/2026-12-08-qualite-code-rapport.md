@@ -8,12 +8,15 @@ indépendant avant sa fusion.
 
 ## En bref
 
-| | Avant (étude) | Après (`main`, 09/12) |
+| | Avant (étude) | Après (`main` du 09/12, après #279) |
 |---|---|---|
 | `go test -race ./...` (`-count=1`, même machine, sous plafond mémoire) | 166 s | 9,3 s |
 | Couverture entre paquets (`-coverpkg=./...`) | 88,8 % | 90,3 % |
 | Fonctions de production au-dessus de `gocognit` 40 | 8 (`cli.Parse` à 143) | 2, avec `//nolint` motivé |
 | Bugs de production corrigés | — | 5 (terminal, kwrited, `serve`, réveils de `Lazy.Watch`, identifiant d'idée) |
+
+Mesures de la colonne « Après » prises après #279 et avant #280. Sur `main` après #280, le
+relecteur de ce rapport mesure 12,5 s en temps réel et 90,4 % de couverture.
 
 Comportement inchangé, sauf les bugs corrigés, deux retraits voulus (l'option `-socket` et
 l'import de l'ancien artifact) et un champ ajouté : `listeningAt` dans `chef-board list chef`
