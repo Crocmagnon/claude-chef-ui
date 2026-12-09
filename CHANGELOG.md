@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.17.1 - 2026-12-09
+
+Pas de changement de schéma de la base depuis v0.17.0 : l'ordre de mise à jour n'importe pas. Le reste de la version est du refactor interne, sans changement visible.
 
 - Une idée ajoutée depuis la page dans un projet à l'identifiant long recevait un refus sans rapport avec son titre (« identifiant de plus de 128 octets »). Son identifiant raccourcit désormais le titre pour tenir, suffixe -2 à -9 compris. Un projet trop long pour nommer une idée (plus de 121 octets) reçoit un refus qui le dit.
 
