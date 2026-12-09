@@ -396,9 +396,19 @@ Les constats moyens, une PR chacun :
     vide. `Open` et `OpenExisting` prennent le contexte, que la sauvegarde, la migration, la
     lecture de version et l'attente d'une base occupée suivent : `TestOpenFollowsContext`
     (contexte annulé) échoue sur l'ancien code.
-- [ ] `refactor/snapshot` : les champs de présentation (`HandoverOn`, `HandoverChef`, `Handover`,
+- [x] `refactor/snapshot` : les champs de présentation (`HandoverOn`, `HandoverChef`, `Handover`,
   `LastDone`, `HandoverStates`) quittent `board.Snapshot` pour une vue propre à chaque
   adaptateur.
+  - Fait : `board.Snapshot` n'a plus que ce que la base lit. `HandoverStates` passe dans
+    `board.Wake` (posé par `WaitWake`), et la CLI le passe à `entries` et `gesturesOut` (`list
+    gestures` le lit par `HandoverStatesOf`). Côté page, le décorateur `withHandover` devient
+    `handoverSource.read`, qui rend une `handoverView` propre à httpui (chef, relève à montrer,
+    dernière passation, verdict de relève due et ses seuils) ; `toBoardJSON` la prend à côté
+    du tableau. `HandoverDue` et `HandoverDueConfig` partent aussi : même nature. Effet de
+    bord voulu : les contradictions et la liste des sessions, qui lisent le tableau sans servir
+    la relève, ne la lisent plus. Tests ajoutés : `TestWakeOutputHandoverState` et
+    `TestBoardStreamHasHandover` (le flux SSE n'avait aucun test de la relève : le décorateur
+    la portait par construction) ; chacun échoue si on retire ce qu'il garde.
 
 ## Phase 9 : retirer l'import de l'ancien artifact (décidé par Gabriel)
 

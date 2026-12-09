@@ -196,7 +196,7 @@ func (s *server) write(w http.ResponseWriter, r *http.Request, what string, id *
 		return
 	}
 	log.Info("écriture depuis la page")
-	s.boards.publish(readBoardEvent(r.Context(), s.board))
+	s.boards.publish(s.boardEvent(r.Context()))
 	w.WriteHeader(http.StatusNoContent)
 }
 

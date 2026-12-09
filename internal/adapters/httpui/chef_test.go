@@ -1,9 +1,11 @@
 package httpui
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -174,6 +176,41 @@ func TestSnapshotHasHandover(t *testing.T) {
 	if h == nil || h.Name != "chef" || h.Current == nil || h.Current.ID != 7 || h.Current.State != "launching" || h.Current.OldID != "aa" ||
 		h.LastPassation == nil || h.LastPassation.Text != "## Passation\nfaire X" || !h.LastPassation.Stale || h.RequestTimeoutMs != 600000 {
 		t.Fatalf("%+v", out.Handover)
+	}
+}
+
+// Le flux porte la relève comme /api/board : la page la lit de l'un ou de l'autre.
+func TestBoardStreamHasHandover(t *testing.T) {
+	t.Parallel()
+	ctl := &fakeControl{open: &board.Handover{ID: 7, Trigger: board.TriggerLaunch, State: board.HandoverLaunching, UpdatedAt: time.Now()}}
+	h := running(t, Deps{Lister: &fakeLister{}, Transcripts: &fakeTranscripts{}, Board: &fakeBoard{}, Backlog: 300,
+		Chef: &ChefConfig{Name: "chef", Lister: &fakeLister{}, Control: ctl}})
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/board/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	r := bufio.NewReader(resp.Body)
+	for inBoard := false; ; {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			t.Fatalf("flux coupé avant le tableau : %v", err)
+		}
+		if inBoard {
+			if !strings.Contains(line, `"handover":{"name":"chef","current":{"id":7,`) {
+				t.Fatalf("tableau sans la relève : %s", line)
+			}
+			return
+		}
+		inBoard = line == "event: board\n"
 	}
 }
 

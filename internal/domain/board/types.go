@@ -436,14 +436,4 @@ type Snapshot struct {
 	Gestures  []Gesture // tout le journal, par ID croissant
 	Blockers  []Blocker // tous les épisodes, par ID croissant
 	Chef      ChefMeta
-	// La relève du chef n'est pas lue par la base du tableau : l'adaptateur HTTP les remplit quand
-	// la relève est activée. Handover : la relève à montrer (CurrentHandover) ; LastDone : la
-	// dernière relève terminée, dont le texte est la passation à reprendre.
-	HandoverOn         bool
-	HandoverChef       string // le nom de la session du chef (-chef-name)
-	Handover, LastDone *Handover
-	// HandoverDue : le verdict de relève due du chef avec les seuils qui l'ont produit ; nil quand
-	// il n'a pas pu être calculé (aucun chef vivant, transcript illisible).
-	HandoverDue       *HandoverVerdict
-	HandoverDueConfig HandoverDueConfig
 }

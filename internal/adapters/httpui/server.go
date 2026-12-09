@@ -74,6 +74,7 @@ type server struct {
 	subagents   sessions.Subagents
 	backlog     int
 	board       BoardSource
+	handover    *handoverSource // nil : relève non activée
 	items       ItemWriter
 	points      PointWriter
 	forge       board.Forge
@@ -159,7 +160,7 @@ func New(d Deps) *Handler {
 		if s.chef.Due != nil {
 			tasks = append(tasks, func(ctx context.Context) { verdict.refresh(ctx, s.chef.Due) })
 		}
-		s.board = withHandover{BoardSource: s.board, ctrl: s.chef.Control, name: s.chef.Name, due: s.chef.Due, cfg: s.chef.DueConfig, verdict: verdict}
+		s.handover = &handoverSource{ctrl: s.chef.Control, name: s.chef.Name, due: s.chef.Due, cfg: s.chef.DueConfig, verdict: verdict}
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.page)
@@ -189,7 +190,7 @@ func New(d Deps) *Handler {
 		every := cmp.Or(d.ContradictionsEvery, defaultContradictionsEvery)
 		s.recheck = make(chan struct{}, 1)
 		tasks = append(tasks,
-			func(ctx context.Context) { s.boards.run(ctx, s.board, s.kickContradictions) },
+			func(ctx context.Context) { s.boards.run(ctx, s.board.Watch, s.boardEvent, s.kickContradictions) },
 			func(ctx context.Context) { s.watchContradictions(ctx, every) })
 		mux.HandleFunc("GET /api/board", s.boardSnapshot)
 		mux.HandleFunc("GET /api/board/stream", s.boardStream)

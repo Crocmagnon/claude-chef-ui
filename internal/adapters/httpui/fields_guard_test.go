@@ -15,7 +15,7 @@ func TestBoardJSONServesEveryField(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	render := func(s board.Snapshot) string {
-		b, err := json.Marshal(toBoardJSON(s, at))
+		b, err := json.Marshal(toBoardJSON(s, nil, at))
 		if err != nil {
 			t.Fatal(err)
 		}
