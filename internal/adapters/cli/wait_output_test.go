@@ -70,3 +70,17 @@ func TestWakeOutput(t *testing.T) {
 		t.Errorf("sur plusieurs lignes : %s", raw)
 	}
 }
+
+// Un geste handover sort avec l'état de sa relève que porte le Wake.
+func TestWakeOutputHandoverState(t *testing.T) {
+	t.Parallel()
+	wake := board.Wake{
+		Gestures:       []board.Gesture{{ID: 5, Kind: board.GestureHandover, Handover: 9}},
+		GesturesUpto:   5,
+		HandoverStates: map[board.HandoverID]board.HandoverState{9: board.HandoverRequested},
+	}
+	raw := string(marshal(wakeOutput(board.Snapshot{}, wake)))
+	if !strings.Contains(raw, `"handover":9,"handoverState":"requested"`) {
+		t.Errorf("geste handover sans son état : %s", raw)
+	}
+}

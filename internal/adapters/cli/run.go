@@ -344,7 +344,8 @@ func (fs fields) str(name string) string {
 
 // entries rend les entrées de la collection, chacune avec son identifiant. Les cartes sont rangées
 // par projet puis colonne ; byColumn les range toutes comme la colonne de la page, tous projets mêlés.
-func entries(snap board.Snapshot, coll string, byColumn bool) []fields {
+// entries : states donne l'état actuel des relèves des gestes handover (nil : non lu).
+func entries(snap board.Snapshot, states map[board.HandoverID]board.HandoverState, coll string, byColumn bool) []fields {
 	var out []fields
 	switch coll {
 	case "points":
@@ -412,7 +413,7 @@ func entries(snap board.Snapshot, coll string, byColumn bool) []fields {
 	case "gestures":
 		titles := itemTitles(snap)
 		for _, g := range snap.Gestures {
-			out = append(out, gestureFields(snap, titles, g))
+			out = append(out, gestureFields(states, titles, g))
 		}
 	case "blockers":
 		titles := itemTitles(snap)
@@ -434,11 +435,11 @@ func entries(snap board.Snapshot, coll string, byColumn bool) []fields {
 // gestureFields : un geste tel que `list gestures` et `wait board` le servent. handoverState est
 // l'état actuel de la relève d'un geste handover, pas celui d'à la demande : le chef n'agit que sur
 // requested.
-func gestureFields(snap board.Snapshot, titles map[board.ID]board.Title, g board.Gesture) fields {
+func gestureFields(states map[board.HandoverID]board.HandoverState, titles map[board.ID]board.Title, g board.Gesture) fields {
 	return fields{{"id", int(g.ID)}, {"at", g.At}, {"kind", string(g.Kind)}, {"item", string(g.Item)},
 		{"itemTitle", string(titles[g.Item])}, {"note", string(g.Note)}, {"pauseFrom", string(g.PauseFrom)},
 		{"pauseTo", string(g.PauseTo)}, {"handledAt", g.HandledAt}, {"held", g.Held},
-		{"handover", int(g.Handover)}, {"handoverState", string(snap.HandoverStates[g.Handover])}}
+		{"handover", int(g.Handover)}, {"handoverState", string(states[g.Handover])}}
 }
 
 func itemTitles(snap board.Snapshot) map[board.ID]board.Title {
@@ -498,13 +499,14 @@ func list(ctx context.Context, c Command, svc *board.Service, w io.Writer) error
 	if err != nil {
 		return err
 	}
+	var states map[board.HandoverID]board.HandoverState
 	if c.Collection == "gestures" {
-		if snap.HandoverStates, err = svc.HandoverStatesOf(ctx, snap.Gestures); err != nil {
+		if states, err = svc.HandoverStatesOf(ctx, snap.Gestures); err != nil {
 			return err
 		}
 	}
 	shown := kept(snap, c, svc.Now().In(paris()).Format(time.DateOnly))
-	all := entries(shown, c.Collection, c.Values["state"] != "" && c.Values["project"] == "")
+	all := entries(shown, states, c.Collection, c.Values["state"] != "" && c.Values["project"] == "")
 	if c.JSON {
 		objs := make([]json.RawMessage, len(all))
 		for i, fs := range all {
@@ -599,7 +601,7 @@ func get(ctx context.Context, c Command, svc *board.Service, w io.Writer) error 
 	if c.Collection == "chef" {
 		found = chefFields(snap)
 	} else {
-		for _, fs := range entries(snap, c.Collection, false) {
+		for _, fs := range entries(snap, nil, c.Collection, false) {
 			if fmt.Sprint(fs[0].v) == c.ID {
 				found = fs
 			}

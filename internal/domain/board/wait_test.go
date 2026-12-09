@@ -470,7 +470,7 @@ func TestWaitWakeReadsHandoverStates(t *testing.T) {
 	if w := r.wake; len(w.Gestures) != 2 || w.Gestures[0].Handover != 9 || w.Gestures[1].Handover != 10 {
 		t.Errorf("rendu : %+v", w)
 	}
-	if st := r.snap.HandoverStates; st[9] != board.HandoverRequested || st[10] != board.HandoverFailed {
+	if st := r.wake.HandoverStates; st[9] != board.HandoverRequested || st[10] != board.HandoverFailed {
 		t.Errorf("état des relèves : %v", st)
 	}
 }

@@ -17,7 +17,7 @@ func TestListServesEveryField(t *testing.T) {
 	at := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	render := func(s board.Snapshot, coll string) string {
 		var out []json.RawMessage
-		for _, fs := range entries(s, coll, false) {
+		for _, fs := range entries(s, nil, coll, false) {
 			out = append(out, fs.json())
 		}
 		b, err := json.Marshal(out)

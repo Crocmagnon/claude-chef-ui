@@ -179,13 +179,15 @@ func (s *Service) editGesture(ctx context.Context, as string, id GestureID, fn f
 
 // Wake est ce que `wait board` rend au chef : tout ce qui attend, réponses, gestes et épisodes de
 // blocage dus. GesturesUpto est le plus grand ID de geste rendu (0 sans geste), RepliesUpto la plus
-// récente At des réponses rendues (nul sans réponse).
+// récente At des réponses rendues (nul sans réponse). HandoverStates : l'état actuel des relèves
+// que les gestes handover rendus demandent, posé par WaitWake (nil s'il n'a pas pu être lu).
 type Wake struct {
-	Replies      []PendingReply
-	Gestures     []Gesture
-	Blockers     []Blocker
-	GesturesUpto GestureID
-	RepliesUpto  time.Time
+	Replies        []PendingReply
+	Gestures       []Gesture
+	Blockers       []Blocker
+	GesturesUpto   GestureID
+	RepliesUpto    time.Time
+	HandoverStates map[HandoverID]HandoverState
 }
 
 // WakeQuiet : le calme de `wait board` par défaut, depuis la dernière écriture de la page. La page

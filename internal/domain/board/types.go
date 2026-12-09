@@ -446,7 +446,4 @@ type Snapshot struct {
 	// il n'a pas pu être calculé (aucun chef vivant, transcript illisible).
 	HandoverDue       *HandoverVerdict
 	HandoverDueConfig HandoverDueConfig
-	// HandoverStates : l'état actuel des relèves que les gestes handover demandent, rempli par la
-	// CLI (HandoverStatesOf) pour ce qu'elle sert.
-	HandoverStates map[HandoverID]HandoverState
 }
