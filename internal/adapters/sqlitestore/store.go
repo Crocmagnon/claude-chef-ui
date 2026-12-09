@@ -27,8 +27,9 @@ type Store struct {
 	db *sql.DB
 	// tx sérialise les transactions de ce Store : elles font la queue ici, dans l'ordre, au lieu de
 	// se disputer le verrou de SQLite, dont l'attente (busy_timeout) sonde sans ordre d'arrivée et
-	// peut laisser un écrivain dépasser 5 s quand d'autres reprennent le verrou avant lui. Lazy, par
-	// qui passent le serveur et chef-board, les sérialise déjà ; ceci vaut pour un appelant direct.
+	// peut laisser un écrivain dépasser 5 s quand d'autres reprennent le verrou avant lui. Le serveur
+	// passe par Lazy, qui les sérialise déjà ; chef-board ouvre un Store mais n'a pas de
+	// transactions concurrentes.
 	tx chan struct{}
 }
 
