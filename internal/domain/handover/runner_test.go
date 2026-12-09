@@ -26,6 +26,12 @@ type tx struct {
 }
 
 func (s *store) Read(context.Context) (board.Snapshot, error) { return board.Snapshot{}, nil }
+
+// Purge : hors de ces tests.
+func (*store) Purge(context.Context, time.Time) (board.PurgeCounts, error) {
+	return board.PurgeCounts{}, nil
+}
+
 func (s *store) Update(_ context.Context, fn func(board.Tx) error) error {
 	return fn(tx{s: s})
 }

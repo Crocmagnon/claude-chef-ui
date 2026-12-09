@@ -1,6 +1,7 @@
 package sqlitestore
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"sync"
@@ -16,7 +17,7 @@ var migratedTemplate = sync.OnceValues(func() ([]byte, error) {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	path := filepath.Join(dir, "state", "board.db")
-	s, err := Open(path)
+	s, err := Open(context.Background(), path)
 	if err != nil {
 		return nil, err
 	}

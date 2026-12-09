@@ -386,9 +386,16 @@ Les constats moyens, une PR chacun :
     `ItemDropped` : un prédicat ne ferait que renommer un champ du domaine. Tests du domaine
     aux bornes des fenêtres ; les tests JSON de la page et `list --due` restent verts sans
     changement.
-- [ ] `refactor/retention` : `board.Service.Purge(ctx)` décide, `Purge(before)` sur le port
+- [x] `refactor/retention` : `board.Service.Purge(ctx)` décide, `Purge(before)` sur le port
   `Store` rend un type du domaine. On y passe aussi le contexte à `Open`/`OpenExisting` de
   sqlitestore (`store.go:101,105,182`, `lazy.go:184`).
+  - Fait : `board.Retention` (30 jours) et `board.PurgeCounts` passent dans le domaine ;
+    `Service.Purge(ctx)` purge avant `now - Retention`, à l'horloge du Service ; `cmd` ne garde
+    que la boucle horaire et le journal, sur le Service. Ce qui est purgé reste en SQL, testé
+    sur SQLite ; les faux `Store` des tests du domaine, de la CLI et du runner ont un `Purge`
+    vide. `Open` et `OpenExisting` prennent le contexte, que la sauvegarde, la migration, la
+    lecture de version et l'attente d'une base occupée suivent : `TestOpenFollowsContext`
+    (contexte annulé) échoue sur l'ancien code.
 - [ ] `refactor/snapshot` : les champs de présentation (`HandoverOn`, `HandoverChef`, `Handover`,
   `LastDone`, `HandoverStates`) quittent `board.Snapshot` pour une vue propre à chaque
   adaptateur.

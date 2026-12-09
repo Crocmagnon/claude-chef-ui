@@ -63,15 +63,16 @@ func execute(db string, args []string, getenv func(string) string, now func() ti
 	if c.Object == "wait" {
 		return wait(waitContext, c, path, now, stdout)
 	}
-	store, err := sqlitestore.Open(path)
+	ctx := context.Background()
+	store, err := sqlitestore.Open(ctx, path)
 	if err != nil {
 		return fmt.Errorf("base %s : %w", path, err)
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
 	if c.Object == "chef" && c.Verb == "handover due" {
-		return handoverDue(context.Background(), c, board.New(store, now), getenv, stdout)
+		return handoverDue(ctx, c, board.New(store, now), getenv, stdout)
 	}
-	return cli.Execute(context.Background(), c, board.New(store, now), stdin, stdout)
+	return cli.Execute(ctx, c, board.New(store, now), stdin, stdout)
 }
 
 // signalContext est le contexte de `wait board` en production, que SIGINT et SIGTERM terminent ;

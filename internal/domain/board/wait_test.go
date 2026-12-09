@@ -103,6 +103,11 @@ func (s *boardStore) Read(context.Context) (board.Snapshot, error) {
 	return s.snap, s.readErr
 }
 
+// Purge : hors de ces tests.
+func (*boardStore) Purge(context.Context, time.Time) (board.PurgeCounts, error) {
+	return board.PurgeCounts{}, nil
+}
+
 func (s *boardStore) Update(_ context.Context, fn func(board.Tx) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

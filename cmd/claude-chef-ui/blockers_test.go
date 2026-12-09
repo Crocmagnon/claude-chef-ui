@@ -28,7 +28,7 @@ func TestBlockersWakeOnBaseWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "board.db")
-	cli, err := sqlitestore.Open(path)
+	cli, err := sqlitestore.Open(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

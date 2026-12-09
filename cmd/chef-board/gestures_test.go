@@ -16,7 +16,7 @@ import (
 // comme le serveur ; clock vaut la fixture si nil.
 func (b *fixture) asPage(clock func() time.Time) *board.Service {
 	b.t.Helper()
-	st, err := sqlitestore.Open(b.db)
+	st, err := sqlitestore.Open(b.t.Context(), b.db)
 	if err != nil {
 		b.t.Fatal(err)
 	}
