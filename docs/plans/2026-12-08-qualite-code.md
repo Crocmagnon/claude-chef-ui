@@ -323,8 +323,11 @@ forte :
   qu'on ne peut pas attendre : il rend un `Run(ctx)` que `main` lance dans son `WaitGroup`.
   - Fait (#269) : `internal/domain/blockers.Runner` (`Check`, `Run(ctx, changes)`, ports `Board`,
     `sessions.Lister`, `board.Forge`, `sessions.RestReader`, horloge). `cmd` le réveille par
-    `boardDB.Watch` (`watchChanges`, partagé avec la relève) et l'attend dans son `WaitGroup` :
+    `boardDB.Watch` (`followBase`, partagé avec la relève) et l'attend dans son `WaitGroup` :
     httpui n'en garde rien, pas même le réveil. `SyncBlockers` garde sa forme et son `nolint`.
+    `TestBlockersWakeOnBaseWrite` vérifie ce réveil sur une vraie base suivie aussi par un
+    second abonné, comme la relève ; il a demandé #270 (les abonnés d'un `Lazy.Watch` se
+    volaient les réveils).
   - Reste, PR à part (`refactor/httpui-run`) : `httpui.New` rend un `Run(ctx)` pour ses autres
     goroutines (`verdict.refresh`, `boards.run`, `watchContradictions`) ; ~60 appels de `New` dans
     les tests.
@@ -398,26 +401,25 @@ Branche `chore/retrait-import`. Elle passe juste après la phase 3 (voir l'ordre
 
 ## Handoff
 
-État au 09/12/2026, 12 h 45, tenu par la session `refactor` (id 5a18b26e, relève de d95e9aaa,
-contexte plein : passation). Worktree : `.claude/worktrees/refactor`.
+État au 09/12/2026, 14 h 15, tenu par la session `refactor` (id 8543a840, relève de 5a18b26e).
+Worktree : `.claude/worktrees/refactor`.
 
 - **Fusionné** : le plan (#240), phases 1 (#244), 2 (#245), 3 (#246), 9 (#247), 4 (#248), 5 (#254),
   5 b (#255), #249, #252 (kwrited), passations #256 et #264 ; phase 6 : #258, #260, #261, #262,
   #263, #265 (finie) ; phase 7 : #267 (finie). Hors plan : #266 (`serve` rendait la main avant
-  qu'un `ServeTLS` en retard ait fermé son écoute ; test instable de #263).
-- **En relecture** (chacune part de `main` et se relit seule ; le chef lance la relecture et
-  fusionne) :
-  - #268 `fix/sqlite-busy` : `TestConcurrentItemWrites` (SQLITE_BUSY en CI). Relue, retouchée
-    deux fois (texte : le serveur passe par `Lazy`, qui sérialise déjà ; `chef-board` ouvre un
-    `Store` direct sans transactions concurrentes). Dernier SHA donné au chef : 4a3b455. Attend
-    sa fusion.
-  - #269 `refactor/blockers-runner` (phase 8, première moitié) : le `Runner` des blocages dans le
-    domaine. Essai réel fait (base et état jetables, port 18799) : épisode ouvert 0,21 s après un
-    point sans priorité, arrêt propre.
-  Après chaque relecture : corrections en commits séparés, rebase sur `main`, `ready` (titre sans
-  « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion, mettre à
-  jour cette puce et cocher les cases du plan. Si #268 fusionne avant #269, le rebase de #269
-  bute sur cette section : garder celle-ci et y passer #268 en fusionnée.
+  qu'un `ServeTLS` en retard ait fermé son écoute ; test instable de #263), #268 (transactions
+  d'un `Store` en file : `SQLITE_BUSY` instable en CI).
+- **En relecture** (le chef lance la relecture et fusionne) :
+  - #270 `fix/lazy-watch-fanout`, part de `main` : les abonnés d'un même `Lazy.Watch` se volaient
+    les réveils (trouvé à la relecture de #269) ; `Lazy` compte les changements, chaque abonné
+    compare au sien. Une sonde par abonné, accepté par le chef.
+  - #269 `refactor/blockers-runner` (phase 8, première moitié), empilée sur #270 : le `Runner`
+    des blocages dans le domaine. Essai réel fait (base et état jetables, port 18799) : épisode
+    ouvert 0,21 s après un point sans priorité, arrêt propre. Depuis : `followBase` et
+    `TestBlockersWakeOnBaseWrite` (échoue 5 fois sur 5 sans #270).
+  Après chaque relecture : corrections en commits séparés, rebase sur sa cible, `ready` (titre
+  sans « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion,
+  mettre à jour cette puce et cocher les cases du plan.
 - **Cartes** : `chef-refactor-code` en `build`, `--more-prs true` (à remettre après chaque
   `item pr add`, qui le lève). #259 y est rattachée par erreur (c'est la PR de la relève du chef) :
   le chef le sait, `chef-board` n'a pas d'`item pr rm`. La carte à valider `chef-types-sessions`

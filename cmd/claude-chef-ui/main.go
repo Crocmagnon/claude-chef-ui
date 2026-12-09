@@ -191,8 +191,7 @@ func run(cfg config) error {
 	deps.Protect = gate.Protect
 	runner := blockers.NewRunner(boardSvc, deps.Lister, deps.Forge, files,
 		blockers.Config{ChefName: cfg.handover.name, Delay: cfg.blockersDelay}, time.Now)
-	changes := watchChanges(boardCtx, &purging, boardDB.Watch, "blocages")
-	purging.Go(func() { runner.Run(boardCtx, changes) })
+	followBase(boardCtx, &purging, boardDB.Watch, "blocages", runner.Run)
 	srv := &http.Server{
 		Handler:   httpui.AccessLog(httpui.New(boardCtx, deps)),
 		TLSConfig: &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12},
