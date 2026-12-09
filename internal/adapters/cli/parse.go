@@ -31,7 +31,7 @@ type Command struct {
 	// Values garde les options à valeur données, par nom sans "--" : une option donnée vide
 	// ("--word ''") y est, une option absente n'y est pas.
 	Values map[string]string
-	Queue  *[]string
+	Queue  *[]board.ID
 	// Stdin nomme l'option dont la valeur ("-") se lit sur l'entrée standard.
 	Stdin string
 	// Upto de point forwarded et de gesture done ; Interval de wait board, Quiet
@@ -499,7 +499,11 @@ var typedOptions = []struct {
 		return nil
 	}},
 	{"queue", func(c *Command, v string) error {
-		c.Queue = new(splitList(v))
+		q := []board.ID{}
+		for _, s := range splitList(v) {
+			q = append(q, board.ID(s))
+		}
+		c.Queue = &q
 		return nil
 	}},
 }

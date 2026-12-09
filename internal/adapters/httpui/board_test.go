@@ -62,7 +62,7 @@ func TestBoardJSON(t *testing.T) {
 			{ID: "essai-ferme", Author: "essai", Session: "essai", Kind: "pr", Title: "Fermé", Open: false, CreatedAt: t0, ClosedAt: t0, Outcome: "fusionnée"},
 		},
 		Sessions:  []board.SessionLine{{Name: "essai", SessionID: "abcd1234", Repo: "depot", Worktree: "/tmp/arbre", PR: "https://example.test/pr/1", State: "run", Role: "worker", Label: "travaille", Now: "écrit les tests", Item: "debut-carte", UpdatedAt: t0}},
-		Resources: []board.Resource{{ID: "banc", Name: "banc d'essai", Holder: "essai", Queue: []string{"autre", "troisième"}, Note: "libre à midi", UpdatedAt: t0}},
+		Resources: []board.Resource{{ID: "banc", Name: "banc d'essai", Holder: "essai", Queue: []board.ID{"autre", "troisième"}, Note: "libre à midi", UpdatedAt: t0}},
 		Notes:     []board.Note{{ID: "note", Title: "Montage", Text: "/mnt/x", UpdatedAt: t0}},
 		Done:      []board.DoneItem{{ID: "fait", Title: "Livré", Text: "v0.1", At: t0, UpdatedAt: t0}},
 		Rules:     []board.Rule{{ID: "regle", Title: "Squash", Text: "toujours", Given: "le 01/12", UpdatedAt: t0}},

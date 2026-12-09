@@ -38,9 +38,10 @@ type (
 		Item *ID
 	}
 	ResourcePatch struct {
-		Name, Holder *string
-		Queue        *[]string
-		Note         *string
+		Name   *string
+		Holder *ID
+		Queue  *[]ID
+		Note   *string
 	}
 	NotePatch struct {
 		Title *Title
@@ -84,20 +85,21 @@ func (s *Service) Now() time.Time { return s.nowUTC() }
 // un point pour une autre session.
 func (s *Service) OpenPoint(ctx context.Context, as string, p Point) error {
 	if err := validate(checkID(string(p.ID)), checkID(as), checkKind(p.Kind), checkTitle(p.Title),
-		checkOptionalPriority(p.Priority), checkShortID(p.SessionID), checkOptionalID(p.Item)); err != nil {
+		checkOptionalPriority(p.Priority), checkShortID(p.SessionID), checkOptionalID(p.Item),
+		checkOptionalID(p.Session)); err != nil {
 		return err
 	}
 	if p.Session == "" {
-		p.Session = as
+		p.Session = ID(as)
 	}
-	if p.Session != as && as != Chef {
+	if p.Session != ID(as) && as != Chef {
 		return fmt.Errorf("point %s pour la session %s ouvert par %s : %w", p.ID, p.Session, as, ErrNotAuthor)
 	}
 	if p.Where == "" && p.SessionID != "" {
 		p.Where = "claude attach " + string(p.SessionID)
 	}
 	now := s.nowUTC()
-	p.Author, p.Open, p.CreatedAt, p.UpdatedAt = as, true, now, now
+	p.Author, p.Open, p.CreatedAt, p.UpdatedAt = ID(as), true, now, now
 	p.ClosedAt, p.Outcome, p.Replies = time.Time{}, "", nil
 	return s.store.Update(ctx, func(tx Tx) error {
 		if _, found, err := tx.Point(p.ID); err != nil {
@@ -121,7 +123,7 @@ func (s *Service) editOpenPoint(ctx context.Context, id ID, as string, fn func(T
 		if err != nil {
 			return err
 		}
-		if as != p.Author && as != Chef {
+		if ID(as) != p.Author && as != Chef {
 			return fmt.Errorf("point %s, auteur %s, traité par %s : %w", id, p.Author, as, ErrNotAuthor)
 		}
 		if !p.Open {
@@ -228,7 +230,16 @@ func (s *Service) RemoveSession(ctx context.Context, name ID) error {
 }
 
 func (s *Service) SetResource(ctx context.Context, id ID, p ResourcePatch) error {
-	if err := checkID(string(id)); err != nil {
+	errs := []error{checkID(string(id))}
+	if p.Holder != nil {
+		errs = append(errs, checkOptionalID(*p.Holder))
+	}
+	if p.Queue != nil {
+		for _, q := range *p.Queue {
+			errs = append(errs, checkID(string(q)))
+		}
+	}
+	if err := validate(errs...); err != nil {
 		return err
 	}
 	return s.store.Update(ctx, func(tx Tx) error {

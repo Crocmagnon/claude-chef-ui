@@ -106,7 +106,7 @@ func pointCovers(points []Point, it Item) bool {
 		if !p.Open {
 			continue
 		}
-		if p.Item == it.ID || it.Assignee != "" && p.Session == it.Assignee ||
+		if p.Item == it.ID || it.Assignee != "" && p.Session == ID(it.Assignee) ||
 			p.SessionID != "" && p.SessionID == it.AssigneeID {
 			return true
 		}
@@ -173,7 +173,7 @@ func judgeSessionsWaiting(s Snapshot, j Joined, out *BlockerCheck) {
 
 func pointNames(points []Point, e Entry) bool {
 	for _, p := range points {
-		if p.Open && (p.Session == string(e.Line.Name) || e.Carries(p.SessionID)) {
+		if p.Open && (p.Session == e.Line.Name || e.Carries(p.SessionID)) {
 			return true
 		}
 	}

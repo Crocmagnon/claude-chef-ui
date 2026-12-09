@@ -409,3 +409,34 @@ func TestSetProjectRefusesMultilineLines(t *testing.T) {
 		t.Errorf("écrit malgré le refus : %+v", m.d.projects)
 	}
 }
+
+// Session, Holder et Queue nomment des sessions : le service les refuse comme un identifiant
+// invalide.
+func TestSessionNamesAreValidatedAsIDs(t *testing.T) {
+	t.Parallel()
+	s, m, _ := newService(t)
+	ctx := context.Background()
+	p := question("p-session")
+	p.Session = "worker/b"
+	if err := s.OpenPoint(ctx, "chef", p); !errors.Is(err, board.ErrInvalid) {
+		t.Errorf("point pour la session %q : got %v, want ErrInvalid", p.Session, err)
+	}
+	for name, patch := range map[string]board.ResourcePatch{
+		"holder": {Holder: new(board.ID("worker/a"))},
+		"queue":  {Queue: new([]board.ID{"worker-a", ""})},
+	} {
+		if err := s.SetResource(ctx, "stack", patch); !errors.Is(err, board.ErrInvalid) {
+			t.Errorf("%s : got %v, want ErrInvalid", name, err)
+		}
+	}
+	if _, found := m.d.resources["stack"]; found {
+		t.Error("ressource écrite malgré le refus")
+	}
+	ok := board.ResourcePatch{Holder: new(board.ID("worker-a")), Queue: new([]board.ID{"worker-b"})}
+	if err := s.SetResource(ctx, "stack", ok); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetResource(ctx, "stack", board.ResourcePatch{Holder: new(board.ID("")), Queue: new([]board.ID{})}); err != nil {
+		t.Errorf("libérer la ressource : %v", err)
+	}
+}

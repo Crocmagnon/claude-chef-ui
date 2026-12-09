@@ -226,7 +226,7 @@ func v1Snapshot(t *testing.T) board.Snapshot {
 			Worktree: "/tmp/wt", PR: "#3", State: "run", Label: "Phase 1", Now: "teste",
 			UpdatedAt: at(9)}},
 		Resources: []board.Resource{{ID: "stack", Name: "Pile locale", Holder: "worker-a",
-			Queue: []string{"worker-c", "worker-b"}, Note: "port fixe", UpdatedAt: at(9)}},
+			Queue: []board.ID{"worker-c", "worker-b"}, Note: "port fixe", UpdatedAt: at(9)}},
 		Notes: []board.Note{{ID: "n1", Title: "Note", Text: "durable", UpdatedAt: at(9)}},
 		Done:  []board.DoneItem{{ID: "d1", Title: "Fait", Text: "ok", At: at(13), UpdatedAt: at(13)}},
 		Rules: []board.Rule{{ID: "r1", Title: "Consigne", Text: "texte", Given: "le 04/12",

@@ -37,7 +37,7 @@ func pendingOutputs(pending []board.PendingReply) []pendingOut {
 	out := make([]pendingOut, 0, len(pending))
 	for _, p := range pending {
 		out = append(out, pendingOut{
-			Point: string(p.Point.ID), Item: string(p.Point.Item), Session: p.Point.Session,
+			Point: string(p.Point.ID), Item: string(p.Point.Item), Session: string(p.Point.Session),
 			SessionID: string(p.Point.SessionID), Kind: string(p.Point.Kind), Title: string(p.Point.Title),
 			Upto: p.Upto(), Replies: repliesOut(p.Replies, p.First),
 		})
