@@ -73,11 +73,11 @@ func blockersOut(snap board.Snapshot, bs []board.Blocker) []blockerOut {
 }
 
 // gesturesOut sert les gestes comme `list gestures`.
-func gesturesOut(snap board.Snapshot, gs []board.Gesture) []json.RawMessage {
+func gesturesOut(snap board.Snapshot, states map[board.HandoverID]board.HandoverState, gs []board.Gesture) []json.RawMessage {
 	titles := itemTitles(snap)
 	out := make([]json.RawMessage, 0, len(gs))
 	for _, g := range gs {
-		out = append(out, gestureFields(snap, titles, g).json())
+		out = append(out, gestureFields(states, titles, g).json())
 	}
 	return out
 }
@@ -93,8 +93,8 @@ func WaitBoard(ctx context.Context, svc *board.Service, watch func(context.Conte
 	return err
 }
 
-// wakeOutput sert ce qui attend le chef ; snap donne les titres des cartes et l'état des relèves.
+// wakeOutput sert ce qui attend le chef ; snap donne les titres des cartes.
 func wakeOutput(snap board.Snapshot, pending board.Wake) wakeOut {
-	return wakeOut{Replies: pendingOutputs(pending.Replies), Gestures: gesturesOut(snap, pending.Gestures),
+	return wakeOut{Replies: pendingOutputs(pending.Replies), Gestures: gesturesOut(snap, pending.HandoverStates, pending.Gestures),
 		GesturesUpto: int64(pending.GesturesUpto), Blockers: blockersOut(snap, pending.Blockers)}
 }

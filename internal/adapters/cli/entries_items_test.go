@@ -14,7 +14,7 @@ func TestItemEntriesServeNewAt(t *testing.T) {
 	snap := board.Snapshot{Items: []board.Item{
 		{ID: "p-a", Project: "p", State: board.ItemValidate, StatusAt: at.Add(-time.Minute), WaitingAt: at},
 	}}
-	es := entries(snap, "items", false)
+	es := entries(snap, nil, "items", false)
 	if len(es) != 1 {
 		t.Fatalf("entrées : %d", len(es))
 	}

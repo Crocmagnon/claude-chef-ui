@@ -249,7 +249,8 @@ func repliesJSON(rs []board.Reply) []replyJSON {
 	return out
 }
 
-func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
+// toBoardJSON : h est la relève du chef, nil sans elle.
+func toBoardJSON(s board.Snapshot, h *handoverView, readAt time.Time) boardJSON {
 	out := boardJSON{
 		Points:    []pointJSON{},
 		Sessions:  make([]sessionLineJSON, 0, len(s.Sessions)),
@@ -277,7 +278,7 @@ func toBoardJSON(s board.Snapshot, readAt time.Time) boardJSON {
 		},
 		WakeQuietMs: board.WakeQuiet.Milliseconds(),
 		ReadAt:      stamp(readAt),
-		Handover:    toHandoverJSON(s),
+		Handover:    toHandoverJSON(h),
 	}
 	for _, a := range board.ActiveSessions(s.Sessions, s.Items) {
 		out.Chef.SessionsActive = append(out.Chef.SessionsActive, string(a))
@@ -381,7 +382,7 @@ func (s *server) boardSnapshot(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, toBoardJSON(snap, time.Now()))
+	writeJSON(w, http.StatusOK, toBoardJSON(snap, s.handover.read(r.Context()), time.Now()))
 }
 
 func (s *server) boardStream(w http.ResponseWriter, r *http.Request) {
@@ -487,25 +488,26 @@ func (b *broadcaster) publish(ev boardEvent) {
 	}
 }
 
-// run relit le tableau à l'ouverture puis à chaque changement signalé par src, jusqu'à la fin
-// de ctx. after est appelé après chaque publication.
-func (b *broadcaster) run(ctx context.Context, src BoardSource, after func()) {
+// run publie read à l'ouverture puis à chaque changement signalé par watch, jusqu'à la fin de
+// ctx. after est appelé après chaque publication.
+func (b *broadcaster) run(ctx context.Context, watch func(context.Context, func()) error, read func(context.Context) boardEvent, after func()) {
 	refresh := func() {
-		b.publish(readBoardEvent(ctx, src))
+		b.publish(read(ctx))
 		after()
 	}
 	refresh()
-	if err := src.Watch(ctx, refresh); err != nil && ctx.Err() == nil {
+	if err := watch(ctx, refresh); err != nil && ctx.Err() == nil {
 		slog.Error("suivi du tableau arrêté", "erreur", err)
 	}
 }
 
-func readBoardEvent(ctx context.Context, src BoardSource) boardEvent {
-	snap, err := src.Read(ctx)
+// boardEvent lit le tableau et la relève, et les sérialise en événement SSE.
+func (s *server) boardEvent(ctx context.Context) boardEvent {
+	snap, err := s.board.Read(ctx)
 	if err != nil {
 		return errorEvent(err.Error())
 	}
-	data, err := json.Marshal(toBoardJSON(snap, time.Now()))
+	data, err := json.Marshal(toBoardJSON(snap, s.handover.read(ctx), time.Now()))
 	if err != nil {
 		return errorEvent("tableau illisible : " + err.Error())
 	}

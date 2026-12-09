@@ -223,7 +223,7 @@ func TestBoardJSONGestures(t *testing.T) {
 			HandlingUpto: 3, HandlingRepliesUpto: now.Add(-5 * time.Minute),
 		},
 	}
-	raw, err := json.Marshal(toBoardJSON(snap, now))
+	raw, err := json.Marshal(toBoardJSON(snap, nil, now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestBoardJSONKeepsHeldGestures(t *testing.T) {
 		{ID: 1, At: now.Add(-3 * time.Hour), Kind: board.GestureSendback, Item: "a", Note: "refais", HandledAt: now.Add(-2 * time.Hour), Held: true},
 		{ID: 2, At: now.Add(-3 * time.Hour), Kind: board.GestureSendback, Item: "b", Note: "refais", HandledAt: now.Add(-2 * time.Hour)},
 	}}
-	got := toBoardJSON(snap, now).Gestures
+	got := toBoardJSON(snap, nil, now).Gestures
 	if len(got) != 1 || got[0].ID != 1 || !got[0].Held {
 		t.Errorf("gestures = %#v, attendu le seul renvoi retenu", got)
 	}
@@ -271,7 +271,7 @@ func TestBoardJSONGesturePauseFrom(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	snap := board.Snapshot{Gestures: []board.Gesture{{ID: 1, At: now, Kind: board.GesturePause, PauseFrom: board.PauseStart, PauseTo: board.PauseNone}}}
-	raw, _ := json.Marshal(toBoardJSON(snap, now))
+	raw, _ := json.Marshal(toBoardJSON(snap, nil, now))
 	var got struct{ Gestures []map[string]any }
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
@@ -451,7 +451,7 @@ func TestBoardJSONBlockers(t *testing.T) {
 			BlockersDelay: 10 * time.Second,
 		},
 	}
-	raw, err := json.Marshal(toBoardJSON(snap, now))
+	raw, err := json.Marshal(toBoardJSON(snap, nil, now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +486,7 @@ func TestBoardJSONBlockers(t *testing.T) {
 	}
 
 	snap.Chef.ChefBusy = true
-	raw, _ = json.Marshal(toBoardJSON(snap, now))
+	raw, _ = json.Marshal(toBoardJSON(snap, nil, now))
 	got.Blockers, got.Chef = nil, nil
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)

@@ -93,9 +93,19 @@ func (c *dueCache) refresh(ctx context.Context, f func(context.Context) (board.H
 	}
 }
 
-// withHandover ajoute la relève à chaque lecture du tableau : ses lectures et le flux la portent.
-type withHandover struct {
-	BoardSource
+// handoverView : la relève du chef que la page montre à côté du tableau. current : la relève à
+// montrer (board.CurrentHandover) ; lastDone : la dernière terminée, dont le texte est la
+// passation à reprendre ; due : le verdict de relève due avec les seuils qui l'ont produit, nil
+// quand il n'a pas pu être calculé (aucun chef vivant, transcript illisible).
+type handoverView struct {
+	chef              string // le nom de la session du chef (-chef-name)
+	current, lastDone *board.Handover
+	due               *board.HandoverVerdict
+	dueConfig         board.HandoverDueConfig
+}
+
+// handoverSource lit la relève à chaque lecture du tableau : ses lectures et le flux la portent.
+type handoverSource struct {
 	ctrl    HandoverControl
 	name    string
 	due     func(context.Context) (board.HandoverVerdict, error)
@@ -103,26 +113,26 @@ type withHandover struct {
 	verdict *dueCache
 }
 
-func (w withHandover) Read(ctx context.Context) (board.Snapshot, error) {
-	snap, err := w.BoardSource.Read(ctx)
-	if err != nil {
-		return snap, err
+// read rend nil quand la relève n'est pas activée (h nil) ou illisible : le tableau reste lisible
+// sans elle, et la page n'affiche alors ni bouton ni bandeau.
+func (h *handoverSource) read(ctx context.Context) *handoverView {
+	if h == nil {
+		return nil
 	}
-	current, err := w.ctrl.CurrentHandover(ctx, doneBannerFor)
+	current, err := h.ctrl.CurrentHandover(ctx, doneBannerFor)
+	var lastDone *board.Handover
 	if err == nil {
-		snap.LastDone, err = w.ctrl.LastDoneHandover(ctx)
+		lastDone, err = h.ctrl.LastDoneHandover(ctx)
 	}
 	if err != nil {
-		// Le tableau reste lisible sans la relève : la page n'affiche alors ni bouton ni bandeau.
 		slog.Warn("relève : lecture impossible, le tableau part sans elle", "erreur", err)
-		return snap, nil
+		return nil
 	}
-	snap.HandoverOn, snap.HandoverChef = true, w.name
-	if w.due != nil {
-		snap.HandoverDue, snap.HandoverDueConfig = w.verdict.get(), w.cfg
+	v := &handoverView{chef: h.name, current: current, lastDone: lastDone}
+	if h.due != nil {
+		v.due, v.dueConfig = h.verdict.get(), h.cfg
 	}
-	snap.Handover = current
-	return snap, nil
+	return v
 }
 
 type relayJSON struct {
@@ -169,22 +179,22 @@ type handoverJSON struct {
 	Due *dueJSON `json:"due,omitempty"`
 }
 
-// toHandoverJSON : nil quand la relève n'est pas activée.
-func toHandoverJSON(s board.Snapshot) *handoverJSON {
-	if !s.HandoverOn {
+// toHandoverJSON : nil sans relève (non activée ou illisible).
+func toHandoverJSON(s *handoverView) *handoverJSON {
+	if s == nil {
 		return nil
 	}
-	out := &handoverJSON{Name: s.HandoverChef, RequestTimeoutMs: handoverRequestTimeout.Milliseconds()}
-	if h := s.Handover; h != nil {
+	out := &handoverJSON{Name: s.chef, RequestTimeoutMs: handoverRequestTimeout.Milliseconds()}
+	if h := s.current; h != nil {
 		out.Current = &relayJSON{
 			ID: int64(h.ID), Trigger: string(h.Trigger), State: string(h.State), Reason: h.Reason,
 			OldID: string(h.OldID), NewID: string(h.NewID), CreatedAt: stamp(h.CreatedAt), UpdatedAt: stamp(h.UpdatedAt),
 		}
 	}
-	if v := s.HandoverDue; v != nil {
+	if v := s.due; v != nil {
 		d := &dueJSON{Due: v.Due, CanGo: v.CanGo, Reasons: []string{}, AgeMinutes: v.AgeMinutes, ContextTokens: v.ContextTokens,
 			Compactions: v.Compactions, QuietNeededMinutes: v.QuietNeededMinutes, QuietMinutes: v.QuietMinutes, BlockedBy: []string{},
-			ContextThreshold: s.HandoverDueConfig.ContextThreshold, ContextCeiling: s.HandoverDueConfig.ContextCeiling}
+			ContextThreshold: s.dueConfig.ContextThreshold, ContextCeiling: s.dueConfig.ContextCeiling}
 		for _, r := range v.Reasons {
 			d.Reasons = append(d.Reasons, string(r))
 		}
@@ -193,7 +203,7 @@ func toHandoverJSON(s board.Snapshot) *handoverJSON {
 		}
 		out.Due = d
 	}
-	if h := s.LastDone; h != nil && h.Text != "" {
+	if h := s.lastDone; h != nil && h.Text != "" {
 		out.LastPassation = &passationJSON{Text: h.Text, TextAt: stamp(h.TextAt), Stale: h.Stale}
 	}
 	return out

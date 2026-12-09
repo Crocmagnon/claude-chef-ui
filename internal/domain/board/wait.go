@@ -10,7 +10,7 @@ import (
 
 // WaitWake bloque jusqu'à ce qu'une réponse de Gabriel ou un geste de la page attende le chef et
 // que la page n'ait pas écrit depuis quiet, puis note ce qui attend (MarkHandling) et le rend, avec
-// le tableau lu et l'état des relèves des gestes rendus (HandoverStates). Un épisode de blocage dû
+// le tableau lu et l'état des relèves des gestes rendus (Wake.HandoverStates). Un épisode de blocage dû
 // la réveille aussi, sans attendre le calme (PendingWake) ; elle l'attend alors à l'heure où
 // l'épisode devient dû, même sans changement. Elle relit le tableau d'abord, puis à chaque appel de
 // changed par watch, et à l'heure où le calme finit (une page qui s'arrête d'écrire ne signale
@@ -77,7 +77,7 @@ func (s *Service) WaitWake(ctx context.Context, watch func(context.Context, func
 			lastUnavailable = ""
 			pending, dueAt, ok := PendingWake(snap, s.Now(), quiet)
 			if ok {
-				return pending, s.handOver(ctx, snap, pending), nil
+				return s.handOver(ctx, pending), snap, nil
 			}
 			timer.Stop()
 			quietAt = nil
@@ -118,9 +118,9 @@ func (s *Service) WaitWake(ctx context.Context, watch func(context.Context, func
 	}
 }
 
-// handOver note le traitement, journalise la sortie et rend snap avec l'état des relèves des
+// handOver note le traitement, journalise la sortie et rend pending avec l'état des relèves des
 // gestes rendus.
-func (s *Service) handOver(ctx context.Context, snap Snapshot, pending Wake) Snapshot {
+func (s *Service) handOver(ctx context.Context, pending Wake) Wake {
 	if err := s.MarkHandling(ctx, pending); err != nil {
 		slog.Warn("wait board : traitement non noté, le chef sera réveillé à nouveau si besoin", "err", err)
 	}
@@ -139,7 +139,7 @@ func (s *Service) handOver(ctx context.Context, snap Snapshot, pending Wake) Sna
 	if states, err := s.HandoverStatesOf(ctx, pending.Gestures); err != nil {
 		slog.Warn("wait board : état des relèves illisible, les gestes handover partent sans", "err", err)
 	} else {
-		snap.HandoverStates = states
+		pending.HandoverStates = states
 	}
-	return snap
+	return pending
 }
