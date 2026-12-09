@@ -356,9 +356,15 @@ forte :
     (`TestWakeOutput` : listes toujours présentes, titres des cartes, heure en RFC 3339 UTC).
 Les constats moyens, une PR chacun :
 
-- [ ] `refactor/idee` : `Service.AddIdea`, qui borne l'identifiant entier. D'abord un test de
+- [x] `refactor/idee` : `Service.AddIdea`, qui borne l'identifiant entier. D'abord un test de
   reproduction : un projet long donne un identifiant de plus de 128 octets (plausible à la
   lecture, pas encore reproduit). S'il ne se reproduit pas, le dire, et ne déplacer que la règle.
+  - Reproduit : un projet de 100 octets et un titre de 60 lettres donnaient un identifiant de
+    161 octets, refusé par `ParseID` (test jetable de httpui, retiré : httpui ne fabrique plus
+    l'identifiant). `board.Service.AddIdea(ctx, as, project, title, text)` rend l'identifiant ;
+    le titre est raccourci pour laisser la place du projet et du suffixe -9. Un projet de plus
+    de 121 octets est refusé avec un message qui le dit. `slug` et ses tests passent dans le
+    domaine.
 - [ ] `refactor/releve-courante` : `Service.CurrentHandover(now)` remplace les deux versions de
   « quelle relève montrer » (`cli/handover.go:33-35`, `httpui/chef.go:103-106`), en gardant leur
   différence voulue (le bandeau d'une heure de la page). Elle garde aussi l'exclusion des lignes

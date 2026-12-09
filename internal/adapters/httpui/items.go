@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
@@ -19,7 +18,7 @@ import (
 // ItemWriter : les gestes de Gabriel sur le backlog (cartes, nouveau projet), que le domaine
 // vérifie (transitions, acteur, identifiant libre).
 type ItemWriter interface {
-	AddItem(ctx context.Context, as string, it board.Item) error
+	AddIdea(ctx context.Context, as string, project board.ID, title board.Title, text string) (board.ID, error)
 	AddProject(ctx context.Context, as string, p board.Project) error
 	MoveItem(ctx context.Context, id board.ID, to board.ItemState, as string, o board.MoveOpts) error
 	RankItem(ctx context.Context, id board.ID, as string, pos int) error
@@ -30,9 +29,6 @@ type ItemWriter interface {
 }
 
 const maxWriteBody = 16 << 10
-
-// maxIdeaSuffix : au-delà, deux idées au même titre se départagent en changeant le titre.
-const maxIdeaSuffix = 9
 
 func (s *server) itemMove(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -118,8 +114,8 @@ func (s *server) itemEdit(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// itemAdd crée une idée « à valider ». Gabriel ne donne que le titre : l'identifiant
-// <projet>-<titre> en vient, suffixé -2, -3… quand il est pris.
+// itemAdd crée une idée « à valider ». Gabriel ne donne que le titre : le domaine en tire
+// l'identifiant (AddIdea).
 func (s *server) itemAdd(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Project string `json:"project"`
@@ -128,22 +124,10 @@ func (s *server) itemAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	var id board.ID
 	s.write(w, r, "nouvelle idée", &id, &body, func(ctx context.Context) error {
-		base := body.Project + "-" + slug(body.Title)
 		var err error
-		for n := 1; n <= maxIdeaSuffix; n++ {
-			id = board.ID(base)
-			if n > 1 {
-				id = board.ID(fmt.Sprintf("%s-%d", base, n))
-			}
-			err = s.items.AddItem(ctx, board.Gabriel, board.Item{
-				ID: id, Project: board.ID(body.Project), Title: board.Title(body.Title), Text: body.Text,
-			})
-			if err == nil {
-				slog.Info("idée créée depuis la page", "carte", string(id))
-			}
-			if !errors.Is(err, board.ErrExists) {
-				return err
-			}
+		id, err = s.items.AddIdea(ctx, board.Gabriel, board.ID(body.Project), board.Title(body.Title), body.Text)
+		if err == nil {
+			slog.Info("idée créée depuis la page", "carte", string(id))
 		}
 		return err
 	})
@@ -231,42 +215,4 @@ func writeStatus(err error) int {
 	}
 	// La base elle-même (occupée, E/S) : pas la faute de la requête.
 	return http.StatusInternalServerError
-}
-
-// slug rend le titre en minuscules ASCII, mots joints par des tirets, accents français retirés,
-// ß et ligatures décomposés ; « idee » quand il ne reste rien.
-func slug(title string) string {
-	const maxSlug = 60
-	var b strings.Builder
-	dash := false
-	for _, r := range strings.ToLower(title) {
-		s := string(r)
-		if a, ok := unaccent[r]; ok {
-			s = a
-		}
-		switch {
-		case s[0] < unicode.MaxASCII && (unicode.IsLetter(rune(s[0])) || unicode.IsDigit(rune(s[0]))):
-			if dash && b.Len() > 0 {
-				b.WriteByte('-')
-			}
-			b.WriteString(s)
-			dash = false
-		default:
-			dash = true
-		}
-		if b.Len() >= maxSlug {
-			break
-		}
-	}
-	if b.Len() == 0 {
-		return "idee"
-	}
-	// Une ligature décomposée peut dépasser la borne de deux lettres.
-	return strings.TrimSuffix(b.String()[:min(b.Len(), maxSlug)], "-")
-}
-
-var unaccent = map[rune]string{
-	'à': "a", 'â': "a", 'ä': "a", 'é': "e", 'è': "e", 'ê': "e", 'ë': "e", 'î': "i", 'ï': "i",
-	'ô': "o", 'ö': "o", 'ù': "u", 'û': "u", 'ü': "u", 'ÿ': "y", 'ç': "c", 'œ': "oe", 'æ': "ae",
-	'ß': "ss", 'ﬀ': "ff", 'ﬁ': "fi", 'ﬂ': "fl", 'ﬃ': "ffi", 'ﬄ': "ffl", 'ﬅ': "st", 'ﬆ': "st",
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Une idée ajoutée depuis la page dans un projet à l'identifiant long recevait un refus sans rapport avec son titre (« identifiant de plus de 128 octets »). Son identifiant raccourcit désormais le titre pour tenir, suffixe -2 à -9 compris. Un projet trop long pour nommer une idée (plus de 121 octets) reçoit un refus qui le dit.
+
 ## v0.17.0 - 2026-12-09
 
 Pas de changement de schéma de la base depuis v0.16.0 : l'ordre de mise à jour n'importe pas. Si tu passes `-socket` au serveur, remplace-le par `-listen` avant de mettre à jour : le serveur refuse désormais l'option.

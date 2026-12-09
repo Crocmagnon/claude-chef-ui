@@ -40,8 +40,12 @@ func (f *fakeItems) record(call string) error {
 	return err
 }
 
-func (f *fakeItems) AddItem(_ context.Context, as string, it board.Item) error {
-	return f.record(fmt.Sprintf("add %s %s %s %q %q", as, it.ID, it.Project, it.Title, it.Text))
+// AddIdea rend <projet>-idee : l'identifiant d'une idée est l'affaire du domaine.
+func (f *fakeItems) AddIdea(_ context.Context, as string, project board.ID, title board.Title, text string) (board.ID, error) {
+	if err := f.record(fmt.Sprintf("idea %s %s %q %q", as, project, title, text)); err != nil {
+		return "", err
+	}
+	return project + "-idee", nil
 }
 
 func (f *fakeItems) MoveItem(_ context.Context, id board.ID, to board.ItemState, as string, o board.MoveOpts) error {
@@ -133,7 +137,7 @@ func TestItemWritesAsGabriel(t *testing.T) {
 		{"marquer lu", "/api/board/items/web-a/read", `{"newAt":"2026-12-05T21:07:03+01:00"}`,
 			[]string{"read web-a gabriel 2026-12-05T20:07:03Z"}},
 		{"nouvelle idée", "/api/board/items", `{"project":"web","title":"Glisser-déposer les cartes !","text":"au téléphone aussi"}`,
-			[]string{`add gabriel web-glisser-deposer-les-cartes web "Glisser-déposer les cartes !" "au téléphone aussi"`}},
+			[]string{`idea gabriel web "Glisser-déposer les cartes !" "au téléphone aussi"`}},
 		{"nouveau projet", "/api/board/projects", `{"id":"liseuses","title":"Liseuses","repo":"Crocmagnon/reader-hub"}`,
 			[]string{`project gabriel liseuses "Liseuses" "Crocmagnon/reader-hub"`}},
 		{"nouveau projet sans dépôt", "/api/board/projects", `{"id":"maison","title":"Maison"}`,
@@ -151,50 +155,6 @@ func TestItemWritesAsGabriel(t *testing.T) {
 				t.Errorf("appels %q, want %q", got, tt.want)
 			}
 		})
-	}
-}
-
-// Deux idées au même titre : la seconde prend le premier suffixe libre.
-func TestNewIdeaIDTakenGetsSuffix(t *testing.T) {
-	t.Parallel()
-	items := &fakeItems{errs: []error{board.ErrExists, board.ErrExists}}
-	rec := post(t, itemsHandler(t, items), "/api/board/items", `{"project":"web","title":"Idée"}`, nil)
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("statut %d (%s), want 204", rec.Code, rec.Body)
-	}
-	want := []string{`add gabriel web-idee web "Idée" ""`, `add gabriel web-idee-2 web "Idée" ""`, `add gabriel web-idee-3 web "Idée" ""`}
-	if got := items.got(); !reflect.DeepEqual(got, want) {
-		t.Errorf("appels %q, want %q", got, want)
-	}
-}
-
-func TestNewIdeaWithoutLettersStillGetsAnID(t *testing.T) {
-	t.Parallel()
-	items := &fakeItems{}
-	rec := post(t, itemsHandler(t, items), "/api/board/items", `{"project":"web","title":"???"}`, nil)
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("statut %d (%s), want 204", rec.Code, rec.Body)
-	}
-	if got := items.got(); len(got) != 1 || !strings.HasPrefix(got[0], "add gabriel web-idee ") {
-		t.Errorf("appels %q, want un id web-idee", got)
-	}
-}
-
-func TestSlug(t *testing.T) {
-	t.Parallel()
-	for title, want := range map[string]string{
-		"Élan vers l'été":              "elan-vers-l-ete",
-		"Straße":                       "strasse",
-		"Œuvre et æther":               "oeuvre-et-aether",
-		"ﬁchier ﬂou":                   "fichier-flou",
-		"   ":                          "idee",
-		strings.Repeat("a", 70):        strings.Repeat("a", 60),
-		strings.Repeat("a", 59) + "ﬃ":  strings.Repeat("a", 59) + "f",
-		strings.Repeat("a", 59) + " ﬃ": strings.Repeat("a", 59),
-	} {
-		if got := slug(title); got != want {
-			t.Errorf("slug(%q) = %q, want %q", title, got, want)
-		}
 	}
 }
 
