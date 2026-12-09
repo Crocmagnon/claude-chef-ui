@@ -342,8 +342,8 @@ func TestServeShutsDownWhenAListenerFails(t *testing.T) {
 	default:
 		t.Error("serve a rendu la main avant la fermeture des terminaux")
 	}
-	if c, err := net.DialTimeout("tcp", lns[1].Addr().String(), time.Second); err == nil {
-		_ = c.Close()
-		t.Error("l'autre écoute accepte encore des connexions")
+	// Pas de Dial : le port libéré peut déjà servir à une autre écoute, d'un autre test.
+	if err := lns[1].(*net.TCPListener).SetDeadline(time.Now()); !errors.Is(err, net.ErrClosed) {
+		t.Errorf("l'autre écoute n'est pas fermée : %v", err)
 	}
 }
