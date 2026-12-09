@@ -424,12 +424,11 @@ Worktree : `.claude/worktrees/refactor`.
   `Lazy.Watch` se volaient les réveils, trouvé à la relecture de #269 : `Lazy` compte les
   changements, chaque abonné compare au sien ; une sonde par abonné, accepté par le chef).
   Phase 8 : #269 (`Runner` des blocages dans le domaine ; son test du réveil par la base
-  attrape l'ancien `Lazy` 8 fois sur 10).
+  attrape l'ancien `Lazy` 8 fois sur 10), #271 (`httpui.New` rend un `Handler` dont `main`
+  attend les tâches de fond ; essai réel : arrêt en 0,05 s).
 - **En relecture** (le chef lance la relecture et fusionne) :
-  - #271 `refactor/httpui-run` (phase 8, fin de `refactor/blockers-runner`) : `httpui.New` rend un
-    `Handler` dont `main` attend les tâches de fond (`Run`). Essai réel (base jetable) : flux à
-    jour, épisode de blocage environ 1 s après un point, arrêt en 0,05 s.
-  - #272 `refactor/chef-vivant`, empilée sur #271 : `handover.LiveChef`.
+  - #272 `refactor/chef-vivant` : `handover.LiveChef`. Relue sans défaut (2701522). Non vérifié :
+    un essai réel de relève depuis la page.
   Après chaque relecture : corrections en commits séparés, rebase sur sa cible, `ready` (titre
   sans « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion,
   mettre à jour cette puce et cocher les cases du plan.
