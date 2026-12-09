@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.17.0 - 2026-12-09
+
+Pas de changement de schéma de la base depuis v0.16.0 : l'ordre de mise à jour n'importe pas. Si tu passes `-socket` au serveur, remplace-le par `-listen` avant de mettre à jour : le serveur refuse désormais l'option.
 
 - La page pouvait manquer des changements du tableau quand la relève est activée : le serveur suit la base pour les deux, et chaque écriture ne réveillait que celui des deux qui sondait le premier (la page restait sur l'ancien tableau jusqu'au changement suivant). Chaque écriture réveille désormais l'un et l'autre.
 - `chef-board resource set` refuse un `--holder` ou une entrée de `--queue`, et `point open` une `--session`, qui ne sont pas des noms de session valides (vides dans une liste, plus de 128 octets, avec « / » ou un caractère de contrôle), comme il le faisait déjà pour `--item`. Les ressources et points déjà en base se relisent tels quels.
