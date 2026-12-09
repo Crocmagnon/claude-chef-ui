@@ -253,8 +253,8 @@ func TestNewAuthRefusesHashOfProbePassword(t *testing.T) {
 	if err == nil {
 		t.Fatal("hash de « x » accepté")
 	}
-	if strings.Contains(err.Error(), "%!") {
-		t.Errorf("message mal formé : %q", err)
+	if msg := err.Error(); strings.Contains(msg, "%!") || !strings.Contains(msg, "« x »") {
+		t.Errorf("message : %q, want le motif « x » sans erreur nulle", msg)
 	}
 }
 
