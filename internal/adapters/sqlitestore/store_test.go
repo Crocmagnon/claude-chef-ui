@@ -25,7 +25,7 @@ func tempPath(t *testing.T) string {
 
 func open(t *testing.T, path string) *Store {
 	t.Helper()
-	s, err := Open(path)
+	s, err := Open(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestOpenRefusesOpenDir(t *testing.T) {
 	if err := os.Chmod(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Open(filepath.Join(dir, "board.db"))
+	_, err := Open(t.Context(), filepath.Join(dir, "board.db"))
 	if err == nil || !strings.Contains(err.Error(), "chmod 700") {
 		t.Fatalf("got %v, want un refus qui dit chmod 700", err)
 	}
@@ -111,7 +111,7 @@ func TestOpenRefusesOpenFiles(t *testing.T) {
 		if err := os.Chmod(path+suffix, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		_, err := Open(path)
+		_, err := Open(t.Context(), path)
 		if err == nil || !strings.Contains(err.Error(), "chmod 600 "+path+suffix) {
 			t.Errorf("%q : got %v, want un refus qui dit chmod 600", suffix, err)
 		}
@@ -122,7 +122,7 @@ func TestOpenRefusesNewerSchema(t *testing.T) {
 	t.Parallel()
 	path := tempPath(t)
 	setVersion(t, path, 99)
-	_, err := Open(path)
+	_, err := Open(t.Context(), path)
 	if !errors.Is(err, board.ErrSchemaTooNew) {
 		t.Fatalf("got %v, want ErrSchemaTooNew", err)
 	}
@@ -150,7 +150,7 @@ func testConcurrentOpen(t *testing.T, path string) {
 	errs := make([]error, 8)
 	for i := range errs {
 		wg.Go(func() {
-			s, err := Open(path)
+			s, err := Open(t.Context(), path)
 			if err == nil {
 				err = s.Close()
 			}
@@ -174,7 +174,7 @@ func testConcurrentOpen(t *testing.T, path string) {
 func TestOpenExistingRefusesOlderAndNewer(t *testing.T) {
 	t.Parallel()
 	path := tempPath(t)
-	_, err := OpenExisting(path)
+	_, err := OpenExisting(t.Context(), path)
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("absente : got %v, want fs.ErrNotExist", err)
 	}
@@ -183,7 +183,7 @@ func TestOpenExistingRefusesOlderAndNewer(t *testing.T) {
 	}
 
 	setVersion(t, path, schemaVersion-1)
-	_, err = OpenExisting(path)
+	_, err = OpenExisting(t.Context(), path)
 	want := fmt.Sprintf("base en version %d, ce serveur attend %d : elle migre au prochain appel de chef-board",
 		schemaVersion-1, schemaVersion)
 	if err == nil || err.Error() != want {
@@ -191,18 +191,32 @@ func TestOpenExistingRefusesOlderAndNewer(t *testing.T) {
 	}
 
 	setVersion(t, path, 99)
-	_, err = OpenExisting(path)
+	_, err = OpenExisting(t.Context(), path)
 	want = fmt.Sprintf("base en version 99, ce binaire connaît %d : mets à jour claude-chef-ui", schemaVersion)
 	if !errors.Is(err, board.ErrSchemaTooNew) || err.Error() != want {
 		t.Errorf("plus récente : got %v, want %q", err, want)
 	}
 
 	setVersion(t, path, schemaVersion)
-	s, err := OpenExisting(path)
+	s, err := OpenExisting(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = s.Close()
+}
+
+// Open et OpenExisting lisent la base sous le contexte de l'appelant : annulé, ils rendent son
+// erreur.
+func TestOpenFollowsContext(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := Open(ctx, tempPath(t)); !errors.Is(err, context.Canceled) {
+		t.Errorf("Open : %v, want context.Canceled", err)
+	}
+	if _, err := OpenExisting(ctx, migratedPath(t)); !errors.Is(err, context.Canceled) {
+		t.Errorf("OpenExisting : %v, want context.Canceled", err)
+	}
 }
 
 // v1Snapshot remplit chaque table de la version 1 du schéma.
@@ -650,7 +664,7 @@ func TestMigrateV6RefusesWhileStepsRemain(t *testing.T) {
 	t.Parallel()
 	path := tempPath(t)
 	writeV6Base(t, path, 1, "Ensuite")
-	_, err := Open(path)
+	_, err := Open(t.Context(), path)
 	if err == nil {
 		t.Fatal("base avec une étape migrée sans erreur")
 	}
@@ -681,7 +695,7 @@ func TestMigrateV6RefusesWhileNextRemains(t *testing.T) {
 	t.Parallel()
 	path := tempPath(t)
 	writeV6Base(t, path, 0, "suite")
-	_, err := Open(path)
+	_, err := Open(t.Context(), path)
 	if err == nil {
 		t.Fatal("base avec un next migrée sans erreur")
 	}
@@ -973,7 +987,7 @@ func testStaleWAL(t *testing.T, path string, closeOld func() error) {
 		}
 	}
 
-	if _, err := OpenExisting(path); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := OpenExisting(t.Context(), path); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("OpenExisting : %v, want base absente", err)
 	}
 	fresh := open(t, path)
@@ -1045,7 +1059,7 @@ func TestMigrateV8RefusesWhileLaterRemains(t *testing.T) {
 	t.Parallel()
 	path := tempPath(t)
 	writeV8Base(t, path, 1)
-	_, err := Open(path)
+	_, err := Open(t.Context(), path)
 	if err == nil {
 		t.Fatal("base avec une entrée later migrée sans erreur")
 	}
@@ -1079,7 +1093,7 @@ func TestMigrateV7RefusesWhileLaterRemains(t *testing.T) {
 			VALUES ('l1', 'idea', 'Idée', '', '', '', '', '2026-12-05T10:00:00Z', '2026-12-05T10:00:00Z')`)
 		return err
 	})
-	if _, err := Open(path); err == nil || !strings.Contains(err.Error(), "version 9 refusée") {
+	if _, err := Open(t.Context(), path); err == nil || !strings.Contains(err.Error(), "version 9 refusée") {
 		t.Fatalf("erreur %v, want le refus de la version 9", err)
 	}
 	s, err := connect(path, true)

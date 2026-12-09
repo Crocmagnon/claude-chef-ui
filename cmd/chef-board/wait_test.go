@@ -34,7 +34,7 @@ func awaitResult(t *testing.T, done <-chan result) result {
 // reply écrit une réponse de Gabriel comme le serveur de la page.
 func (b *fixture) reply(id, text string) {
 	b.t.Helper()
-	st, err := sqlitestore.Open(b.db)
+	st, err := sqlitestore.Open(b.t.Context(), b.db)
 	if err != nil {
 		b.t.Fatal(err)
 	}

@@ -59,10 +59,12 @@ func connect(path string, mustExist bool) (*Store, error) {
 // Open ouvre la base pour la CLI : crée le dossier (0700) et le fichier (0600) au besoin, puis
 // migre. Les fichiers -wal et -shm prennent les droits du fichier principal. Un dossier ou un
 // fichier existant plus ouvert est refusé.
-func Open(path string) (*Store, error) { return openWithClock(path, time.Now) }
+func Open(ctx context.Context, path string) (*Store, error) {
+	return openWithClock(ctx, path, time.Now)
+}
 
 // openWithClock : now date la copie faite avant une migration.
-func openWithClock(path string, now func() time.Time) (*Store, error) {
+func openWithClock(ctx context.Context, path string, now func() time.Time) (*Store, error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -87,12 +89,16 @@ func openWithClock(path string, now func() time.Time) (*Store, error) {
 	// la même durée. Une base déjà en WAL n'y passe pas.
 	deadline := time.Now().Add(busyTimeout)
 	for {
-		s, err := connectAndMigrate(path, now)
+		s, err := connectAndMigrate(ctx, path, now)
 		if err == nil || !isBusy(err) || time.Now().After(deadline) {
 			return s, err
 		}
 		slog.Debug("base occupée à l'ouverture, nouvel essai", "path", path)
-		time.Sleep(openRetryDelay)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(openRetryDelay):
+		}
 	}
 }
 
@@ -101,16 +107,16 @@ const (
 	openRetryDelay = 20 * time.Millisecond
 )
 
-func connectAndMigrate(path string, now func() time.Time) (*Store, error) {
+func connectAndMigrate(ctx context.Context, path string, now func() time.Time) (*Store, error) {
 	s, err := connect(path, false)
 	if err != nil {
 		return nil, err
 	}
-	if err := backupBeforeMigration(context.Background(), s.db, path, now); err != nil {
+	if err := backupBeforeMigration(ctx, s.db, path, now); err != nil {
 		_ = s.Close()
 		return nil, err
 	}
-	if err := migrate(context.Background(), s.db); err != nil {
+	if err := migrate(ctx, s.db); err != nil {
 		_ = s.Close()
 		return nil, err
 	}
@@ -174,7 +180,7 @@ func checkPrivate(what, name string, limit fs.FileMode) error {
 }
 
 // OpenExisting ouvre la base pour le serveur, sans la créer ni la migrer.
-func OpenExisting(path string) (*Store, error) {
+func OpenExisting(ctx context.Context, path string) (*Store, error) {
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 		return nil, &messageError{
 			msg: fmt.Sprintf("base absente (%s) : elle naît au premier appel de chef-board", path),
@@ -187,7 +193,7 @@ func OpenExisting(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	v, err := readVersion(context.Background(), s.db)
+	v, err := readVersion(ctx, s.db)
 	switch {
 	case err != nil:
 		err = fmt.Errorf("%s : %w", path, err)

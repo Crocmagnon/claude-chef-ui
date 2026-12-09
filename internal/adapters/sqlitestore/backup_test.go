@@ -136,7 +136,7 @@ func TestOpenRefusesMigrationWhenBackupFails(t *testing.T) {
 		t.Skip("root ignore les droits du dossier")
 	}
 
-	if s, err := Open(path); err == nil {
+	if s, err := Open(t.Context(), path); err == nil {
 		_ = s.Close()
 		t.Fatal("Open a migré sans copie")
 	} else if !strings.Contains(err.Error(), "sauvegarde avant migration") {
@@ -159,7 +159,7 @@ func TestRefusedMigrationBacksUpOnce(t *testing.T) {
 	clock := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	for range 3 {
 		clock = clock.Add(time.Second)
-		if s, err := openWithClock(path, func() time.Time { return clock }); err == nil {
+		if s, err := openWithClock(t.Context(), path, func() time.Time { return clock }); err == nil {
 			_ = s.Close()
 			t.Fatal("base avec une étape migrée sans erreur")
 		}

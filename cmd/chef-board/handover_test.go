@@ -15,7 +15,7 @@ func TestSeedRowFromOlderBase(t *testing.T) {
 	t.Parallel()
 	b := newBoard(t)
 	b.ok("note", "set", "n", "--title", "Crée la base")
-	st, err := sqlitestore.Open(b.db)
+	st, err := sqlitestore.Open(t.Context(), b.db)
 	if err != nil {
 		t.Fatal(err)
 	}

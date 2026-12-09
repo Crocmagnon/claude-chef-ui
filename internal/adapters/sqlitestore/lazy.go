@@ -191,7 +191,7 @@ func (l *Lazy) openLocked(ctx context.Context) error {
 func (l *Lazy) tryOpen(ctx context.Context) error {
 	// Le Stat précède l'ouverture : un fichier remplacé entre les deux est vu à la sonde suivante.
 	fi, statErr := os.Stat(l.path)
-	s, err := OpenExisting(l.path)
+	s, err := OpenExisting(ctx, l.path)
 	if err != nil {
 		return err
 	}

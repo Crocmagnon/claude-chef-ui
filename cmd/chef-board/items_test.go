@@ -25,7 +25,7 @@ func itemBoard(t *testing.T) *fixture {
 // sa ligne de session.
 func (b *fixture) putItems(items ...board.Item) {
 	b.t.Helper()
-	st, err := sqlitestore.Open(b.db)
+	st, err := sqlitestore.Open(b.t.Context(), b.db)
 	if err != nil {
 		b.t.Fatal(err)
 	}
