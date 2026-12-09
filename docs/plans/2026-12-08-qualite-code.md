@@ -345,8 +345,15 @@ forte :
     relecture de la liste doit faire échouer la relève, pas lancer un second chef.
     `board.FailedHandoverLookback` était déjà unique. Mutations vérifiées (retirer `skip`, ou le
     test de vie) : les tests du domaine et de la page échouent.
-- [ ] `refactor/attente-chef` : le protocole de `wait board` (`cli/wait.go:123-220`) passe dans le
+- [x] `refactor/attente-chef` : le protocole de `wait board` (`cli/wait.go:123-220`) passe dans le
   domaine (`board.Waiter`). La CLI ne garde que la sérialisation.
+  - Fait : une méthode, `board.Service.WaitWake(ctx, watch, beat, quiet)`, plutôt qu'un type
+    `Waiter` : le protocole n'a pas d'état entre deux attentes. Elle rend le `Wake` noté et le
+    tableau lu, avec l'état des relèves des gestes rendus. La CLI garde `WaitBoard` (appel puis
+    rendu) et `wakeOutput`, un rendu pur. Le déplacement s'est fait en deux commits : d'abord le
+    code, tests de la CLI inchangés et verts ; puis ces 19 tests sont passés dans le domaine
+    (`board/wait_test.go`, sur le `Wake` rendu), et la CLI teste son rendu sans base
+    (`TestWakeOutput` : listes toujours présentes, titres des cartes, heure en RFC 3339 UTC).
 Les constats moyens, une PR chacun :
 
 - [ ] `refactor/idee` : `Service.AddIdea`, qui borne l'identifiant entier. D'abord un test de

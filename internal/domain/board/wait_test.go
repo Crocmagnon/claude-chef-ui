@@ -1,18 +1,42 @@
-package cli_test
+package board_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"strings"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/cli"
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
+
+var waitAt = time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
+
+func withReply(forwarded ...bool) board.Snapshot {
+	p := board.Point{ID: "w-q", Session: "w", SessionID: "aaaaaaaa", Kind: "question", Title: "Quel port ?",
+		Item: "p-a", Open: true, CreatedAt: waitAt}
+	for i, f := range forwarded {
+		r := board.Reply{At: waitAt, Text: fmt.Sprintf("réponse %d", i)}
+		if f {
+			r.ForwardedAt = waitAt
+		}
+		p.Replies = append(p.Replies, r)
+	}
+	return board.Snapshot{Points: []board.Point{p}}
+}
+
+// blockingWatch ne signale rien et rend nil à la fin du contexte, comme Lazy.Watch.
+func blockingWatch(ctx context.Context, _ func()) error {
+	<-ctx.Done()
+	return nil
+}
+
+type waitResult struct {
+	wake board.Wake
+	snap board.Snapshot
+	err  error
+}
 
 // boardStore garde un Snapshot modifiable, dont la meta du chef que les écritures du domaine lisent
 // et réécrivent (seules Tx.Chef et Tx.PutChef existent).
@@ -109,30 +133,11 @@ func (s *boardStore) nbeats() int {
 	return s.beats
 }
 
-type wakeJSON struct {
-	Replies  []struct{ Point string }
-	Gestures []struct {
-		ID                              int
-		At, Kind, Item, ItemTitle, Note string
-		PauseFrom, PauseTo              string
-		Handover                        int
-		HandoverState                   string
-	}
-	GesturesUpto int
-	Blockers     []struct {
-		ID                                        int
-		Rule, Subject, Item, ItemTitle, Situation string
-		StartedAt                                 string
-	}
-}
-
 func startBoard(ctx context.Context, store board.Store, watch func(context.Context, func()) error, beat, quiet time.Duration) <-chan waitResult {
 	done := make(chan waitResult, 1)
 	go func() {
-		var out bytes.Buffer
-		svc := board.New(store, time.Now)
-		err := cli.WaitBoard(ctx, svc, watch, beat, quiet, &out)
-		done <- waitResult{out.String(), err}
+		wake, snap, err := board.New(store, time.Now).WaitWake(ctx, watch, beat, quiet)
+		done <- waitResult{wake, snap, err}
 	}()
 	return done
 }
@@ -143,25 +148,16 @@ func awaitBoard(t *testing.T, done <-chan waitResult, within time.Duration) wait
 	case r := <-done:
 		return r
 	case <-time.After(within):
-		t.Fatal("wait board ne rend pas la main")
+		t.Fatal("WaitWake ne rend pas la main")
 		return waitResult{}
 	}
-}
-
-func decodeWake(t *testing.T, out string) wakeJSON {
-	t.Helper()
-	var w wakeJSON
-	if err := json.Unmarshal([]byte(out), &w); err != nil {
-		t.Fatalf("sortie illisible : %v\n%s", err, out)
-	}
-	return w
 }
 
 func gestureAt(id board.GestureID, at time.Time, kind board.GestureKind, item board.ID) board.Gesture {
 	return board.Gesture{ID: id, At: at, Kind: kind, Item: item}
 }
 
-func TestWaitBoardWaitsForQuiet(t *testing.T) {
+func TestWaitWakeWaitsForQuiet(t *testing.T) {
 	now := time.Now().UTC()
 	store := &boardStore{snap: board.Snapshot{
 		Items:    []board.Item{{ID: "p-a", Project: "p", Title: "Ma carte", State: board.ItemReady}},
@@ -177,17 +173,17 @@ func TestWaitBoardWaitsForQuiet(t *testing.T) {
 	if d := time.Since(start); d < 90*time.Millisecond {
 		t.Errorf("sorti après %v, avant la fin du calme", d)
 	}
-	w := decodeWake(t, r.out)
-	if len(w.Gestures) != 1 || w.Gestures[0].ID != 1 || w.Gestures[0].Kind != "sendback" || w.Gestures[0].Item != "p-a" ||
-		w.Gestures[0].ItemTitle != "Ma carte" || w.Gestures[0].Note != "ne répond pas" || w.GesturesUpto != 1 || w.Replies == nil {
-		t.Errorf("sortie : %s", r.out)
+	w := r.wake
+	if len(w.Gestures) != 1 || w.Gestures[0].ID != 1 || w.Gestures[0].Kind != board.GestureSendback || w.Gestures[0].Item != "p-a" ||
+		w.Gestures[0].Note != "ne répond pas" || w.GesturesUpto != 1 {
+		t.Errorf("rendu : %+v", w)
 	}
 	if c := store.chef(); c.HandlingAt.IsZero() || c.HandlingUpto != 1 {
 		t.Errorf("traitement non posé : %+v", c)
 	}
 }
 
-func TestWaitBoardRepliesWaitForQuietToo(t *testing.T) {
+func TestWaitWakeRepliesWaitForQuietToo(t *testing.T) {
 	now := time.Now().UTC()
 	snap := withReply(false)
 	snap.Chef.PageWriteAt = now
@@ -200,7 +196,7 @@ func TestWaitBoardRepliesWaitForQuietToo(t *testing.T) {
 	}
 }
 
-func TestWaitBoardReturnsEverythingTogether(t *testing.T) {
+func TestWaitWakeReturnsEverythingTogether(t *testing.T) {
 	at := time.Now().UTC().Add(-time.Hour)
 	snap := board.Snapshot{Gestures: []board.Gesture{
 		gestureAt(2, at, board.GestureValidate, "p-a"), gestureAt(5, at, board.GestureValidate, "p-b"),
@@ -215,14 +211,11 @@ func TestWaitBoardReturnsEverythingTogether(t *testing.T) {
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
-	w := decodeWake(t, r.out)
-	if len(w.Replies) != 2 || len(w.Gestures) != 3 || w.GesturesUpto != 7 {
-		t.Errorf("sortie : %s", r.out)
+	w := r.wake
+	if len(w.Replies) != 2 || len(w.Gestures) != 3 || w.GesturesUpto != 7 || len(w.Blockers) != 0 {
+		t.Errorf("rendu : %+v", w)
 	}
-	if !strings.Contains(r.out, `"blockers":[]`) {
-		t.Errorf("sans épisode, la clé blockers est une liste vide : %s", r.out)
-	}
-	if w.Gestures[2].PauseFrom != "" || w.Gestures[2].PauseTo != "full" {
+	if w.Gestures[2].PauseFrom != board.PauseNone || w.Gestures[2].PauseTo != board.PauseFull {
 		t.Errorf("geste de pause : %+v", w.Gestures[2])
 	}
 	if c := store.chef(); c.HandlingUpto != 7 || !c.HandlingRepliesUpto.Equal(at) {
@@ -230,7 +223,7 @@ func TestWaitBoardReturnsEverythingTogether(t *testing.T) {
 	}
 }
 
-func TestWaitBoardNothingPendingStaysQuiet(t *testing.T) {
+func TestWaitWakeNothingPendingStaysQuiet(t *testing.T) {
 	store := &boardStore{}
 	done := startBoard(t.Context(), store, blockingWatch, time.Hour, time.Millisecond)
 	select {
@@ -240,7 +233,7 @@ func TestWaitBoardNothingPendingStaysQuiet(t *testing.T) {
 	}
 }
 
-func TestWaitBoardWakesOnChange(t *testing.T) {
+func TestWaitWakeWakesOnChange(t *testing.T) {
 	store := &boardStore{}
 	changedCh := make(chan func(), 1)
 	watch := func(ctx context.Context, changed func()) error {
@@ -254,14 +247,14 @@ func TestWaitBoardWakesOnChange(t *testing.T) {
 		s.Gestures = []board.Gesture{gestureAt(1, time.Now().UTC().Add(-time.Hour), board.GestureValidate, "p-a")}
 	})
 	changed()
-	if r := awaitBoard(t, done, time.Second); r.err != nil || decodeWake(t, r.out).GesturesUpto != 1 {
-		t.Errorf("%q, %v", r.out, r.err)
+	if r := awaitBoard(t, done, time.Second); r.err != nil || r.wake.GesturesUpto != 1 {
+		t.Errorf("%+v, %v", r.wake, r.err)
 	}
 }
 
 // Un chef mort en plein traitement : le vieux repère est effacé au départ et le geste rendu à
 // nouveau.
-func TestWaitBoardClearsStaleHandling(t *testing.T) {
+func TestWaitWakeClearsStaleHandling(t *testing.T) {
 	at := time.Now().UTC().Add(-time.Hour)
 	store := &boardStore{snap: board.Snapshot{
 		Gestures: []board.Gesture{gestureAt(1, at, board.GestureValidate, "p-a")},
@@ -272,8 +265,8 @@ func TestWaitBoardClearsStaleHandling(t *testing.T) {
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
-	if w := decodeWake(t, r.out); len(w.Gestures) != 1 || w.Gestures[0].ID != 1 {
-		t.Errorf("geste 1 non rendu à nouveau : %s", r.out)
+	if w := r.wake; len(w.Gestures) != 1 || w.Gestures[0].ID != 1 {
+		t.Errorf("geste 1 non rendu à nouveau : %+v", w)
 	}
 	c := store.chef()
 	if c.GesturesListeningSince.Before(before) {
@@ -284,7 +277,7 @@ func TestWaitBoardClearsStaleHandling(t *testing.T) {
 	}
 }
 
-func TestWaitBoardBeats(t *testing.T) {
+func TestWaitWakeBeats(t *testing.T) {
 	store := &boardStore{}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := startBoard(ctx, store, blockingWatch, 10*time.Millisecond, time.Minute)
@@ -305,7 +298,7 @@ func TestWaitBoardBeats(t *testing.T) {
 	}
 }
 
-func TestWaitBoardKeepsBeatsWhenWorkReturned(t *testing.T) {
+func TestWaitWakeKeepsBeatsWhenWorkReturned(t *testing.T) {
 	store := &boardStore{snap: board.Snapshot{Gestures: []board.Gesture{
 		gestureAt(1, time.Now().UTC().Add(-time.Hour), board.GestureValidate, "p-a")}}}
 	if r := awaitBoard(t, startBoard(t.Context(), store, blockingWatch, time.Hour, time.Millisecond), time.Second); r.err != nil {
@@ -316,7 +309,7 @@ func TestWaitBoardKeepsBeatsWhenWorkReturned(t *testing.T) {
 	}
 }
 
-func TestWaitBoardSurvivesBeatFailure(t *testing.T) {
+func TestWaitWakeSurvivesBeatFailure(t *testing.T) {
 	store := &boardStore{failPut: true, putErr: errors.New("disque plein")}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := startBoard(ctx, store, blockingWatch, 5*time.Millisecond, time.Minute)
@@ -331,7 +324,7 @@ func TestWaitBoardSurvivesBeatFailure(t *testing.T) {
 	}
 }
 
-func TestWaitBoardRetriesStartWhenBaseWasDown(t *testing.T) {
+func TestWaitWakeRetriesStartWhenBaseWasDown(t *testing.T) {
 	at := time.Now().UTC().Add(-time.Hour)
 	store := &boardStore{failPut: true, putErr: board.ErrUnavailable, putFailed: make(chan struct{}, 1),
 		snap: board.Snapshot{Chef: board.ChefMeta{HandlingAt: at, HandlingUpto: 1, HandlingRepliesUpto: at}}}
@@ -354,7 +347,7 @@ func TestWaitBoardRetriesStartWhenBaseWasDown(t *testing.T) {
 	awaitBoard(t, done, time.Second)
 }
 
-func TestWaitBoardSurvivesUnavailableBase(t *testing.T) {
+func TestWaitWakeSurvivesUnavailableBase(t *testing.T) {
 	store := &boardStore{readErr: board.ErrUnavailable}
 	changedCh := make(chan func(), 1)
 	watch := func(ctx context.Context, changed func()) error {
@@ -379,7 +372,7 @@ func TestWaitBoardSurvivesUnavailableBase(t *testing.T) {
 	}
 }
 
-func TestWaitBoardFatalErrors(t *testing.T) {
+func TestWaitWakeFatalErrors(t *testing.T) {
 	for name, err := range map[string]error{"schéma trop récent": errSchemaTooNew(), "autre erreur": errors.New("boum")} {
 		store := &boardStore{readErr: err}
 		r := awaitBoard(t, startBoard(t.Context(), store, blockingWatch, time.Hour, time.Millisecond), time.Second)
@@ -393,19 +386,19 @@ func errSchemaTooNew() error {
 	return errors.Join(board.ErrUnavailable, board.ErrSchemaTooNew)
 }
 
-func TestWaitBoardStopsOnCancel(t *testing.T) {
+func TestWaitWakeStopsOnCancel(t *testing.T) {
 	store := &boardStore{}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := startBoard(ctx, store, blockingWatch, time.Hour, time.Minute)
 	eventually(t, "boucle d'attente entrée", func() bool { return store.nreads() > 0 })
 	cancel()
 	r := awaitBoard(t, done, time.Second)
-	if !errors.Is(r.err, context.Canceled) || r.out != "" {
-		t.Errorf("%q, %v", r.out, r.err)
+	if !errors.Is(r.err, context.Canceled) {
+		t.Errorf("%+v, %v", r.wake, r.err)
 	}
 }
 
-func TestWaitBoardWatchStoppedForNoReason(t *testing.T) {
+func TestWaitWakeWatchStoppedForNoReason(t *testing.T) {
 	store := &boardStore{}
 	watch := func(context.Context, func()) error { return nil }
 	if r := awaitBoard(t, startBoard(t.Context(), store, watch, time.Hour, time.Minute), time.Second); r.err == nil {
@@ -417,15 +410,15 @@ func TestWaitBoardWatchStoppedForNoReason(t *testing.T) {
 	}
 }
 
-func TestWaitBoardMarkHandlingFailureStillReturns(t *testing.T) {
+func TestWaitWakeMarkHandlingFailureStillReturns(t *testing.T) {
 	store := &boardStore{snap: board.Snapshot{Gestures: []board.Gesture{
 		gestureAt(1, time.Now().UTC().Add(-time.Hour), board.GestureValidate, "p-a")}}}
 	// L'écriture de départ et les battements réussissent ; seule celle du traitement échoue : on la
 	// fait échouer dès que la sortie est prête, en laissant passer les premières.
 	failing := &failAfterStore{boardStore: store, okWrites: 1}
 	r := awaitBoard(t, startBoard(t.Context(), failing, blockingWatch, time.Hour, time.Millisecond), time.Second)
-	if r.err != nil || decodeWake(t, r.out).GesturesUpto != 1 {
-		t.Errorf("%q, %v", r.out, r.err)
+	if r.err != nil || r.wake.GesturesUpto != 1 {
+		t.Errorf("%+v, %v", r.wake, r.err)
 	}
 	if c := store.chef(); !c.HandlingAt.IsZero() {
 		t.Errorf("traitement posé malgré l'échec : %+v", c)
@@ -459,7 +452,7 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	t.Fatalf("pas atteint : %s", what)
 }
 
-func TestWaitBoardRendersHandover(t *testing.T) {
+func TestWaitWakeReadsHandoverStates(t *testing.T) {
 	at := time.Now().UTC().Add(-time.Hour)
 	store := &boardStore{
 		snap:      board.Snapshot{Gestures: []board.Gesture{{ID: 3, At: at, Kind: board.GestureHandover, Handover: 9}, {ID: 4, At: at, Kind: board.GestureHandover, Handover: 10}}},
@@ -469,10 +462,11 @@ func TestWaitBoardRendersHandover(t *testing.T) {
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
-	w := decodeWake(t, r.out)
-	if len(w.Gestures) != 2 || w.Gestures[0].Kind != "handover" || w.Gestures[0].Handover != 9 || w.Gestures[0].HandoverState != "requested" ||
-		w.Gestures[1].Handover != 10 || w.Gestures[1].HandoverState != "failed" {
-		t.Errorf("sortie : %s", r.out)
+	if w := r.wake; len(w.Gestures) != 2 || w.Gestures[0].Handover != 9 || w.Gestures[1].Handover != 10 {
+		t.Errorf("rendu : %+v", w)
+	}
+	if st := r.snap.HandoverStates; st[9] != board.HandoverRequested || st[10] != board.HandoverFailed {
+		t.Errorf("état des relèves : %v", st)
 	}
 }
 
@@ -481,7 +475,7 @@ func openBlocker(id board.BlockerID, start time.Time) board.Blocker {
 		Situation: board.SituationHold, StartedAt: start}
 }
 
-func TestWaitBoardReturnsBlockers(t *testing.T) {
+func TestWaitWakeReturnsBlockers(t *testing.T) {
 	start := time.Now().UTC().Add(-time.Minute)
 	store := &boardStore{snap: board.Snapshot{
 		Items:    []board.Item{{ID: "p-a", Project: "p", Title: "Ma carte", State: board.ItemBuild}},
@@ -491,14 +485,8 @@ func TestWaitBoardReturnsBlockers(t *testing.T) {
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
-	w := decodeWake(t, r.out)
-	if len(w.Blockers) != 1 {
-		t.Fatalf("sortie : %s", r.out)
-	}
-	b := w.Blockers[0]
-	if b.ID != 1 || b.Rule != "unattended" || b.Subject != "p-a" || b.Item != "p-a" || b.ItemTitle != "Ma carte" ||
-		b.Situation != board.SituationHold || b.StartedAt != start.Format(time.RFC3339) {
-		t.Errorf("épisode : %+v", b)
+	if w := r.wake; len(w.Blockers) != 1 || w.Blockers[0].ID != 1 || w.Blockers[0].Rule != board.BlockerUnattended {
+		t.Fatalf("rendu : %+v", w)
 	}
 	if got := store.snap.Blockers[0].NotifiedAt; got.IsZero() {
 		t.Error("NotifiedAt non posé")
@@ -508,7 +496,7 @@ func TestWaitBoardReturnsBlockers(t *testing.T) {
 	}
 }
 
-func TestWaitBoardWakesWhenBlockerBecomesDue(t *testing.T) {
+func TestWaitWakeWakesWhenBlockerBecomesDue(t *testing.T) {
 	store := &boardStore{snap: board.Snapshot{
 		Blockers: []board.Blocker{openBlocker(1, time.Now().UTC())},
 		Chef:     board.ChefMeta{BlockersDelay: 200 * time.Millisecond},
@@ -521,12 +509,12 @@ func TestWaitBoardWakesWhenBlockerBecomesDue(t *testing.T) {
 	if d := time.Since(start); d < 150*time.Millisecond {
 		t.Errorf("sorti après %v, avant que l'épisode soit dû", d)
 	}
-	if w := decodeWake(t, r.out); len(w.Blockers) != 1 {
-		t.Errorf("sortie : %s", r.out)
+	if w := r.wake; len(w.Blockers) != 1 {
+		t.Errorf("rendu : %+v", w)
 	}
 }
 
-func TestWaitBoardBeatsBlockers(t *testing.T) {
+func TestWaitWakeBeatsBlockers(t *testing.T) {
 	store := &boardStore{}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := startBoard(ctx, store, blockingWatch, 10*time.Millisecond, time.Minute)
