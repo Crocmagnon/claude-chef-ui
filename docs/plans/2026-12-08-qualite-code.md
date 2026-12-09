@@ -415,7 +415,9 @@ Worktree : `.claude/worktrees/refactor`.
   - #269 `refactor/blockers-runner` (phase 8, première moitié) : le `Runner`
     des blocages dans le domaine. Essai réel fait (base et état jetables, port 18799) : épisode
     ouvert 0,21 s après un point sans priorité, arrêt propre. Depuis : `followBase` et
-    `TestBlockersWakeOnBaseWrite` (échoue 5 fois sur 5 sans #270).
+    `TestBlockersWakeOnBaseWrite` : sans #270, il échoue 8 fois sur 10 à la relecture (5 sur 5
+    chez moi), car à chaque écriture les blocages ne gagnent la sonde qu'une fois sur deux.
+    Relue sans défaut (41d8d93).
   Après chaque relecture : corrections en commits séparés, rebase sur sa cible, `ready` (titre
   sans « wip: » et `draft=false`, par `gh pr ready`), nouveau SHA au chef. À chaque fusion,
   mettre à jour cette puce et cocher les cases du plan.
