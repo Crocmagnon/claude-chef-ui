@@ -26,13 +26,15 @@ l'import de l'ancien artifact) et un champ ajouté : `listeningAt` dans `chef-bo
 
 ### 1. Bugs de production
 
-| PR | Quoi | Pourquoi | Comment | Vérifié |
-|---|---|---|---|---|
-| #244 (phase 1) | Fermer un terminal de la page raccroche `claude attach` au lieu de le tuer au bout de 2 s. | La fermeture du pty n'envoie pas SIGHUP quand une lecture est en cours, ce qui est toujours le cas avec la page. | `Close` envoie SIGHUP au groupe avant de fermer le pty ; un `Warn` signale le SIGKILL encore nécessaire. | Reproducteur rouge (5,02 s), puis vert ; tests terminal de httpui 2,6 s → 0,6 s chacun. |
-| #252 (trouvé en phase 4) | `claude attach` s'ouvrait parfois sur `/dev/pts/0`, celui de kwrited : notifications KDE, et page muette. | `creack/pty` convertit un pointeur en `uintptr` hors de l'appel système ; un déplacement de pile laisse l'index à 0. | `ptyterm` ouvre l'esclave par `TIOCGPTPEER` avec `golang.org/x/sys/unix` ; `creack/pty` est retiré. | Reproducteur : 30 fausses paires sur 2000 avant, 0 après ; 0 fd sur `/dev/pts/0` en 5 suites (142 sur 340 avant). |
-| #266 (hors plan) | `serve` pouvait rendre la main avec une écoute encore ouverte. | Un `ServeTLS` en retard n'était pas attendu après `Shutdown`. | `serve` attend chaque écoute. | 20/20 échecs avec un délai injecté avant, 0 sur 40 000 passages après. Impact en production négligeable. |
-| #270 (hors plan, trouvé à la relecture de #269) | Les abonnés d'un même `Lazy.Watch` (page, relève, blocages) se volaient les réveils. | La sonde de `data_version` était partagée : le premier abonné consommait le changement. | `Lazy` compte les changements ; chaque abonné compare au sien. | Test rouge 3/3 avant, vert après. |
-| #274 (phase 8) | Une idée d'un projet long avait un identifiant de plus de 128 octets, refusé ensuite. | La page fabriquait l'identifiant sans borne. | `board.Service.AddIdea` borne l'identifiant ; un projet de plus de 121 octets est refusé avec un message. | Reproduit d'abord (161 octets) ; borne figée par un test. |
+Chacun est d'abord reproduit par un test rouge, qui passe au vert avec le correctif.
+
+| PR | Quoi | Cause | Correctif |
+|---|---|---|---|
+| #244 (phase 1) | Fermer un terminal de la page tuait `claude attach` au bout de 2 s au lieu de le raccrocher. | La fermeture du pty n'envoie pas SIGHUP pendant une lecture, toujours en cours avec la page. | SIGHUP au groupe avant de fermer le pty ; un `Warn` signale un SIGKILL encore nécessaire. |
+| #252 (trouvé en phase 4) | `claude attach` s'ouvrait parfois sur le pty de kwrited : notifications KDE, page muette. | `creack/pty` passait un pointeur en `uintptr` hors de l'appel système. | Esclave ouvert par `TIOCGPTPEER` (`golang.org/x/sys/unix`) ; `creack/pty` retiré. |
+| #266 (hors plan) | `serve` pouvait rendre la main avec une écoute ouverte (impact négligeable). | Un `ServeTLS` en retard n'était pas attendu après `Shutdown`. | `serve` attend chaque écoute. |
+| #270 (hors plan) | Les abonnés d'un même `Lazy.Watch` (page, relève, blocages) se volaient les réveils. | La sonde de `data_version` était partagée. | Un compte de changements, comparé par chaque abonné. |
+| #274 (phase 8) | L'identifiant d'une idée d'un projet long dépassait 128 octets et était refusé. | La page fabriquait l'identifiant sans borne. | `board.Service.AddIdea` le borne. |
 
 Plus un défaut mineur, trouvé à la relecture de #279 et corrigé dans #280 : une requête de la
 page annulée pendant l'ouverture de la base faisait journaliser un faux « base illisible ».
@@ -123,15 +125,15 @@ CLI ne font plus que sérialiser :
 
 | PR | Règle | Où elle vit |
 |---|---|---|
-| #269 | La boucle des blocages | `blockers.Runner`, attendu par `main` |
-| #271 | Les tâches de fond de la page | `httpui.Handler.Run`, attendu par `main` (arrêt mesuré en 0,05 s) |
-| #272 | « Aucun chef vivant » | `handover.LiveChef`, partagé par la page et le runner |
-| #273 | Le protocole de `wait board` | `board.Service.WaitWake` (JSON identique octet pour octet à `main`, essai du relecteur) |
+| #269 | La boucle des blocages | `blockers.Runner` |
+| #271 | Les tâches de fond de la page | `httpui.Handler.Run`, attendu par `main` |
+| #272 | « Aucun chef vivant » | `handover.LiveChef` |
+| #273 | Le protocole de `wait board` | `board.Service.WaitWake` |
 | #274 | L'identifiant d'une idée | `board.Service.AddIdea` |
-| #277 | La relève à montrer | `board.CurrentHandover` (`chef handover status` identique octet pour octet) |
+| #277 | La relève à montrer | `board.CurrentHandover` |
 | #278 | La visibilité de la page, l'échéance atteinte | `Gesture.ShownAt`, `Blocker.ShownAt`, `Item.DueReached` |
-| #279 | La rétention (30 jours) | `board.Service.Purge` ; `Purge` au port `Store` ; contexte passé à `Open` |
-| #280 | La relève hors du tableau | `board.Snapshot` ne porte plus que ce que la base lit ; `Wake.HandoverStates` ; une vue de httpui |
+| #279 | La rétention (30 jours) | `board.Service.Purge` |
+| #280 | La relève hors du tableau | `board.Wake` et une vue de httpui ; `board.Snapshot` ne porte que ce que lit la base |
 
 **Comment** : un déplacement par PR, les tests de l'adaptateur gardés verts sans changement
 quand c'était possible, et des mutations pour montrer que les nouveaux tests du domaine
