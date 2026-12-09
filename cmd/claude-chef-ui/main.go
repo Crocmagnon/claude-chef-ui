@@ -263,11 +263,15 @@ func newDeps(cfg config, claude, home string, boardDB *sqlitestore.Lazy, boardSv
 }
 
 // serve sert srv sur lns jusqu'au signal d'arrêt (ctx) ou à l'échec d'une écoute, puis l'arrête.
-// stop annule ctx, ce qui ferme les flux SSE et les terminaux.
+// stop annule ctx, ce qui ferme les flux SSE et les terminaux. Elle ne rend la main qu'une fois
+// chaque écoute fermée.
 func serve(ctx context.Context, stop context.CancelFunc, srv *http.Server, lns []net.Listener, terminals *sync.WaitGroup) error {
 	var serveErr error
+	results := serveListeners(srv, lns)
+	pending := len(lns)
 	select {
-	case serveErr = <-serveListeners(srv, lns):
+	case serveErr = <-results:
+		pending--
 		slog.Error("écoute en échec : arrêt", "erreur", serveErr)
 	case <-ctx.Done():
 		slog.Info("arrêt demandé")
@@ -278,6 +282,14 @@ func serve(ctx context.Context, stop context.CancelFunc, srv *http.Server, lns [
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	shutdownErr := srv.Shutdown(shutdownCtx)
+	// Shutdown ne ferme que les écoutes déjà servies : un ServeTLS lancé mais pas encore entré
+	// dans Serve ferme la sienne en voyant l'arrêt. L'attendre évite de rendre la main avec une
+	// écoute qui accepte encore des connexions.
+	for range pending {
+		if err := <-results; !errors.Is(err, http.ErrServerClosed) {
+			serveErr = errors.Join(serveErr, err)
+		}
+	}
 	// Shutdown ne suit pas les connexions détournées : les terminaux, fermés par l'annulation de
 	// ctx, sont attendus ici, même après une erreur d'arrêt (le cas lent), pour que leurs
 	// claude attach soient tués avant de rendre la main.
