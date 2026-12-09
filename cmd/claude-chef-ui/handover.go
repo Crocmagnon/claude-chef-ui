@@ -89,6 +89,15 @@ func startHandover(ctx context.Context, wg *sync.WaitGroup, o handoverOptions, c
 	}
 	launcher := &claudecli.Launcher{Bin: claude, Dir: o.dir, Agent: o.agent, Name: o.name, Env: env, Scope: o.scope}
 	runner := handover.NewRunner(svc, claudecli.New(claude, 0, 10*time.Second), launcher, handover.Config{Name: o.name}, time.Now)
+	changes := watchChanges(ctx, wg, watch, "relève")
+	wg.Go(func() { runner.Run(ctx, changes) })
+	slog.Info("relève du chef activée", "dossier", o.dir, "nom", o.name, "agent", o.agent, "scope", o.scope, "variables", len(env))
+	return nil
+}
+
+// watchChanges suit la base dans wg et rend un canal qui signale qu'elle a pu changer ; who nomme
+// celui qui l'écoute dans le journal.
+func watchChanges(ctx context.Context, wg *sync.WaitGroup, watch func(context.Context, func()) error, who string) <-chan struct{} {
 	changes := make(chan struct{}, 1)
 	wg.Go(func() {
 		if err := watch(ctx, func() {
@@ -97,10 +106,8 @@ func startHandover(ctx context.Context, wg *sync.WaitGroup, o handoverOptions, c
 			default:
 			}
 		}); err != nil && ctx.Err() == nil {
-			slog.Warn("relève : suivi de la base arrêté, la relève ne réagit plus qu'à son sondage", "erreur", err)
+			slog.Warn(who+" : suivi de la base arrêté, ne réagit plus qu'à son sondage", "erreur", err)
 		}
 	})
-	wg.Go(func() { runner.Run(ctx, changes) })
-	slog.Info("relève du chef activée", "dossier", o.dir, "nom", o.name, "agent", o.agent, "scope", o.scope, "variables", len(env))
-	return nil
+	return changes
 }

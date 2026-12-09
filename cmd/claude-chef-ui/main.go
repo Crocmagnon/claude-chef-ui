@@ -35,6 +35,7 @@ import (
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/sqlitestore"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/transcripts"
 	"github.com/Crocmagnon/claude-chef-ui/internal/adapters/usagefile"
+	"github.com/Crocmagnon/claude-chef-ui/internal/domain/blockers"
 	"github.com/Crocmagnon/claude-chef-ui/internal/domain/board"
 )
 
@@ -185,8 +186,13 @@ func run(cfg config) error {
 		return err
 	}
 	var terminals sync.WaitGroup
-	deps := newDeps(cfg, claude, home, boardDB, boardSvc, &terminals)
+	files := transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond, 15*time.Minute)
+	deps := newDeps(cfg, claude, home, files, boardDB, boardSvc, &terminals)
 	deps.Protect = gate.Protect
+	runner := blockers.NewRunner(boardSvc, deps.Lister, deps.Forge, files,
+		blockers.Config{ChefName: cfg.handover.name, Delay: cfg.blockersDelay}, time.Now)
+	changes := watchChanges(boardCtx, &purging, boardDB.Watch, "blocages")
+	purging.Go(func() { runner.Run(boardCtx, changes) })
 	srv := &http.Server{
 		Handler:   httpui.AccessLog(httpui.New(boardCtx, deps)),
 		TLSConfig: &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12},
@@ -221,8 +227,7 @@ func newGate(cfg config, home string, getenv func(string) string) (*httpui.Gate,
 
 // newDeps rassemble les adaptateurs de la page, sauf la porte. terminals compte les terminaux
 // ouverts, que l'arrêt attend.
-func newDeps(cfg config, claude, home string, boardDB *sqlitestore.Lazy, boardSvc *board.Service, terminals *sync.WaitGroup) httpui.Deps {
-	files := transcripts.New(filepath.Join(home, ".claude", "projects"), 250*time.Millisecond, 15*time.Minute)
+func newDeps(cfg config, claude, home string, files *transcripts.Store, boardDB *sqlitestore.Lazy, boardSvc *board.Service, terminals *sync.WaitGroup) httpui.Deps {
 	deps := httpui.Deps{
 		Lister:        claudecli.New(claude, 2*time.Second, 10*time.Second),
 		Transcripts:   files,
@@ -234,9 +239,6 @@ func newDeps(cfg config, claude, home string, boardDB *sqlitestore.Lazy, boardSv
 		Backlog:       300,
 		AuthMaxAge:    cfg.terminalAuthMaxAge,
 		ChefName:      cfg.handover.name,
-		Blockers:      boardSvc,
-		Rest:          files,
-		BlockersDelay: cfg.blockersDelay,
 	}
 	if cfg.handover.dir != "" {
 		dueLister := claudecli.New(claude, 0, 10*time.Second)
