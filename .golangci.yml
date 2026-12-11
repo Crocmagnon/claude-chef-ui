@@ -29,3 +29,6 @@ linters:
       - path: _test\.go
         linters:
           - gocognit
+formatters:
+  enable:
+    - gofmt
