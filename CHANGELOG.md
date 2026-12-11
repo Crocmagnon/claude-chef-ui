@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.17.2 - 2026-12-11
+
+Pas de changement de schéma de la base depuis v0.17.1 : l'ordre de mise à jour n'importe pas.
+
 - `mise run lint` et la CI vérifient désormais aussi le format gofmt (formateur `gofmt` de golangci-lint) : un fichier mal formaté fait échouer le lint.
 - Après une relève, le nouveau chef pouvait reprendre la passation d'avant : `chef-board get handover` ne rendait que la dernière relève terminée, et le chef la lit dès son démarrage, souvent avant que le serveur le voie vivant et termine la sienne (relèves des 8/12 à 18 h 08 et 9/12 à 5 h 55). Une relève en lancement est désormais la passation à reprendre, pour `get handover` comme pour la « dernière passation » de la page ; si le lancement échoue, la dernière relève terminée le redevient.
 
