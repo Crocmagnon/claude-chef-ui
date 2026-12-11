@@ -13,9 +13,9 @@ import (
 // AccessLog journalise une ligne par requête à sa fin, et une ligne à l'ouverture d'un flux long
 // (SSE, ou connexion détournée pour un WebSocket) dont la ligne de fin n'arrive qu'à sa fermeture.
 // Elle porte l'utilisateur et la voie d'authentification (session, basic, ou vide) que Protect
-// y inscrit. Les interrogations de routine de la page, GET /api/sessions rendu en 200 en moins de slow
-// (une toutes les 3 s par page ouverte), passent au niveau debug : elles faisaient un tiers du journal.
-// Une erreur, un refus ou une réponse plus lente que slow reste au niveau info. Ni l'en-tête Authorization ni la requête de l'URL n'y figurent. Tailscale-User-Login, que
+// y inscrit. Les interrogations de routine de la page (GET /api/sessions rendu en 200 en moins de
+// slow, une toutes les 3 s par page ouverte) passent au niveau debug : elles faisaient un tiers du
+// journal. Une erreur, un refus ou une réponse plus lente que slow reste au niveau info. Ni l'en-tête Authorization ni la requête de l'URL n'y figurent. Tailscale-User-Login, que
 // `tailscale serve` ajoute, est indicatif : un compte local peut l'écrire lui-même.
 func AccessLog(next http.Handler, slow time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -16,7 +16,7 @@ func TestAccessLogSkipsRoutineSessionPolls(t *testing.T) {
 		logged             bool
 	}{
 		{"GET /api/sessions 200 rapide : coupé", "GET", "/api/sessions", 200, 0, false},
-		{"GET /api/sessions 200 lent : gardé", "GET", "/api/sessions", 200, 50 * time.Millisecond, true},
+		{"GET /api/sessions 200 lent : gardé", "GET", "/api/sessions", 200, 300 * time.Millisecond, true},
 		{"GET /api/sessions 500 : gardé", "GET", "/api/sessions", 500, 0, true},
 		{"GET /api/sessions 401 : gardé", "GET", "/api/sessions", 401, 0, true},
 		{"autre chemin 200 rapide : gardé", "GET", "/api/usage", 200, 0, true},
@@ -29,7 +29,7 @@ func TestAccessLogSkipsRoutineSessionPolls(t *testing.T) {
 			h := AccessLog(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				time.Sleep(c.took)
 				w.WriteHeader(c.status)
-			}), 20*time.Millisecond)
+			}), 150*time.Millisecond)
 			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(c.method, c.path, nil))
 			got := strings.Contains(logs.String(), "level=INFO msg=requête")
 			if got != c.logged {
