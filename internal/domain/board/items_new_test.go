@@ -27,7 +27,7 @@ func TestAddItemByChefOrSessionIsNew(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := f.item(string(c.it.ID))
-		if got.CreatedBy != c.as || !got.IsNew() || !got.NewAt().Equal(t0.Add(time.Second)) {
+		if string(got.CreatedBy) != c.as || !got.IsNew() || !got.NewAt().Equal(t0.Add(time.Second)) {
 			t.Errorf("%s par %s : auteur %q, nouvelle %v, NewAt %v", c.it.ID, c.as, got.CreatedBy, got.IsNew(), got.NewAt())
 		}
 	}

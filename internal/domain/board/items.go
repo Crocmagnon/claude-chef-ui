@@ -124,7 +124,7 @@ func actorBits(it Item, as string) who {
 		return byGabriel
 	case as == Chef:
 		return byChef
-	case it.Assignee != "" && as == it.Assignee:
+	case it.Assignee != "" && as == string(it.Assignee):
 		return byAssignee
 	}
 	return 0
@@ -150,7 +150,7 @@ func checkItem(it Item) error {
 		errs = append(errs, fmt.Errorf("rang négatif : %d", it.Rank))
 	}
 	if it.Assignee != "" {
-		errs = append(errs, checkID(it.Assignee))
+		errs = append(errs, checkID(string(it.Assignee)))
 	}
 	seen := map[string]bool{}
 	for _, u := range it.PRs {
@@ -261,7 +261,7 @@ func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
 	}
 	now := s.nowUTC()
 	it = Item{ID: it.ID, Project: it.Project, Title: it.Title, Text: it.Text, State: born, Requested: it.Requested,
-		Waiting: it.Waiting, Due: it.Due, CreatedAt: now, StateAt: now, UpdatedAt: now, CreatedBy: as}
+		Waiting: it.Waiting, Due: it.Due, CreatedAt: now, StateAt: now, UpdatedAt: now, CreatedBy: ID(as)}
 	if it.Waiting != "" {
 		it.WaitingAt = now.Truncate(time.Second)
 	}
@@ -286,7 +286,7 @@ func (s *Service) AddItem(ctx context.Context, as string, it Item) error {
 
 // assigneeLine rend le nom et l'id court de la ligne de session de l'assigné : sans ligne ou sans
 // id, la carte ne pourrait pas être croisée avec claude agents.
-func assigneeLine(tx Tx, name string) (string, sessions.ShortID, error) {
+func assigneeLine(tx Tx, name string) (ID, sessions.ShortID, error) {
 	if err := checkID(name); err != nil {
 		return "", "", fmt.Errorf("assigné : %w", err)
 	}
@@ -301,7 +301,7 @@ func assigneeLine(tx Tx, name string) (string, sessions.ShortID, error) {
 		return "", "", fmt.Errorf("assigné %s : sa ligne de session n'a pas de sessionId (chef-board session set %s --session-id …)",
 			name, name)
 	}
-	return name, l.SessionID, nil
+	return ID(name), l.SessionID, nil
 }
 
 // SetItem change le titre, le texte, l'attente, l'échéance, l'assigné ou « d'autres PR à venir »
@@ -380,7 +380,7 @@ func (s *Service) SetItemStatus(ctx context.Context, id ID, as string, text stri
 			it.Status, it.StatusAt, it.StatusBy = "", time.Time{}, ""
 			return nil
 		}
-		it.Status, it.StatusAt, it.StatusBy = text, s.nowUTC().Truncate(time.Second), as
+		it.Status, it.StatusAt, it.StatusBy = text, s.nowUTC().Truncate(time.Second), ID(as)
 		return nil
 	})
 }
@@ -510,7 +510,7 @@ func prepareMove(tx Tx, it *Item, to ItemState, as string, o MoveOpts) error {
 		return err
 	}
 	if starting {
-		if err := checkStartWithinLimit(tx, *it, it.Assignee); err != nil {
+		if err := checkStartWithinLimit(tx, *it, string(it.Assignee)); err != nil {
 			return err
 		}
 	}
@@ -567,7 +567,7 @@ func applyMoveNote(it *Item, note, as string, now time.Time, sendback bool) {
 		it.Note, it.NoteBy, it.NoteAt, it.NoteSendback = "", "", time.Time{}, false
 		return
 	}
-	it.Note, it.NoteBy, it.NoteAt, it.NoteSendback = Line(note), as, now, sendback
+	it.Note, it.NoteBy, it.NoteAt, it.NoteSendback = Line(note), ID(as), now, sendback
 }
 
 // moveGesture : le geste qu'un déplacement écrit au journal, s'il en écrit un. Une validation

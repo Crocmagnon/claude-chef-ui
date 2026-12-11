@@ -270,7 +270,7 @@ type Item struct {
 	Rank int
 	// Assignee est la session qui porte la carte, AssigneeID l'id court de sa ligne au moment de
 	// l'assignation : un nom réutilisé par une passation ne trompe pas le croisement.
-	Assignee   string
+	Assignee   ID
 	AssigneeID sessions.ShortID
 	PRs        []string // dans l'ordre d'ajout
 	// MorePRs : la carte couvre d'autres PR, pas encore ouvertes. Elle coupe l'alerte « PR fusionnée »
@@ -285,7 +285,7 @@ type Item struct {
 	// du StateAt de ce déplacement) et si elle vient d'un renvoi (trial → build), donc des mots de
 	// Gabriel, posés par lui ou relayés par NoteBy. Tous vides sans note, ou pour une note d'avant
 	// ces champs.
-	NoteBy       string
+	NoteBy       ID
 	NoteAt       time.Time
 	NoteSendback bool
 	// Waiting est la condition attendue, à lire après « en attente de » : tant qu'elle n'est pas
@@ -296,13 +296,13 @@ type Item struct {
 	CreatedAt, StateAt, UpdatedAt time.Time
 	// CreatedBy est l'auteur de la création : une carte créée par le chef ou une session naît
 	// nouvelle pour Gabriel. Vide pour les cartes d'avant ce champ, qui ne le deviennent pas.
-	CreatedBy string
+	CreatedBy ID
 	// Status est le dernier état de la carte, réécrit en entier par la session assignée (le chef
 	// sans session vivante) : tout ce que Gabriel doit savoir. StatusAt, à la seconde, et StatusBy
 	// disent quand et par qui ; tous trois sont vides quand l'état l'est.
 	Status   string
 	StatusAt time.Time
-	StatusBy string
+	StatusBy ID
 	// WaitingAt, à la seconde, date la dernière pose ou levée de l'attente : une carte qui part
 	// sous « En attente » (souvent par le chef) est nouvelle sans que la session écrive un état.
 	WaitingAt time.Time
