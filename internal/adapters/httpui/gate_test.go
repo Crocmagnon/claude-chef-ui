@@ -79,7 +79,7 @@ func newGateFixture(t *testing.T, o gateOpts) *gateFixture {
 		t.Fatal(err)
 	}
 	final := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
-	f.chain = AccessLog(guard(f.gate.Protect(final)))
+	f.chain = AccessLog(guard(f.gate.Protect(final)), time.Second)
 	return f
 }
 

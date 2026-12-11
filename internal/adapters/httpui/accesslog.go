@@ -13,9 +13,11 @@ import (
 // AccessLog journalise une ligne par requête à sa fin, et une ligne à l'ouverture d'un flux long
 // (SSE, ou connexion détournée pour un WebSocket) dont la ligne de fin n'arrive qu'à sa fermeture.
 // Elle porte l'utilisateur et la voie d'authentification (session, basic, ou vide) que Protect
-// y inscrit. Ni l'en-tête Authorization ni la requête de l'URL n'y figurent. Tailscale-User-Login, que
+// y inscrit. Les interrogations de routine de la page, GET /api/sessions rendu en 200 en moins de slow
+// (une toutes les 3 s par page ouverte), passent au niveau debug : elles faisaient un tiers du journal.
+// Une erreur, un refus ou une réponse plus lente que slow reste au niveau info. Ni l'en-tête Authorization ni la requête de l'URL n'y figurent. Tailscale-User-Login, que
 // `tailscale serve` ajoute, est indicatif : un compte local peut l'écrire lui-même.
-func AccessLog(next http.Handler) http.Handler {
+func AccessLog(next http.Handler, slow time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		who := &authInfo{}
@@ -29,7 +31,12 @@ func AccessLog(next http.Handler) http.Handler {
 			if rec.hijacked {
 				status = http.StatusSwitchingProtocols
 			}
-			slog.Info("requête", requestAttrs(r, status, time.Since(start))...)
+			d := time.Since(start)
+			level := slog.LevelInfo
+			if r.Method == http.MethodGet && r.URL.Path == "/api/sessions" && status == http.StatusOK && d < slow {
+				level = slog.LevelDebug
+			}
+			slog.Log(r.Context(), level, "requête", requestAttrs(r, status, d)...)
 		}()
 		next.ServeHTTP(rec, r)
 	})
