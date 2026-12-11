@@ -106,7 +106,7 @@ func pointCovers(points []Point, it Item) bool {
 		if !p.Open {
 			continue
 		}
-		if p.Item == it.ID || it.Assignee != "" && p.Session == ID(it.Assignee) ||
+		if p.Item == it.ID || it.Assignee != "" && p.Session == it.Assignee ||
 			p.SessionID != "" && p.SessionID == it.AssigneeID {
 			return true
 		}

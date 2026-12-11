@@ -263,7 +263,7 @@ func (j Joined) Assignee(it Item) (Entry, bool) {
 // isAssignee : l'entrée est l'assignée de la carte, par le nom de sa ligne ou par id. Un relecteur
 // qui est l'assignée n'est pas « un autre ».
 func isAssignee(e Entry, it Item) bool {
-	return (e.Line != nil && string(e.Line.Name) == it.Assignee) || e.Carries(it.AssigneeID)
+	return (e.Line != nil && e.Line.Name == it.Assignee) || e.Carries(it.AssigneeID)
 }
 
 // Reviewers : les sessions de revue de la carte, non assignées, ni finies ni arrêtées, dont la

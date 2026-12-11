@@ -403,12 +403,12 @@ func entries(snap board.Snapshot, states map[board.HandoverID]board.HandoverStat
 		for _, it := range items {
 			out = append(out, fields{{"id", string(it.ID)}, {"project", string(it.Project)},
 				{"title", string(it.Title)}, {"text", it.Text}, {"state", string(it.State)}, {"rank", it.Rank},
-				{"assignee", it.Assignee}, {"assigneeId", string(it.AssigneeID)}, {"prs", it.PRs},
+				{"assignee", string(it.Assignee)}, {"assigneeId", string(it.AssigneeID)}, {"prs", it.PRs},
 				{"note", string(it.Note)}, {"waiting", string(it.Waiting)}, {"due", string(it.Due)},
 				{"createdAt", it.CreatedAt}, {"stateAt", it.StateAt},
 				{"updatedAt", it.UpdatedAt}, {"status", it.Status}, {"statusAt", it.StatusAt},
-				{"statusBy", it.StatusBy}, {"waitingAt", it.WaitingAt}, {"newAt", it.NewAt()}, {"readAt", it.ReadAt}, {"morePrs", it.MorePRs}, {"requested", string(it.Requested)}, {"createdBy", it.CreatedBy},
-				{"noteBy", it.NoteBy}, {"noteAt", it.NoteAt}, {"noteSendback", it.NoteSendback}})
+				{"statusBy", string(it.StatusBy)}, {"waitingAt", it.WaitingAt}, {"newAt", it.NewAt()}, {"readAt", it.ReadAt}, {"morePrs", it.MorePRs}, {"requested", string(it.Requested)}, {"createdBy", string(it.CreatedBy)},
+				{"noteBy", string(it.NoteBy)}, {"noteAt", it.NoteAt}, {"noteSendback", it.NoteSendback}})
 		}
 	case "gestures":
 		titles := itemTitles(snap)

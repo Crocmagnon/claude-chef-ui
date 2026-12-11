@@ -35,7 +35,7 @@ func checkSessionLimit(n int) error {
 // carte comptent pour un. Un relecteur sans carte, ou dont la carte n'a pas d'assignée, compte pour
 // lui-même.
 func ActiveSessions(lines []SessionLine, items []Item) []ID {
-	assignees := make(map[ID]string, len(items))
+	assignees := make(map[ID]ID, len(items))
 	for _, it := range items {
 		assignees[it.ID] = it.Assignee
 	}
@@ -46,7 +46,7 @@ func ActiveSessions(lines []SessionLine, items []Item) []ID {
 		}
 		key := l.Name
 		if a := assignees[l.Item]; l.Role == RoleReviewer && l.Item != "" && a != "" {
-			key = ID(a)
+			key = a
 		}
 		keys[key] = true
 	}
@@ -66,7 +66,7 @@ func checkStartWithinLimit(tx Tx, it Item, to string) error {
 		return err
 	}
 	for _, o := range items {
-		if o.ID != it.ID && o.Assignee == to && (o.State == ItemDesign || o.State == ItemBuild || o.State == ItemReview) {
+		if o.ID != it.ID && string(o.Assignee) == to && (o.State == ItemDesign || o.State == ItemBuild || o.State == ItemReview) {
 			return nil
 		}
 	}

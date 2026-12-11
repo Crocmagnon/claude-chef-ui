@@ -16,7 +16,9 @@ type noteFields struct {
 	sendback bool
 }
 
-func noteOf(it board.Item) noteFields { return noteFields{it.NoteBy, it.NoteAt, it.NoteSendback} }
+func noteOf(it board.Item) noteFields {
+	return noteFields{string(it.NoteBy), it.NoteAt, it.NoteSendback}
+}
 
 func TestMoveItemSendbackNoteFields(t *testing.T) {
 	t.Parallel()

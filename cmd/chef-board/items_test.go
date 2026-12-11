@@ -37,7 +37,7 @@ func (b *fixture) putItems(items ...board.Item) {
 			}
 			it.CreatedAt, it.StateAt, it.UpdatedAt = b.now, b.now, b.now
 			if it.Assignee != "" {
-				l, _, err := tx.Session(board.ID(it.Assignee))
+				l, _, err := tx.Session(it.Assignee)
 				if err != nil {
 					return err
 				}
