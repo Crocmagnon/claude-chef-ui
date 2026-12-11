@@ -140,7 +140,7 @@ func newTermFixture(t *testing.T, cfg TerminalConfig, tweak ...func(*fakeAutheli
 		Lister: f.lister, Transcripts: &fakeTranscripts{}, Usage: &fakeUsage{err: usage.ErrNoUsage},
 		Protect: o.gate.Protect, Terminal: &cfg,
 	})
-	f.srv = httptest.NewTLSServer(AccessLog(h))
+	f.srv = httptest.NewTLSServer(AccessLog(h, time.Second))
 	t.Cleanup(f.srv.Close)
 	jar, _ := cookiejar.New(nil)
 	tr := f.srv.Client().Transport.(*http.Transport).Clone()

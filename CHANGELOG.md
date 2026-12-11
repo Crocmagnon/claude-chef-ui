@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Le journal ne porte plus l'interrogation de routine de la page : `GET /api/sessions` rendu en 200 en moins d'une seconde (une toutes les 3 s par page ouverte, un tiers des lignes du journal) passe au niveau debug, que le serveur n'écrit pas. Restent journalisés, comme avant : toutes les autres requêtes (y compris les autres `GET` de la page), les refus et erreurs de `GET /api/sessions` (401, 429, 500…), les ouvertures de flux et les refus d'authentification. Une interrogation plus lente que le seuil est journalisée aussi. Nouvelle option `-slow-request` (1 s) pour ajuster ce seuil.
+
 ## v0.17.2 - 2026-12-11
 
 Pas de changement de schéma de la base depuis v0.17.1 : l'ordre de mise à jour n'importe pas. Le reste de la version est du refactor interne, sans changement visible.

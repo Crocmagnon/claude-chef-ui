@@ -35,7 +35,7 @@ func newTestGate(t *testing.T) *Gate {
 // reçoit l'authentification à poser entre l'origine et les routes.
 func secureServer(t *testing.T, build func(protect func(http.Handler) http.Handler) http.Handler, http2 bool) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewUnstartedServer(AccessLog(build(newTestGate(t).Protect)))
+	srv := httptest.NewUnstartedServer(AccessLog(build(newTestGate(t).Protect), time.Second))
 	srv.EnableHTTP2 = http2
 	srv.StartTLS()
 	t.Cleanup(srv.Close)

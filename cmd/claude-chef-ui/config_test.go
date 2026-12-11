@@ -213,7 +213,7 @@ func TestParseConfigDefaults(t *testing.T) {
 	}
 	want := config{
 		addrs: []string{defaultListen}, maxFailures: 10, terminalAuthMaxAge: httpui.DefaultTerminalAuthMaxAge,
-		terminalMax: 4, blockersDelay: board.BlockerDelay, hash: []byte("$2a$10$abc"), handoverDue: board.DefaultHandoverDue(),
+		terminalMax: 4, blockersDelay: board.BlockerDelay, slowRequest: time.Second, hash: []byte("$2a$10$abc"), handoverDue: board.DefaultHandoverDue(),
 		handover: handoverOptions{env: defaultHandoverEnv, name: "chef", agent: "chef", scope: true},
 	}
 	if !reflect.DeepEqual(cfg, want) {
@@ -228,7 +228,7 @@ func TestParseConfigReadsEveryFlag(t *testing.T) {
 		"-listen", "127.0.0.1:1", "-listen", "[::1]:2", "-tls-name", "x.lan", "-oidc-issuer", "https://auth.lan",
 		"-oidc-client-id", "ui", "-oidc-users", "g, h", "-max-auth-failures", "3", "-db", "/b.db", "-terminal",
 		"-terminal-auth-max-age", "1h", "-terminal-max", "2", "-chef-dir", "/board", "-handover-env", "PATH",
-		"-chef-name", "c", "-chef-agent", "a", "-handover-scope=false", "-blockers-delay", "5s",
+		"-chef-name", "c", "-chef-agent", "a", "-handover-scope=false", "-blockers-delay", "5s", "-slow-request", "250ms",
 	}, env, io.Discard)
 	if err != nil {
 		t.Fatal(err)
@@ -236,7 +236,7 @@ func TestParseConfigReadsEveryFlag(t *testing.T) {
 	want := config{
 		addrs: []string{"127.0.0.1:1", "[::1]:2"}, tlsNames: []string{"x.lan"},
 		oidc: oidcOptions{issuer: "https://auth.lan", clientID: "ui", users: []string{"g", "h"}}, maxFailures: 3,
-		db: "/b.db", terminal: true, terminalAuthMaxAge: time.Hour, terminalMax: 2, blockersDelay: 5 * time.Second,
+		db: "/b.db", terminal: true, terminalAuthMaxAge: time.Hour, terminalMax: 2, blockersDelay: 5 * time.Second, slowRequest: 250 * time.Millisecond,
 		handover: handoverOptions{dir: "/board", env: "PATH", name: "c", agent: "a"}, hash: []byte("h"), handoverDue: board.DefaultHandoverDue(),
 	}
 	if !reflect.DeepEqual(cfg, want) {
@@ -256,6 +256,7 @@ func TestParseConfigRefuses(t *testing.T) {
 		{[]string{"-listen", "x"}, withHash, `-listen "x"`},
 		{[]string{"-oidc-users", "g"}, withHash, "exigent -oidc-issuer"},
 		{[]string{"-max-auth-failures", "0"}, withHash, "-max-auth-failures doit valoir au moins 1"},
+		{[]string{"-slow-request", "0s"}, withHash, "-slow-request doit être une durée positive"},
 		{[]string{"-blockers-delay", "0s"}, withHash, "-blockers-delay doit être une durée positive"},
 		{nil, func(string) string { return "" }, hashEnv + " est vide"},
 		{nil, func(k string) string {

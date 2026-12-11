@@ -68,6 +68,7 @@ type config struct {
 	handover           handoverOptions
 	handoverDue        board.HandoverDueConfig
 	blockersDelay      time.Duration
+	slowRequest        time.Duration
 	hash               []byte
 }
 
@@ -109,6 +110,7 @@ func parseConfig(name string, args []string, getenv func(string) string, output 
 	fs.StringVar(&ho.agent, "chef-agent", "chef", "agent (claude --agent) du chef lancé")
 	fs.BoolVar(&ho.scope, "handover-scope", true, "lance le chef dans son scope systemd, pour qu'il survive au redémarrage du service")
 	fs.DurationVar(&cfg.blockersDelay, "blockers-delay", board.BlockerDelay, "délai avant qu'un blocage réveille le chef, pour les essais")
+	fs.DurationVar(&cfg.slowRequest, "slow-request", time.Second, "durée à partir de laquelle une interrogation de routine (GET /api/sessions en 200) est journalisée ; plus rapide, elle n'est pas journalisée")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return config{}, err
@@ -130,6 +132,9 @@ func parseConfig(name string, args []string, getenv func(string) string, output 
 	}
 	if cfg.blockersDelay <= 0 {
 		return config{}, errors.New("-blockers-delay doit être une durée positive")
+	}
+	if cfg.slowRequest <= 0 {
+		return config{}, errors.New("-slow-request doit être une durée positive")
 	}
 	if cfg.hash, err = hashFromEnv(getenv); err != nil {
 		return config{}, err
@@ -195,7 +200,7 @@ func run(cfg config) error {
 	ui := httpui.New(deps)
 	background.Go(func() { ui.Run(boardCtx) })
 	srv := &http.Server{
-		Handler:   httpui.AccessLog(ui),
+		Handler:   httpui.AccessLog(ui, cfg.slowRequest),
 		TLSConfig: &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12},
 		// Pas de WriteTimeout : il couperait les flux SSE.
 		ReadHeaderTimeout: 10 * time.Second,
