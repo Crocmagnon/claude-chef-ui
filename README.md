@@ -1,5 +1,9 @@
 # claude-chef-ui
 
+> [!WARNING]
+> Expérience terminée (décembre 2026) : claude-chef-ui et `chef-board` ne sont plus utilisés ni
+> maintenus, et ce dépôt est archivé.
+
 Petit serveur web local qui liste les sessions Claude Code (`claude agents --json --all`) et
 affiche leur transcript en direct, ainsi que le tableau de bord de la session chef (base SQLite
 locale écrite par `chef-board`). Un seul binaire : il écoute sur un port TCP, sert en HTTPS avec un
